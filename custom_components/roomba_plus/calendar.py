@@ -703,9 +703,7 @@ class PrimeScheduleCalendar(IRobotEntity, CalendarEntity):
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
 
-        coordinator = getattr(
-            self._config_entry.runtime_data, "prime_schedule_coordinator", None
-        )
+        coordinator = self._config_entry.runtime_data.prime_schedule_coordinator
         if coordinator is None:
             # No coordinator means no schedules to show. Refreshing once
             # would put a snapshot on screen that then never moves,
@@ -731,9 +729,7 @@ class PrimeScheduleCalendar(IRobotEntity, CalendarEntity):
         # at 18:43:23. Fifteen minutes apart to the second, both edges
         # late. The logic was right and hung off a source that could not
         # reach it.
-        status = getattr(
-            self._config_entry.runtime_data, "prime_status_coordinator", None
-        )
+        status = self._config_entry.runtime_data.prime_status_coordinator
         if status is not None:
             self.async_on_remove(
                 status.async_add_listener(self._handle_coordinator_update)
@@ -800,9 +796,7 @@ class PrimeScheduleCalendar(IRobotEntity, CalendarEntity):
         unresolved rather than named, which is not an error. The
         schedule data this entity exists for does not depend on it.
         """
-        coordinator = getattr(
-            self._config_entry.runtime_data, "prime_schedule_coordinator", None
-        )
+        coordinator = self._config_entry.runtime_data.prime_schedule_coordinator
         names = dict(getattr(coordinator, "room_names", None) or {})
 
         # THE MAP BUNDLE KNOWS NAMES THE COORDINATOR DOES NOT.
@@ -816,9 +810,7 @@ class PrimeScheduleCalendar(IRobotEntity, CalendarEntity):
         # over them: the coordinator reads the schedule, which is where
         # a name the user set for scheduling would live. The bundle
         # fills the gaps rather than winning them.
-        stored = getattr(
-            self._config_entry.runtime_data, "prime_room_names", None
-        )
+        stored = self._config_entry.runtime_data.prime_room_names
         if isinstance(stored, dict):
             for rid, name in stored.items():
                 if name and str(rid) not in names:
@@ -847,7 +839,7 @@ class PrimeScheduleCalendar(IRobotEntity, CalendarEntity):
         region id repeats across them, and a schedule says which map it
         cleans. The schedule coordinator's names win, as they do above."""
         data = self._config_entry.runtime_data
-        coordinator = getattr(data, "prime_schedule_coordinator", None)
+        coordinator = data.prime_schedule_coordinator
         by_schedule = getattr(coordinator, "room_names_by_map", None)
         found = {
             f"{map_id}/{rid}": name
@@ -863,9 +855,7 @@ class PrimeScheduleCalendar(IRobotEntity, CalendarEntity):
         commands of the stored schedules, else as the maps were read."""
         from .prime_schedule_services import _regions_of, command_map  # noqa: PLC0415
 
-        coordinator = getattr(
-            self._config_entry.runtime_data, "prime_schedule_coordinator", None
-        )
+        coordinator = self._config_entry.runtime_data.prime_schedule_coordinator
         stored: dict[tuple[str | None, str], Any] = {}
         for _cid, schedules in getattr(coordinator, "data", None) or []:
             for schedule in schedules:
@@ -894,9 +884,7 @@ class PrimeScheduleCalendar(IRobotEntity, CalendarEntity):
         """The names of a schedule's regions, on the map it cleans."""
         from .prime_schedule_services import command_map  # noqa: PLC0415
 
-        coordinator = getattr(
-            self._config_entry.runtime_data, "prime_schedule_coordinator", None
-        )
+        coordinator = self._config_entry.runtime_data.prime_schedule_coordinator
         on_map = next(
             (
                 found
@@ -988,9 +976,7 @@ class PrimeScheduleCalendar(IRobotEntity, CalendarEntity):
         is list[dict], and reading attributes off those raw dicts is a
         mistake this project has now made in four separate places.
         """
-        coordinator = getattr(
-            self._config_entry.runtime_data, "prime_schedule_coordinator", None
-        )
+        coordinator = self._config_entry.runtime_data.prime_schedule_coordinator
         if coordinator is None or not coordinator.data:
             return []
         # Without another robot's schedules (decided 8.12.): they are
@@ -1001,7 +987,7 @@ class PrimeScheduleCalendar(IRobotEntity, CalendarEntity):
                 for _container_id, container in coordinator.data
                 for schedule in container
             ],
-            getattr(self._config_entry.runtime_data, "blid", None),
+            self._config_entry.runtime_data.blid,
         )
         return parse_prime_schedule_occurrences(schedules, start, end)
 
@@ -1060,9 +1046,7 @@ class PrimeScheduleCalendar(IRobotEntity, CalendarEntity):
         """
         start, end = occurrence[0], occurrence[1]
         region_ids = occurrence[2] if len(occurrence) > 2 else None
-        estimates = getattr(
-            self._config_entry.runtime_data, "prime_time_estimates", None
-        )
+        estimates = self._config_entry.runtime_data.prime_time_estimates
         # Checked by SHAPE, not for None. runtime_data is a MagicMock
         # under test and something unexpected in the field, and either
         # sails past `is None` and then fails on arithmetic. What this
@@ -1402,9 +1386,7 @@ class PrimeScheduleCalendar(IRobotEntity, CalendarEntity):
         None tells the service to leave the field alone, which is what an
         edit that never mentioned recurrence should do.
         """
-        coordinator = getattr(
-            self._config_entry.runtime_data, "prime_schedule_coordinator", None
-        )
+        coordinator = self._config_entry.runtime_data.prime_schedule_coordinator
         for _container_id, container in getattr(coordinator, "data", None) or []:
             for schedule in container or []:
                 if getattr(schedule, "schedule_id", None) != uid:
@@ -1447,9 +1429,7 @@ class PrimeScheduleCalendar(IRobotEntity, CalendarEntity):
         return frequency
 
     def _room_names(self) -> dict[str, str]:
-        coordinator = getattr(
-            self._config_entry.runtime_data, "prime_schedule_coordinator", None
-        )
+        coordinator = self._config_entry.runtime_data.prime_schedule_coordinator
         names = getattr(coordinator, "room_names", None)
         merged: dict[str, str] = dict(names) if isinstance(names, dict) else {}
 
@@ -1466,9 +1446,7 @@ class PrimeScheduleCalendar(IRobotEntity, CalendarEntity):
         # the map versions and zones from the bundle's `cleanZones`
         # layer. Rooms win a name collision, because a room is what a
         # schedule targets natively.
-        both = getattr(
-            self._config_entry.runtime_data, "prime_room_names", None
-        )
+        both = self._config_entry.runtime_data.prime_room_names
         if isinstance(both, dict):
             merged = {**both, **merged}
 
@@ -1515,9 +1493,7 @@ class PrimeScheduleCalendar(IRobotEntity, CalendarEntity):
         estimated window standing, because ending an event on a phase we
         do not understand would be worse than ending it late.
         """
-        coordinator = getattr(
-            self._config_entry.runtime_data, "prime_status_coordinator", None
-        )
+        coordinator = self._config_entry.runtime_data.prime_status_coordinator
         raw = (coordinator.data or {}).get("ro-currentstate") if coordinator else None
         if raw is None:
             return False
@@ -1651,7 +1627,7 @@ async def async_setup_entry(
             PrimeScheduleCalendar(data.blid, config_entry)
             if prime else RoombaScheduleCalendar(data.roomba, data.blid, config_entry)
         )
-    if getattr(data, "maintenance", None) is not None and config_entry.options.get(
+    if data.maintenance is not None and config_entry.options.get(
         CONF_MAINTENANCE_CALENDAR, DEFAULT_MAINTENANCE_CALENDAR
     ):
         entities.append(RoombaMaintenanceCalendar(
@@ -1692,7 +1668,7 @@ class RoombaMaintenanceCalendar(MaintenanceWording, IRobotEntity, CalendarEntity
         return False
 
     def _events(self) -> list[CalendarEvent]:
-        tracker = getattr(self._config_entry.runtime_data, "maintenance", None)
+        tracker = self._config_entry.runtime_data.maintenance
         events: list[CalendarEvent] = []
         for item in tracker.items if tracker is not None else []:
             due = dt_util.parse_datetime(item.due) if item.due else None

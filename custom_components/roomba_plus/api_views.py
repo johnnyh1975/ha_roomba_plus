@@ -49,7 +49,7 @@ from .mission_store import room_coverage
 from .models import ConnectionType, prime_names_for_history
 from .room_cleaning import region_names_across_maps
 from .prime_parts import prime_parts_due
-from .reported_state import roomba_reported_state
+from .reported_state import loaded_data, roomba_reported_state
 from .schedules import SchedulesNotLoaded, schedules_payload
 
 if TYPE_CHECKING:
@@ -444,7 +444,7 @@ class MissionHistoryView(RoombaPlusView):
 
             # L5: per-room relative dirtiness from RobotProfileStore
             _room_dirt_relative: dict[str, float] | None = None
-            _rps = getattr(data, "robot_profile_store", None)
+            _rps = data.robot_profile_store
             if _rps is not None:
                 _room_dirt_relative = _rps.room_dirt.relative(
                     data.cloud_coordinator.active_pmap_id
@@ -528,7 +528,7 @@ class MissionHistoryView(RoombaPlusView):
             # ones. `x_umf`/`y_umf` carry the original either way.
             for hazard in hazards:
                 hazard.setdefault("space", "pose")
-            aligner = getattr(data, "umf_aligner", None)
+            aligner = data.umf_aligner
             aligned = bool(aligner is not None and aligner.aligned)
             import math
 
@@ -696,7 +696,7 @@ class MissionHistoryView(RoombaPlusView):
         _add_rooms_left_out(data, records)
 
         # v2.3.0 — inject alignment_confidence for cloud-source records
-        aligner = getattr(data, "umf_aligner", None)
+        aligner = data.umf_aligner
         if aligner and aligner.aligned:
             conf = round(aligner.confidence, 2)
             for r in records:
@@ -795,7 +795,7 @@ class MissionPathView(RoombaPlusView):
             return self.json_message("Integration initialising", status_code=503)
 
         data: RoombaData = entry.runtime_data
-        archive = getattr(data, "mission_archive", None)
+        archive = data.mission_archive
         # PRIME (4.6.0, A4): no Classic archive, but the mission store
         # keeps each mission's room visits from its timeline
         # (prime_mission_sync), for the last MissionStore.MAX_RECORDS
@@ -813,7 +813,7 @@ class MissionPathView(RoombaPlusView):
         except ValueError:
             return self.json_message("Invalid mission number", status_code=400)
 
-        prime_archive = getattr(data, "prime_mission_archive", None) if prime_store is not None else None
+        prime_archive = data.prime_mission_archive if prime_store is not None else None
         if archive is not None:
             record = archive.find_by_nMssn(n_mssn_int)
         elif prime_archive is not None and (found := prime_archive.find_by_nMssn(n_mssn_int)):
@@ -1023,7 +1023,7 @@ class HouseholdSummaryView(RoombaPlusView):
         for entry in entries:
             if not hasattr(entry, "runtime_data") or entry.runtime_data is None:
                 continue
-            data = entry.runtime_data
+            data: RoombaData = entry.runtime_data
             if data.mission_store is None:
                 continue
 
@@ -1035,7 +1035,7 @@ class HouseholdSummaryView(RoombaPlusView):
             area: float | None = sum(area_vals) if area_vals else None
             comp_pct   = round(100 * completed / missions, 1) if missions else 0.0
 
-            floor_label = getattr(data, "floor_label", "") or ""
+            floor_label = data.floor_label or ""
 
             # v3.4.3 FLEET-1 — per-robot health rollup. Reuses already-
             # computed/cached signals living directly on RoombaData/
@@ -1051,7 +1051,7 @@ class HouseholdSummaryView(RoombaPlusView):
 
             maintenance_due = False
             maintenance_level = None
-            tracker = getattr(data, "maintenance", None)
+            tracker = data.maintenance
             if tracker is not None:
                 # ONE CALCULATION (4.5.0): the entries the status sensor,
                 # the list and GET /maintenance show. "Due" here stays
@@ -1164,8 +1164,8 @@ class MaintenanceView(RoombaPlusView):
         entry = hass.config_entries.async_get_entry(entry_id)
         if entry is None or entry.domain != DOMAIN:
             return self.json_message("Entry not found", status_code=404)
-        data = getattr(entry, "runtime_data", None)
-        tracker = getattr(data, "maintenance", None)
+        data = loaded_data(entry)
+        tracker = data.maintenance if data is not None else None
         if tracker is None:
             return self.json_message("Integration initialising", status_code=503)
         return self.json({
@@ -1193,7 +1193,7 @@ class SchedulesView(RoombaPlusView):
         entry = hass.config_entries.async_get_entry(entry_id)
         if entry is None or entry.domain != DOMAIN:
             return self.json_message("Entry not found", status_code=404)
-        if getattr(entry, "runtime_data", None) is None:
+        if loaded_data(entry) is None:
             return self.json_message("Integration initialising", status_code=503)
         try:
             return self.json(schedules_payload(hass, entry))

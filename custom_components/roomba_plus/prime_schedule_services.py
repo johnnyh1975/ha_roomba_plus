@@ -44,7 +44,7 @@ from homeassistant.helpers import config_validation as cv, entity_registry as er
 
 from .service_guard import ONE_ROBOT, register as register_guarded
 from .const import DOMAIN
-from .models import ConnectionType
+from .models import ConnectionType, RoombaConfigEntry
 from .prime_schedule_switch import (
     _container_lock,
     async_read_schedule_containers,
@@ -140,9 +140,7 @@ def _prime_entry_for(hass: HomeAssistant, entity_id: str) -> Any:
     """The Prime config entry behind an entity, or a legible error."""
     config_entry, entry = entry_for(hass, entity_id)
     data = config_entry.runtime_data
-    if getattr(data, "prime_robot", None) is None or not getattr(
-        data, "prime_household_id", None
-    ):
+    if data.prime_robot is None or not data.prime_household_id:
         raise ServiceValidationError(
             f"{entity_id} is not a Prime (cloud/V4) robot — these services "
             "manage iRobot cloud schedules and need one", translation_domain=DOMAIN, translation_key="not_a_prime_robot", translation_placeholders={"entity_id": str(entity_id)}
@@ -150,7 +148,7 @@ def _prime_entry_for(hass: HomeAssistant, entity_id: str) -> Any:
     return config_entry, entry
 
 
-def entry_for(hass: HomeAssistant, entity_id: str) -> Any:
+def entry_for(hass: HomeAssistant, entity_id: str) -> tuple[RoombaConfigEntry, er.RegistryEntry]:
     """The Roomba+ config entry behind an entity, or a legible error."""
     registry = er.async_get(hass)
     entry = registry.async_get(entity_id)
@@ -197,7 +195,7 @@ def command_map(command: Any) -> str | None:
 
 
 def _resolve_rooms(
-    config_entry: Any, rooms: list[str], containers: list[Any],
+    config_entry: RoombaConfigEntry, rooms: list[str], containers: list[Any],
     own: list[Any] | None = None, *, typed_by_own: bool = True,
 ) -> tuple[list[dict[str, Any]], str | None]:
     """Room names or ids → (region entries, the map the ids name).
@@ -237,9 +235,7 @@ def _resolve_rooms(
     "Kitchen" into zone 3. Zone names are those GET /schedules shows;
     a room of the same name wins.
     """
-    coordinator = getattr(
-        config_entry.runtime_data, "prime_schedule_coordinator", None
-    )
+    coordinator = config_entry.runtime_data.prime_schedule_coordinator
     room_names: dict[str, str] = dict(getattr(coordinator, "room_names", None) or {})
     by_name = {name.strip().casefold(): rid for rid, name in room_names.items()}
     zone_by_name = {
@@ -517,11 +513,9 @@ def _reshaped_options(template_options: Any, call_data: dict[str, Any], containe
     return replace(template_options, **changes)
 
 
-async def _refresh(config_entry: Any) -> None:
+async def _refresh(config_entry: RoombaConfigEntry) -> None:
     """The user sees the result now, not at the next 15-minute tick."""
-    coordinator = getattr(
-        config_entry.runtime_data, "prime_schedule_coordinator", None
-    )
+    coordinator = config_entry.runtime_data.prime_schedule_coordinator
     if coordinator is not None:
         await coordinator.async_request_refresh()
 
@@ -536,7 +530,7 @@ async def _read_containers_or_error(config_entry: Any) -> list[Any]:
 
 
 async def _async_create_from_template(
-    config_entry: Any, call_data: dict[str, Any], default_name: str,
+    config_entry: RoombaConfigEntry, call_data: dict[str, Any], default_name: str,
     *, refresh: bool = True,
 ) -> Any:
     """Create a schedule derived from the household's first existing one.
@@ -548,7 +542,7 @@ async def _async_create_from_template(
     """
     data = config_entry.runtime_data
     containers = await _read_containers_or_error(config_entry)
-    templates = schedule_templates(containers, getattr(data, "blid", None))
+    templates = schedule_templates(containers, data.blid)
     if not templates:
         raise ServiceValidationError(
             "This household has no existing schedule to derive from — "
@@ -584,7 +578,7 @@ async def _async_create_from_template(
     return response
 
 
-async def _read_back(config_entry: Any) -> list[Any] | None:
+async def _read_back(config_entry: RoombaConfigEntry) -> list[Any] | None:
     """The schedules after a write, read again (4.9.0, Card I29).
 
     Handed to the coordinator as they are, so the switches and the
@@ -593,19 +587,19 @@ async def _read_back(config_entry: Any) -> list[Any] | None:
     next cycle.
     """
     containers = await async_read_schedule_containers(config_entry)
-    coordinator = getattr(config_entry.runtime_data, "prime_schedule_coordinator", None)
+    coordinator = config_entry.runtime_data.prime_schedule_coordinator
     if coordinator is not None and containers is not None:
         coordinator.async_set_updated_data(containers)
     return containers
 
 
 def _as_stored(
-    hass: HomeAssistant, config_entry: Any, schedule: Any, *, confirmed: bool
+    hass: HomeAssistant, config_entry: RoombaConfigEntry, schedule: Any, *, confirmed: bool
 ) -> dict[str, Any]:
     """A schedule as GET /schedules shows it, and whether it was read
     back (`confirmed`) or is the one sent because the read failed."""
     data = config_entry.runtime_data
-    coordinator = getattr(data, "prime_schedule_coordinator", None)
+    coordinator = data.prime_schedule_coordinator
     room_names = dict(getattr(coordinator, "room_names", None) or {})
     switch = er.async_get(hass).async_get_entity_id(
         "switch", DOMAIN, f"{data.blid}_schedule_{schedule.schedule_id}"
@@ -777,7 +771,7 @@ def _days_for_update(
 
 async def async_update_schedule_from_calendar(
     hass: HomeAssistant,
-    config_entry: Any,
+    config_entry: RoombaConfigEntry,
     schedule_id: str,
     *,
     name: str | None,
@@ -874,7 +868,7 @@ async def async_update_schedule_from_calendar(
             "That schedule no longer exists on the robot -- it may have been "
             "deleted in the iRobot app. Reload the integration to catch up.", translation_domain=DOMAIN, translation_key="schedule_gone"
         )
-    _refuse_another_robots(containers, schedule_id, getattr(config_entry.runtime_data, "blid", None))
+    _refuse_another_robots(containers, schedule_id, config_entry.runtime_data.blid)
 
     async with _container_lock(config_entry.entry_id, container_id):
         # RE-READ INSIDE THE LOCK. update_schedules() replaces the whole
@@ -940,7 +934,7 @@ async def async_update_schedule_from_calendar(
 
 
 async def async_delete_schedule_by_id(
-    hass: HomeAssistant, config_entry: Any, schedule_id: str
+    hass: HomeAssistant, config_entry: RoombaConfigEntry, schedule_id: str
 ) -> None:
     """Deletes a schedule by its id, for the calendar's delete action.
 
@@ -963,7 +957,7 @@ async def async_delete_schedule_by_id(
         raise ServiceValidationError(
             f"Schedule {schedule_id} no longer exists on the robot", translation_domain=DOMAIN, translation_key="schedule_id_gone", translation_placeholders={"schedule_id": str(schedule_id)}
         )
-    _refuse_another_robots(containers, schedule_id, getattr(data, "blid", None))
+    _refuse_another_robots(containers, schedule_id, data.blid)
 
     async with _container_lock(config_entry.entry_id, container_id):
         containers = await _read_containers_or_error(config_entry)
@@ -1021,7 +1015,7 @@ async def _async_update(hass: HomeAssistant, call: ServiceCall) -> dict[str, Any
         raise ServiceValidationError(
             f"Schedule {schedule_id} no longer exists on the robot", translation_domain=DOMAIN, translation_key="schedule_id_gone", translation_placeholders={"schedule_id": str(schedule_id)}
         )
-    _refuse_another_robots(containers, schedule_id, getattr(data, "blid", None))
+    _refuse_another_robots(containers, schedule_id, data.blid)
 
     async with _container_lock(config_entry.entry_id, container_id):
         containers = await _read_containers_or_error(config_entry)
@@ -1074,7 +1068,7 @@ async def _async_delete(hass: HomeAssistant, call: ServiceCall) -> dict[str, Any
             f"Schedule {schedule_id} no longer exists on the robot", translation_domain=DOMAIN, translation_key="schedule_id_gone", translation_placeholders={"schedule_id": str(schedule_id)}
         )
     container_id, _schedules = target
-    _refuse_another_robots(containers, schedule_id, getattr(data, "blid", None))
+    _refuse_another_robots(containers, schedule_id, data.blid)
 
     async with _container_lock(config_entry.entry_id, container_id):
         # CHANGED ON INTEGRATION: the sole-occupant decision is made from

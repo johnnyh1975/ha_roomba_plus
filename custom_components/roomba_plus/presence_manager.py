@@ -62,9 +62,10 @@ from .const import (
 from .robot_log import robot_logger
 from .prime_rest import prime_rest
 from . import schedule_ownership as _ownership
+from .reported_state import loaded_data
 
 if TYPE_CHECKING:
-    from .models import RoombaConfigEntry
+    from .models import RoombaConfigEntry, RoombaData
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -249,7 +250,8 @@ class PresenceManager:
 
         # A CLASSIC ROBOT SAYS WHEN IT IS BACK, so a change it missed is
         # applied then rather than at the next timed attempt.
-        roomba = getattr(getattr(self._entry, "runtime_data", None), "roomba", None)
+        data = loaded_data(self._entry)
+        roomba = data.roomba if data is not None else None
         register = getattr(roomba, "register_on_connection_state_callback", None)
         if callable(register):
             self._cancel_listeners.append(register(self._on_connection_state))
@@ -549,7 +551,7 @@ class PresenceManager:
         honest -- they are -- but it is not what Classic does.
         """
         data = self._entry.runtime_data
-        if getattr(data, "prime_robot", None) is None:
+        if data.prime_robot is None:
             await self._set_sched_hold(paused)
             self._robot_reached()
             return
@@ -594,7 +596,7 @@ class PresenceManager:
             # with the templates, GET /schedules and the schedule actions.
             owner = _ownership.schedule_owner(
                 [s for _cid, items in containers for s in items or []],
-                getattr(data, "blid", None),
+                data.blid,
             )
             # AND SHOWN AT ONCE (4.9.1, @tmendo): the next clean, the
             # calendar and GET /schedules read the coordinator, which had
@@ -609,7 +611,7 @@ class PresenceManager:
                     if written is not None:
                         stored[container_id] = written
             finally:
-                coordinator = getattr(data, "prime_schedule_coordinator", None)
+                coordinator = data.prime_schedule_coordinator
                 if coordinator is not None and stored != dict(containers):
                     coordinator.async_set_updated_data(list(stored.items()))
             if not paused:
@@ -626,7 +628,7 @@ class PresenceManager:
         self._robot_reached()
 
     async def _pause_container(
-        self, data: Any, container_id: str, schedules: list[Any], paused: bool,
+        self, data: RoombaData, container_id: str, schedules: list[Any], paused: bool,
         owner: Callable[[Any], str | None] | None = None,
     ) -> list[Any] | None:
         """One container with its schedules switched off or back on: what

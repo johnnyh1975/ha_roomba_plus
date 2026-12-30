@@ -207,8 +207,8 @@ class TestTheChargingRate:
 
 
 def test_the_level_of_a_robot_without_a_clock_is_unknown():
-    assert be.estimated_level(SimpleNamespace(), 0.0, 1.0) is None
-    assert be.estimated_level(SimpleNamespace(battery_clock=be.BatteryClock()), 0.0, 1.0) is None
+    assert be.estimated_level(runtime_data(), 0.0, 1.0) is None
+    assert be.estimated_level(runtime_data(battery_clock=be.BatteryClock()), 0.0, 1.0) is None
 
 
 # ── Properties (Hypothesis; "ci" 200 examples, "nightly" 20 000) ────────

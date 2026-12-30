@@ -36,7 +36,7 @@ def _entry(hass):
     robot = MagicMock()
     robot.get_map_geojson_link = AsyncMock(return_value={"map_url": "https://x"})
     robot.download_map_bundle = AsyncMock(return_value=b"tgz")
-    runtime = SimpleNamespace(
+    runtime = runtime_data(
         prime_robot=robot, prime_rest=robot,
         prime_room_names={},
         prime_room_map_ids={},

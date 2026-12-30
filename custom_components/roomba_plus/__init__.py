@@ -180,7 +180,7 @@ from .prime_coordinator import (
     note_prime_firmware,
 )
 from . import capabilities, cloud_errors, cloud_map_store, local_password, log_ring, mission_recorder, mqtt_session
-from .reported_state import roomba_reported_state  # re-exported, see the module
+from .reported_state import loaded_data, roomba_reported_state
 from .cloud_account import async_acquire, async_release
 from .robot_log import robot_logger
 
@@ -1367,7 +1367,7 @@ async def _phase_finalize(ctx: _SetupContext) -> None:
     config_entry.runtime_data.loaded_platforms = list(platforms)
     await async_setup_care_guides(hass)
     await _async_setup_map_fonts(hass)
-    _path_turn = getattr(config_entry.runtime_data, "path_turn", None)
+    _path_turn = config_entry.runtime_data.path_turn
     if _live_position is not None and isinstance(_path_turn, PathTurnLearner):
         # The turns this robot's path showed per map (4.5.0b3), before
         # the map entity draws the first requested position.
@@ -1498,7 +1498,7 @@ def _attach_maintenance(hass: HomeAssistant, config_entry: RoombaConfigEntry) ->
 
 
 def _start_maintenance(config_entry: RoombaConfigEntry) -> None:
-    tracker = getattr(config_entry.runtime_data, "maintenance", None)
+    tracker = config_entry.runtime_data.maintenance
     if tracker is None:
         return
     from .repairs import async_remove_maintenance_due_issue  # noqa: PLC0415
@@ -1561,7 +1561,8 @@ def _platforms_to_unload(
     appeared, and only a restart helped (@ScenicSystemsLLC, 4.2.17).
     `from_options` is the fallback for an entry set up before this was
     recorded."""
-    loaded = getattr(getattr(config_entry, "runtime_data", None), "loaded_platforms", None)
+    data = loaded_data(config_entry)
+    loaded = data.loaded_platforms if data is not None else None
     if isinstance(loaded, list) and loaded:
         return list(loaded)
     return from_options
@@ -2736,7 +2737,7 @@ async def async_unload_entry(
         # Classic has done this since v3.3.0, found in its own bug hunt.
         # The Prime path was written later and did not inherit it: the
         # short CLOUD_ONLY branch returns before that code is reached.
-        path_turn = getattr(config_entry.runtime_data, "path_turn", None)
+        path_turn = config_entry.runtime_data.path_turn
         if isinstance(path_turn, PathTurnLearner):
             try:
                 await path_turn.async_flush()
@@ -2797,7 +2798,7 @@ async def async_unload_entry(
                 await mts.async_save(hass, config_entry.entry_id)
             except Exception:  # noqa: BLE001 — unload must never fail on this
                 _LOGGER.debug("MTS unload flush failed", exc_info=True)
-        path_turn = getattr(config_entry.runtime_data, "path_turn", None)
+        path_turn = config_entry.runtime_data.path_turn
         if isinstance(path_turn, PathTurnLearner):
             try:
                 await path_turn.async_flush()
@@ -2927,7 +2928,8 @@ async def _async_reload_on_options_change(
     # NO RELOAD, BUT A RE-RENDER. Options read live -- the pets option,
     # the maintenance thresholds -- change what the sensors show, and
     # nothing else tells them before the robot's next message.
-    blid = getattr(getattr(config_entry, "runtime_data", None), "blid", None)
+    data = loaded_data(config_entry)
+    blid = data.blid if data is not None else None
     if isinstance(blid, str):
         async_dispatcher_send(hass, maintenance_changed_signal(blid))
         # The cleaning map (4.4.1): rotation, size and scale move it and
@@ -3070,9 +3072,8 @@ async def async_remove_config_entry_device(
     device is refused; any other device of the entry -- a replaced robot, an
     identifier from an older release -- is stale and may go.
     """
-    blid = config_entry.data.get(CONF_BLID) or getattr(
-        getattr(config_entry, "runtime_data", None), "blid", None
-    )
+    data = loaded_data(config_entry)
+    blid = config_entry.data.get(CONF_BLID) or (data.blid if data is not None else None)
     if not blid:
         return True  # no current robot to protect
     return (DOMAIN, f"roomba_plus_{blid}") not in device_entry.identifiers

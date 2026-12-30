@@ -62,6 +62,7 @@ DELIBERATE: dict[str, dict[str, str]] = {
         # Card I32: the wetness levels of a Prime run, from the thing
         # shadow. A Classic robot's pad wetness stays as it was; the
         # function is Prime's alone and says nothing on Classic.
+        "getattr": "Prime only: a Classic robot has no ppWetLvl to read here",
         "get": "Prime only: a Classic robot has no ppWetLvl to read here",
         "isinstance": "Prime only: a Classic robot has no ppWetLvl to read here",
     },

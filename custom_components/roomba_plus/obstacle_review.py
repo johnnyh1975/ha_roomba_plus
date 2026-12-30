@@ -47,6 +47,7 @@ from .reported_state import roomba_reported_state
 
 if TYPE_CHECKING:
     from .mission_store import MissionStore
+    from .models import RoombaConfigEntry
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -122,7 +123,7 @@ def _as_mission_number(value: Any) -> int | None:
 class ObstacleReviewChecker:
     """Fetches the review after each mission end of one Classic entry."""
 
-    def __init__(self, hass: HomeAssistant, config_entry: Any) -> None:
+    def __init__(self, hass: HomeAssistant, config_entry: RoombaConfigEntry) -> None:
         self._hass = hass
         self._entry = config_entry
         self.latest: dict[str, Any] | None = None
@@ -202,12 +203,12 @@ class ObstacleReviewChecker:
         mission's number -- the one the start event names too.
         """
         runtime = self._entry.runtime_data
-        store: MissionStore | None = getattr(runtime, "mission_store", None)
+        store: MissionStore | None = runtime.mission_store
         record = store.find_by_id(mission_id) if store is not None and mission_id else None
         number = _as_mission_number(record.number if record is not None else None)
         if number is not None:
             return number
-        reported = roomba_reported_state(getattr(runtime, "roomba", None))
+        reported = roomba_reported_state(runtime.roomba)
         status = reported.get("cleanMissionStatus") if isinstance(reported, dict) else None
         return _as_mission_number(status.get("nMssn") if isinstance(status, dict) else None)
 
@@ -225,8 +226,8 @@ class ObstacleReviewChecker:
         surfaces as "Task exception was never retrieved"."""
         if number != self._mission or self._settled:
             return
-        cloud = getattr(self._entry.runtime_data, "cloud_coordinator", None)
-        blid = getattr(self._entry.runtime_data, "blid", None)
+        cloud = self._entry.runtime_data.cloud_coordinator
+        blid = self._entry.runtime_data.blid
         try:
             api = cloud.api if cloud is not None else None
             if api is None or not blid:
@@ -259,7 +260,7 @@ class RoombaObstacleReviewSensor(IRobotEntity, RestoreSensor):
     _attr_options = STATES
 
     def __init__(
-        self, roomba: Any, blid: str, config_entry: Any, checker: ObstacleReviewChecker
+        self, roomba: Any, blid: str, config_entry: RoombaConfigEntry, checker: ObstacleReviewChecker
     ) -> None:
         super().__init__(roomba, blid, config_entry)
         self._checker = checker

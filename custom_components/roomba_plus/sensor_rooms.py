@@ -39,6 +39,7 @@ from .entity import IRobotEntity
 from .position_room import PositionRoomTracker
 from .prime_room_map import SIGNAL_PRIME_ROOM_NAMES
 from .models import RoombaConfigEntry, prime_names_for_history, prime_rooms_gone
+from .reported_state import roomba_reported_state
 from .robot_profile_store import RobotProfileStore
 from .prime_coordinator import prime_current_state, prime_last_command
 from .room_times import (
@@ -54,6 +55,7 @@ from .room_cleaning import region_maps_for, regions_by_pmap_for
 
 if TYPE_CHECKING:
     from .mission_store import MissionStore
+    from .models import RoombaData
 
 _LOGGER = logging.getLogger("custom_components.roomba_plus.sensor")
 
@@ -87,7 +89,7 @@ class RoombaEdgeCoverageSensor(IRobotEntity, SensorEntity):
     _attr_native_unit_of_measurement = None
     _attr_suggested_display_precision = 3
 
-    def __init__(self, roomba: Any, blid: str, config_entry: Any) -> None:
+    def __init__(self, roomba: Any, blid: str, config_entry: RoombaConfigEntry) -> None:
         super().__init__(roomba, blid, config_entry)
         self._attr_unique_id = f"{self.robot_unique_id}_recent_edge_coverage_ratio"
 
@@ -109,7 +111,7 @@ class RoombaEdgeCoverageSensor(IRobotEntity, SensorEntity):
             "edge_depth_mm": 300,
         }
         # L6 (v2.6.0): ratio vs personal baseline (1.0 = on-par; <1 = below norm)
-        rps = getattr(self._config_entry.runtime_data, "robot_profile_store", None)
+        rps = self._config_entry.runtime_data.robot_profile_store
         if rps is not None:
             current = self.native_value
             ratio = rps.coverage_ratio(current if isinstance(current, float) else None)
@@ -146,7 +148,7 @@ def _mission_elapsed_wall_sec(status: dict[str, Any] | None) -> float | None:
     return elapsed if 0 <= elapsed < 86400 else None
 
 
-def _get_planned_room_order(data: Any) -> list[str]:
+def _get_planned_room_order(data: RoombaData) -> list[str]:
     """Resolve planned_room_order from lastCommand.regions in MQTT state.
 
     MP1 helper — reads the live MQTT state so planned order is available
@@ -166,7 +168,7 @@ def _get_planned_room_order(data: Any) -> list[str]:
         active_pmap_id returning None, making cc.regions return [].
     Either path previously caused all tracker values to flip to unknown.
     """
-    cc = getattr(data, "cloud_coordinator", None)
+    cc = data.cloud_coordinator
     if cc is None:
         # A PRIME ROBOT HAS NO CLOUD COORDINATOR, AND ITS PLAN IS IN THE
         # TIMER STORE (#280, @LasseBSJ). The plan is written there at the
@@ -181,12 +183,12 @@ def _get_planned_room_order(data: Any) -> list[str]:
         # collects the rooms the timeline names (`rooms_from_positions`);
         # that is a record, not a forecast, and read as a plan it would
         # leave only the current room to count down.
-        mts = getattr(data, "mission_timer_store", None)
+        mts = data.mission_timer_store
         if mts is None or getattr(mts, "rooms_from_positions", False) is True:
             return []
         planned = getattr(mts, "planned_rooms", None)
         return [str(n) for n in planned] if isinstance(planned, list) else []
-    reported = data.roomba.master_state.get("state", {}).get("reported", {})
+    reported = roomba_reported_state(data.roomba)
     last_cmd = reported.get("lastCommand", {})
 
     from .mission_store import MissionStore as _MS
@@ -195,11 +197,11 @@ def _get_planned_room_order(data: Any) -> list[str]:
         _MS.extract_rid(r)
         for r in mission_command_regions(
             reported.get("cleanMissionStatus"), last_cmd,
-            getattr(data, "mission_command", None),
+            data.mission_command,
         )
         if _MS.extract_rid(r)
     ]
-    mts = getattr(data, "mission_timer_store", None)
+    mts = data.mission_timer_store
     if not region_ids:
         # lastCommand.regions temporarily empty — fall back to MTS snapshot.
         _LOGGER.debug(
@@ -229,13 +231,13 @@ def _get_planned_room_order(data: Any) -> list[str]:
     # number. CommandRegionNames looks up a zone among zones and a room
     # among rooms, on the command's map first; the planned order and the
     # mission's names now come from the same lookup.
-    _command = mission_command(last_cmd, getattr(data, "mission_command", None))
+    _command = mission_command(last_cmd, data.mission_command)
     _pmap = _command.get("pmap_id") if isinstance(_command, dict) else None
     _lookup = CommandRegionNames(cc, str(_pmap) if _pmap else last_cmd.get("pmap_id"))
     _regions = [
         r for r in mission_command_regions(
             reported.get("cleanMissionStatus"), last_cmd,
-            getattr(data, "mission_command", None),
+            data.mission_command,
         )
         if _MS.extract_rid(r)
     ]
@@ -268,7 +270,7 @@ def _get_planned_room_order(data: Any) -> list[str]:
 
 
 def _prime_room_time_estimates(
-    config_entry: Any, planned_order: list[str]
+    config_entry: RoombaConfigEntry, planned_order: list[str]
 ) -> list[int | None]:
     """Per-room estimates in seconds, from the Prime time-estimates call.
 
@@ -283,7 +285,7 @@ def _prime_room_time_estimates(
     right outcome. A percentage built on half the rooms would be
     confidently wrong.
     """
-    estimates = getattr(config_entry.runtime_data, "prime_time_estimates", None)
+    estimates = config_entry.runtime_data.prime_time_estimates
     if not isinstance(getattr(estimates, "by_region", None), dict):
         # NO CLOUD ESTIMATES IS THE CASE OUR OWN MEASUREMENTS EXIST FOR.
         #
@@ -310,9 +312,7 @@ def _prime_room_time_estimates(
             for room_name in planned_order
         ]
 
-    coordinator = getattr(
-        config_entry.runtime_data, "prime_schedule_coordinator", None
-    )
+    coordinator = config_entry.runtime_data.prime_schedule_coordinator
     # REGION IDS FIRST, NAMES ONLY AS A FALLBACK.
     #
     # The estimates are indexed by region id and so are the schedules --
@@ -354,13 +354,13 @@ def _prime_room_time_estimates(
     return out
 
 
-def _profile_cache(config_entry: Any) -> dict[str, float]:
-    profile = getattr(config_entry.runtime_data, "robot_profile_store", None)
+def _profile_cache(config_entry: RoombaConfigEntry) -> dict[str, float]:
+    profile = config_entry.runtime_data.robot_profile_store
     cache = getattr(profile, "room_estimate_cache", None)
     return cache if isinstance(cache, dict) else {}
 
 
-def _prime_command_params(config_entry: Any) -> dict[str, dict[str, Any]]:
+def _prime_command_params(config_entry: RoombaConfigEntry) -> dict[str, dict[str, Any]]:
     """The cleaning parameters of each room in the robot's last command.
 
     A Prime command carries them per region: `{"region_id": "14",
@@ -426,7 +426,7 @@ def _estimate_cache_key(region_id: str, params: dict[str, Any] | None) -> str:
     return f"{region_id}|" + ",".join(f"{k}={v}" for k, v in items)
 
 
-def remember_confident_estimates(config_entry: Any) -> int:
+def remember_confident_estimates(config_entry: RoombaConfigEntry) -> int:
     """Store every confident estimate the cloud currently offers.
 
     WHY KEEP THEM AT ALL: the response is fetched once at setup and held
@@ -436,9 +436,9 @@ def remember_confident_estimates(config_entry: Any) -> int:
 
     Returns how many were stored, for the caller to log.
     """
-    estimates = getattr(config_entry.runtime_data, "prime_time_estimates", None)
+    estimates = config_entry.runtime_data.prime_time_estimates
     by_region = getattr(estimates, "by_region", None)
-    profile = getattr(config_entry.runtime_data, "robot_profile_store", None)
+    profile = config_entry.runtime_data.robot_profile_store
     if not isinstance(by_region, dict) or profile is None:
         return 0
 
@@ -459,7 +459,7 @@ def remember_confident_estimates(config_entry: Any) -> int:
     return stored
 
 
-def cached_room_seconds(config_entry: Any, region_id: str) -> float | None:
+def cached_room_seconds(config_entry: RoombaConfigEntry, region_id: str) -> float | None:
     """The shortest remembered estimate for a room, across parameter sets.
 
     Same reasoning as `shortest_plausible_room_seconds()`: this feeds a
@@ -467,7 +467,7 @@ def cached_room_seconds(config_entry: Any, region_id: str) -> float | None:
     true at all. Which parameter set the robot will choose is not known
     in Auto mode, so the shortest remembered one is the honest floor.
     """
-    profile = getattr(config_entry.runtime_data, "robot_profile_store", None)
+    profile = config_entry.runtime_data.robot_profile_store
     cache = getattr(profile, "room_estimate_cache", None) or {}
     prefix = f"{region_id}|"
     # COUNTS ARE NOT DURATIONS. A measured entry stores how many runs it
@@ -483,7 +483,7 @@ def cached_room_seconds(config_entry: Any, region_id: str) -> float | None:
 
 
 def shortest_plausible_room_seconds(
-    config_entry: Any, planned_order: list[str]
+    config_entry: RoombaConfigEntry, planned_order: list[str]
 ) -> list[float | None]:
     """Lower-bound per-room seconds, for a GATE and nothing else.
 
@@ -512,7 +512,7 @@ def shortest_plausible_room_seconds(
     mission, which is what this replaces -- 10.7 hours on one robot,
     which no elapsed time could ever exceed.
     """
-    estimates = getattr(config_entry.runtime_data, "prime_time_estimates", None)
+    estimates = config_entry.runtime_data.prime_time_estimates
     by_region = getattr(estimates, "by_region", None)
     if not isinstance(by_region, dict) or not by_region:
         # THE SAME EARLY RETURN AS THE DISPLAY LOOKUP, eighty lines up,
@@ -532,9 +532,7 @@ def shortest_plausible_room_seconds(
             for room_name in planned_order
         ]
 
-    coordinator = getattr(
-        config_entry.runtime_data, "prime_schedule_coordinator", None
-    )
+    coordinator = config_entry.runtime_data.prime_schedule_coordinator
     room_names = getattr(coordinator, "room_names", None) or {}
     by_name = {
         str(name).lower(): str(rid)
@@ -579,7 +577,7 @@ def shortest_plausible_room_seconds(
     return out
 
 
-def why_no_room_estimates(config_entry: Any) -> str:
+def why_no_room_estimates(config_entry: RoombaConfigEntry) -> str:
     """Which of the two reasons applies, named rather than listed.
 
     The log said "Auto pass mode OR insufficient cloud confidence" and
@@ -597,18 +595,18 @@ def why_no_room_estimates(config_entry: Any) -> str:
     confidence flag, so the answer has to be worked out per generation
     rather than shared.
     """
-    cc = getattr(config_entry.runtime_data, "cloud_coordinator", None)
+    cc = config_entry.runtime_data.cloud_coordinator
 
     if cc is not None:
         data = config_entry.runtime_data
         reported = (
             data.roomba.master_state.get("state", {}).get("reported", {})
-            if getattr(data, "roomba", None) is not None else {}
+            if data.roomba is not None else {}
         )
         last_regions = [
             r for r in mission_command_regions(
                 reported.get("cleanMissionStatus"), reported.get("lastCommand"),
-                getattr(data, "mission_command", None),
+                data.mission_command,
             )
             if isinstance(r, dict) and r.get("params")
         ]
@@ -620,9 +618,7 @@ def why_no_room_estimates(config_entry: Any) -> str:
             return "no confident estimate for these rooms yet"
         return "the last command carried no regions to read a pass mode from"
 
-    estimates = getattr(
-        config_entry.runtime_data, "prime_time_estimates", None
-    )
+    estimates = config_entry.runtime_data.prime_time_estimates
     by_region = getattr(estimates, "by_region", None)
     if not isinstance(by_region, dict):
         return "no time-estimates response cached for this robot"
@@ -632,7 +628,7 @@ def why_no_room_estimates(config_entry: Any) -> str:
 
 
 def _compute_room_time_estimates(
-    config_entry: Any, planned_order: list[str]
+    config_entry: RoombaConfigEntry, planned_order: list[str]
 ) -> list[int | None]:
     """Return per-room time estimates (seconds) in planned order.
 
@@ -731,7 +727,7 @@ def _compute_room_time_estimates(
             pass_key = "one_pass_sec"
 
     # Our own measurements, and the mode they are read in (4.2.15).
-    _profile = getattr(config_entry.runtime_data, "robot_profile_store", None)
+    _profile = config_entry.runtime_data.robot_profile_store
     _cache = getattr(_profile, "room_estimate_cache", None) or {}
     _mode = current_cleaning_mode(reported)
     # Docked, a robot reports no mode; its runs are kept under what it is
@@ -804,23 +800,23 @@ def _compute_room_time_estimates(
     return result
 
 
-def whole_home_rooms(config_entry: Any) -> list[str]:
+def whole_home_rooms(config_entry: RoombaConfigEntry) -> list[str]:
     """The rooms a run that names none cleans: the active map's rooms
     (Classic, by name, as the estimates are looked up), or the Prime
     robot's rooms by region id."""
     data = config_entry.runtime_data
-    cc = getattr(data, "cloud_coordinator", None)
+    cc = data.cloud_coordinator
     if cc is not None:
         return [
             str(region["name"]) for region in (getattr(cc, "regions", None) or [])
             if isinstance(region, dict) and region.get("name")
         ]
-    coordinator = getattr(data, "prime_schedule_coordinator", None)
+    coordinator = data.prime_schedule_coordinator
     names = getattr(coordinator, "room_names", None)
     return [str(rid) for rid in names] if isinstance(names, dict) else []
 
 
-def whole_home_estimate_sec(config_entry: Any) -> float | None:
+def whole_home_estimate_sec(config_entry: RoombaConfigEntry) -> float | None:
     """What a run that names no rooms takes (4.9.0, #286).
 
     Its rooms and the fixed time per mission, where every room has a
@@ -835,7 +831,7 @@ def whole_home_estimate_sec(config_entry: Any) -> float | None:
         estimates = _compute_room_time_estimates(config_entry, rooms)
         if estimates and all(e for e in estimates):
             return float(sum(estimates)) + overhead_sec(data)  # type: ignore[arg-type]
-    profile = getattr(data, "robot_profile_store", None)
+    profile = data.robot_profile_store
     whole = getattr(profile, "whole_home_mean_sec", None)
     if isinstance(whole, (int, float)) and not isinstance(whole, bool) and whole > 0:
         return float(whole)
@@ -847,7 +843,7 @@ def whole_home_estimate_sec(config_entry: Any) -> float | None:
 
 # ── MP1 — Mission Progress sensor ─────────────────────────────────────────────
 
-def _prime_pass_settings(data: Any) -> dict[str, Any]:
+def _prime_pass_settings(data: RoombaData) -> dict[str, Any]:
     """The global two-pass settings, in the wire shape the caller reads.
 
     NOT FROM `cleanMissionStatus`. The first draft of this helper read
@@ -862,7 +858,7 @@ def _prime_pass_settings(data: Any) -> dict[str, Any]:
     Returned as wire keys rather than model attributes because the
     caller reads wire keys, and translating twice is one more place for
     the two to drift apart."""
-    coordinator = getattr(data, "prime_status_coordinator", None)
+    coordinator = data.prime_status_coordinator
     if coordinator is None or coordinator.data is None:
         return {}
     raw = coordinator.data.get("rw-settings")
@@ -878,7 +874,7 @@ def _prime_pass_settings(data: Any) -> dict[str, Any]:
     }
 
 
-def _mission_phase(data: Any) -> str:
+def _mission_phase(data: RoombaData) -> str:
     """The mission phase, from whichever tier is actually reporting one.
 
     Classic robots report it in master_state. CLOUD_ONLY/Prime entries
@@ -917,7 +913,7 @@ def _mission_phase(data: Any) -> str:
     return str(getattr(status, "phase", None) or "")
 
 
-def shown_room_index(config_entry: Any) -> int | None:
+def shown_room_index(config_entry: RoombaConfigEntry) -> int | None:
     """Which of the mission's planned rooms is shown as the current one
     (4.9.1, Card I38), None when that is not one of them.
 
@@ -925,7 +921,7 @@ def shown_room_index(config_entry: Any) -> int | None:
     behind it: where the room is an estimate, the clock moves the display
     and not the index.
     """
-    mts = getattr(config_entry.runtime_data, "mission_timer_store", None)
+    mts = config_entry.runtime_data.mission_timer_store
     rooms = getattr(mts, "planned_rooms", None)
     index = getattr(mts, "current_room_idx", None)
     if not isinstance(rooms, list) or not rooms:
@@ -936,7 +932,7 @@ def shown_room_index(config_entry: Any) -> int | None:
     return rooms.index(shown) if rooms.count(shown) == 1 else None
 
 
-def _resolve_smart_tier_room_state(config_entry: Any) -> dict[str, Any]:
+def _resolve_smart_tier_room_state(config_entry: RoombaConfigEntry) -> dict[str, Any]:
     """Resolve current_room/next_room/elapsed/estimated_remaining_min for a
     SMART-tier robot's active mission.
 
@@ -1117,7 +1113,7 @@ def _resolve_smart_tier_room_state(config_entry: Any) -> dict[str, Any]:
     # stays on display: a whole-home run has no plan to move on to. It was
     # still labelled `position`, half an hour after the last one arrived,
     # and an automation following the robot had no way to tell.
-    _tracker = getattr(data, "position_room", None)
+    _tracker = data.position_room
     _last_position = (
         _by_position
         and isinstance(_tracker, PositionRoomTracker)
@@ -1140,7 +1136,7 @@ def _resolve_smart_tier_room_state(config_entry: Any) -> dict[str, Any]:
         if not planned_order:
             whole_sec = whole_home_estimate_sec(config_entry) or 0.0
         else:
-            rps = getattr(data, "robot_profile_store", None)
+            rps = data.robot_profile_store
             whole_sec = rps.mission_duration_mean_sec if rps is not None else 0
         if whole_sec > 0:
             estimated_remaining_min = max(0, round((whole_sec - elapsed) / 60))
@@ -1228,7 +1224,7 @@ class RoombaMissionProgress(IRobotEntity, SensorEntity):
     _last_progress: int | None = None
     _last_mission_id: str | None = None
 
-    def __init__(self, roomba: Any, blid: str, config_entry: Any) -> None:
+    def __init__(self, roomba: Any, blid: str, config_entry: RoombaConfigEntry) -> None:
         super().__init__(roomba, blid, config_entry)
         self._config_entry = config_entry
         self._attr_unique_id = f"{self.robot_unique_id}_mission_progress"
@@ -1537,7 +1533,7 @@ class RoombaMissionProgress(IRobotEntity, SensorEntity):
             # returning None — previously this meant percentage/remaining
             # time stayed "Unknown" for the entire mission whenever Auto
             # mode was used, not just transiently.
-            rps = getattr(data, "robot_profile_store", None)
+            rps = data.robot_profile_store
             mean_sec = rps.mission_duration_mean_sec if rps is not None else 0
             if mean_sec > 0:
                 self._last_progress = min(99, round(elapsed / mean_sec * 100))
@@ -1614,7 +1610,7 @@ ROOM_SKIPPED = "skipped"
 ROOM_COMPLETED = "completed"
 
 
-def mission_room_states(config_entry: Any) -> list[dict[str, str]]:
+def mission_room_states(config_entry: RoombaConfigEntry) -> list[dict[str, str]]:
     """Each room of the running mission with its Matter progress state.
 
     From the same resolution `current_room` comes from
@@ -1630,7 +1626,7 @@ def mission_room_states(config_entry: Any) -> list[dict[str, str]]:
     rooms = [str(r) for r in state.get("room_sequence") or []]
     if not rooms:
         return []
-    mts = getattr(config_entry.runtime_data, "mission_timer_store", None)
+    mts = config_entry.runtime_data.mission_timer_store
     skipped = {str(r) for r in getattr(mts, "skipped_rooms", None) or []}
     current = state.get("current_room")
     here = rooms.index(current) if current in rooms else -1
@@ -1660,7 +1656,7 @@ class _RunningMissionSensor(IRobotEntity, SensorEntity):
     _live_state = True
     _key = ""
 
-    def __init__(self, roomba: Any, blid: str, config_entry: Any) -> None:
+    def __init__(self, roomba: Any, blid: str, config_entry: RoombaConfigEntry) -> None:
         super().__init__(roomba, blid, config_entry)
         self._config_entry = config_entry
         self._attr_unique_id = f"{self.robot_unique_id}_{self._key}"
@@ -1674,7 +1670,7 @@ class _RunningMissionSensor(IRobotEntity, SensorEntity):
                 datetime.timedelta(seconds=30),
             )
         )
-        coordinator = getattr(self._config_entry.runtime_data, "prime_coordinator", None)
+        coordinator = self._config_entry.runtime_data.prime_coordinator
         if coordinator is not None:
             self.async_on_remove(
                 coordinator.async_add_listener(self.async_write_ha_state)
@@ -1682,7 +1678,7 @@ class _RunningMissionSensor(IRobotEntity, SensorEntity):
         # AT ONCE ON A ROOM CHANGE (4.9.1, I39). A Classic robot's position
         # comes in no mission status message, so the room shown was up to
         # 30 s behind the one *Skip current room* takes when pressed.
-        timer_store = getattr(self._config_entry.runtime_data, "mission_timer_store", None)
+        timer_store = self._config_entry.runtime_data.mission_timer_store
         if timer_store is not None:
             self.async_on_remove(
                 timer_store.async_add_room_listener(self.async_write_ha_state)
@@ -1782,7 +1778,7 @@ class RoombaLearningPercentageSensor(IRobotEntity, SensorEntity):
     _attr_state_class = SensorStateClass.MEASUREMENT
     _attr_entity_category = EntityCategory.DIAGNOSTIC
 
-    def __init__(self, roomba: Any, blid: str, config_entry: Any) -> None:
+    def __init__(self, roomba: Any, blid: str, config_entry: RoombaConfigEntry) -> None:
         super().__init__(roomba, blid, config_entry)
         self._attr_unique_id = f"{self.robot_unique_id}_map_learning"
 
@@ -1831,7 +1827,7 @@ class RoombaZoneSummarySensor(IRobotEntity, SensorEntity):
     _attr_state_class = SensorStateClass.MEASUREMENT
     _attr_entity_category = EntityCategory.DIAGNOSTIC
 
-    def __init__(self, roomba: Any, blid: str, config_entry: Any) -> None:
+    def __init__(self, roomba: Any, blid: str, config_entry: RoombaConfigEntry) -> None:
         super().__init__(roomba, blid, config_entry)
         self._attr_unique_id = f"{self.robot_unique_id}_zone_summary"
 
@@ -1903,7 +1899,7 @@ class RoombaRoomsOverdueSensor(IRobotEntity, SensorEntity):
 
     _attr_state_class = SensorStateClass.MEASUREMENT
 
-    def __init__(self, roomba: Any, blid: str, config_entry: Any) -> None:
+    def __init__(self, roomba: Any, blid: str, config_entry: RoombaConfigEntry) -> None:
         super().__init__(roomba, blid, config_entry)
         self._attr_unique_id = f"{self.robot_unique_id}_rooms_overdue"
 
@@ -1941,7 +1937,7 @@ class RoombaRoomsOverdueSensor(IRobotEntity, SensorEntity):
                 reverse=True,
             ),
         }
-        rps = getattr(data, "robot_profile_store", None)
+        rps = data.robot_profile_store
         if rps is not None:
             # Every map: a suggestion is about a room, wherever the robot is.
             # The active map comes last, so its room wins a shared name. A room
@@ -2005,12 +2001,12 @@ class RoombaDirtCorrelationSensor(IRobotEntity, SensorEntity):
     _attr_state_class = SensorStateClass.MEASUREMENT
     _attr_entity_category = EntityCategory.DIAGNOSTIC
 
-    def __init__(self, roomba: Any, blid: str, config_entry: Any) -> None:
+    def __init__(self, roomba: Any, blid: str, config_entry: RoombaConfigEntry) -> None:
         super().__init__(roomba, blid, config_entry)
         self._attr_unique_id = f"{self.robot_unique_id}_dirt_weather_correlation"
 
     def _results(self) -> dict[str, dict[str, Any]]:
-        rps = getattr(self._config_entry.runtime_data, "robot_profile_store", None)
+        rps = self._config_entry.runtime_data.robot_profile_store
         if rps is None:
             return {}
         return dict(rps.correlation_results())
@@ -2530,7 +2526,7 @@ class _PrimeRoomOutlineSensor(IRobotEntity, SensorEntity):
 
     @property
     def _outlines(self) -> dict[str, tuple[str, list[tuple[float, float]]]]:
-        return getattr(self._entry.runtime_data, "prime_room_outlines", None) or {}
+        return self._entry.runtime_data.prime_room_outlines or {}
 
     def _areas_by_rid(self) -> dict[str, float]:
         return {
@@ -2578,14 +2574,14 @@ class PrimeRoomAccessibilityScoresSensor(_PrimeRoomOutlineSensor):
     @property
     def _scores(self) -> dict[str, dict[str, Any]]:
         areas = self._areas_by_rid()
-        store: MissionStore | None = getattr(self._entry.runtime_data, "mission_store", None)
+        store: MissionStore | None = self._entry.runtime_data.mission_store
         if not areas or store is None:
             return {}
         # THE RECORDS OF THE OUTLINES' MAP (4.9.0, review 4.8 C10). Room
         # ids are per map: room 12 of the ground floor and room 12 upstairs
         # were added up into one time per m². A record without a map (a
         # whole-home run, or one from before 4.8) still counts.
-        outlines_map = getattr(self._entry.runtime_data, "prime_room_outlines_map", None)
+        outlines_map = self._entry.runtime_data.prime_room_outlines_map
         seconds: dict[str, list[float]] = {}
         for record in store.records:
             on_map = record.requested_map_id
@@ -2702,7 +2698,7 @@ class PrimeRoomsOverdueSensor(RoombaRoomsOverdueSensor):
     not been cleaned.
     """
 
-    def __init__(self, blid: str, config_entry: Any) -> None:
+    def __init__(self, blid: str, config_entry: RoombaConfigEntry) -> None:
         # No local robot object exists on a CLOUD_ONLY entry; every
         # Prime entity passes None here.
         super().__init__(None, blid, config_entry)
@@ -2720,9 +2716,7 @@ class PrimeRoomsOverdueSensor(RoombaRoomsOverdueSensor):
         frozen the per-region "last cleaned" sensors.
         """
         await super().async_added_to_hass()
-        coordinator = getattr(
-            self._config_entry.runtime_data, "prime_status_coordinator", None
-        )
+        coordinator = self._config_entry.runtime_data.prime_status_coordinator
         if coordinator is not None:
             self.async_on_remove(
                 coordinator.async_add_listener(self.schedule_update_ha_state)
@@ -2778,9 +2772,7 @@ class PrimeRoomCleaningHistorySensor(RoombaRoomCleaningHistorySensor):
         never move.
         """
         await super().async_added_to_hass()
-        coordinator = getattr(
-            self._config_entry.runtime_data, "prime_status_coordinator", None
-        )
+        coordinator = self._config_entry.runtime_data.prime_status_coordinator
         if coordinator is not None:
             self.async_on_remove(
                 coordinator.async_add_listener(self.schedule_update_ha_state)

@@ -29,7 +29,7 @@ from __future__ import annotations
 
 import logging
 import time
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.util import dt as dt_util
@@ -37,6 +37,9 @@ from homeassistant.util import dt as dt_util
 from .area_resolver import async_area_for_room
 from .const import EVENT_MISSION_STARTED
 from .models import prime_names_here
+
+if TYPE_CHECKING:
+    from .models import RoombaData
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -72,7 +75,7 @@ def fire_mission_started(
 
 
 def prime_start_details(
-    data: Any, now: float | None = None
+    data: RoombaData, now: float | None = None
 ) -> tuple[str | None, str | None, list[str]]:
     """(initiator, scope, rooms) of a Prime mission starting now.
 

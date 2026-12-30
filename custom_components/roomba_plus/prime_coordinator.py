@@ -48,9 +48,8 @@ import asyncio
 import contextlib
 import logging
 from collections.abc import Callable
-from typing import Any, Final
+from typing import TYPE_CHECKING, Any, Final
 
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
@@ -79,8 +78,12 @@ from .repairs import async_note_classic_on_cloud
 from .structural_failures import record_failure, record_success
 from .prime_favorites import async_favorites_attribute
 from .prime_finished_rooms import FinishedRoom, FinishedRooms
-from .models import prime_names_here
+from .models import RoombaConfigEntry, prime_names_here
 from .prime_rest import prime_rest
+from .reported_state import loaded_data
+
+if TYPE_CHECKING:
+    from .models import RoombaData
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -97,7 +100,7 @@ class PrimeCoordinator(DataUpdateCoordinator[MissionTimelineReport]):
     def __init__(
         self,
         hass: HomeAssistant,
-        config_entry: ConfigEntry,
+        config_entry: RoombaConfigEntry,
         blid: str,
         prime_robot: PrimeRobot,
     ) -> None:
@@ -112,7 +115,7 @@ class PrimeCoordinator(DataUpdateCoordinator[MissionTimelineReport]):
         #: A first attempt set the attribute on ONE of the three classes
         #: and rewrote the reads in all of them. A test caught it
         #: immediately. Three classes, three declarations.
-        self.entry: ConfigEntry = config_entry
+        self.entry: RoombaConfigEntry = config_entry
         #: The region the robot is in or on its way to, by the timeline.
         self._last_room_id: str | None = None
         #: The start of the entry that said so, and its mission (4.9.1):
@@ -494,7 +497,7 @@ class PrimeCoordinator(DataUpdateCoordinator[MissionTimelineReport]):
         A region without a name is left out rather than shown as a number.
         """
         try:
-            store = getattr(self.entry.runtime_data, "mission_timer_store", None)
+            store = self.entry.runtime_data.mission_timer_store
             if store is None or getattr(store, "mission_id", None) is None:
                 return
             name = self._room_name(region_id)
@@ -519,7 +522,7 @@ class PrimeCoordinator(DataUpdateCoordinator[MissionTimelineReport]):
         # `prime_room_names` is flat and holds rooms and zones together,
         # which also makes this work for a zone clean.
         # The names of the map the robot is on (#321).
-        name = prime_names_here(getattr(self.entry, "runtime_data", None)).get(str(region_id))
+        name = prime_names_here(loaded_data(self.entry)).get(str(region_id))
         return str(name) if name else None
 
     def _request_parts_refresh_on_mission_end(self, report: Any) -> None:
@@ -564,9 +567,7 @@ class PrimeCoordinator(DataUpdateCoordinator[MissionTimelineReport]):
                 pass
             else:
                 return
-            parts = getattr(
-                self.entry.runtime_data, "prime_parts_coordinator", None
-            )
+            parts = self.entry.runtime_data.prime_parts_coordinator
             if parts is None:
                 return
             self.entry.async_create_task(
@@ -813,7 +814,7 @@ class PrimeStatusCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
     def __init__(
         self,
         hass: HomeAssistant,
-        config_entry: ConfigEntry,
+        config_entry: RoombaConfigEntry,
         blid: str,
         prime_robot: PrimeRobot,
         *,
@@ -830,7 +831,7 @@ class PrimeStatusCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
         #: A first attempt set the attribute on ONE of the three classes
         #: and rewrote the reads in all of them. A test caught it
         #: immediately. Three classes, three declarations.
-        self.entry: ConfigEntry = config_entry
+        self.entry: RoombaConfigEntry = config_entry
         #: A Classic robot set up over the cloud (#265): a refused status
         #: subscription is then worth a repair issue, see `_note_refused`.
         self.classic_on_cloud = classic_on_cloud
@@ -1109,7 +1110,7 @@ class PrimeStatusCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
             return
         if self.config_entry is None:
             return
-        if getattr(self.config_entry, "runtime_data", None) is None:
+        if loaded_data(self.config_entry) is None:
             return
 
         # Bound outside the closure: mypy cannot carry the None checks
@@ -1145,7 +1146,7 @@ class PrimeStatusCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
             # the history or the six-hourly reconcile -- and only for a
             # mission this coordinator watched run, so a backlog synced
             # after a restart does not start a room.
-            dtm = getattr(entry.runtime_data, "dirt_threshold_manager", None)
+            dtm = entry.runtime_data.dirt_threshold_manager
             watched = getattr(self, "_watched_a_mission", False)
             if added and watched and dtm is not None:
                 self._watched_a_mission = False
@@ -1178,7 +1179,7 @@ class PrimeStatusCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
         the docked reading anyway.
         """
         data = self.entry.runtime_data
-        positions = getattr(data, "prime_positions", None)
+        positions = data.prime_positions
         if not positions:
             return
         last = positions[-1]
@@ -1223,12 +1224,12 @@ class PrimeStatusCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
             # B11 (4.6.0): the estimate the run was given, while there is
             # one -- the timer store forgets it when the mission ends.
             estimate = getattr(
-                getattr(data, "mission_timer_store", None), "total_estimated_sec", None,
+                data.mission_timer_store, "total_estimated_sec", None,
             )
             if isinstance(estimate, (int, float)) and not isinstance(estimate, bool) and estimate > 0:
                 self._mission_estimate_sec = float(estimate)
         elif previous not in (None, "none") and cycle == "none":
-            running = getattr(data, "mission_battery", None)
+            running = data.mission_battery
             number = (
                 running.get("number") if isinstance(running, dict) else None
             ) or status.get("nMssn")
@@ -1256,7 +1257,7 @@ class PrimeStatusCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
         )
         # 4.8-10: the outside sensors at the start, for the dirt correlation.
         capture_snapshot(self.hass, self.entry)
-        manager = getattr(self.entry.runtime_data, "presence_manager", None)
+        manager = self.entry.runtime_data.presence_manager
         if manager is None:
             return
         try:
@@ -1270,7 +1271,7 @@ class PrimeStatusCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
         Left as it was, the attributes of the progress sensor stayed and
         their minutes ran on with the clock. A plan for a clean just sent
         from here stays: its mission has not begun."""
-        store = getattr(self.entry.runtime_data, "mission_timer_store", None)
+        store = self.entry.runtime_data.mission_timer_store
         if store is None or store.mission_id is None or _plan_is_pending(store):
             return
         store.clear(self.hass, self.entry.entry_id)
@@ -1295,7 +1296,7 @@ class PrimeStatusCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
         previous, self._previous_phase = self._previous_phase, phase
         if phase != "stuck" or previous in (None, "stuck"):
             return
-        timer = getattr(self.entry.runtime_data, "mission_timer_store", None)
+        timer = self.entry.runtime_data.mission_timer_store
         self.hass.bus.async_fire(EVENT_STUCK, {
             "entry_id": self.entry.entry_id,
             "name": self.entry.title,
@@ -1362,7 +1363,7 @@ class PrimeStatusCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
         """
         try:
             data = self.entry.runtime_data
-            store = getattr(data, "mission_timer_store", None)
+            store = data.mission_timer_store
             if store is None:
                 return
             status = (
@@ -1489,9 +1490,7 @@ class PrimeStatusCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
                 self._trail_mission_id = mission_id
                 if mission_id == "prime" and previous is None:
                     return
-                positions = getattr(
-                    self.entry.runtime_data, "prime_positions", None
-                )
+                positions = self.entry.runtime_data.prime_positions
                 if positions is not None:
                     positions.clear()
 
@@ -1537,7 +1536,7 @@ class PrimeStatusCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
 
 @callback
 def add_prime_entities_when_available(
-    config_entry: Any,
+    config_entry: RoombaConfigEntry,
     async_add_entities: Any,
     build: Callable[[], list[Any]],
 ) -> None:
@@ -1578,14 +1577,12 @@ def add_prime_entities_when_available(
 
     _sync()
 
-    coordinator = getattr(
-        config_entry.runtime_data, "prime_status_coordinator", None
-    )
+    coordinator = config_entry.runtime_data.prime_status_coordinator
     if coordinator is not None:
         config_entry.async_on_unload(coordinator.async_add_listener(_sync))
 
 
-def _dock_reports_itself(config_entry: Any) -> bool:
+def _dock_reports_itself(config_entry: RoombaConfigEntry) -> bool:
     """Whether the robot has IDENTIFIED a dock.
 
     Not "whether a dock exists", and not "where it is" -- both of which
@@ -1627,9 +1624,7 @@ def _dock_reports_itself(config_entry: Any) -> bool:
     stays True: that IS a gap, and failing open is right for it. Only an
     explicit `known: false` suppresses.
     """
-    coordinator = getattr(
-        config_entry.runtime_data, "prime_status_coordinator", None
-    )
+    coordinator = config_entry.runtime_data.prime_status_coordinator
     state = (getattr(coordinator, "data", None) or {}).get("ro-currentstate") or {}
     dock = state.get("dock")
     if not isinstance(dock, dict) or "known" not in dock:
@@ -1637,7 +1632,7 @@ def _dock_reports_itself(config_entry: Any) -> bool:
     return bool(dock["known"])
 
 
-def get_prime_capability_flags(config_entry: Any) -> tuple[Any | None, Any | None]:
+def get_prime_capability_flags(config_entry: RoombaConfigEntry) -> tuple[Any | None, Any | None]:
     """Returns (CapabilityFlags, DockCapabilities) for a CLOUD_ONLY
     config entry -- (None, None) if genuinely unavailable (coordinator
     not yet seeded, classic shadow fetch failed at startup, etc.).
@@ -1734,7 +1729,7 @@ class PrimePartsCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         hass: HomeAssistant,
         rest: Any,
         blid: str,
-        config_entry: ConfigEntry,
+        config_entry: RoombaConfigEntry,
     ) -> None:
         self.rest = rest
         self.blid = blid
@@ -1801,9 +1796,7 @@ class PrimePartsCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # succeeded -- and setup schedules the real first sync once
         # runtime_data is in place. The except stays: it protects the
         # PARTS data, which is what this coordinator is for.
-        if self.config_entry is not None and getattr(
-            self.config_entry, "runtime_data", None
-        ) is not None:
+        if self.config_entry is not None and loaded_data(self.config_entry) is not None:
             try:
                 from .prime_mission_sync import (  # noqa: PLC0415
                     async_sync_prime_missions,
@@ -1901,7 +1894,7 @@ class PrimeScheduleCoordinator(DataUpdateCoordinator[list[tuple[str, list[Any]]]
         hass: HomeAssistant,
         rest: Any,
         blid: str,
-        config_entry: ConfigEntry,
+        config_entry: RoombaConfigEntry,
     ) -> None:
         #: NARROWED ONCE PER CLASS, not asserted at fifteen call sites.
         #:
@@ -1914,7 +1907,7 @@ class PrimeScheduleCoordinator(DataUpdateCoordinator[list[tuple[str, list[Any]]]
         #: A first attempt set the attribute on ONE of the three classes
         #: and rewrote the reads in all of them. A test caught it
         #: immediately. Three classes, three declarations.
-        self.entry: ConfigEntry = config_entry
+        self.entry: RoombaConfigEntry = config_entry
         self.rest = rest
         self.blid = blid
 
@@ -2045,7 +2038,7 @@ class PrimeScheduleCoordinator(DataUpdateCoordinator[list[tuple[str, list[Any]]]
         schedules down with it.
         """
         data = self.entry.runtime_data
-        if getattr(data, "prime_robot", None) is None:
+        if data.prime_robot is None:
             return
         try:
             # From prime_favorites (4.5.0): no cycle through button_prime.
@@ -2053,7 +2046,7 @@ class PrimeScheduleCoordinator(DataUpdateCoordinator[list[tuple[str, list[Any]]]
         except Exception:  # noqa: BLE001
             _LOGGER.debug("roomba_plus: could not refresh favourites", exc_info=True)
             return
-        current = getattr(data, "prime_favorites", None)
+        current = data.prime_favorites
         if current is None:
             return
         # IN PLACE, not reassigned. Entities were handed this exact list
@@ -2073,7 +2066,7 @@ class PrimeScheduleCoordinator(DataUpdateCoordinator[list[tuple[str, list[Any]]]
         """
         data = self.entry.runtime_data
         rest = prime_rest(data)
-        household = getattr(data, "prime_household_id", None)
+        household = data.prime_household_id
         if rest is None or household is None:
             return None
         try:
@@ -2136,7 +2129,7 @@ class PrimeScheduleCoordinator(DataUpdateCoordinator[list[tuple[str, list[Any]]]
 PRIME_STREAMS: tuple[str, ...] = ("shadows", "timeline", "live_map", "rejections")
 
 
-def note_stream(data: Any, stream: str) -> None:
+def note_stream(data: RoombaData, stream: str) -> None:
     """A message arrived on this Prime stream (4.6.0, B16).
 
     `last_mqtt_message_ts` says that SOME stream is alive; the shadows and
@@ -2144,12 +2137,12 @@ def note_stream(data: Any, stream: str) -> None:
     shadow stream went unseen -- and the rejections, on the irbt
     namespace, write nothing at all. Per stream, a quiet one shows.
     """
-    seen = getattr(data, "prime_stream_seen", None)
+    seen = data.prime_stream_seen
     if isinstance(seen, dict):
         seen[stream] = _time.time()
 
 
-def prime_reported_state(data: Any) -> dict[str, Any]:
+def prime_reported_state(data: RoombaData) -> dict[str, Any]:
     """A reported-state-shaped dict, assembled from the named shadows.
 
     THE CLOUD-ONLY DUMP WAS NOT MISSING DATA, IT WAS MISSING A
@@ -2178,7 +2171,7 @@ def prime_reported_state(data: Any) -> dict[str, Any]:
     the same translation on Prime (sensor.PrimeSharedSensor), not only
     the diagnostics.
     """
-    coordinator = getattr(data, "prime_status_coordinator", None)
+    coordinator = data.prime_status_coordinator
     shadows = getattr(coordinator, "data", None)
     if not isinstance(shadows, dict):
         return {}
@@ -2213,7 +2206,7 @@ def prime_reported_state(data: Any) -> dict[str, Any]:
     return merged
 
 
-def prime_current_state(data: Any) -> Any | None:
+def prime_current_state(data: RoombaData) -> Any | None:
     """The parsed `ro-currentstate` shadow, or None if there is none.
 
     THE SHARED HALF OF A BUG THAT APPEARED IN FOUR PLACES.
@@ -2247,7 +2240,7 @@ def prime_current_state(data: Any) -> Any | None:
     the library owns the field names, and every caller reading them by
     hand is a place they can drift apart.
     """
-    coordinator = getattr(data, "prime_status_coordinator", None)
+    coordinator = data.prime_status_coordinator
     if coordinator is None or coordinator.data is None:
         return None
     raw = coordinator.data.get("ro-currentstate")
@@ -2258,7 +2251,7 @@ def prime_current_state(data: Any) -> Any | None:
     return CurrentStateShadow.from_json(raw)
 
 
-def prime_mission_cycle(data: Any) -> str:
+def prime_mission_cycle(data: RoombaData) -> str:
     """The mission cycle, from whichever tier reports one.
 
     Classic first and returned when non-empty, so a LOCAL entry never
@@ -2273,7 +2266,7 @@ def prime_mission_cycle(data: Any) -> str:
     return str(getattr(status, "cycle", None) or "")
 
 
-def prime_region_names_from_command(data: Any) -> dict[str, str]:
+def prime_region_names_from_command(data: RoombaData) -> dict[str, str]:
     """{region_id: name} from the last command's own region labels.
 
     ZONE NAMES LIVE IN THE COMMAND, NOT THE MAP. APK 3.0.0's
@@ -2297,7 +2290,7 @@ def prime_region_names_from_command(data: Any) -> dict[str, str]:
     before the rooms were merged, and would bring the old one back.
     """
     last = prime_last_command(data)
-    former = getattr(data, "prime_former_room_names", None)
+    former = data.prime_former_room_names
     if not isinstance(former, dict):
         former = {}
     names: dict[str, str] = {}
@@ -2358,7 +2351,7 @@ def _regions_of_start(
     return ids
 
 
-def prime_last_command(data: Any) -> dict[str, Any]:
+def prime_last_command(data: RoombaData) -> dict[str, Any]:
     """The robot's last command, from whichever tier reports one.
 
     Prime carries it on `rw-software`, not `ro-currentstate` -- confirmed
@@ -2376,7 +2369,7 @@ def prime_last_command(data: Any) -> dict[str, Any]:
     last = state.get("lastCommand")
     if isinstance(last, dict) and last:
         return last
-    coordinator = getattr(data, "prime_status_coordinator", None)
+    coordinator = data.prime_status_coordinator
     if coordinator is None or coordinator.data is None:
         return {}
     raw = coordinator.data.get("rw-software")
@@ -2389,7 +2382,7 @@ def prime_last_command(data: Any) -> dict[str, Any]:
     return last if isinstance(last, dict) else {}
 
 
-def note_prime_firmware(data: Any) -> None:
+def note_prime_firmware(data: RoombaData) -> None:
     """The firmware version from `rw-software`, for `firmware_updated` (4.6.0).
 
     The same bookkeeping the Classic message callback does with
@@ -2399,7 +2392,7 @@ def note_prime_firmware(data: Any) -> None:
     the first read and not from the first push, which on Prime may be
     the update itself.
     """
-    coordinator = getattr(data, "prime_status_coordinator", None)
+    coordinator = data.prime_status_coordinator
     shadows = getattr(coordinator, "data", None)
     if not isinstance(shadows, dict):
         return

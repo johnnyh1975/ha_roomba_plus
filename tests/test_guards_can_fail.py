@@ -740,6 +740,33 @@ class TestSilentExceptGuard:
         assert guard.main() == 1
 
 
+
+class TestRuntimeDataIsReadByItsFields:
+    """`getattr` makes a misspelt field an empty value (#352)."""
+
+    @staticmethod
+    def _run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, line: str, known: int = 0) -> int:
+        guard = _load("check_runtime_data_reads")
+        (tmp_path / "keeper.py").write_text(f"def f(entry, data):\n    return {line}\n")
+        monkeypatch.setattr(guard, "PACKAGE", tmp_path)
+        monkeypatch.setattr(guard, "KNOWN", {"keeper.py": known} if known else {})
+        return guard.main()
+
+    @pytest.mark.parametrize("line", [
+        'getattr(data, "mission_store", None)',
+        'getattr(entry.runtime_data, "mission_store", None)',
+        'getattr(loaded_data(entry), "mission_store", None)',
+        'getattr(entry, "runtime_data", None)',
+    ])
+    def test_it_reports_a_read_with_getattr(self, tmp_path, monkeypatch, line) -> None:
+        assert self._run(tmp_path, monkeypatch, line) == 1
+        assert self._run(tmp_path, monkeypatch, line, known=1) == 0
+
+    def test_a_field_passes_and_a_lower_count_must_be_written_down(self, tmp_path, monkeypatch) -> None:
+        assert self._run(tmp_path, monkeypatch, "data.mission_store") == 0
+        assert self._run(tmp_path, monkeypatch, "data.mission_store", known=1) == 1
+
+
 class TestTheMutationProbeStillApplies:
     """scripts/mutation_probe.py runs outside CI (4.7-3); this keeps it
     from rotting: a refactor that removes a mutation's source has to

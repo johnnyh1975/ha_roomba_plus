@@ -204,7 +204,7 @@ def _maintenance_item_attributes(e: IRobotEntity, role: str | None) -> dict[str,
     """The maintenance entry's figures for a part sensor (4.5.0): its
     level, share used, due date, last replacement, wear rate and links.
     `{}` before the entries exist."""
-    tracker = getattr(e._config_entry.runtime_data, "maintenance", None)
+    tracker = e._config_entry.runtime_data.maintenance
     if tracker is None or role is None:
         return {}
     state = getattr(e, "vacuum_state", None) or {}
@@ -687,7 +687,7 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
                     else None
                 ) or 0.0,
             ) or None
-        )(getattr(e._config_entry.runtime_data, "mission_archive", None)),
+        )(e._config_entry.runtime_data.mission_archive),
         # v2.9.0 (J) — bbrun's raw reading + staleness tracking kept as
         # attributes for comparison/diagnosis, now that it's no longer the
         # primary value. RobotProfileStore staleness fields are updated in
@@ -719,8 +719,8 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
                 ),
             }
         )(
-            getattr(e._config_entry.runtime_data, "robot_profile_store", None),
-            getattr(e._config_entry.runtime_data, "mission_archive", None),
+            e._config_entry.runtime_data.robot_profile_store,
+            e._config_entry.runtime_data.mission_archive,
         ),
     ),
     RoombaSensorDescription(
@@ -2177,7 +2177,7 @@ class RoombaSensor(IRobotEntity, RestoreSensor):
             # the part id of the account's counter for this role. Only
             # with the iRobot account: without it there is no part id.
             role = getattr(self.entity_description, "consumable_role", None)
-            store = getattr(self._config_entry.runtime_data, "maintenance_store", None)
+            store = self._config_entry.runtime_data.maintenance_store
             if role and store is not None:
                 record = store.cloud_part_by_role(role)
                 guide = guide_url_for(
@@ -2210,7 +2210,7 @@ class RoombaSensor(IRobotEntity, RestoreSensor):
                 # A Prime robot's code is read in the Prime app's table
                 # (review before 4.8.0, F6): this sensor is on both.
                 prime = getattr(
-                    getattr(self._config_entry.runtime_data, "connection_type", None),
+                    self._config_entry.runtime_data.connection_type,
                     "name", None,
                 ) == "CLOUD_ONLY"
                 catalogue = get_localized_error_entry(
@@ -2262,9 +2262,9 @@ class RoombaSensor(IRobotEntity, RestoreSensor):
         # The sensor value itself stays uncapped (>100% is valid and useful
         # for automations that detect over-utilisation).
         if key == "presence_clean_utilisation_7d":
-            store = self._config_entry.runtime_data.mission_store
-            if store is not None:
-                windows = store.presence_windows(7)
+            missions = self._config_entry.runtime_data.mission_store
+            if missions is not None:
+                windows = missions.presence_windows(7)
                 opportunities = _presence_opportunities(self, 7) or 0
                 cleans = sum(1 for w in windows if w.resulted_in_clean) if windows else 0
                 return {

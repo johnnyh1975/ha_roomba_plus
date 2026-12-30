@@ -1869,7 +1869,9 @@ class TestBothDumpsGetWhatNeedsNoRobot:
         #: inferring rooms from accumulated coverage, which a robot with
         #: a real persistent map never needs. Their absence is stated in
         #: the local dump itself so a reader does not go looking.
-        ABSENT_FOR_PRIME = {"grid_store", "room_seg_store"}
+        ABSENT_FOR_PRIME = {
+            "grid_store", "outline_store", "room_seg_store", "trajectory_store",
+        }
 
         stores = set(
             re.findall(r"data\.(\w+_store|robot_profile)\b", local)
@@ -2187,7 +2189,7 @@ class TestAFailedAlignmentSaysWhy:
         from custom_components.roomba_plus.diagnostics import _position_chain
 
         return _position_chain(
-            SimpleNamespace(
+            runtime_data(
                 umf_aligner=aligner,
                 renderer=SimpleNamespace(point_count=0),
                 geometry_store=SimpleNamespace(door_markers=[]),
@@ -2266,7 +2268,7 @@ class TestTheDiagnosticsSayHowFarTheAppTurnedTheMap:
 
         from custom_components.roomba_plus.diagnostics import _position_chain
 
-        return _position_chain(SimpleNamespace(
+        return _position_chain(runtime_data(
             umf_aligner=None,
             renderer=SimpleNamespace(point_count=0),
             cloud_coordinator=SimpleNamespace(umf_data=umf),
@@ -2288,7 +2290,7 @@ class TestTheDiagnosticsSayHowFarTheAppTurnedTheMap:
 
         from custom_components.roomba_plus.diagnostics import _position_chain
 
-        out = _position_chain(SimpleNamespace(umf_aligner=None))
+        out = _position_chain(runtime_data(umf_aligner=None))
 
         assert out["requested_path_turn_deg"] is None
 
@@ -2389,7 +2391,7 @@ class TestAFalseAlignmentSaysWhatItCosts:
 
         from custom_components.roomba_plus.diagnostics import _position_chain
 
-        out = _position_chain(SimpleNamespace(
+        out = _position_chain(runtime_data(
             umf_aligner=SimpleNamespace(
                 aligned=False, _points2d=[{}] * 169,
                 _door_candidates=[(1.0, 2.0)] * 39,
@@ -2408,7 +2410,7 @@ class TestAFalseAlignmentSaysWhatItCosts:
 
         from custom_components.roomba_plus.diagnostics import _position_chain
 
-        out = _position_chain(SimpleNamespace(
+        out = _position_chain(runtime_data(
             umf_aligner=SimpleNamespace(
                 aligned=True, _points2d=[], _door_candidates=[],
                 room_polygons_umf={},
@@ -2762,7 +2764,7 @@ class TestLivePositionInThePositionChain:
         stream.latest = RobotPosition(
             x=4.321, y=8.765, theta=0.0, timestamp=1, source="request", pmap_id="p"
         )
-        chain = _position_chain(SimpleNamespace(live_position=stream))
+        chain = _position_chain(runtime_data(live_position=stream))
         assert chain["live_position"]["positions_received"] == 3
         assert chain["live_position"]["enabled"] is True
         assert "4.321" not in repr(chain) and "8.765" not in repr(chain)
@@ -2772,7 +2774,7 @@ class TestLivePositionInThePositionChain:
 
         from custom_components.roomba_plus.diagnostics import _position_chain
 
-        assert _position_chain(SimpleNamespace())["live_position"] is None
+        assert _position_chain(runtime_data())["live_position"] is None
 
 
 class TestPrimeRecordsWithRoomData:
@@ -2791,7 +2793,7 @@ class TestPrimeRecordsWithRoomData:
         ]
         store = MagicMock()
         store.query.return_value = records
-        summary = _prime_store_summary(SimpleNamespace(mission_store=store))
+        summary = _prime_store_summary(runtime_data(mission_store=store))
 
         assert summary["mission_store"]["records_with_room_data"] == 2
         assert summary["mission_store"]["records_without_room_data"] == 1
@@ -2868,12 +2870,12 @@ class TestFieldEvidence:
         }
         assert isinstance(out["readiness_observations"], list)
 
-    def test_missing_on_old_runtime_data_is_empty(self):
+    def test_nothing_observed_is_empty(self):
         from types import SimpleNamespace
 
         from custom_components.roomba_plus.diagnostics import _field_evidence
 
-        assert _field_evidence(SimpleNamespace()) == {
+        assert _field_evidence(runtime_data()) == {
             "readiness_observations": [], "region_starts_in_open_cycle": [],
             "command_watches": [],
             "mission_start_commands": [], "skip_attempts": [],
@@ -3181,7 +3183,7 @@ class TestPrimeTimeEstimates:
             ],
         }]}]})
 
-        summary = _prime_time_estimates_summary(SimpleNamespace(prime_time_estimates=estimates))
+        summary = _prime_time_estimates_summary(runtime_data(prime_time_estimates=estimates))
 
         assert summary == {"available": True, "by_region": {"14": [
             {"params": {"operatingMode": 2, "twoPass": False}, "seconds": 300.0, "confident": True},
@@ -3193,7 +3195,7 @@ class TestPrimeTimeEstimates:
 
         from custom_components.roomba_plus.diagnostics import _prime_time_estimates_summary
 
-        assert _prime_time_estimates_summary(SimpleNamespace()) == {"available": False}
+        assert _prime_time_estimates_summary(runtime_data()) == {"available": False}
 
 
 class TestTheBatteryClock:
@@ -3239,14 +3241,14 @@ class TestTheBatteryClock:
         for i, level in enumerate((40, 41, 42)):
             clock.note(1000.0 + i * 730, level=level, phase="charge")
 
-        summary = diag._battery_clock_summary(SimpleNamespace(battery_clock=clock))
+        summary = diag._battery_clock_summary(runtime_data(battery_clock=clock))
 
         assert summary["regular"] is True
         assert summary["report_intervals_sec"] == [730, 730]
         assert summary["reported_pct"] == 42.0
         assert summary["since_report"] == ["charge"]
         assert summary["charge_rates"] == [0.08, 0.08]
-        assert diag._battery_clock_summary(SimpleNamespace()) is None
+        assert diag._battery_clock_summary(runtime_data())["regular"] is False
 
 
 @pytest.mark.asyncio

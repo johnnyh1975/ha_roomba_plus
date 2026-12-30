@@ -38,6 +38,7 @@ from .prime_coordinator import prime_last_command, prime_region_names_from_comma
 from .structural_failures import record_failure, record_success
 from .robot_log import robot_logger
 from .prime_rest import prime_rest
+from .reported_state import loaded_data
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
@@ -72,7 +73,7 @@ def _room_names_store(hass: Any, entry_id: str) -> Any:
     )
 
 
-async def async_restore_prime_room_names(hass: Any, config_entry: Any) -> None:
+async def async_restore_prime_room_names(hass: Any, config_entry: RoombaConfigEntry) -> None:
     """Put the room names from the last run back before anything reads them.
 
     THEY WERE KEPT IN MEMORY ONLY. Every start-up began without names
@@ -85,7 +86,7 @@ async def async_restore_prime_room_names(hass: Any, config_entry: Any) -> None:
     Names already in memory win: they are this run's. A failed read is
     logged and ignored -- the map still supplies them as before.
     """
-    runtime = getattr(config_entry, "runtime_data", None)
+    runtime = loaded_data(config_entry)
     if runtime is None:
         return
     try:
@@ -99,7 +100,7 @@ async def async_restore_prime_room_names(hass: Any, config_entry: Any) -> None:
     if isinstance(names, dict):
         runtime.prime_room_names = {
             **{str(k): str(v) for k, v in names.items() if k and v},
-            **(getattr(runtime, "prime_room_names", None) or {}),
+            **(runtime.prime_room_names or {}),
         }
     by_map = stored.get("by_map")
     if isinstance(by_map, dict):
@@ -114,24 +115,24 @@ async def async_restore_prime_room_names(hass: Any, config_entry: Any) -> None:
     if isinstance(map_ids, dict):
         runtime.prime_room_map_ids = {
             **{str(k): str(v) for k, v in map_ids.items() if k and v},
-            **(getattr(runtime, "prime_room_map_ids", None) or {}),
+            **(runtime.prime_room_map_ids or {}),
         }
     former = stored.get("former")
     if isinstance(former, dict):
         runtime.prime_former_room_names = {
             **{str(k): str(v) for k, v in former.items() if k and v},
-            **(getattr(runtime, "prime_former_room_names", None) or {}),
+            **(runtime.prime_former_room_names or {}),
         }
 
 
-async def _async_save_prime_room_names(hass: Any, config_entry: Any) -> None:
+async def _async_save_prime_room_names(hass: Any, config_entry: RoombaConfigEntry) -> None:
     runtime = config_entry.runtime_data
     try:
         await _room_names_store(hass, config_entry.entry_id).async_save({
-            "names": dict(getattr(runtime, "prime_room_names", None) or {}),
+            "names": dict(runtime.prime_room_names or {}),
             "by_map": prime_names_by_map(runtime),
-            "map_ids": dict(getattr(runtime, "prime_room_map_ids", None) or {}),
-            "former": dict(getattr(runtime, "prime_former_room_names", None) or {}),
+            "map_ids": dict(runtime.prime_room_map_ids or {}),
+            "former": dict(runtime.prime_former_room_names or {}),
         })
     except Exception:  # noqa: BLE001
         _LOGGER.debug("roomba_plus: could not save the room names", exc_info=True)
@@ -164,7 +165,7 @@ async def _async_current_regions(rest: Any, p2map_id: str, p2mapv_id: str) -> se
 
 
 async def _async_note_map_names(
-    config_entry: Any,
+    config_entry: RoombaConfigEntry,
     read: dict[str, dict[str, str]],
     current: dict[str, set[str]],
     listed: set[str] | None = None,
@@ -188,10 +189,10 @@ async def _async_note_map_names(
     by_map = prime_names_by_map(runtime)
     known = listed | set(read) if listed else None
     # Not evidence that a map is gone: setup keeps none without a version.
-    versioned = set(getattr(runtime, "prime_map_versions", None) or {})
-    _names_before = dict(getattr(runtime, "prime_room_names", None) or {})
-    _map_ids_before = dict(getattr(runtime, "prime_room_map_ids", None) or {})
-    _former_before = dict(getattr(runtime, "prime_former_room_names", None) or {})
+    versioned = set(runtime.prime_map_versions or {})
+    _names_before = dict(runtime.prime_room_names or {})
+    _map_ids_before = dict(runtime.prime_room_map_ids or {})
+    _former_before = dict(runtime.prime_former_room_names or {})
     _kept = (dict(_names_before), dict(_map_ids_before), by_map, _former_before)
     several = len(
         set(by_map) | set(read) | versioned if known is None else known
@@ -302,7 +303,7 @@ async def _async_note_map_names(
     # The hass is FROM RUNTIME DATA: `config_entry.hass` does not exist,
     # so reading it gave None and this signal was never sent (@mrsnyds,
     # Roomba 105).
-    _hass = getattr(runtime, "hass_ref", None)
+    _hass = runtime.hass_ref
     if _hass is None:
         return
     if existing != _kept[0] or updated != by_map:
@@ -317,7 +318,7 @@ async def _async_note_map_names(
         await _async_save_prime_room_names(_hass, config_entry)
 
 
-async def async_read_prime_map_names(config_entry: Any, versions: Any) -> None:
+async def async_read_prime_map_names(config_entry: RoombaConfigEntry, versions: Any) -> None:
     """The names of EVERY map, on a robot with several (#321).
 
     Only the map on screen is built, so the other one was named by
@@ -885,7 +886,7 @@ async def async_build_prime_floor_plan(
         {"cleanZones": parsed.get("cleanZones")}
     )
     names_for_others = {**zone_names, **names_for_others}
-    runtime = getattr(config_entry, "runtime_data", None)
+    runtime = loaded_data(config_entry)
     if runtime is not None and names_for_others:
         # WHAT THE MAP HAS LOST GOES (#300). Names were only ever added,
         # so a room merged away in the app stayed in every list, as a

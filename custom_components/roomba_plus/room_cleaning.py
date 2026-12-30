@@ -90,6 +90,7 @@ from .cloud_coordinator import committed_pmapv_id, user_made_pmapv_id
 from .robot_log import robot_logger
 from .prime_rest import prime_rest
 from .prime_start_choice import prime_suction_pick_level, prime_wetness_pick_level
+from .reported_state import loaded_data
 
 if TYPE_CHECKING:
     from .cloud_coordinator import IrobotCloudCoordinator
@@ -326,10 +327,8 @@ async def _maps_to_offer(backend: Any, all_map_ids: list[str]) -> list[str]:
     if len(all_map_ids) <= 1:
         return all_map_ids
 
-    chosen = getattr(
-        getattr(backend, "_config_entry", None), "runtime_data", None
-    )
-    chosen_id = getattr(chosen, "prime_selected_map_id", None)
+    chosen = loaded_data(getattr(backend, "_config_entry", None))
+    chosen_id = chosen.prime_selected_map_id if chosen is not None else None
     if chosen_id and chosen_id in all_map_ids:
         return [chosen_id]
 
@@ -538,7 +537,7 @@ class RoomCleaningBackend(ABC):
 
 
 def raise_if_prime_start_blocked(
-    data: Any, modes: list[int | None], *, robot_name: str | None = None
+    data: RoombaData | None, modes: list[int | None], *, robot_name: str | None = None
 ) -> None:
     """Refuse a Prime mission start the robot's own fault rules out (4.4.2).
 
@@ -549,7 +548,7 @@ def raise_if_prime_start_blocked(
     """
     from roombapy_prime.models import CurrentStateShadow  # noqa: PLC0415
 
-    coordinator = getattr(data, "prime_status_coordinator", None)
+    coordinator = data.prime_status_coordinator if data is not None else None
     shadows = getattr(coordinator, "data", None)
     raw = shadows.get("ro-currentstate") if isinstance(shadows, dict) else None
     if not isinstance(raw, dict):
@@ -567,7 +566,7 @@ def raise_if_prime_start_blocked(
     codes = prime_start_refusal(status, modes)
     if not codes:
         return
-    hass = getattr(data, "hass_ref", None)
+    hass = data.hass_ref if data is not None else None
     language = getattr(getattr(hass, "config", None), "language", None) or "en"
     reason = " · ".join(
         f"{get_localized_error_entry(code, language, prime=True, robot_name=robot_name).get('label') or 'Error'} ({code})"
@@ -581,7 +580,7 @@ def raise_if_prime_start_blocked(
     )
 
 
-def _selected_cleaning_mode(config_entry: Any) -> int | None:
+def _selected_cleaning_mode(config_entry: RoombaConfigEntry | None) -> int | None:
     """The mode the cleaning-mode select is showing, if there is one.
 
     Read through the entity rather than from a stored preference,
@@ -594,8 +593,8 @@ def _selected_cleaning_mode(config_entry: Any) -> int | None:
     # FROM RUNTIME DATA. `config_entry.hass` does not exist, so this
     # returned None on every call and the selector's mode was never
     # applied to a room clean that named none.
-    data = getattr(config_entry, "runtime_data", None)
-    hass = getattr(data, "hass_ref", None)
+    data = loaded_data(config_entry)
+    hass = data.hass_ref if data is not None else None
     if hass is None or data is None:
         return None
     try:
@@ -613,7 +612,7 @@ def _selected_cleaning_mode(config_entry: Any) -> int | None:
         # instead of the 6 Classic takes. The select itself already
         # held the right table per instance; only this reader did not.
         return cleaning_modes_for(
-            getattr(data, "connection_type", None) is ConnectionType.CLOUD_ONLY
+            data.connection_type is ConnectionType.CLOUD_ONLY
         ).get(state.state)
     except Exception:  # noqa: BLE001
         _LOGGER.debug("roomba_plus: could not read the cleaning mode", exc_info=True)
@@ -731,7 +730,7 @@ class PrimeRoomCleaning(RoomCleaningBackend):
         if live:
             self._data.last_known_map_id = live
             return live, True
-        return getattr(self._data, "last_known_map_id", None), False
+        return self._data.last_known_map_id, False
 
     def _raise_if_map_updating(self) -> None:
         """Refuses while the robot is rebuilding its map.
@@ -743,7 +742,7 @@ class PrimeRoomCleaning(RoomCleaningBackend):
         from homeassistant.exceptions import ServiceValidationError  # noqa: PLC0415
 
 
-        coordinator = getattr(self._data, "prime_status_coordinator", None)
+        coordinator = self._data.prime_status_coordinator
         if coordinator is None or not coordinator.data:
             return
         current = coordinator.data.get("ro-currentstate") or {}
@@ -911,7 +910,7 @@ class PrimeRoomCleaning(RoomCleaningBackend):
             # user-set ones. The names kept for THIS map are the fallback
             # (#321): another map's name for the same number is not.
             _fallback = prime_names_on_map(
-                getattr(self._config_entry, "runtime_data", None), p2map_id
+                loaded_data(self._config_entry), p2map_id
             )
 
             for room in await self._current_rooms(p2map_id, map_data):
@@ -1081,7 +1080,7 @@ class PrimeRoomCleaning(RoomCleaningBackend):
             if _map_count == 1:
                 only_map = seen_map_ids[0]
                 _names = prime_names_on_map(
-                    getattr(self._config_entry, "runtime_data", None), only_map
+                    loaded_data(self._config_entry), only_map
                 )
                 # ZONES STAY OUT, EVEN HERE.
                 #
@@ -1444,7 +1443,7 @@ class PrimeRoomCleaning(RoomCleaningBackend):
         # be narrowed to the selected map, nor sent to the robot, which
         # refuses it as "not currently reporting which map it is on".
         flat = await self._named_regions_across_maps()
-        runtime = getattr(entry, "runtime_data", None)
+        runtime = loaded_data(entry)
         learned = prime_names_by_map(runtime)
         regions: dict[tuple[str | None, str], str] = {}
         for by_map in (self._names_by_map, learned):
@@ -1452,8 +1451,8 @@ class PrimeRoomCleaning(RoomCleaningBackend):
                 for rid, name in found.items():
                     regions[(map_id, rid)] = name
         several = len({map_id for map_id, _rid in regions}) > 1
-        cached = getattr(runtime, "prime_room_names", None)
-        owners = getattr(runtime, "prime_room_map_ids", None)
+        cached = runtime.prime_room_names if runtime is not None else None
+        owners = runtime.prime_room_map_ids if runtime is not None else None
         owners = owners if isinstance(owners, dict) else {}
         for names in (flat, cached if isinstance(cached, dict) else {}):
             for rid, name in names.items():
@@ -1981,8 +1980,8 @@ class PrimeRoomCleaning(RoomCleaningBackend):
         #259); this one is there from the moment Home Assistant sends.
         """
         try:
-            store = getattr(self._data, "mission_timer_store", None)
-            hass = getattr(self._data, "hass_ref", None) or self._hass
+            store = self._data.mission_timer_store
+            hass = self._data.hass_ref or self._hass
             entry_id = getattr(self._config_entry, "entry_id", None)
             if store is None or hass is None or not entry_id:
                 return
@@ -3286,7 +3285,7 @@ def _version_that_failed(state: dict[str, Any], pmap_id: str) -> str | None:
     return str(last["user_pmapv_id"])
 
 
-def regions_by_pmap_for(runtime_data: Any) -> dict[str, dict[str, str]] | None:
+def regions_by_pmap_for(runtime_data: RoombaData) -> dict[str, dict[str, str]] | None:
     """{pmap_id: {region_id: name}} for every map, or None.
 
     The per-map companion to `region_maps_for`, which returns the
@@ -3305,7 +3304,7 @@ def regions_by_pmap_for(runtime_data: Any) -> dict[str, dict[str, str]] | None:
     return None
 
 
-def region_maps_for(runtime_data: Any) -> tuple[dict[str, str], dict[str, str] | None]:
+def region_maps_for(runtime_data: RoombaData) -> tuple[dict[str, str], dict[str, str] | None]:
     """v3.3.0 ROOM-SCHED foundation fix — module-level twin of
     RoombaLastMissionSummarySensor._region_map_and_umf so the
     room-history/overdue sensors resolve names the same way."""
@@ -3359,15 +3358,15 @@ def refresh_command_version(
         )
 
 
-def cloud_data_of(entry: Any) -> Any:
+def cloud_data_of(entry: RoombaConfigEntry) -> Any:
     """The cloud coordinator's data for a config entry, or None.
 
     Read defensively: entities and backends reach it through
     `runtime_data`, which is absent on a CLOUD_ONLY path and a bare mock
     in many tests, and only a dict is data.
     """
-    runtime = getattr(entry, "runtime_data", None)
-    coordinator = getattr(runtime, "cloud_coordinator", None)
+    runtime = loaded_data(entry)
+    coordinator = runtime.cloud_coordinator if runtime is not None else None
     data = getattr(coordinator, "data", None)
     return data if isinstance(data, dict) else None
 
@@ -3598,7 +3597,7 @@ def region_names_for_command(
     return CommandRegionNames(cloud_coordinator, pmap_id).names(regions)
 
 
-def smart_rooms_to_name(runtime_data: Any, options: Any) -> list[str]:
+def smart_rooms_to_name(runtime_data: RoombaData | None, options: Any) -> list[str]:
     """Rooms on the robot's map that have no name anywhere (4.2.19).
 
     THE ONLY ROOMS WORTH ASKING ABOUT. A name can come from the user's
@@ -3615,12 +3614,12 @@ def smart_rooms_to_name(runtime_data: Any, options: Any) -> list[str]:
 
     Hidden rooms are left out, as everywhere else.
     """
-    aligner = getattr(runtime_data, "umf_aligner", None)
+    aligner = runtime_data.umf_aligner if runtime_data is not None else None
     polygons = getattr(aligner, "room_polygons_umf", None)
     if not isinstance(polygons, dict) or not polygons:
         return []
     account = region_names_across_maps(
-        getattr(runtime_data, "cloud_coordinator", None)
+        (runtime_data.cloud_coordinator if runtime_data is not None else None)
     )
     try:
         on_map = aligner.rid_to_name()  # type: ignore[union-attr]

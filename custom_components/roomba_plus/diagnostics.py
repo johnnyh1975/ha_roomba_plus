@@ -57,18 +57,19 @@ from .cloud_coordinator import (
     umf_user_turn_rad,
 )
 from .room_cleaning import resolve_user_pmapv_id
-from .reported_state import roomba_reported_state
+from .reported_state import loaded_data, roomba_reported_state
 from .prime_rest import prime_rest
 
 if TYPE_CHECKING:
     from .mission_store import MissionStore
+    from .models import RoombaData
 
 _CLOUD_REDACT = DIAG_REDACT_KEYS | {"irobot_username", "irobot_password"}
 
 
-def _room_command_versions(data: Any, state: dict[str, Any]) -> dict[str, Any]:
+def _room_command_versions(data: RoombaData, state: dict[str, Any]) -> dict[str, Any]:
     """{pmap_id: version a room command would carry} for every known map."""
-    coordinator = getattr(data, "cloud_coordinator", None)
+    coordinator = data.cloud_coordinator
     cloud_data = getattr(coordinator, "data", None)
     if not isinstance(cloud_data, dict):
         cloud_data = None
@@ -150,7 +151,7 @@ def _umf_zone_shapes(cc: Any) -> dict[str, Any]:
     return shapes
 
 
-def _cloud_diag(data: Any) -> dict[str, Any]:
+def _cloud_diag(data: RoombaData) -> dict[str, Any]:
     """Return cloud coordinator diagnostics (no credentials)."""
     cc = data.cloud_coordinator
     if cc is None:
@@ -240,7 +241,7 @@ def _cloud_diag(data: Any) -> dict[str, Any]:
     return result
 
 
-def _parts_report(data: Any) -> dict[str, Any]:
+def _parts_report(data: RoombaData) -> dict[str, Any]:
     """Consumable parts as the server reported them.
 
     Included because the part SET differs by model and is discovered
@@ -249,7 +250,7 @@ def _parts_report(data: Any) -> dict[str, Any]:
     cloud record contains.
 
     part_id and counts only: nothing here identifies a household."""
-    coordinator = getattr(data, "prime_parts_coordinator", None)
+    coordinator = data.prime_parts_coordinator
     if coordinator is None:
         return {"started": False}
     parts = coordinator.data or {}
@@ -268,7 +269,7 @@ def _parts_report(data: Any) -> dict[str, Any]:
     }
 
 
-def _maintenance_report(data: Any) -> dict[str, Any]:
+def _maintenance_report(data: RoombaData) -> dict[str, Any]:
     """The maintenance entries and what they are built from (4.5.0).
 
     Every part as the robot reports it -- with `part_name` from the
@@ -277,9 +278,9 @@ def _maintenance_report(data: Any) -> dict[str, Any]:
     can be settled from a tester's download. The catalogue's links are
     reduced to whether they exist: they are public, but long.
     """
-    catalogue = getattr(data, "parts_catalogue", None) or {}
-    tracker = getattr(data, "maintenance", None)
-    coordinator = getattr(data, "prime_parts_coordinator", None)
+    catalogue = data.parts_catalogue or {}
+    tracker = data.maintenance
+    coordinator = data.prime_parts_coordinator
     prime_parts = getattr(coordinator, "data", None) if coordinator is not None else None
     parts: dict[str, Any] = {}
     if isinstance(prime_parts, dict):
@@ -297,7 +298,7 @@ def _maintenance_report(data: Any) -> dict[str, Any]:
                     )
                 },
             }
-    store = getattr(data, "maintenance_store", None)
+    store = data.maintenance_store
     if store is not None and not parts:
         for part_id, record in (store.cloud_parts or {}).items():
             parts[str(part_id)] = {
@@ -324,16 +325,16 @@ def _maintenance_report(data: Any) -> dict[str, Any]:
     }
 
 
-def _prime_reconnect_log(data: Any) -> list[dict[str, Any]]:
+def _prime_reconnect_log(data: RoombaData) -> list[dict[str, Any]]:
     """The robot's last reconnects after a drop (roombapy-prime 0.8.2):
     when, why and how long each stage took. No topic or id is in them."""
-    log = getattr(getattr(data, "prime_robot", None), "reconnect_log", None)
+    log = getattr(data.prime_robot, "reconnect_log", None)
     if not isinstance(log, (list, tuple)):
         return []
     return [dict(entry) for entry in log if isinstance(entry, dict)]
 
 
-def _prime_token_expiry(data: Any) -> dict[str, Any]:
+def _prime_token_expiry(data: RoombaData) -> dict[str, Any]:
     """Does this account's login carry a usable expiry?
 
     ANSWERED 30 July 2026 (jayjay13011): yes, and the token lasts about
@@ -504,7 +505,7 @@ def _prime_room_last_settings(
     return dict(prefs)
 
 
-async def _favourites_diagnostics(data: Any, config_entry: Any) -> dict[str, Any]:
+async def _favourites_diagnostics(data: RoombaData | None, config_entry: RoombaConfigEntry) -> dict[str, Any]:
     """Favourites as the running robot actually sees them.
 
     THERE ARE TWO SOURCES AND THIS USED TO REPORT ONLY ONE. Prime
@@ -532,7 +533,7 @@ async def _favourites_diagnostics(data: Any, config_entry: Any) -> dict[str, Any
     rest = prime_rest(data)
     if rest is not None:
         result["source"] = "prime_robot.get_favorites()"
-        result["count"] = len(getattr(data, "prime_favorites", None) or [])
+        result["count"] = len((data.prime_favorites if data is not None else None) or [])
         # THE COUNT ALONE CANNOT DISTINGUISH the causes that produce an
         # empty list, so the raw response goes in beside it.
         try:
@@ -543,7 +544,7 @@ async def _favourites_diagnostics(data: Any, config_entry: Any) -> dict[str, Any
             result["raw"] = {"error": f"{type(err).__name__}: {err}"}
         return result
 
-    coordinator = getattr(data, "cloud_coordinator", None)
+    coordinator = data.cloud_coordinator if data is not None else None
     coordinator_data = getattr(coordinator, "data", None)
     if not isinstance(coordinator_data, dict):
         # A coordinator whose first fetch failed has no data either, and
@@ -568,7 +569,7 @@ async def _favourites_diagnostics(data: Any, config_entry: Any) -> dict[str, Any
     # account total alone made a three-robot account look wrong.
     try:
         
-        blid = getattr(data, "blid", None) or ""
+        blid = (data.blid if data is not None else None) or ""
         matched = [f for f in favourites if _raw_favorite_is_for(f, blid)]
         result["count"] = len(matched)
         result["filtered_out_for_other_robots"] = len(favourites) - len(matched)
@@ -579,7 +580,7 @@ async def _favourites_diagnostics(data: Any, config_entry: Any) -> dict[str, Any
     return result
 
 
-def _prime_time_estimates_summary(data: Any) -> dict[str, Any]:
+def _prime_time_estimates_summary(data: RoombaData) -> dict[str, Any]:
     """iRobot's per-room time estimates, as Roomba+ holds them (#280).
 
     @LasseBSJ's three rooms read 36 minutes where the app said about
@@ -589,7 +590,7 @@ def _prime_time_estimates_summary(data: Any) -> dict[str, Any]:
     room offers, with its parameters, says whether that is why. Region
     ids, parameters and seconds only.
     """
-    estimates = getattr(data, "prime_time_estimates", None)
+    estimates = data.prime_time_estimates
     by_region = getattr(estimates, "by_region", None)
     if not isinstance(by_region, dict):
         return {"available": False}
@@ -606,7 +607,7 @@ def _prime_time_estimates_summary(data: Any) -> dict[str, Any]:
     return {"available": True, "by_region": rooms}
 
 
-async def _prime_schedule_summary(data: Any) -> Any:
+async def _prime_schedule_summary(data: RoombaData) -> Any:
     """What get_schedules() returns, reduced to the deciding fields.
 
     The calendar reads this call, not a shadow. When it shows nothing,
@@ -641,7 +642,7 @@ async def _prime_schedule_summary(data: Any) -> Any:
     id -- only the fields that decide whether an occurrence is computed.
     """
     rest = prime_rest(data)
-    household_id = getattr(data, "prime_household_id", None)
+    household_id = data.prime_household_id
     if rest is None or not household_id:
         return {
             "household_id_resolved": bool(household_id),
@@ -719,7 +720,7 @@ def _decoded_error(code: Any, *, prime: bool) -> dict[str, Any]:
     }
 
 
-def _active_map_versions(data: Any, state: dict[str, Any] | None = None) -> Any:
+def _active_map_versions(data: RoombaData, state: dict[str, Any] | None = None) -> Any:
     """{p2map_id: active version}, from whichever source this robot has.
 
     RECORDED IN A PRIME-ONLY PATH, and that was a mistake worth naming.
@@ -736,7 +737,7 @@ def _active_map_versions(data: Any, state: dict[str, Any] | None = None) -> Any:
     Classic keeps them in the reported state's `pmaps` list, so the
     fallback reads that rather than inventing a second mechanism.
     """
-    recorded = getattr(data, "prime_map_versions", None)
+    recorded = data.prime_map_versions
     if recorded:
         return dict(recorded)
 
@@ -795,7 +796,7 @@ def _debug_logging_on() -> bool:
     )
 
 
-def _sent_commands(data: Any) -> list[dict[str, Any]] | str:
+def _sent_commands(data: RoombaData) -> list[dict[str, Any]] | str:
     """The commands WE sent, newest last.
 
     THE QUESTION EVERY SILENT-FAILURE REPORT STARTS WITH. Three testers
@@ -808,13 +809,13 @@ def _sent_commands(data: Any) -> list[dict[str, Any]] | str:
     delivery with a lost PUBACK; True does not prove the robot acted,
     because a broker-confirmed command can still be ignored.
     """
-    log = getattr(data, "sent_commands", None)
+    log = data.sent_commands
     if not log:
         return "nothing sent since startup"
     return list(log)
 
 
-def _shadow_map_picture(data: Any) -> dict[str, Any] | str:
+def _shadow_map_picture(data: RoombaData) -> dict[str, Any] | str:
     """Last command and per-map versions, for a cloud-only robot.
 
     The local branch summarises these from the reported MQTT state. A
@@ -828,7 +829,7 @@ def _shadow_map_picture(data: Any) -> dict[str, Any] | str:
     answer: one needed to know which map a command named, the other
     whether a command had been issued at all.
     """
-    coordinator = getattr(data, "prime_status_coordinator", None)
+    coordinator = data.prime_status_coordinator
     shadows = getattr(coordinator, "data", None)
     if not isinstance(shadows, dict):
         return "no named shadows cached"
@@ -862,14 +863,14 @@ def _shadow_map_picture(data: Any) -> dict[str, Any] | str:
     }
 
 
-def _missions_with_traversals(data: Any) -> int | str:
+def _missions_with_traversals(data: RoombaData) -> int | str:
     """How many stored missions carry `traversal` events.
 
     These are what the bootstrap alignment derives door positions from
     when the robot publishes no pose of its own. Two are needed. A
     download showed neither the count nor whether any existed.
     """
-    store: MissionStore | None = getattr(data, "mission_store", None)
+    store: MissionStore | None = data.mission_store
     if store is None:
         return "no mission store"
     count = 0
@@ -879,34 +880,34 @@ def _missions_with_traversals(data: Any) -> int | str:
     return count
 
 
-def _drawn_path_turn_deg(data: Any, options: Any) -> float | None:
+def _drawn_path_turn_deg(data: RoombaData, options: Any) -> float | None:
     """The turn requested positions get, in degrees (4.4.0)."""
     setting = (
         options.get(CONF_LIVE_PATH_TURN, DEFAULT_LIVE_PATH_TURN)
         if isinstance(options, Mapping)
         else DEFAULT_LIVE_PATH_TURN
     )
-    cc = getattr(data, "cloud_coordinator", None)
+    cc = data.cloud_coordinator
     umf = getattr(cc, "umf_data", None) if cc is not None else None
     if setting in LIVE_PATH_TURN_CHOICES and setting != "auto":
         return round(math.degrees(requested_position_turn(setting, umf)[0]), 1)
-    return round(math.degrees(auto_position_turn(getattr(data, "path_turn", None), umf)[0]), 1)
+    return round(math.degrees(auto_position_turn(data.path_turn, umf)[0]), 1)
 
 
-def _position_chain(data: Any, options: Any = None) -> dict[str, Any]:
+def _position_chain(data: RoombaData, options: Any = None) -> dict[str, Any]:
     """Where the "which room" chain stands, link by link.
 
     Each link is useless without the one before it, and each fails
     quietly. Reporting them together turns a silent nothing into a
     readable answer.
     """
-    aligner = getattr(data, "umf_aligner", None)
-    renderer = getattr(data, "renderer", None)
-    live = getattr(data, "live_position", None)
+    aligner = data.umf_aligner
+    renderer = data.renderer
+    live = data.live_position
     return {
         "position_points_collected": getattr(renderer, "point_count", None),
         # Drawn, not learned from: began away from the dock (4.3.1).
-        "missions_kept_out_of_grid": getattr(data, "missions_kept_out_of_grid", None),
+        "missions_kept_out_of_grid": data.missions_kept_out_of_grid,
         # REQUESTED POSITIONS (4.3), for a robot that publishes none:
         # whether the stream ran, how much arrived and why it stopped.
         # Counts and a status only -- no coordinates.
@@ -919,7 +920,7 @@ def _position_chain(data: Any, options: Any = None) -> dict[str, Any]:
         # names the angles (a 900-series, or the cloud not fetched yet).
         "requested_path_turn_deg": (
             round(math.degrees(umf_user_turn_rad(umf)), 1)
-            if (cc := getattr(data, "cloud_coordinator", None)) is not None
+            if (cc := (data.cloud_coordinator if data is not None else None)) is not None
             and isinstance(umf := getattr(cc, "umf_data", None), dict)
             and isinstance((umf.get("poses") or {}).get("orientation_rad"), dict)
             else None
@@ -930,9 +931,9 @@ def _position_chain(data: Any, options: Any = None) -> dict[str, Any]:
         # showed another angle. The setting is in "options".
         "requested_path_turn_source": (
             auto_position_turn(
-                getattr(data, "path_turn", None), getattr(cc, "umf_data", None)
+                data.path_turn, getattr(cc, "umf_data", None)
             )[1]
-            if (cc := getattr(data, "cloud_coordinator", None)) is not None
+            if (cc := data.cloud_coordinator) is not None
             else None
         ),
         # THE COUNTS AUTOMATIC DECIDES FROM (4.5.0b3): positions tried on
@@ -942,8 +943,8 @@ def _position_chain(data: Any, options: Any = None) -> dict[str, Any]:
             data.path_turn.diagnostics(
                 turn_map_key(umf, umf_position_turn(umf)[0])
             )
-            if isinstance(getattr(data, "path_turn", None), PathTurnLearner)
-            and (cc := getattr(data, "cloud_coordinator", None)) is not None
+            if isinstance(data.path_turn, PathTurnLearner)
+            and (cc := (data.cloud_coordinator if data is not None else None)) is not None
             and isinstance(umf := getattr(cc, "umf_data", None), dict)
             else None
         ),
@@ -1027,13 +1028,13 @@ def _position_chain(data: Any, options: Any = None) -> dict[str, Any]:
         # Two missions' worth of door sightings is what `align()` wants.
         "door_markers": len(
             getattr(
-                getattr(data, "geometry_store", None), "door_markers", None
+                data.geometry_store, "door_markers", None
             ) or []
         ),
         # WHAT iROBOT'S MAP SAYS ABOUT DOORS (4.5.0). The format has door
         # and threshold layers; the one capture we have (an i3+) leaves
         # both empty. Counts only, to learn whether any robot fills them.
-        **_umf_door_layers(getattr(data, "cloud_coordinator", None)),
+        **_umf_door_layers(data.cloud_coordinator),
         # The walls and doors the rooms map draws from the polygons.
         "rooms_map_walls": _rooms_map_walls(aligner, options),
         # The fonts for characters DejaVu Sans lacks (4.5.0): file names
@@ -1085,7 +1086,7 @@ def _nav_stats_with_provenance(state: dict[str, Any]) -> dict[str, Any] | None:
     }
 
 
-def _prime_shadow_dump(data: Any) -> dict[str, Any]:
+def _prime_shadow_dump(data: RoombaData) -> dict[str, Any]:
     """Every named shadow's contents, minus identifying fields.
 
     Dumped rather than summarised on purpose. A summary can only show
@@ -1097,15 +1098,14 @@ def _prime_shadow_dump(data: Any) -> dict[str, Any]:
     Redaction is by key NAME at every depth, because shadows nest and a
     top-level filter would miss `state.reported.hwPartsRev`.
     """
-    coordinator = getattr(data, "prime_status_coordinator", None)
+    coordinator = data.prime_status_coordinator
     if coordinator is None or not coordinator.data:
         return {"available": False}
 
     # STRING OR NOTHING. `blid in value` raises TypeError on anything
     # else, and diagnostics failing to produce is the worst possible
     # moment to fail -- they are read when something is already wrong.
-    blid = getattr(data, "blid", None)
-    blid = blid if isinstance(blid, str) and blid else None
+    blid = data.blid if isinstance(data.blid, str) and data.blid else None
 
     def _clean(value: Any) -> Any:
         if isinstance(value, dict):
@@ -1130,7 +1130,7 @@ def _prime_shadow_dump(data: Any) -> dict[str, Any]:
     }
 
 
-def _last_mission_room_events(data: Any) -> dict[str, Any]:
+def _last_mission_room_events(data: RoombaData) -> dict[str, Any]:
     """The newest mission record's room events, beside what was stored.
 
     Classic only. A Classic record gets `timeline` when the cloud catch-up
@@ -1148,7 +1148,7 @@ def _last_mission_room_events(data: Any) -> dict[str, Any]:
     Area figures and region ids only; room names appear in
     `last_cleaned_rooms`, which the tracking section already shows.
     """
-    store: MissionStore | None = getattr(data, "mission_store", None)
+    store: MissionStore | None = data.mission_store
     try:
         rec = store.latest() if store is not None else None
     except Exception:  # noqa: BLE001
@@ -1201,11 +1201,11 @@ def _last_mission_room_events(data: Any) -> dict[str, Any]:
     }
 
 
-def _battery_clock_summary(data: Any) -> dict[str, Any] | None:
+def _battery_clock_summary(data: RoombaData) -> dict[str, Any] | None:
     """The battery carried forward between reports (4.9.0,
     battery_estimate.py): whether this robot reports on a clock, its
     charging rate, the last report and how old it is."""
-    clock = getattr(data, "battery_clock", None)
+    clock = data.battery_clock
     if not isinstance(clock, BatteryClock):
         return None
     now = _time_mod.time()
@@ -1220,17 +1220,17 @@ def _battery_clock_summary(data: Any) -> dict[str, Any] | None:
     }
 
 
-def _mission_estimates_summary(data: Any) -> dict[str, Any]:
+def _mission_estimates_summary(data: RoombaData) -> dict[str, Any]:
     """The learned time outside the rooms and the whole-home run
     (mission_estimate.py), None until learned."""
-    store = getattr(data, "robot_profile_store", None)
+    store = data.robot_profile_store
     return {
         "mission_overhead_sec": getattr(store, "mission_overhead_sec", None),
         "whole_home_mean_sec": getattr(store, "whole_home_mean_sec", None),
     }
 
 
-def _room_tracking_summary(data: Any) -> dict[str, Any] | str:
+def _room_tracking_summary(data: RoombaData) -> dict[str, Any] | str:
     """What the room-advance logic is actually working with.
 
     NOT PRIME-ONLY. The two fields that existed were reported inside the
@@ -1251,7 +1251,7 @@ def _room_tracking_summary(data: Any) -> dict[str, Any] | str:
       - `room_progress_observed`: true only once an advance has really
         happened, which separates "never moved" from "moved wrongly"
     """
-    store = getattr(data, "mission_timer_store", None)
+    store = data.mission_timer_store
     if store is None:
         return "not created"
     return {
@@ -1277,11 +1277,11 @@ def _room_tracking_summary(data: Any) -> dict[str, Any] | str:
         "rooms_from_positions": getattr(store, "rooms_from_positions", None),
         "position_room": (
             tracker.diagnostics()
-            if isinstance(tracker := getattr(data, "position_room", None), PositionRoomTracker)
+            if isinstance(tracker := data.position_room, PositionRoomTracker)
             else None
         ),
-        "learned_runs": _learned_runs(getattr(data, "robot_profile_store", None)),
-        "travel_route": _travel_route(getattr(data, "robot_profile_store", None)),
+        "learned_runs": _learned_runs(data.robot_profile_store),
+        "travel_route": _travel_route(data.robot_profile_store),
     }
 
 
@@ -1314,7 +1314,7 @@ def _travel_route(profile: Any) -> dict[str, Any] | None:
     }
 
 
-def _prime_store_summary(data: Any) -> dict[str, Any]:
+def _prime_store_summary(data: RoombaData) -> dict[str, Any]:
     """Whether each Prime-relevant store exists and holds anything.
 
     Deliberately counts rather than dumps: a mission history is hundreds
@@ -1323,7 +1323,7 @@ def _prime_store_summary(data: Any) -> dict[str, Any]:
     """
     summary: dict[str, Any] = {}
 
-    store: MissionStore | None = getattr(data, "mission_store", None)
+    store: MissionStore | None = data.mission_store
     if store is None:
         summary["mission_store"] = "not created"
     else:
@@ -1420,26 +1420,26 @@ def _prime_store_summary(data: Any) -> dict[str, Any]:
         except Exception:  # noqa: BLE001
             summary["mission_store"] = "unreadable"
 
-    store = getattr(data, "maintenance_store", None)
-    summary["maintenance_store"] = "not created" if store is None else {
-        "filter_resets": len(getattr(store, "filter_reset_history", None) or []),
-        "brush_resets": len(getattr(store, "brush_reset_history", None) or []),
+    maintenance = data.maintenance_store
+    summary["maintenance_store"] = "not created" if maintenance is None else {
+        "filter_resets": len(getattr(maintenance, "filter_reset_history", None) or []),
+        "brush_resets": len(getattr(maintenance, "brush_reset_history", None) or []),
     }
 
-    store = getattr(data, "mission_timer_store", None)
-    summary["mission_timer_store"] = "not created" if store is None else {
+    timer = data.mission_timer_store
+    summary["mission_timer_store"] = "not created" if timer is None else {
         # Zero elapsed on a robot that has run is the signal that phase
         # transitions are not reaching the store -- the failure mode that
         # would otherwise be invisible.
-        "elapsed_run_min": getattr(store, "elapsed_run_min", None),
-        "current_room": getattr(store, "current_room", None),
+        "elapsed_run_min": getattr(timer, "elapsed_run_min", None),
+        "current_room": getattr(timer, "current_room", None),
     }
 
     #: The five pose-derived stores plus freeze_snapshot_store are
     #: deliberately absent for Prime, so their absence is expected rather
     #: than a fault. Stated here so a reader does not go looking.
-    store = getattr(data, "robot_profile_store", None)
-    summary["robot_profile_store"] = "not created" if store is None else {
+    profile = data.robot_profile_store
+    summary["robot_profile_store"] = "not created" if profile is None else {
         # Needs at least five missions before it produces means at all,
         # so "has_stats: false" on a fresh install is correct rather than
         # a fault.
@@ -1455,10 +1455,10 @@ def _prime_store_summary(data: Any) -> dict[str, Any]:
         # chasing the wrong absence.
         # 4.9.0 (#286): the time outside the rooms and the whole-home
         # run the estimates add and fall back to (mission_estimate).
-        "mission_overhead_sec": getattr(store, "mission_overhead_sec", None),
-        "whole_home_mean_sec": getattr(store, "whole_home_mean_sec", None),
+        "mission_overhead_sec": getattr(profile, "mission_overhead_sec", None),
+        "whole_home_mean_sec": getattr(profile, "whole_home_mean_sec", None),
         "has_stats": any(
-            getattr(store, name, None)
+            getattr(profile, name, None)
             for name in (
                 "mission_count",
                 "mission_duration_mean",
@@ -1473,7 +1473,7 @@ def _prime_store_summary(data: Any) -> dict[str, Any]:
     return summary
 
 
-def _robot_cloud_connection(data: Any) -> dict[str, Any]:
+def _robot_cloud_connection(data: RoombaData) -> dict[str, Any]:
     """Whether the robot itself is connected to iRobot's cloud.
 
     From the rw-constatus shadow, which the robot maintains. Distinct
@@ -1532,7 +1532,7 @@ def _shape_of(value: Any, depth: int = 0) -> Any:
     return type(value).__name__
 
 
-def _vendor_capabilities(config_entry: Any) -> dict[str, Any]:
+def _vendor_capabilities(config_entry: RoombaConfigEntry) -> dict[str, Any]:
     """The `digiCap` flags, as the robot reports them.
 
     Empty for a Classic robot and for a Prime one that has not reported
@@ -1542,8 +1542,8 @@ def _vendor_capabilities(config_entry: Any) -> dict[str, Any]:
     # entry carries `digiCap` too, but the integration never keeps it --
     # and the unnamed shadow has the same block, refreshed with
     # everything else.
-    data = getattr(config_entry, "runtime_data", None)
-    coordinator = getattr(data, "prime_status_coordinator", None)
+    data = loaded_data(config_entry)
+    coordinator = data.prime_status_coordinator if data is not None else None
     shadows = getattr(coordinator, "data", None)
     if not isinstance(shadows, dict):
         return {}
@@ -1582,12 +1582,12 @@ def _vendor_capabilities(config_entry: Any) -> dict[str, Any]:
     return out
 
 
-def _capabilities(config_entry: Any) -> dict[str, Any] | None:
-    data = getattr(config_entry, "runtime_data", None)
-    now = getattr(data, "capabilities", None)
-    if not isinstance(now, capabilities.RobotCapabilities):
+def _capabilities(config_entry: RoombaConfigEntry) -> dict[str, Any] | None:
+    data = loaded_data(config_entry)
+    now = data.capabilities if data is not None else None
+    if data is None or not isinstance(now, capabilities.RobotCapabilities):
         return None
-    return capabilities.as_diagnostics(getattr(data, "capabilities_at_setup", None), now)
+    return capabilities.as_diagnostics(data.capabilities_at_setup, now)
 
 
 def _withheld_features(config_entry: Any, state: dict[str, Any]) -> dict[str, Any]:
@@ -1628,7 +1628,7 @@ def _prefix_matches_deployment(robot: Any) -> bool | None:
     return prefix.startswith(f"{depl}-")
 
 
-def _push_freshness(data: Any) -> dict[str, Any]:
+def _push_freshness(data: RoombaData) -> dict[str, Any]:
     """How long since ANY Prime push message arrived.
 
     Written by both Prime coordinators on every message. Zero means
@@ -1639,7 +1639,7 @@ def _push_freshness(data: Any) -> dict[str, Any]:
     # something is broken, and a traceback here replaces the answer
     # they came for with a second problem.
     try:
-        ts = float(getattr(data, "last_mqtt_message_ts", 0.0) or 0.0)
+        ts = float(data.last_mqtt_message_ts or 0.0)
     except (TypeError, ValueError):
         return {"last_message_ts": None, "seconds_ago": None, "note": "unreadable"}
 
@@ -1682,7 +1682,7 @@ def _push_freshness(data: Any) -> dict[str, Any]:
         # nothing since setup.
         "streams_seconds_ago": {
             str(name): round(_time_mod.time() - float(when))
-            for name, when in (getattr(data, "prime_stream_seen", None) or {}).items()
+            for name, when in (data.prime_stream_seen or {}).items()
             if isinstance(when, (int, float)) and not isinstance(when, bool)
         },
     }
@@ -1780,7 +1780,7 @@ def _prime_mission_status(config_entry: RoombaConfigEntry) -> dict[str, Any] | N
     }
 
 
-def _safe_region_names_from_command(data: Any) -> dict[str, str]:
+def _safe_region_names_from_command(data: RoombaData) -> dict[str, str]:
     """Region names the last command carried, or {} if unreadable."""
     try:
         from .prime_coordinator import (  # noqa: PLC0415
@@ -1792,7 +1792,7 @@ def _safe_region_names_from_command(data: Any) -> dict[str, str]:
         return {}
 
 
-def _field_evidence(data: Any) -> dict[str, Any]:
+def _field_evidence(data: RoombaData) -> dict[str, Any]:
     """Readings collected for two open questions (4.3.2), on both
     generations so the shape is constant.
 
@@ -1805,24 +1805,24 @@ def _field_evidence(data: Any) -> dict[str, Any]:
     """
     return {
         "readiness_observations": list(
-            getattr(data, "readiness_observations", None) or []
+            data.readiness_observations or []
         ),
         "region_starts_in_open_cycle": list(
-            getattr(data, "region_starts_in_open_cycle", None) or []
+            data.region_starts_in_open_cycle or []
         ),
         # 4.6.0: each watched command, how long its mission took to show
         # (never measured on Prime before) or that it did not.
-        "command_watches": list(getattr(data, "command_watches", None) or []),
+        "command_watches": list(data.command_watches or []),
         # 4.3.4: the command a starting mission found, and the next one.
         "mission_start_commands": list(
-            getattr(data, "mission_start_commands", None) or []
+            data.mission_start_commands or []
         ),
         # 4.3.4 (#178): `skip` sent with vacuum.send_command.
-        "skip_attempts": list(getattr(data, "skip_attempts", None) or []),
+        "skip_attempts": list(data.skip_attempts or []),
         # 4.3.5: the command the rooms are read from after a pause,
         # resume or skip. Command, initiator, time and a region count.
         "mission_command": _held_command_summary(
-            getattr(data, "mission_command", None)
+            data.mission_command
         ),
     }
 
@@ -1908,7 +1908,7 @@ async def _build_diagnostics(
     # AN ENTRY THAT FAILED SETUP HAS NO runtime_data (#265): the download
     # raised AttributeError exactly when it was wanted. What the entry
     # itself holds still helps; the sweep below redacts it like the rest.
-    data = getattr(config_entry, "runtime_data", None)
+    data = loaded_data(config_entry)
     if data is None:
         return {
             "setup": "not set up",
@@ -2052,7 +2052,7 @@ async def _build_diagnostics(
             # lookup the reporter should not have to do.
             "error": _decoded_error(
                 (_shadow_state.get("cleanMissionStatus") or {}).get("error"),
-                prime=getattr(data, "prime_robot", None) is not None,
+                prime=data.prime_robot is not None,
             ),
             "bin": _shadow_state.get("bin") or {},
             "dock": _shadow_state.get("dock") or {},
@@ -2109,11 +2109,11 @@ async def _build_diagnostics(
             "map_picture": _shadow_map_picture(data),
             "rooms": {
                 "cached_names": len(
-                    getattr(data, "prime_room_names", None) or {}
+                    data.prime_room_names or {}
                 ),
                 "cached_name_ids": sorted(
                     str(k) for k in (
-                        getattr(data, "prime_room_names", None) or {}
+                        data.prime_room_names or {}
                     )
                 ),
                 # WHICH REGIONS THE MAP ITSELF CALLS ZONES.
@@ -2249,13 +2249,13 @@ async def _build_diagnostics(
             # result answers in one look which of them produced
             # anything, instead of prompting another round.
             "region_names": {
-                "merged": dict(getattr(data, "prime_room_names", None) or {}),
+                "merged": dict(data.prime_room_names or {}),
                 # Each map's own (#321): region ids repeat across maps.
                 # Numbered, as a map id holds the robot's.
                 "by_map": dict(enumerate(prime_names_by_map(data).values(), 1)),
                 "from_last_command": _safe_region_names_from_command(data),
                 # Regions their map has lost (#300), kept for the history.
-                "former": dict(getattr(data, "prime_former_room_names", None) or {}),
+                "former": dict(data.prime_former_room_names or {}),
             },
 
             # WHAT EACH ROOM WAS LAST CLEANED WITH, as the Rooms Map
@@ -2450,7 +2450,7 @@ async def _build_diagnostics(
         # 4.7.0b15 (#271): the last obstacle review, counts only.
         "obstacle_review": (
             review.diagnostics()
-            if (review := getattr(data, "obstacle_review", None)) is not None
+            if (review := data.obstacle_review) is not None
             else None
         ),
         "field_evidence": _field_evidence(data),
@@ -2474,7 +2474,7 @@ async def _build_diagnostics(
                     "withheld: turn on debug logging for Roomba+ to include it"
                 )
     # F-EPHEMERAL: outline_store diagnostics
-    _outline = getattr(data, "outline_store", None)
+    _outline = data.outline_store
     if _outline is not None:
         map_diag["outline_store"] = {
             "mission_count": _outline.mission_count,
@@ -2502,7 +2502,7 @@ async def _build_diagnostics(
         # THE STRAIGHT WALLS (4.5.0): drawn or not, and why. Counts only.
         room_diag["layout"] = layout_diagnostics(
             data.room_seg_store,
-            getattr(data, "trajectory_store", None),
+            data.trajectory_store,
             wall_mm=10.0 * float(config_entry.options.get(
                 CONF_WALL_THICKNESS_CM, DEFAULT_WALL_THICKNESS_CM
             )),
@@ -2823,7 +2823,7 @@ async def _build_diagnostics(
         # 6, which reads as a favourites bug and was a diagnostics one.
         # Now shared with the Prime branch, and it names its source.
         "favourites": await _favourites_diagnostics(
-            getattr(config_entry, "runtime_data", None), config_entry
+            loaded_data(config_entry), config_entry
         ),
 
         # Cloud coordinator status

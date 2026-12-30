@@ -134,7 +134,7 @@ from .models import (
 )
 from .prime_coordinator import prime_current_state
 from .robot_log import robot_logger
-from .reported_state import roomba_reported_state
+from .reported_state import loaded_data, roomba_reported_state
 from .prime_rest import prime_rest
 
 if TYPE_CHECKING:
@@ -295,7 +295,7 @@ def _modes_for_backend(backend: Any) -> dict[str, int]:
     """
     data = getattr(backend, "_data", None)
     return cleaning_modes_for(
-        getattr(data, "connection_type", None) is ConnectionType.CLOUD_ONLY
+        data is not None and data.connection_type is ConnectionType.CLOUD_ONLY
     )
 
 
@@ -307,7 +307,7 @@ _OPEN_CYCLE_STATUS_KEYS = (
 )
 
 
-def _mission_snapshot(entry: Any) -> dict[str, Any] | None:
+def _mission_snapshot(entry: RoombaConfigEntry) -> dict[str, Any] | None:
     """The robot's mission state and, on Classic, its last command; or None.
 
     Both generations since 4.6.0 (command_watch.mission_status): Prime
@@ -318,7 +318,8 @@ def _mission_snapshot(entry: Any) -> dict[str, Any] | None:
     if status is None:
         return None
     snapshot: dict[str, Any] = {k: status.get(k) for k in _OPEN_CYCLE_STATUS_KEYS}
-    roomba = getattr(getattr(entry, "runtime_data", None), "roomba", None)
+    data = loaded_data(entry)
+    roomba = data.roomba if data is not None else None
     if roomba is not None:
         try:
             last = roomba_reported_state(roomba).get("lastCommand") or {}
@@ -337,7 +338,7 @@ def _in_open_cycle(snapshot: dict[str, Any] | None) -> bool:
 
 
 async def _async_warn_if_swallowed(
-    hass: HomeAssistant, entry: Any, what: str,
+    hass: HomeAssistant, entry: RoombaConfigEntry, what: str,
     before: dict[str, Any] | None = None,
     resend: Callable[[], Awaitable[Any]] | None = None,
     *,
@@ -378,15 +379,15 @@ async def _async_warn_if_swallowed(
     not frozen (command_watch.py), and only once. A robot with a reason
     to refuse refuses again; the event names the reason instead.
     """
-    data = getattr(entry, "runtime_data", None)
-    prime = getattr(data, "connection_type", None) is ConnectionType.CLOUD_ONLY
-    if getattr(data, "roomba", None) is None and not prime:
+    data = loaded_data(entry)
+    prime = data is not None and data.connection_type is ConnectionType.CLOUD_ONLY
+    if (data is None or data.roomba is None) and not prime:
         return
     grace = _PRIME_SWALLOWED_COMMAND_GRACE_SEC if prime else _SWALLOWED_COMMAND_GRACE_SEC
 
     waited = 0.0
     status: dict[str, Any] | None = None
-    log = getattr(data, "command_watches", None)
+    log = data.command_watches if data is not None else None
 
     def _record(outcome: str) -> None:
         if log is not None:
@@ -611,14 +612,15 @@ async def async_send_watched(
 
 
 def _record_open_cycle_start(
-    entry: Any, what: str, before: dict[str, Any] | None
+    entry: RoombaConfigEntry, what: str, before: dict[str, Any] | None
 ) -> None:
     """Keep a region start sent into an open mission, before and after
     (4.3.2). The blind spot above cannot be closed without one ACCEPTED
     case to compare against; this makes the next one land in the
     diagnostics instead of being lost."""
     after = _mission_snapshot(entry)
-    log = getattr(getattr(entry, "runtime_data", None), "region_starts_in_open_cycle", None)
+    data = loaded_data(entry)
+    log = data.region_starts_in_open_cycle if data is not None else None
     record = {
         "at": dt_util.utcnow().isoformat(timespec="seconds"),
         "what": what,
@@ -750,7 +752,7 @@ _MIN_BATTERY = vol.Any(
 
 
 def _battery_needed(
-    config_entry: Any, entity_id: str, value: Any, rooms: list[Room] | None,
+    config_entry: RoombaConfigEntry, entity_id: str, value: Any, rooms: list[Room] | None,
 ) -> int:
     """C11: the battery a start waits for -- the caller's percentage, or
     `auto` worked out from the robot's own missions."""
@@ -769,7 +771,7 @@ def _battery_needed(
         sec = values[0] if values else None
         return sec / 60 if isinstance(sec, (int, float)) and sec else None
 
-    store: MissionStore | None = getattr(config_entry.runtime_data, "mission_store", None)
+    store: MissionStore | None = config_entry.runtime_data.mission_store
     needed = needed_battery(list(store.records) if store is not None else [], rooms, _minutes)
     if needed is None:
         raise ServiceValidationError(
@@ -783,7 +785,7 @@ def _battery_needed(
 
 
 async def _async_start_or_wait(
-    config_entry: Any, entity_id: str, call: ServiceCall,
+    config_entry: RoombaConfigEntry, entity_id: str, call: ServiceCall,
     rooms: tuple[list[str], list[Room]] | None, start: Callable[[], Awaitable[None]],
 ) -> None:
     """C11: start now, or once the battery covers the rooms (`rooms`: as
@@ -805,7 +807,7 @@ async def _async_start_or_wait(
     )
 
 
-def _room_as_recorded(config_entry: Any, backend: Any, room_id: str, shown: str) -> Room:
+def _room_as_recorded(config_entry: RoombaConfigEntry, backend: Any, room_id: str, shown: str) -> Room:
     """A room id of `available_rooms()` as the mission records know it.
 
     Prime records list region ids; Classic records list each region by
@@ -818,7 +820,7 @@ def _room_as_recorded(config_entry: Any, backend: Any, room_id: str, shown: str)
     bare = unqualified.removeprefix(ZID_PREFIX)
     if isinstance(backend, PrimeRoomCleaning):
         return Room(bare, shown)
-    cloud = getattr(config_entry.runtime_data, "cloud_coordinator", None)
+    cloud = config_entry.runtime_data.cloud_coordinator
     name = CommandRegionNames(cloud, pmap or None).name({"region_id": bare, "type": kind})
     if not name:
         stored = (config_entry.options.get(CONF_SMART_ZONE_DATA) or {}).get(bare) or {}
@@ -1058,7 +1060,7 @@ async def _async_clean_rooms_via_backend(
     watch_for_swallowed_command(call.hass, _entry, "clean_room", _before, _send)
 
 
-def _classic_zone_ids(config_entry: Any, names: list[str]) -> list[str]:
+def _classic_zone_ids(config_entry: RoombaConfigEntry, names: list[str]) -> list[str]:
     """Zone ids for zone names on a Classic robot, or a clear refusal.
 
     THE SAME NAMES THE ZONE SELECT OFFERS: the clean zones of the active
@@ -1069,7 +1071,7 @@ def _classic_zone_ids(config_entry: Any, names: list[str]) -> list[str]:
     """
     from .room_cleaning import match_room_names  # noqa: PLC0415
 
-    coordinator = getattr(config_entry.runtime_data, "cloud_coordinator", None)
+    coordinator = config_entry.runtime_data.cloud_coordinator
     available: dict[str, str] = {}
     if coordinator is not None and getattr(coordinator, "data", None) is not None:
         regions = getattr(coordinator, "regions", None)
@@ -1534,13 +1536,13 @@ async def async_handle_cancel_waiting_start(call: ServiceCall) -> None:
                 translation_placeholders={"entity_id": str(eid)},
             )
         config_entry = hass.config_entries.async_get_entry(entry_reg.config_entry_id or "")
-        data = getattr(config_entry, "runtime_data", None)
+        data = loaded_data(config_entry)
         if data is None:
             continue
-        wait = getattr(data, "battery_wait", None)
+        wait = data.battery_wait
         if wait is not None and wait.cancel_by_request():
             continue
-        blocking = getattr(data, "blocking_manager", None)
+        blocking = data.blocking_manager
         if blocking is not None:
             blocking.cancel_by_request()
 
@@ -1605,7 +1607,7 @@ async def async_handle_smart_start(call: ServiceCall) -> None:
 
 
 async def _async_smart_start_now(
-    hass: HomeAssistant, config_entry: Any, eid: str,
+    hass: HomeAssistant, config_entry: RoombaConfigEntry, eid: str,
     rooms: list[str] | None, override: bool,
 ) -> None:
     """smart_start's start itself: through the blocking sensors where
@@ -1766,7 +1768,7 @@ def _route_optimize_order(
     """
     if len(room_names) < 2:
         return room_names
-    aligner = getattr(data, "umf_aligner", None)
+    aligner = data.umf_aligner
     if aligner is None or not getattr(aligner, "aligned", False):
         return room_names
     try:
@@ -1889,7 +1891,7 @@ async def async_handle_auto_clean_dirty_rooms(call: ServiceCall) -> None:
                 continue
 
         ms = data.mission_store
-        rps = getattr(data, "robot_profile_store", None)
+        rps = data.robot_profile_store
 
         # Bug-hunt round 4 (seam check) — same resolution incl. UMF
         # fallback as the sensor/overdue paths.
@@ -2054,13 +2056,14 @@ async def _async_push_part_reset_to_cloud(
     await cc.async_request_refresh()
 
 
-async def async_forget_old_battery(hass: HomeAssistant, config_entry: Any) -> None:
+async def async_forget_old_battery(hass: HomeAssistant, config_entry: RoombaConfigEntry) -> None:
     """A battery reset forgets the old pack's estCap series too (4.4.1).
 
     MaintenanceStore.reset_battery() clears the capacity baseline; the
     learned estCap noise lives in the robot profile and goes with it.
     """
-    profile = getattr(getattr(config_entry, "runtime_data", None), "robot_profile_store", None)
+    data = loaded_data(config_entry)
+    profile = data.robot_profile_store if data is not None else None
     if isinstance(profile, RobotProfileStore):
         profile.forget_battery_readings()
         await profile.async_save(hass, config_entry.entry_id)
@@ -2120,20 +2123,20 @@ async def _handle_reset_service(
             await _async_reset_in_store(hass, tracker.config_entry, part)
 
 
-def reset_hours(data: Any) -> int | None:
+def reset_hours(data: RoombaData) -> int | None:
     """The hour meter a reset is booked against and announced with.
 
     Classic reads it from its state; a Prime robot's runtime meter is
     announced only when it holds (const.prime_runtime_hours), None
     otherwise."""
     if data.connection_type is ConnectionType.CLOUD_ONLY:
-        coordinator = getattr(data, "prime_status_coordinator", None)
+        coordinator = data.prime_status_coordinator
         meter, why = prime_runtime_hours(getattr(coordinator, "data", None))
         return meter if meter is not None and why is None else None
     return lifetime_hours(data.roomba_reported_state())
 
 
-async def _async_reset_in_store(hass: HomeAssistant, config_entry: Any, part: str) -> None:
+async def _async_reset_in_store(hass: HomeAssistant, config_entry: RoombaConfigEntry, part: str) -> None:
     """The 4.7 reset: the store, its event and the change signal."""
     data: RoombaData = config_entry.runtime_data
     store = data.maintenance_store
@@ -2188,7 +2191,7 @@ async def async_handle_reset_robot_profile(call: ServiceCall) -> None:
             continue
 
         data: RoombaData = config_entry.runtime_data
-        rps = getattr(data, "robot_profile_store", None)
+        rps = data.robot_profile_store
         if rps is None:
             robot_logger(_LOGGER, config_entry).warning("reset_robot_profile: RobotProfileStore not available for %s", eid)
             continue
@@ -2234,7 +2237,7 @@ def _recording_entries(call: ServiceCall) -> list[tuple[str, Any]]:
                 translation_domain=DOMAIN, translation_key="not_a_roomba_plus_vacuum",
                 translation_placeholders={"entity_id": str(entity_id)},
             )
-        if getattr(entry, "runtime_data", None) is None:
+        if loaded_data(entry) is None:
             raise ServiceValidationError(
                 f"{call.service}: {entity_id} is not loaded",
                 translation_domain=DOMAIN, translation_key="config_entry_not_found",
@@ -2295,7 +2298,7 @@ async def async_handle_mission_recording_get(call: ServiceCall) -> dict[str, Any
 
 
 def _on_the_missions_map(
-    config_entry: Any, entity_id: str, record: MissionRecord, rooms: list[str],
+    config_entry: RoombaConfigEntry, entity_id: str, record: MissionRecord, rooms: list[str],
 ) -> list[str]:
     """The rooms as `clean_room` takes them, on the map of their mission.
 
@@ -2396,8 +2399,9 @@ async def async_handle_retry_missed_rooms(call: ServiceCall) -> None:
             translation_placeholders={"entity_id": str(entity_id)},
         )
     config_entry = call.hass.config_entries.async_get_entry(entry_reg.config_entry_id or "")
-    store: MissionStore | None = getattr(getattr(config_entry, "runtime_data", None), "mission_store", None)
-    if store is None:
+    data = loaded_data(config_entry)
+    store: MissionStore | None = data.mission_store if data is not None else None
+    if config_entry is None or store is None:
         raise ServiceValidationError(
             f"retry_missed_rooms: no mission history for {entity_id}",
             translation_domain=DOMAIN, translation_key="no_mission_history",
@@ -2412,7 +2416,7 @@ async def async_handle_retry_missed_rooms(call: ServiceCall) -> None:
                 "entity_id": str(entity_id), "mission_id": str(mission_id or "-"),
             },
         )
-    rooms = rooms_left_out(getattr(config_entry, "runtime_data", None), record)
+    rooms = rooms_left_out(data, record)
     if not rooms:
         raise ServiceValidationError(
             f"retry_missed_rooms: the mission left no room out ({entity_id})",
@@ -2455,10 +2459,10 @@ async def async_handle_exclude_mission_from_learning(call: ServiceCall) -> dict[
             f"exclude_mission_from_learning: config entry not found for {entity_id}", translation_domain=DOMAIN, translation_key="config_entry_not_found", translation_placeholders={"entity_id": str(entity_id)}
         )
     data: RoombaData = config_entry.runtime_data
-    profile = getattr(data, "robot_profile_store", None)
+    profile = data.robot_profile_store
     cache = getattr(profile, "room_estimate_cache", None)
     runs = getattr(profile, "room_runs", None)
-    store: MissionStore | None = getattr(data, "mission_store", None)
+    store: MissionStore | None = data.mission_store
     record = store.find_by_id(mission_id) if store is not None else None
     keys = mission_keys(record) if record is not None else set()
     keys.add(f"id:{mission_id}")
@@ -2508,7 +2512,7 @@ async def async_handle_explain_mission(call: ServiceCall) -> dict[str, Any]:
         )
 
     data: RoombaData = config_entry.runtime_data
-    mission_store: MissionStore | None = getattr(data, "mission_store", None)
+    mission_store: MissionStore | None = data.mission_store
     if mission_store is None:
         raise ServiceValidationError(f"explain_mission: no mission history for {entity_id}", translation_domain=DOMAIN, translation_key="no_mission_history", translation_placeholders={"entity_id": str(entity_id)})
 
@@ -2545,7 +2549,7 @@ async def async_handle_explain_mission(call: ServiceCall) -> dict[str, Any]:
 def _query_entry(call: ServiceCall, service: str) -> Any:
     """The robot's config entry, loaded, or a validation error."""
     entry = _resolve_config_entry_from_entity(call.hass, call.data["entity_id"], service)
-    if getattr(entry, "runtime_data", None) is None:
+    if loaded_data(entry) is None:
         raise ServiceValidationError(
             f"{service}: {call.data['entity_id']} is not loaded",
             translation_domain=DOMAIN, translation_key="config_entry_not_found",
@@ -2844,9 +2848,9 @@ async def async_handle_set_quiet_hours(call: ServiceCall) -> None:
                 translation_domain=DOMAIN,
                 translation_key="entity_not_found",translation_placeholders={"entity_id": str(entity_id)}
             )
-        data = entry.runtime_data
+        data: RoombaData = entry.runtime_data
         rest = prime_rest(data)
-        household = getattr(data, "prime_household_id", None)
+        household = data.prime_household_id
         if rest is None or household is None:
             raise ServiceValidationError(
                 f"{entity_id} is not a V4/Prime robot with a household.",
@@ -3406,7 +3410,8 @@ def _maintenance_trackers(call: ServiceCall) -> list[Any]:
     entity_ids = call.data["entity_id"]
     for entity_id in [entity_ids] if isinstance(entity_ids, str) else entity_ids:
         config_entry = _resolve_config_entry_from_entity(call.hass, entity_id, call.service)
-        tracker = getattr(getattr(config_entry, "runtime_data", None), "maintenance", None)
+        data = loaded_data(config_entry)
+        tracker = data.maintenance if data is not None else None
         if config_entry.domain != DOMAIN or tracker is None:
             raise ServiceValidationError(
                 f"{call.service}: no maintenance entries for {entity_id}",
@@ -3686,7 +3691,7 @@ def _read_backup_zip(zip_path: str) -> tuple[dict[str, Any], dict[str, dict[str,
     return manifest, payloads
 
 
-async def _async_prime_snapshot(config_entry: Any) -> dict[str, Any]:
+async def _async_prime_snapshot(config_entry: RoombaConfigEntry) -> dict[str, Any]:
     """The cloud-side state of a Prime robot, as it is right now.
 
     Empty for a Classic robot, and empty rather than partial if the
@@ -3697,7 +3702,7 @@ async def _async_prime_snapshot(config_entry: Any) -> dict[str, Any]:
     piece, named. A schedule list that could not be read should not cost
     the room names that could.
     """
-    data = getattr(config_entry, "runtime_data", None)
+    data = loaded_data(config_entry)
     rest = prime_rest(data)
     if rest is None:
         return {}
@@ -3714,7 +3719,7 @@ async def _async_prime_snapshot(config_entry: Any) -> dict[str, Any]:
 
     await _capture("map_versions", rest.get_active_map_versions())
     await _capture("favorites", rest.get_favorites_raw())
-    household = getattr(data, "prime_household_id", None)
+    household = data.prime_household_id if data is not None else None
     if household:
         await _capture("schedules", rest.get_schedules(household))
 
@@ -3756,7 +3761,7 @@ async def async_handle_create_backup(
     hass = call.hass
     entity_id: str = call.data["entity_id"]
     config_entry = _resolve_config_entry_from_entity(hass, entity_id, "create_backup")
-    data = config_entry.runtime_data
+    data: RoombaData = config_entry.runtime_data
     entry_id = config_entry.entry_id
 
     payloads: dict[str, dict[str, Any]] = {}
@@ -3792,11 +3797,11 @@ async def async_handle_create_backup(
         "version": 1,
         "exported_at": datetime.now(timezone.utc).isoformat(),
         "robot": {
-            "blid": getattr(data, "blid", None),
+            "blid": data.blid,
             "entry_id": entry_id,
             "map_capability": (
                 data.map_capability.value
-                if getattr(data, "map_capability", None) is not None
+                if data.map_capability is not None
                 else None
             ),
         },
@@ -3847,7 +3852,7 @@ async def async_handle_restore_backup(
     entity_id: str = call.data["entity_id"]
     path: str = call.data["path"]
     config_entry = _resolve_config_entry_from_entity(hass, entity_id, "restore_backup")
-    data = config_entry.runtime_data
+    data: RoombaData = config_entry.runtime_data
     entry_id = config_entry.entry_id
 
     manifest, payloads = await hass.async_add_executor_job(_read_backup_zip, path)

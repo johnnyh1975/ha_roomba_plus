@@ -68,7 +68,7 @@ from .geometry_utils import raw_pose_mm_to_map
 from .maintenance_store import MaintenanceStore
 from .parts_catalog import help_url_for
 from .robot_log import robot_logger
-from .reported_state import roomba_reported_state
+from .reported_state import loaded_data, roomba_reported_state
 from .room_seg_store import area_field, area_number
 
 _LOGGER = logging.getLogger(__name__)
@@ -212,7 +212,7 @@ class SmartZoneNamingRepairFlow(RepairsFlow):
     step_id is always "init" — HA repair frontend requirement.
     """
 
-    def __init__(self, config_entry: Any) -> None:
+    def __init__(self, config_entry: RoombaConfigEntry | None) -> None:
         self._config_entry = config_entry
 
     async def async_step_init(
@@ -457,7 +457,7 @@ class SmartZoneNamingRepairFlow(RepairsFlow):
         region_ids: set[str] = set()
         try:
             from .const import extract_region_id
-            runtime = self._config_entry.runtime_data
+            runtime = loaded_data(self._config_entry)
             if not (runtime and runtime.roomba):
                 return []
             state = roomba_reported_state(runtime.roomba)
@@ -488,7 +488,7 @@ class AreaNamingRepairFlow(RepairsFlow):
     button only closed it.
     """
 
-    def __init__(self, config_entry: Any) -> None:
+    def __init__(self, config_entry: RoombaConfigEntry | None) -> None:
         self._config_entry = config_entry
 
     async def async_step_init(
@@ -496,7 +496,8 @@ class AreaNamingRepairFlow(RepairsFlow):
     ) -> data_entry_flow.FlowResult:
         """Show the map and the fields, or save the names."""
         entry = self._config_entry
-        store = getattr(getattr(entry, "runtime_data", None), "room_seg_store", None)
+        data = loaded_data(entry)
+        store = data.room_seg_store if data is not None else None
         if entry is None:
             # The robot was removed.
             return self.async_create_entry(data={})
@@ -643,7 +644,7 @@ def furniture_areas(candidates: list[dict[str, Any]]) -> list[list[dict[str, Any
 
 async def async_check_furniture_change(
     hass: HomeAssistant,
-    entry: Any,
+    entry: RoombaConfigEntry,
 ) -> None:
     """v3.2.0 FURNITURE — one Repair Issue per AREA of candidate cells
     from GridStore.furniture_candidates(), with real dismiss-aware 30-day
@@ -674,7 +675,7 @@ async def async_check_furniture_change(
     state (see its docstring for why).
     """
     data: RoombaData = entry.runtime_data
-    gs = getattr(data, "grid_store", None)
+    gs = data.grid_store
     if gs is None:
         return
 
@@ -930,7 +931,7 @@ async def async_check_battery_contact_issue(
 
 async def async_check_mixed_schedule(
     hass: HomeAssistant,
-    entry: Any,
+    entry: RoombaConfigEntry,
 ) -> None:
     """F6e — fire mixed_schedule event when both HA schedule and iRobot app
     starts detected.
@@ -1051,7 +1052,7 @@ async def async_check_observed_zones(
 
 async def async_check_error_recurrence(
     hass: HomeAssistant,
-    entry: Any,
+    entry: RoombaConfigEntry,
 ) -> None:
     """F8b — fire error_recurrence event when the same numeric error code
     recurs >=3 times in 30 days.
@@ -1090,7 +1091,7 @@ async def async_check_error_recurrence(
     this check entirely, since it only ever looked at `error_code`.
     """
     data: RoombaData = entry.runtime_data
-    archive = getattr(data, "mission_archive", None)
+    archive = data.mission_archive
     ms = data.mission_store
 
     error_counts: dict[int, int] = {}
@@ -1114,7 +1115,7 @@ async def async_check_error_recurrence(
     # THE ROBOT'S OWN APP'S WORDS (4.5.0), and iRobot's article for its
     # model. A Classic code only comes with our action for 101-121; for the
     # rest the article says what to do.
-    prime = getattr(data, "prime_robot", None) is not None
+    prime = data.prime_robot is not None
     state = {} if prime else (data.roomba_reported_state() or {})
     catalogue_entry = get_localized_error_entry(
         worst_code, hass.config.language,
@@ -1169,7 +1170,7 @@ async def async_check_error_recurrence(
 
 async def async_check_cancellation_recurrence(
     hass: HomeAssistant,
-    entry: Any,
+    entry: RoombaConfigEntry,
 ) -> None:
     """v2.8.2 — fire cancellation_recurrence event when missions are
     repeatedly cancelled.
@@ -1203,7 +1204,7 @@ async def async_check_cancellation_recurrence(
     the 3-in-30-days threshold, same as error_recurrence.
     """
     data: RoombaData = entry.runtime_data
-    archive = getattr(data, "mission_archive", None)
+    archive = data.mission_archive
     ms = data.mission_store
 
     if archive is not None and (archived := archive.recent(days=30)):
@@ -1380,7 +1381,7 @@ async def async_check_mission_anomaly(
 _SMBERR_THRESHOLD = 10_000
 
 
-def _smberr_elevated(data: Any) -> tuple[bool, int]:
+def _smberr_elevated(data: RoombaData) -> tuple[bool, int]:
     """Read bbchg.smberr and report whether it's elevated, for use as
     corroborating context in the two contact-related Repair Issues.
     Returns (is_elevated, raw_count) — raw_count is 0 if the field is
@@ -1393,7 +1394,7 @@ def _smberr_elevated(data: Any) -> tuple[bool, int]:
     return smberr > _SMBERR_THRESHOLD, smberr
 
 
-def _smberr_text(data: Any) -> str:
+def _smberr_text(data: RoombaData) -> str:
     """bbchg.smberr for the repair texts: the count, or "–" when the
     robot does not report it."""
     bbchg = data.roomba_reported_state().get("bbchg", {}) or {}
@@ -1485,7 +1486,7 @@ async def async_check_dock_health(
     # could not clear it. The thresholds now apply to the increase over
     # the last DOCK_WINDOW_DAYS days; marking the contacts cleaned starts
     # the count again. A robot seen for the first time has no increase.
-    store = getattr(data, "maintenance_store", None)
+    store = data.maintenance_store
     if not isinstance(store, MaintenanceStore):
         return
     increase, days, changed = store.note_dock_counters(totals, dt_util.now())
@@ -1793,10 +1794,10 @@ def async_sync_maintenance_issues(
         # "LEARN MORE" IS iRobot's ARTICLE for the error on this model
         # (4.5.0): our guide says how to clean the part, theirs what the
         # error means. Only for a code; a refusal reason has none.
-        runtime = getattr(config_entry, "runtime_data", None)
+        runtime = loaded_data(config_entry)
         learn_more = (
             help_url_for(
-                runtime, cause, prime=getattr(runtime, "prime_robot", None) is not None
+                runtime, cause, prime=runtime is not None and runtime.prime_robot is not None
             )
             if isinstance(cause, int) else None
         )
@@ -1842,7 +1843,8 @@ class MaintenanceRepairFlow(RepairsFlow):
 
     def _tracker(self) -> Any:
         entry = self.hass.config_entries.async_get_entry(str(self._data.get("entry_id", "")))
-        return getattr(getattr(entry, "runtime_data", None), "maintenance", None)
+        data = loaded_data(entry)
+        return data.maintenance if data is not None else None
 
     async def _placeholders(self, tracker: Any) -> dict[str, str]:
         """The issue's own placeholders, and the whole guide -- drawing,
@@ -1871,7 +1873,7 @@ class MaintenanceRepairFlow(RepairsFlow):
         guides = get_care_guides(self.hass)
         if guides is not None and guide is not None:
             entry = self.hass.config_entries.async_get_entry(entry_id)
-            ctx = context_for(getattr(entry, "runtime_data", None))
+            ctx = context_for(loaded_data(entry))
             lang = language_for(self.hass.config.language)
             placeholders["guide"] = guides.markdown(
                 guide, lang, guides.pictures_markdown(entry_id, guide, ctx, lang), ctx,

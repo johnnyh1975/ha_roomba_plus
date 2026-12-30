@@ -9,6 +9,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from custom_components.roomba_plus.prime_rest import PrimeRest, prime_rest
+from tests.runtime_data import runtime_data
 
 BLID = "0123456789ABCDEF"
 
@@ -109,7 +110,8 @@ def test_it_offers_every_deprecated_name():
 
 
 def test_none_without_one():
-    assert prime_rest(object()) is None
+    assert prime_rest(runtime_data()) is None
+    assert prime_rest(None) is None
 
 
 def test_no_module_calls_them_on_the_robot():

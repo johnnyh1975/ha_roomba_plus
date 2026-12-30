@@ -77,6 +77,7 @@ if TYPE_CHECKING:
     from .models import RoombaConfigEntry, RoombaData
 
 from .cloud_coordinator import user_map_versions
+from .reported_state import loaded_data
 from .structural_failures import record_failure, record_success
 from .stuck import fire_stuck
 from .room_cleaning import CommandRegionNames, region_names_across_maps, region_names_for_command
@@ -196,7 +197,7 @@ _DRIVE_HOME_PHASES: frozenset[str] = DRIVE_HOME_PHASES
 #: boundary crossing. Set under the shortest confirmed crossing.
 
 
-def _observed_rooms(entry: Any, last_room_worked: bool = True) -> list[str] | None:
+def _observed_rooms(entry: RoombaConfigEntry, last_room_worked: bool = True) -> list[str] | None:
     """Rooms the tracker saw the robot work in this mission.
 
     Every room BEFORE the current one: advancing out of a room is what
@@ -217,9 +218,8 @@ def _observed_rooms(entry: Any, last_room_worked: bool = True) -> list[str] | No
     room worked in -- a mission that failed before cleaning anything.
     """
     try:
-        store = getattr(
-            getattr(entry, "runtime_data", None), "mission_timer_store", None
-        )
+        data = loaded_data(entry)
+        store = data.mission_timer_store if data is not None else None
         planned = list(getattr(store, "planned_rooms", None) or [])
         if not planned:
             return None
@@ -233,22 +233,22 @@ def _observed_rooms(entry: Any, last_room_worked: bool = True) -> list[str] | No
         return None
 
 
-def _start_position_rooms(entry: Any) -> None:
+def _start_position_rooms(entry: RoombaConfigEntry) -> None:
     """A 900-series mission starts its visited rooms from none (4.5.0).
 
     Room tracking is reset where a mission's room plan is built, and a
     900-series mission that cleans the whole floor has no plan: without
     this, its visited rooms would run on from the mission before.
     """
-    runtime = getattr(entry, "runtime_data", None)
-    if getattr(runtime, "room_seg_store", None) is None:
+    runtime = loaded_data(entry)
+    if runtime is None or runtime.room_seg_store is None:
         return
-    tracker = getattr(runtime, "position_room", None)
+    tracker = runtime.position_room if runtime is not None else None
     if isinstance(tracker, PositionRoomTracker):
         tracker.reset()
 
 
-def _rooms_seen_by_position(entry: Any, zones: list[str]) -> list[str] | None:
+def _rooms_seen_by_position(entry: RoombaConfigEntry, zones: list[str]) -> list[str] | None:
     """The named rooms a 900-series robot's position went into (4.5.0).
 
     WENT INTO, NOT ASKED FOR. A whole-floor mission has no room plan, so
@@ -261,16 +261,16 @@ def _rooms_seen_by_position(entry: Any, zones: list[str]) -> list[str] | None:
     the history can show. None where the position never lay in a room,
     which leaves the requested rooms, marked as such.
     """
-    runtime = getattr(entry, "runtime_data", None)
-    if getattr(runtime, "room_seg_store", None) is None:
+    runtime = loaded_data(entry)
+    if runtime is None or runtime.room_seg_store is None:
         return None
-    tracker = getattr(runtime, "position_room", None)
+    tracker = runtime.position_room if runtime is not None else None
     if not isinstance(tracker, PositionRoomTracker) or tracker.last_in_room is None:
         return None
     return [room for room in tracker.visited if room in zones]
 
 
-def _the_last_room(entry: Any, ms: _MissionState) -> tuple[str, int, float] | None:
+def _the_last_room(entry: RoombaConfigEntry, ms: _MissionState) -> tuple[str, int, float] | None:
     """The room the mission ended in, its index and the time in it (4.9-1, S3).
 
     The one room tracking had the robot in, by the rule the record uses
@@ -279,7 +279,7 @@ def _the_last_room(entry: Any, ms: _MissionState) -> tuple[str, int, float] | No
     (`_rooms_are_guesses`), this follows room tracking, as the events for
     the rooms before it did.
     """
-    mts = getattr(entry.runtime_data, "mission_timer_store", None)
+    mts = entry.runtime_data.mission_timer_store
     planned = getattr(mts, "planned_rooms", None)
     if mts is None or not isinstance(planned, list) or not planned or not ms.ran_in_room:
         return None
@@ -295,7 +295,7 @@ def _the_last_room(entry: Any, ms: _MissionState) -> tuple[str, int, float] | No
     return room, idx, float(seconds)
 
 
-def _learn_the_last_room(entry: Any, ms: _MissionState, mission: dict[str, Any] | None = None) -> None:
+def _learn_the_last_room(entry: RoombaConfigEntry, ms: _MissionState, mission: dict[str, Any] | None = None) -> None:
     """The last room's time is learned too, as a room's is when the robot
     moves on, and by the same rule: not with a cloud account, whose room
     events teach it after the mission (4.2.15). Without this, the room a
@@ -305,7 +305,7 @@ def _learn_the_last_room(entry: Any, ms: _MissionState, mission: dict[str, Any] 
     this room too (review, C1). The mode is the last one the mission
     reported: the end message says 0 (review, C5).
     """
-    if getattr(entry.runtime_data, "cloud_coordinator", None) is not None:
+    if entry.runtime_data.cloud_coordinator is not None:
         return
     last = _the_last_room(entry, ms)
     if last is None:
@@ -353,10 +353,11 @@ def _complete_the_last_room(hass: HomeAssistant, entry: Any, ms: _MissionState) 
         },
     )
 
-def _skipped_rooms(entry: Any) -> tuple[list[str], list[str]]:
+def _skipped_rooms(entry: RoombaConfigEntry) -> tuple[list[str], list[str]]:
     """(names, region ids) of the rooms skipped by command this mission
     (4.4.2). Read when the mission ends, before the timer store clears."""
-    store = getattr(getattr(entry, "runtime_data", None), "mission_timer_store", None)
+    data = loaded_data(entry)
+    store = data.mission_timer_store if data is not None else None
     names = getattr(store, "skipped_rooms", None)
     rids = getattr(store, "skipped_rids", None)
     return (
@@ -365,7 +366,7 @@ def _skipped_rooms(entry: Any) -> tuple[list[str], list[str]]:
     )
 
 
-def _leave_room_sent_home(hass: HomeAssistant, entry: Any) -> None:
+def _leave_room_sent_home(hass: HomeAssistant, entry: RoombaConfigEntry) -> None:
     """The room the robot was in when it was sent home, recorded as
     skipped (4.5.0) -- MissionTimerStore.mark_skipped(), the skip's own
     bookkeeping. Nothing without a planned room to point at: a mission
@@ -373,7 +374,8 @@ def _leave_room_sent_home(hass: HomeAssistant, entry: Any) -> None:
     dock names none, and the cloud's room events already mark the room
     as interrupted. Idempotent, so the last room's skip (pause, then
     dock) is not recorded twice."""
-    store = getattr(getattr(entry, "runtime_data", None), "mission_timer_store", None)
+    data = loaded_data(entry)
+    store = data.mission_timer_store if data is not None else None
     if store is None or getattr(store, "mission_id", None) is None:
         return
     planned = getattr(store, "planned_rooms", None)
@@ -387,7 +389,7 @@ def _leave_room_sent_home(hass: HomeAssistant, entry: Any) -> None:
         )
 
 
-def _rooms_are_guesses(entry: Any, *, saw_travelling: bool) -> bool:
+def _rooms_are_guesses(entry: RoombaConfigEntry, *, saw_travelling: bool) -> bool:
     """Whether the rooms room tracking recorded for this mission are a
     guess to be replaced by the cloud's (4.2.15): the robot never reported
     travelling, the plan had more than one room, and a cloud account is
@@ -396,16 +398,16 @@ def _rooms_are_guesses(entry: Any, *, saw_travelling: bool) -> bool:
     there is, and stays."""
     if saw_travelling:
         return False
-    runtime = getattr(entry, "runtime_data", None)
-    if getattr(runtime, "cloud_coordinator", None) is None:
+    runtime = loaded_data(entry)
+    if runtime is None or runtime.cloud_coordinator is None:
         return False
-    store = getattr(runtime, "mission_timer_store", None)
+    store = runtime.mission_timer_store if runtime is not None else None
     planned = getattr(store, "planned_rooms", None) or []
     return isinstance(planned, list) and len(planned) > 1
 
 
 def _remember_measured_room_time(
-    entry: Any, room: str | None, seconds: float | None,
+    entry: RoombaConfigEntry, room: str | None, seconds: float | None,
     mode: int | str | None = None,
     mission_start_ts: int = 0,
 ) -> None:
@@ -427,9 +429,8 @@ def _remember_measured_room_time(
     if not room or not seconds or seconds <= 0:
         return
     try:
-        profile = getattr(
-            getattr(entry, "runtime_data", None), "robot_profile_store", None
-        )
+        data = loaded_data(entry)
+        profile = data.robot_profile_store if data is not None else None
         if profile is None:
             return
         cache = getattr(profile, "room_estimate_cache", None)
@@ -473,7 +474,7 @@ def _remember_measured_room_time(
         if isinstance(runs, list) and mission_start_ts:
             add_run(runs, f"id:m_{int(mission_start_ts)}", room, float(seconds), _mode)
         # B9 (4.6.0): what was learned, for the mission record.
-        timer = getattr(entry.runtime_data, "mission_timer_store", None)
+        timer = entry.runtime_data.mission_timer_store
         learned = getattr(timer, "learned_rooms", None)
         if isinstance(learned, list):
             learned.append({
@@ -649,7 +650,7 @@ def _mission_recovered_after_stuck(
     """
     if not stuck_at:
         return None
-    cc = getattr(entry.runtime_data, "cloud_coordinator", None)
+    cc = entry.runtime_data.cloud_coordinator
     if cc is None:
         return None
     mission_id = mission.get("missionId") or mission.get("mission_id")
@@ -694,7 +695,7 @@ def _merged_top_level(
     value = reported.get(key)
     if value:
         return dict(value)
-    roomba = getattr(entry.runtime_data, "roomba", None)
+    roomba = entry.runtime_data.roomba
     master = getattr(roomba, "master_state", None) or {}
     return ((master.get("state") or {}).get("reported") or {}).get(key) or {}
 
@@ -710,7 +711,7 @@ def _battery_level(entry: RoombaConfigEntry, reported: dict[str, Any]) -> Any:
     known one.
     """
     data = entry.runtime_data
-    store: MissionStore | None = getattr(data, "mission_store", None)
+    store: MissionStore | None = data.mission_store
     estimate = estimated_level(
         data, _time_mod.time(), robot_rate(store.records if store is not None else []),
     )
@@ -719,7 +720,7 @@ def _battery_level(entry: RoombaConfigEntry, reported: dict[str, Any]) -> Any:
     value = reported.get("batPct")
     if value is not None:
         return value
-    roomba = getattr(entry.runtime_data, "roomba", None)
+    roomba = entry.runtime_data.roomba
     master = getattr(roomba, "master_state", None) or {}
     if not isinstance(master, dict):
         return None
@@ -734,10 +735,10 @@ def _resume_level(entry: RoombaConfigEntry) -> int | None:
     uncounted would make the second leg of a mission look cheap
     (mission_battery.py)."""
     data = entry.runtime_data
-    clock = getattr(data, "battery_clock", None)
+    clock = data.battery_clock
     if not isinstance(clock, BatteryClock) or not clock.regular or not clock.charge_per_min:
         return None
-    store: MissionStore | None = getattr(data, "mission_store", None)
+    store: MissionStore | None = data.mission_store
     return estimated_level(
         data, _time_mod.time(), robot_rate(store.records if store is not None else []),
     )
@@ -770,7 +771,7 @@ def _capture_zone_names(
         ))
     if data.map_capability == MapCapability.SMART:
         last_cmd = _merged_top_level(entry, reported, "lastCommand")
-        held = getattr(data, "mission_command", None)
+        held = data.mission_command
         # Not from a start at the robot's buttons (mission_command_regions).
         regions = [
             r for r in mission_command_regions(
@@ -792,10 +793,10 @@ def _capture_zone_names(
     return []  # NONE (600-series) or SMART without cloud
 
 
-def _capture_map(entry: Any, reported: dict[str, Any]) -> str | None:
+def _capture_map(entry: RoombaConfigEntry, reported: dict[str, Any]) -> str | None:
     """The map the running mission's rooms were asked for on, or None."""
     last_cmd = _merged_top_level(entry, reported, "lastCommand")
-    held = getattr(entry.runtime_data, "mission_command", None)
+    held = entry.runtime_data.mission_command
     if not mission_command_regions(
         _merged_top_level(entry, reported, "cleanMissionStatus"), last_cmd, held,
     ):
@@ -831,7 +832,7 @@ def _note_mission_start_command(
     before the mission's start the command was sent; `in_this_message`
     whether the start message carried it or it came from earlier state.
     """
-    log = getattr(entry.runtime_data, "mission_start_commands", None)
+    log = entry.runtime_data.mission_start_commands
     if log is None:
         return
     mission = _merged_top_level(entry, reported, "cleanMissionStatus")
@@ -861,7 +862,8 @@ def _note_mission_start_command(
 
 def _cached_last_command(entry: RoombaConfigEntry) -> Any:
     """`lastCommand` from the robot's merged state, or None."""
-    roomba = getattr(getattr(entry, "runtime_data", None), "roomba", None)
+    data = loaded_data(entry)
+    roomba = data.roomba if data is not None else None
     master = getattr(roomba, "master_state", None)
     if not isinstance(master, dict):
         return None
@@ -874,7 +876,7 @@ def _hold_mission_command(entry: RoombaConfigEntry, command: Any) -> None:
 
     See RoombaData.mission_command and mission_rules.mission_command().
     """
-    data = getattr(entry, "runtime_data", None)
+    data = loaded_data(entry)
     if (
         data is not None
         and isinstance(command, dict)
@@ -886,7 +888,8 @@ def _hold_mission_command(entry: RoombaConfigEntry, command: Any) -> None:
 
 def _note_next_command(entry: RoombaConfigEntry, command: Any) -> None:
     """The first command the robot reports after a mission's start, once."""
-    log = getattr(getattr(entry, "runtime_data", None), "mission_start_commands", None)
+    data = loaded_data(entry)
+    log = data.mission_start_commands if data is not None else None
     if not log:
         return
     last = log[-1]
@@ -911,7 +914,7 @@ def _capture_scope(entry: RoombaConfigEntry, reported: dict[str, Any]) -> str:
         data.map_capability == MapCapability.SMART,
         _merged_top_level(entry, reported, "cleanMissionStatus"),
         _merged_top_level(entry, reported, "lastCommand"),
-        getattr(data, "mission_command", None),
+        data.mission_command,
     )
 
 
@@ -1211,12 +1214,12 @@ async def async_record_mission(
         # Its end was not seen: the cloud's copy, if there is one, gives
         # it (MissionStore._take_cloud_end; review of 4.9.0b5, B1).
         record.end_unknown = True
-    _learned = getattr(getattr(data, "mission_timer_store", None), "learned_rooms", None)
+    _learned = getattr(data.mission_timer_store, "learned_rooms", None)
     if isinstance(_learned, list) and _learned:
         record.room_learning = [dict(row) for row in _learned]
     # B11 (4.6.0): what the run was estimated to take, to measure the
     # estimates against what missions took (estimate_quality.py).
-    _estimate = getattr(getattr(data, "mission_timer_store", None), "total_estimated_sec", None)
+    _estimate = getattr(data.mission_timer_store, "total_estimated_sec", None)
     if isinstance(_estimate, (int, float)) and not isinstance(_estimate, bool) and _estimate > 0:
         # With the fixed time per mission (4.9.0): what the mission is
         # estimated to take, not only its rooms.
@@ -1361,7 +1364,7 @@ async def _store_mission_record(
     # (field-confirmed by Thonno: mssnNavStats resets to near-zero values on
     # those pseudo-missions, which would corrupt a baseline meant to reflect
     # real navigation behaviour).
-    rps = getattr(data, "robot_profile_store", None)
+    rps = data.robot_profile_store
     if rps is not None:
         nav_stats = reported.get("mssnNavStats")
         # AN EMPTY RECORD IS NOT A MEASUREMENT OF ZERO.
@@ -1544,7 +1547,7 @@ def make_mqtt_stamp_callback(entry: RoombaConfigEntry) -> Any:
         mission = reported.get("cleanMissionStatus")
         # 4.9.0: every report of the level and every phase, so the level
         # can be carried forward between reports (battery_estimate.py).
-        clock = getattr(entry.runtime_data, "battery_clock", None)
+        clock = entry.runtime_data.battery_clock
         if clock is not None and isinstance(reported, dict):
             clock.note(
                 _time_mod.time(), level=reported.get("batPct"),
@@ -1566,8 +1569,8 @@ def _keep_battery_clock(entry: RoombaConfigEntry, clock: Any) -> None:
     """Keep what the battery clock learned of the robot, when it changed
     (4.9.0rc4, battery_estimate.py)."""
     data = entry.runtime_data
-    store = getattr(data, "robot_profile_store", None)
-    hass = getattr(data, "hass_ref", None)
+    store = data.robot_profile_store
+    hass = data.hass_ref
     if store is None or hass is None:
         return
     learned = clock.learned()
@@ -1598,11 +1601,11 @@ def _seed_maintenance_baselines(
     steady-state cost is four attribute reads per message. The save is
     scheduled, not awaited, because this runs on the MQTT thread.
     """
-    data = getattr(entry, "runtime_data", None)
-    store = getattr(data, "maintenance_store", None)
+    data = loaded_data(entry)
+    store = data.maintenance_store if data is not None else None
     # FROM RUNTIME DATA. `entry.hass` does not exist, so the seeded
     # baseline was never saved and was seeded again after every restart.
-    hass = getattr(data, "hass_ref", None)
+    hass = data.hass_ref if data is not None else None
     if store is None:
         return
 
@@ -1793,7 +1796,7 @@ def _handle_mission_start(
 
         # F12a — record clean event in PresenceManager for window analytics.
         # record_clean_event() is idempotent and never raises.
-        _pm = getattr(entry.runtime_data, "presence_manager", None)
+        _pm = entry.runtime_data.presence_manager
         if _pm is not None:
             try:
                 _started_at = (
@@ -1822,7 +1825,7 @@ def _handle_mission_start(
         # restart mid-mission keeps the pair. Never raises (same
         # contract as the PresenceManager block above).
         _corr_entities = entry.options.get(CONF_CORRELATION_ENTITIES) or []
-        _rps_corr = getattr(entry.runtime_data, "robot_profile_store", None)
+        _rps_corr = entry.runtime_data.robot_profile_store
         # isinstance guard: also keeps a malformed option (or a test's
         # auto-MagicMock options) from engaging the opt-in feature.
         if (
@@ -1857,7 +1860,7 @@ def _handle_mission_start(
 
         # MS1 (v2.6.0): override initiator to "demand" when DirtThresholdManager
         # fired a start command within the last 30 seconds.
-        _demand_ts = getattr(entry.runtime_data, "demand_triggered_ts", None)
+        _demand_ts = entry.runtime_data.demand_triggered_ts
         if isinstance(_demand_ts, float):
             import time as _t_mod
             if _t_mod.monotonic() - _demand_ts <= 30.0:
@@ -1889,7 +1892,8 @@ def _handle_mission_start(
 
 def _announce(entry: "RoombaConfigEntry", event: Any) -> None:
     """Hand a decision to the entry's MissionFlow (mission_flow.py)."""
-    flow = getattr(getattr(entry, "runtime_data", None), "mission_flow", None)
+    data = loaded_data(entry)
+    flow = data.mission_flow if data is not None else None
     if isinstance(flow, MissionFlow):
         flow.announce(event)
 
@@ -1928,7 +1932,8 @@ def _resume_kept_mission(
     """
     if ms.had_cleaning_phase:
         return
-    flow = getattr(getattr(entry, "runtime_data", None), "mission_flow", None)
+    data = loaded_data(entry)
+    flow = data.mission_flow if data is not None else None
     if not isinstance(flow, MissionFlow):
         return
     over = candidate_cycle in (None, "", "none") or candidate_cycle in _NON_MISSION_CYCLES
@@ -2027,7 +2032,7 @@ def _update_room_progress(
             # once this session has built the plan: after a restart the
             # stored plan and its progress stand, and the first `run`
             # sees the held start with no plan time of its own yet.
-            _held = getattr(entry.runtime_data, "mission_command", None)
+            _held = entry.runtime_data.mission_command
             _held_time = _held.get("time") if isinstance(_held, dict) else None
             _replanned = (
                 not _is_new_mission
@@ -2050,7 +2055,7 @@ def _update_room_progress(
                 ms.current_mission_map = _capture_map(entry, {})
                 ms.current_mission_scope = _capture_scope(entry, {})
             if _is_new_mission or _replanned:
-                _position_room = getattr(entry.runtime_data, "position_room", None)
+                _position_room = entry.runtime_data.position_room
                 if isinstance(_position_room, PositionRoomTracker):
                     _position_room.reset()
                 ms.plan_command_time = _held_time
@@ -2064,7 +2069,7 @@ def _update_room_progress(
                 _rep = (_master.get("state") or {}).get("reported") or {}
                 _regions = mission_command_regions(
                     _rep.get("cleanMissionStatus"), _rep.get("lastCommand"),
-                    getattr(entry.runtime_data, "mission_command", None),
+                    entry.runtime_data.mission_command,
                 )
                 _zone = entry.options.get(CONF_SMART_ZONE_DATA, {})
                 # v2.9.0 (D) — use MissionStore.extract_rid() instead of
@@ -2095,12 +2100,12 @@ def _update_room_progress(
                 # itself falls back to mts.planned_rooms when cc.regions
                 # can't resolve a name).
                 from .mission_store import MissionStore as _MS
-                _cc = getattr(entry.runtime_data, "cloud_coordinator", None)
+                _cc = entry.runtime_data.cloud_coordinator
                 # BY THE COMMAND'S MAP AND EACH REGION'S TYPE (4.5.0), as
                 # the mission's names are (_capture_zone_names).
                 _plan_cmd = mission_command(
                     _rep.get("lastCommand"),
-                    getattr(entry.runtime_data, "mission_command", None),
+                    entry.runtime_data.mission_command,
                 )
                 _plan_pmap = (
                     _plan_cmd.get("pmap_id") if isinstance(_plan_cmd, dict) else None
@@ -2226,9 +2231,7 @@ def _update_room_progress(
                             # history yet, in which case AUTO-ADVANCE-ROOM
                             # correctly continues to conservatively refuse
                             # (same behaviour as before this fix).
-                            _rps = getattr(
-                                entry.runtime_data, "robot_profile_store", None
-                            )
+                            _rps = entry.runtime_data.robot_profile_store
                             _mean_min = (
                                 getattr(_rps, "mission_duration_mean", None)
                                 if _rps is not None else None
@@ -2533,7 +2536,7 @@ def _confirm_mission_end(
                     "reported", exc_info=True,
                 )
         # MP1 (v2.6.0): clear mission timer at end
-        _mts = getattr(entry.runtime_data, "mission_timer_store", None)
+        _mts = entry.runtime_data.mission_timer_store
         if _mts is not None:
             _mts.clear(hass, entry.entry_id)
 
@@ -2542,7 +2545,7 @@ def _confirm_mission_end(
         ms.current_mission_scope = None
         ms.start_initiator = None
         ms.ended_while_away_at = 0.0
-        _flow_ended = getattr(entry.runtime_data, "mission_flow", None)
+        _flow_ended = entry.runtime_data.mission_flow
         if isinstance(_flow_ended, MissionFlow):
             _flow_ended.forget()
         ms.mission_start_ts = 0
@@ -2576,7 +2579,8 @@ def _confirm_mission_end(
 
 def _position_rooms_active(entry: "RoombaConfigEntry") -> bool:
     """Whether room tracking follows the robot's position (4.4.0)."""
-    tracker = getattr(getattr(entry, "runtime_data", None), "position_room", None)
+    data = loaded_data(entry)
+    tracker = data.position_room if data is not None else None
     return isinstance(tracker, PositionRoomTracker) and tracker.active()
 
 
@@ -2594,7 +2598,7 @@ def _apply_position_room(
     a run that starts in the third planned room does not report the
     first as done.
     """
-    mts = getattr(entry.runtime_data, "mission_timer_store", None)
+    mts = entry.runtime_data.mission_timer_store
     if mts is None or not ms.mission_start_ts:
         return
     moved = mts.enter_room(room, hass, entry.entry_id)
@@ -2609,7 +2613,7 @@ def _apply_position_room(
     )
     if left is None or previous is None:
         return
-    if getattr(entry.runtime_data, "cloud_coordinator", None) is None:
+    if entry.runtime_data.cloud_coordinator is None:
         _remember_measured_room_time(
             entry, left, seconds, mode=None, mission_start_ts=ms.mission_start_ts,
         )
@@ -2629,14 +2633,15 @@ def _apply_position_room(
     )
 
 
-def _travel_route_switched_off(entry: Any, ms: _MissionState, *, travel_only: bool) -> bool:
+def _travel_route_switched_off(entry: RoombaConfigEntry, ms: _MissionState, *, travel_only: bool) -> bool:
     """Count a room change by the travel route alone, and say whether
     this robot ignores it (#257, travel_rooms). Counted either way, so a
     robot whose route is off can show it agrees with the cloud again."""
     if not travel_only:
         return False
     ms.travel_room_changes += 1
-    profile = getattr(getattr(entry, "runtime_data", None), "robot_profile_store", None)
+    data = loaded_data(entry)
+    profile = data.robot_profile_store if data is not None else None
     checks = getattr(profile, "travel_checks", None)
     if isinstance(checks, list) and not travel_rooms.trusted(checks):
         _LOGGER.debug(
@@ -2734,7 +2739,7 @@ def _advance_room_on_drive_end(
             # teach the same room after the mission, with its real start
             # and end (room_times). Both would put two samples of one
             # visit into one mean.
-            if _advanced and getattr(entry.runtime_data, "cloud_coordinator", None) is None:
+            if _advanced and entry.runtime_data.cloud_coordinator is None:
                 try:
                     _reported = entry.runtime_data.roomba_reported_state()
                 except Exception:  # noqa: BLE001 -- only the mode's fallback is lost
@@ -2918,7 +2923,7 @@ def _cloud_confirms_all_rooms_done(
 ) -> bool:
     if not planned_rids:
         return False
-    cc = getattr(entry.runtime_data, "cloud_coordinator", None)
+    cc = entry.runtime_data.cloud_coordinator
     if cc is None:
         return False
     match = next((
@@ -2956,7 +2961,7 @@ def _cloud_confirms_all_rooms_done(
 def _has_unvisited_planned_rooms(
     ms: _MissionState, entry: "RoombaConfigEntry"
 ) -> bool:
-    _mts_check = getattr(entry.runtime_data, "mission_timer_store", None)
+    _mts_check = entry.runtime_data.mission_timer_store
     if _mts_check is None:
         return False
     _rooms = getattr(_mts_check, "planned_rooms", None) or []
@@ -2995,7 +3000,7 @@ def _has_unvisited_planned_rooms(
     _reported = (_master.get("state") or {}).get("reported") or {}
     _planned_regions = mission_command_regions(
         _reported.get("cleanMissionStatus"), _reported.get("lastCommand"),
-        getattr(entry.runtime_data, "mission_command", None),
+        entry.runtime_data.mission_command,
     )
     from .mission_store import MissionStore as _MS2
     _planned_rids = [
@@ -3022,7 +3027,7 @@ def make_mission_callback(
     # _MissionState for each field and why it exists.
     # The entry's MissionFlow, made at setup so that its listeners (the
     # cloud catch-up, the map) can subscribe before the first message.
-    flow = getattr(entry.runtime_data, "mission_flow", None)
+    flow = entry.runtime_data.mission_flow
     if not isinstance(flow, MissionFlow):
         # Setup makes it first; without it, nothing subscribed before
         # this point hears the mission.
@@ -3045,7 +3050,8 @@ def make_mission_callback(
 
     # THE ROOM FROM THE POSITION (4.4.0): confirmed room changes move the
     # room display (_apply_position_room).
-    _position_room = getattr(getattr(entry, "runtime_data", None), "position_room", None)
+    data = loaded_data(entry)
+    _position_room = data.position_room if data is not None else None
     if isinstance(_position_room, PositionRoomTracker):
         entry.async_on_unload(
             _position_room.add_listener(
@@ -3061,7 +3067,7 @@ def make_mission_callback(
         if "lastCommand" in reported:
             _note_next_command(entry, reported["lastCommand"])
             _hold_mission_command(entry, reported["lastCommand"])
-        elif getattr(getattr(entry, "runtime_data", None), "mission_command", None) is None:
+        elif (data := loaded_data(entry)) is None or data.mission_command is None:
             _hold_mission_command(entry, _cached_last_command(entry))
         # Before the mission's end is read below: this message may have both.
         counters.note(reported.get("bbmssn"))
@@ -3314,13 +3320,13 @@ def make_mission_callback(
                 (_time_mod.time() - ms.charge_stretch_started) / 60
             )
         # THE TIME IT STANDS STILL IS NOT PROGRESS (#337): paused, or stuck.
-        _mts_standing = getattr(entry.runtime_data, "mission_timer_store", None)
+        _mts_standing = entry.runtime_data.mission_timer_store
         if isinstance(_mts_standing, MissionTimerStore) and ms.had_cleaning_phase:
             _mts_standing.note_standing(
                 _cycle_open and phase in ("stop", "stuck"), hass, entry.entry_id,
             )
         if _live_recharge_min != ms._last_mirrored_recharge_min:
-            _mts_for_recharge = getattr(entry.runtime_data, "mission_timer_store", None)
+            _mts_for_recharge = entry.runtime_data.mission_timer_store
             if _mts_for_recharge is not None and _mts_for_recharge.mission_id is not None:
                 _mts_for_recharge.recharge_min = float(_live_recharge_min)
                 _mts_for_recharge.schedule_save(hass, entry.entry_id)
@@ -3368,9 +3374,9 @@ def make_mission_callback(
         # KEPT FOR A RESTART (4.9-1): saved when it changed, once this
         # message's error and stuck are in (review, C3).
         if ms.had_cleaning_phase:
-            _flow_to_keep = getattr(entry.runtime_data, "mission_flow", None)
+            _flow_to_keep = entry.runtime_data.mission_flow
             if isinstance(_flow_to_keep, MissionFlow):
-                _flow_to_keep.keep(getattr(entry.runtime_data, "mission_battery", None))
+                _flow_to_keep.keep(entry.runtime_data.mission_battery)
 
         # v2.6.3 A — use had_cleaning_phase instead of last_phase guard so that
         # stuck → stop/charge (stuck_and_abandoned) is correctly detected.
@@ -3531,7 +3537,7 @@ def make_mission_callback(
             # had_cleaning_phase already reset to False above
 
         # MP1 (v2.6.0): accumulate run-only seconds in MissionTimerStore
-        _mts_upd = getattr(entry.runtime_data, "mission_timer_store", None)
+        _mts_upd = entry.runtime_data.mission_timer_store
         # THE TRAVEL FLAG IS READ ON EVERY MESSAGE, whatever the phase.
         #
         # THIS WAS THE BUG. The read sat inside the `phase != "run"`
@@ -3554,7 +3560,7 @@ def make_mission_callback(
         # test and the scoping is explicit.
         _mode = (
             mission.get("operatingMode")
-            if getattr(entry.runtime_data, "prime_status_coordinator", None)
+            if entry.runtime_data.prime_status_coordinator
             is None
             else None
         )
@@ -3747,7 +3753,7 @@ def make_mission_callback(
         its absence counted up to it -- or, for a robot that sent none,
         not at all. Called once the platforms are set up, so the map
         hears of it."""
-        flow = getattr(entry.runtime_data, "mission_flow", None)
+        flow = entry.runtime_data.mission_flow
         if ms.had_cleaning_phase or not isinstance(flow, MissionFlow) or flow.kept is None:
             return
         cached_state = entry.runtime_data.roomba_reported_state()
@@ -3867,7 +3873,7 @@ def make_mission_complete_callback(
         also has to allow for, when the relevant record already existed
         with valid data before this checkpoint sequence even began).
         """
-        ms: MissionStore | None = getattr(entry.runtime_data, "mission_store", None)
+        ms: MissionStore | None = entry.runtime_data.mission_store
         if ms is None:
             return True
         latest = ms.latest()
@@ -3913,7 +3919,7 @@ def make_mission_complete_callback(
         from .models import MapCapability
 
         return (
-            getattr(entry.runtime_data, "map_capability", None)
+            entry.runtime_data.map_capability
             == MapCapability.SMART
         )
 
@@ -3999,7 +4005,7 @@ def make_mission_complete_callback(
         Not for a record that is an older mission's, already reported when
         this sequence started, nor for a robot without a mission store.
         """
-        ms: MissionStore | None = getattr(entry.runtime_data, "mission_store", None)
+        ms: MissionStore | None = entry.runtime_data.mission_store
         if ms is None:
             return
         latest: MissionRecord | None = ms.latest()
@@ -4020,14 +4026,14 @@ def make_mission_complete_callback(
                 _fire_reported(record, max(0, int(_time_mod.time() - ended_ts)))
 
     def _fire_reported(record: MissionRecord, after_sec: int) -> None:
-        ms: MissionStore | None = getattr(entry.runtime_data, "mission_store", None)
+        ms: MissionStore | None = entry.runtime_data.mission_store
         names: dict[str, str] = {}
         umf: dict[str, str] | None = None
         if cloud_coordinator is not None:
             names = region_names_across_maps(cloud_coordinator) or {}
         # The vacuum's own fallback for a robot without Smart Map names
         # (review of C12, S2): the aligned UMF map.
-        aligner = getattr(entry.runtime_data, "umf_aligner", None)
+        aligner = entry.runtime_data.umf_aligner
         if not names and aligner is not None and getattr(aligner, "aligned", False):
             umf = aligner.rid_to_name()
         rooms = coverage = source = None
@@ -4057,7 +4063,7 @@ def make_mission_complete_callback(
             # A NEW MISSION ENDED WHILE THE LAST ONE WAS STILL ASKED FOR
             # (C12, review S1). The newest record now is that mission's;
             # if its report is not in, it is said when it comes.
-            ms_now: MissionStore | None = getattr(entry.runtime_data, "mission_store", None)
+            ms_now: MissionStore | None = entry.runtime_data.mission_store
             previous = ms_now.latest() if ms_now is not None else None
             if (
                 _asking and previous is not None
@@ -4076,7 +4082,7 @@ def make_mission_complete_callback(
             # it would baseline against whatever is latest() at THAT
             # point, which could by then already be the very record this
             # whole mechanism exists to wait for.
-            ms: MissionStore | None = getattr(entry.runtime_data, "mission_store", None)
+            ms: MissionStore | None = entry.runtime_data.mission_store
             _baseline_latest_record = ms.latest() if ms is not None else None
             _baseline_had_timeline = bool(
                 _baseline_latest_record
@@ -4108,7 +4114,7 @@ def make_mission_complete_callback(
         )
         _schedule(1, CLOUD_CATCHUP_FIRST_DELAY_SEC)
 
-    flow = getattr(entry.runtime_data, "mission_flow", None)
+    flow = entry.runtime_data.mission_flow
     if isinstance(flow, MissionFlow):
         entry.async_on_unload(flow.add_listener(_on_mission_event))
 
@@ -4385,7 +4391,7 @@ async def _async_update_robot_profile_store(
             changed = True
 
     # L6: navigation efficiency baseline from GridStore
-    gs = getattr(entry.runtime_data, "grid_store", None)
+    gs = entry.runtime_data.grid_store
     if gs is not None:
         try:
             ratio = gs.edge_coverage_ratio()
@@ -4778,11 +4784,12 @@ def entry_created_ts(config_entry: Any) -> float | None:
         return None
 
 
-def check_travel_rooms(config_entry: Any, store: MissionStore) -> bool:
+def check_travel_rooms(config_entry: RoombaConfigEntry, store: MissionStore) -> bool:
     """Compare the travel route's room changes of the missions the cloud
     has a timeline for with the timeline's (#257, travel_rooms). True
     when the profile changed and needs saving."""
-    profile = getattr(getattr(config_entry, "runtime_data", None), "robot_profile_store", None)
+    data = loaded_data(config_entry)
+    profile = data.robot_profile_store if data is not None else None
     checks = getattr(profile, "travel_checks", None)
     if profile is None or not isinstance(checks, list):
         return False
@@ -4803,7 +4810,7 @@ def check_travel_rooms(config_entry: Any, store: MissionStore) -> bool:
 
 
 def learn_room_times_from_store(
-    config_entry: Any,
+    config_entry: RoombaConfigEntry,
     store: MissionStore,
     names: dict[str, str],
     by_pmap: dict[str, dict[str, str]] | None,
@@ -4812,8 +4819,8 @@ def learn_room_times_from_store(
     robot profile's estimate cache (4.2.15, room_times). Returns
     (figures learned, missions added); either non-zero means the profile
     store needs saving. (0, 0) without a profile store."""
-    runtime = getattr(config_entry, "runtime_data", None)
-    profile = getattr(runtime, "robot_profile_store", None)
+    runtime = loaded_data(config_entry)
+    profile = runtime.robot_profile_store if runtime is not None else None
     cache = getattr(profile, "room_estimate_cache", None)
     learned_keys = getattr(profile, "room_times_learned", None)
     if cache is None or not isinstance(learned_keys, list) or store is None or runtime is None:
@@ -4961,7 +4968,7 @@ def make_cloud_refresh_callback(
             config_entry, ms, _names, _by_pmap
         )
         if check_travel_rooms(config_entry, ms) or _learned or _added:
-            _rps = getattr(config_entry.runtime_data, "robot_profile_store", None)
+            _rps = config_entry.runtime_data.robot_profile_store
             if _rps is not None:
                 config_entry.async_create_task(
                     hass, _rps.async_save(hass, config_entry.entry_id),

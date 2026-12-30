@@ -6,10 +6,7 @@ from unittest.mock import MagicMock, patch
 
 from custom_components.roomba_plus import mission_started as ms
 from custom_components.roomba_plus.const import EVENT_MISSION_STARTED
-
-
-def _data(command, names=None):
-    return SimpleNamespace(prime_room_names=names or {}, _command=command)
+from tests.runtime_data import runtime_data
 
 
 def _details(command, *, now=1_000_000.0, names=None):
@@ -17,7 +14,7 @@ def _details(command, *, now=1_000_000.0, names=None):
         "custom_components.roomba_plus.prime_coordinator.prime_last_command",
         return_value=command,
     ):
-        return ms.prime_start_details(_data(command, names), now)
+        return ms.prime_start_details(runtime_data(prime_room_names=names or {}), now)
 
 
 class TestPrimeStartDetails:

@@ -1,137 +1,107 @@
-"""Attributes read off `runtime_data` must be attributes it has.
+"""The integration's runtime data is read by its fields, not by `getattr`.
 
-WHY THIS EXISTS.
+WHY.
 
-`no_contact` shipped in a46 and could not fire on a single Prime robot,
-because the check read `coordinator.last_message_ts` — an attribute
-neither coordinator has. What both of them write is
-`runtime_data.last_mqtt_message_ts`, which diagnostics, the binary
-sensors and the Classic mirror of that same check all read correctly.
+`no_contact` shipped and could not fire on a single Prime robot: it read
+`getattr(coordinator, "last_message_ts", None)`, a name nothing has.
+`getattr` with a default returns that default for a name that does not
+exist, so a misspelt or removed field is an empty value, not an error.
+Read as `data.last_mqtt_message_ts`, mypy refuses it (#352).
 
-`getattr(obj, "phantom", None)` returns None and the code carries on.
-A type guard added for safety then turned None into "never stale", so
-the feature was silently inert on one generation while working on the
-other, in the release that introduced it. @utkjmitch found it by
-reading the source after his robot kept saying `stuck`.
+`RoombaData` declares every field with a type and a default, so there is
+nothing for `getattr` to be careful about. Whether the entry is set up is
+the one open question, and `reported_state.loaded_data(entry)` answers it:
+it returns the data or None, and mypy asks for the None to be handled.
 
-That is the third instance of the shape this week — `zone_layers` read
-off a dict, `pd_state` read as `state`, and now this — and the second
-one shipped in the same release as a guard script and a release-notes
-section naming five others. `check_prime_sources.py` cannot see it: the
-object is right, only the attribute is imagined.
+WHAT COUNTS.
 
-WHAT THIS CHECKS.
+`getattr(<runtime data>, ...)`, where the first argument is
+`loaded_data(...)`, `<entry>.runtime_data`, or a variable the package uses
+for it (`_NAMES`), and `getattr(<entry>, "runtime_data", ...)`, which is
+`loaded_data()`.
 
-Every `getattr(x, "name", ...)` and `x.name` where `x` is or comes from
-`runtime_data` must name a field the runtime data class actually
-declares. A default value is not a licence to invent an attribute; it
-is what makes an invented one invisible.
+A RATCHET. `KNOWN` holds the reads left, all with a name that comes from
+a table and is not known here. A module may only go down.
 """
 
 from __future__ import annotations
 
 import ast
-import sys
 from pathlib import Path
 
-INTEGRATION = (
-    Path(__file__).resolve().parent.parent / "custom_components" / "roomba_plus"
-)
+ROOT = Path(__file__).resolve().parent.parent
+PACKAGE = ROOT / "custom_components" / "roomba_plus"
 
-#: Names that look like runtime data in a local variable.
-_RUNTIME_ALIASES = {"runtime_data", "data", "_data", "runtime", "_runtime"}
+#: What the package calls the runtime data in a variable or attribute.
+_NAMES = {"runtime_data", "data", "_data", "runtime", "_runtime"}
 
-#: Attributes read off runtime data that are not declared on it, with a
-#: reason. As in `check_late_imports.py`: a rule with no way to be
-#: excused gets deleted the first time it is inconvenient.
-_ALLOWED: dict[str, str] = {}
-
-
-def _declared_fields() -> set[str]:
-    """Field names on the runtime data dataclass, from models.py."""
-    tree = ast.parse((INTEGRATION / "models.py").read_text(encoding="utf-8"))
-    fields: set[str] = set()
-    for node in ast.walk(tree):
-        if not isinstance(node, ast.ClassDef):
-            continue
-        # The runtime data class is `RoombaData`; `Context` catches the
-        # setup-time shape that carries the same fields.
-        if node.name not in ("RoombaData",) and "Context" not in node.name:
-            continue
-        for item in node.body:
-            if isinstance(item, ast.AnnAssign) and isinstance(
-                item.target, ast.Name
-            ):
-                fields.add(item.target.id)
-            elif isinstance(item, ast.FunctionDef):
-                fields.add(item.name)
-    return fields
+#: Reads each module still has. Lower a number when you replace one; a
+#: module at zero leaves the table.
+KNOWN: dict[str, int] = {
+    "models.py": 1,  # prime_names_for_history: two name tables in turn
+    "prime_start_choice.py": 1,  # _standing_pick: the pick by its field name
+    "reported_state.py": 1,  # loaded_data() itself
+    "services.py": 1,  # restore_backup: the stores in _BACKUP_STORES
+}
 
 
-def _phantom_reads(path: Path, declared: set[str]) -> list[str]:
-    """`getattr(<runtime-ish>, "name", ...)` where name is not declared."""
+def _is_runtime_data(node: ast.expr) -> bool:
+    if isinstance(node, ast.Call):
+        return isinstance(node.func, ast.Name) and node.func.id == "loaded_data"
+    if isinstance(node, ast.Name):
+        return node.id in _NAMES
+    return isinstance(node, ast.Attribute) and node.attr in _NAMES
+
+
+def guarded_reads(path: Path) -> list[int]:
+    """Line numbers of the `getattr` reads of runtime data in a module."""
+    return sorted(
+        node.lineno
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8")))
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Name)
+        and node.func.id == "getattr"
+        and len(node.args) >= 2
+        and (
+            _is_runtime_data(node.args[0])
+            or (isinstance(node.args[1], ast.Constant) and node.args[1].value == "runtime_data")
+        )
+    )
+
+
+def problems(package: Path) -> list[str]:
     found: list[str] = []
-    tree = ast.parse(path.read_text(encoding="utf-8"))
-    for node in ast.walk(tree):
-        if not (
-            isinstance(node, ast.Call)
-            and isinstance(node.func, ast.Name)
-            and node.func.id == "getattr"
-            and len(node.args) >= 2
-            and isinstance(node.args[1], ast.Constant)
-            and isinstance(node.args[1].value, str)
-        ):
-            continue
-
-        target, name = node.args[0], node.args[1].value
-
-        # Only reads whose object is visibly runtime data. A name we
-        # cannot resolve is left alone rather than guessed at -- a
-        # guard that fires on things it does not understand gets
-        # switched off.
-        base = None
-        if isinstance(target, ast.Name):
-            base = target.id
-        elif isinstance(target, ast.Attribute):
-            base = target.attr
-        if base not in _RUNTIME_ALIASES:
-            continue
-
-        if name in declared or f"{path.name}:{name}" in _ALLOWED:
-            continue
-        found.append(f"  {path.name}:{node.lineno} reads `{name}`")
+    modules = {path.name: path for path in package.glob("*.py")}
+    for name, path in sorted(modules.items()):
+        lines = guarded_reads(path)
+        allowed = KNOWN.get(name, 0)
+        if len(lines) > allowed:
+            where = ", ".join(str(n) for n in lines)
+            found.append(f"{name}: {len(lines)} (lines {where}), {allowed} allowed")
+        elif len(lines) < allowed:
+            found.append(f"{name}: {len(lines)}, KNOWN says {allowed}; lower it")
+    found.extend(
+        f"KNOWN lists {name}, which does not exist any more"
+        for name in sorted(set(KNOWN) - set(modules))
+    )
     return found
 
 
 def main() -> int:
-    declared = _declared_fields()
-    if not declared:
-        print("Could not read runtime data fields from models.py.")
-        return 1
-
-    problems: list[str] = []
-    for path in sorted(INTEGRATION.glob("*.py")):
-        if path.name == "models.py":
-            continue
-        problems.extend(_phantom_reads(path, declared))
-
-    if problems:
-        print("Attributes read off runtime data that it does not declare:")
-        print("\n".join(sorted(set(problems))))
-        print(
-            "\n`getattr(x, 'phantom', None)` returns None and the code "
-            "carries on. That is how `no_contact` shipped inert on every "
-            "Prime robot in the release that added it.\n"
-            "\nIf a read is deliberate, add it to _ALLOWED with a reason."
-        )
-        return 1
-
+    found = problems(PACKAGE)
+    if not found:
+        print("Runtime data is read by its fields.")
+        return 0
+    print("Runtime data read with getattr:\n")
+    for line in found:
+        print(f"  {line}")
     print(
-        f"OK: runtime data reads checked against "
-        f"{len(declared)} declared field(s)."
+        "\nRead the field: `data.mission_store`. Where the entry may not be set"
+        "\nup, `data = loaded_data(entry)` gives the data or None. With getattr"
+        "\na name that does not exist is an empty value, and mypy cannot tell."
     )
-    return 0
+    return 1
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    raise SystemExit(main())

@@ -254,9 +254,7 @@ async def async_setup_entry(
         # the content, and read the REGISTRY rather than a set of what
         # this session added, or an orphan from before the upgrade can
         # never be reached.
-        coordinator = getattr(
-            config_entry.runtime_data, "prime_schedule_coordinator", None
-        )
+        coordinator = config_entry.runtime_data.prime_schedule_coordinator
         if coordinator is None:
             return
 

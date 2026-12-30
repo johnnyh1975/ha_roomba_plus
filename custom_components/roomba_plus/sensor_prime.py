@@ -80,6 +80,7 @@ from .mission_rules import prime_blocking_faults
 from .entity import IRobotEntity
 from .models import RoombaConfigEntry, prime_names_for_history, prime_names_here
 from .prime_coordinator import prime_last_command
+from .reported_state import loaded_data
 from .schedule_ownership import this_robots
 from .schedule_parser import parse_prime_schedule_occurrences
 
@@ -208,7 +209,7 @@ class PrimeMissionEventSensor(IRobotEntity, SensorEntity):
         """Best-effort: an attribute that cannot be built is left out
         rather than taking the sensor down with it."""
         data = self._config_entry.runtime_data
-        scores = getattr(data, "prime_clean_scores", None)
+        scores = data.prime_clean_scores
         if not scores:
             return {}
         try:
@@ -262,7 +263,7 @@ class PrimeStreamSeenSensor(IRobotEntity, SensorEntity):
 
     @property
     def native_value(self) -> datetime | None:
-        seen = (getattr(self._config_entry.runtime_data, "prime_stream_seen", None) or {}).get(
+        seen = (self._config_entry.runtime_data.prime_stream_seen or {}).get(
             self._stream
         )
         if not isinstance(seen, (int, float)) or isinstance(seen, bool):
@@ -1568,7 +1569,7 @@ class PrimeErrorSensor(_PrimeCurrentStateSensorBase):
             if entry.get("source"):
                 attrs["error_text_source"] = entry["source"]
             help_url = help_url_for(
-                getattr(getattr(self, "_config_entry", None), "runtime_data", None),
+                loaded_data(getattr(self, "_config_entry", None)),
                 int(status.error),
                 prime=True,
             )
@@ -1982,7 +1983,7 @@ class PrimeConsumablePartSensor(IRobotEntity, SensorEntity):
 
     @property
     def _part(self) -> Any:
-        coordinator = getattr(self._config_entry.runtime_data, "prime_parts_coordinator", None)
+        coordinator = self._config_entry.runtime_data.prime_parts_coordinator
         if coordinator is None or not coordinator.data:
             return None
         return coordinator.data.get(self._part_id)
@@ -2042,7 +2043,7 @@ class PrimeConsumablePartSensor(IRobotEntity, SensorEntity):
 
     def _maintenance_attributes(self) -> dict[str, Any]:
         """The maintenance entry's figures for this part (4.5.0)."""
-        tracker = getattr(self._config_entry.runtime_data, "maintenance", None)
+        tracker = self._config_entry.runtime_data.maintenance
         item = tracker.item_for_part(self._part_id) if tracker is not None else None
         if not isinstance(item, MaintenanceItem):
             return {}
@@ -2265,18 +2266,14 @@ class PrimePhaseSensor(_PrimeCurrentStateSensorBase):
         # The Classic side, `sensor_helpers._phase_value`, has read the
         # right source since it was written. One feature, one release,
         # one generation working.
-        _last = getattr(
-            self._config_entry.runtime_data, "last_mqtt_message_ts", None
-        )
+        _last = self._config_entry.runtime_data.last_mqtt_message_ts
         if not _last:
             # NOTHING HAS ARRIVED SINCE SETUP. Fall back to when this
             # entry came up: an hour of uptime with no message is an
             # hour of silence, and it is the only reading available
             # after a restart, when a robot that was already quiet
             # never gets a timestamp at all.
-            _last = getattr(
-                self._config_entry.runtime_data, "setup_ts", None
-            )
+            _last = self._config_entry.runtime_data.setup_ts
         # Type-checked, not truth-checked: this runs against whatever a
         # coordinator happens to expose, and a non-numeric value must
         # not raise out of a status read.
@@ -2455,7 +2452,7 @@ class PrimeReadinessSensor(_PrimeCurrentStateSensorBase):
 
     def _record(self) -> None:
         """Keep each change of the code for the diagnostics (4.3.2)."""
-        log = getattr(self._config_entry.runtime_data, "readiness_observations", None)
+        log = self._config_entry.runtime_data.readiness_observations
         if log is None:
             return
         seen = readiness_observation(
@@ -2618,7 +2615,7 @@ class PrimeRegionLastCleanedSensor(IRobotEntity, SensorEntity):
         Both views are keyed the same way, so both need the same three
         tries below; one lookup keeps them from drifting apart.
         """
-        store: MissionStore | None = getattr(self._config_entry.runtime_data, "mission_store", None)
+        store: MissionStore | None = self._config_entry.runtime_data.mission_store
         read = getattr(store, reader, None) if store is not None else None
         if not callable(read):
             return None
@@ -2729,7 +2726,7 @@ class PrimeNextCleanSensor(IRobotEntity, SensorEntity):
 
     @property
     def _coordinator(self) -> Any:
-        return getattr(self._config_entry.runtime_data, "prime_schedule_coordinator", None)
+        return self._config_entry.runtime_data.prime_schedule_coordinator
 
     @property
     def native_value(self) -> datetime | None:
@@ -2740,7 +2737,7 @@ class PrimeNextCleanSensor(IRobotEntity, SensorEntity):
         # 8.12.): robot B's 9:00 showed as robot A's.
         schedules = this_robots(
             [s for _cid, container in coordinator.data for s in container],
-            getattr(self._config_entry.runtime_data, "blid", None),
+            self._config_entry.runtime_data.blid,
         )
         now = dt_util.now()
         starts = [

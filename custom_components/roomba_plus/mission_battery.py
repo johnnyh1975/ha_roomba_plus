@@ -29,10 +29,13 @@ Fields on the stored mission: `battery_start_pct`, `battery_end_pct`,
 """
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from .const import SQFT_TO_M2
 from .mission_record import MissionRecord
+
+if TYPE_CHECKING:
+    from .models import RoombaData
 
 #: How many finished Prime missions keep their figures until the history
 #: sync stores them. The sync runs after every mission end.
@@ -46,7 +49,7 @@ def _level(value: Any) -> int | None:
     return level if 0 <= level <= 100 else None
 
 
-def note_start(data: Any, level: Any, number: Any = None) -> None:
+def note_start(data: RoombaData, level: Any, number: Any = None) -> None:
     """A mission began at this battery level."""
     start = _level(level)
     data.mission_battery = (
@@ -57,17 +60,17 @@ def note_start(data: Any, level: Any, number: Any = None) -> None:
     )
 
 
-def note_dock(data: Any, level: Any) -> None:
+def note_dock(data: RoombaData, level: Any) -> None:
     """Classic docked to recharge in the mission at this level."""
-    state = getattr(data, "mission_battery", None)
+    state = data.mission_battery
     if isinstance(state, dict):
         state["dock"] = _level(level)
 
 
-def note_resume(data: Any, level: Any) -> None:
+def note_resume(data: RoombaData, level: Any) -> None:
     """Classic went back out after a recharge at this level; None where
     it is not known (the module text)."""
-    state = getattr(data, "mission_battery", None)
+    state = data.mission_battery
     if not isinstance(state, dict):
         return
     out = _level(level)
@@ -82,9 +85,9 @@ def note_resume(data: Any, level: Any) -> None:
     state["dock"] = None
 
 
-def note_level(data: Any, level: Any) -> None:
+def note_level(data: RoombaData, level: Any) -> None:
     """A level seen during the mission. A rise is a recharge (Prime)."""
-    state = getattr(data, "mission_battery", None)
+    state = data.mission_battery
     now = _level(level)
     if not isinstance(state, dict) or now is None:
         return
@@ -93,12 +96,12 @@ def note_level(data: Any, level: Any) -> None:
     state["last"] = now
 
 
-def finish(data: Any, level: Any, *, recharged: bool = False) -> dict[str, Any]:
+def finish(data: RoombaData, level: Any, *, recharged: bool = False) -> dict[str, Any]:
     """The battery fields of the mission ending now, and forget its start.
 
     Every field is there; the figures are None where they are not known.
     """
-    state = getattr(data, "mission_battery", None)
+    state = data.mission_battery
     data.mission_battery = None
     end = _level(level)
     start = state.get("start") if isinstance(state, dict) else None
@@ -142,7 +145,7 @@ def apply(record: MissionRecord, fields: dict[str, Any]) -> None:
     record.battery_used_pct_per_m2 = per_m2(record)
 
 
-def keep_prime(data: Any, number: Any, fields: dict[str, Any]) -> None:
+def keep_prime(data: RoombaData, number: Any, fields: dict[str, Any]) -> None:
     """Hold a finished Prime mission's figures for the history sync,
     which stores the mission later and matches it by its number.
 
@@ -151,7 +154,7 @@ def keep_prime(data: Any, number: Any, fields: dict[str, Any]) -> None:
     from the cloud's history, minutes later, when that is gone."""
     if number is None:
         return
-    done = getattr(data, "prime_mission_end_figures", None)
+    done = data.prime_mission_end_figures
     if not isinstance(done, dict):
         done = {}
         data.prime_mission_end_figures = done
@@ -160,9 +163,9 @@ def keep_prime(data: Any, number: Any, fields: dict[str, Any]) -> None:
         done.pop(next(iter(done)))
 
 
-def take_prime(data: Any, record: MissionRecord) -> None:
+def take_prime(data: RoombaData, record: MissionRecord) -> None:
     """Put the held figures on a Prime record of the same mission number."""
-    done = getattr(data, "prime_mission_end_figures", None)
+    done = data.prime_mission_end_figures
     number = record.number
     if not isinstance(done, dict) or number is None:
         return

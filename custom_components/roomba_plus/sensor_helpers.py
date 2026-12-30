@@ -42,9 +42,11 @@ from .mission_record import FINISHED_RESULTS, MissionRecord
 from .mission_rules import error_is_stale
 from .entity import IRobotEntity, mission_in_progress
 from .parts_catalog import help_url_for, not_ready_help_url_for
+from .reported_state import loaded_data
 
 if TYPE_CHECKING:
     from .mission_store import MissionStore
+    from .models import RoombaConfigEntry
 
 
 def _carpet_boost_mode(entity: IRobotEntity) -> str:
@@ -201,7 +203,7 @@ def _error_help_attributes(entity: "IRobotEntity") -> dict[str, Any]:
     if isinstance(code, bool) or not isinstance(code, int) or code <= 0:
         return {}
     url = help_url_for(
-        getattr(getattr(entity, "_config_entry", None), "runtime_data", None),
+        loaded_data(getattr(entity, "_config_entry", None)),
         code,
         prime=False,
     )
@@ -238,7 +240,7 @@ def _readiness_attributes(entity: "IRobotEntity") -> dict[str, Any]:
                 "text_source": "classic_app",
             }
         )
-    url = not_ready_help_url_for(getattr(entry, "runtime_data", None), raw)
+    url = not_ready_help_url_for(loaded_data(entry), raw)
     if url:
         attrs["help_url"] = url
     return attrs
@@ -272,10 +274,10 @@ def _phase_value(entity: "IRobotEntity") -> str:
     # or a partially built entity must not raise out of a value
     # function.
     _entry = getattr(entity, "_config_entry", None)
-    _data = getattr(_entry, "runtime_data", None)
+    _data = loaded_data(_entry)
     # The rule (last message, else setup time) lives on RoombaData now —
     # it had drifted into three different answers across three callers.
-    _last = getattr(_data, "silence_reference_ts", 0.0) or 0.0
+    _last = (_data.silence_reference_ts if _data is not None else 0.0) or 0.0
     if _last:
         _quiet = _time_mod.time() - _last
         if _quiet > _SILENCE_BEFORE_STATUS_SAYS_SO_SEC:
@@ -828,7 +830,7 @@ def _first_unreported_end(
     return first
 
 
-def _compute_integration_health(hass: Any, entry: Any) -> tuple[int, dict[str, Any]]:
+def _compute_integration_health(hass: Any, entry: RoombaConfigEntry) -> tuple[int, dict[str, Any]]:
     """Return (score 0-100, breakdown) for the integration_health sensor.
 
     v2.9.0 (INTEG-HEALTH). Three signals, each independently testable:
@@ -886,7 +888,7 @@ def _compute_integration_health(hass: Any, entry: Any) -> tuple[int, dict[str, A
     # was already silent before a restart never gets a message timestamp,
     # so this skipped the deduction entirely for exactly the robots it
     # was meant to catch.
-    last_mqtt_ts = getattr(data, "silence_reference_ts", 0.0) or 0.0
+    last_mqtt_ts = data.silence_reference_ts or 0.0
     mqtt_age_hours: float | None = None
     if last_mqtt_ts > 0:
         mqtt_age_hours = (_time_mod.time() - last_mqtt_ts) / 3600
@@ -896,8 +898,8 @@ def _compute_integration_health(hass: Any, entry: Any) -> tuple[int, dict[str, A
         round(mqtt_age_hours, 1) if mqtt_age_hours is not None else None
     )
 
-    archive = getattr(data, "mission_archive", None)
-    cloud = getattr(data, "cloud_coordinator", None)
+    archive = data.mission_archive
+    cloud = data.cloud_coordinator
     arc1_age_hours: float | None = None
     unreported_hours: float | None = None
     if archive is not None and cloud is not None:
@@ -914,7 +916,7 @@ def _compute_integration_health(hass: Any, entry: Any) -> tuple[int, dict[str, A
         # working. What says the sync is stuck is a mission the robot ran
         # that the archive still has no record of.
         first_unreported = _first_unreported_end(
-            getattr(data, "mission_store", None), newest_end
+            data.mission_store, newest_end
         )
         if first_unreported is not None:
             unreported_hours = (
@@ -1465,10 +1467,10 @@ def _total_energy_consumed_kwh(entity: "IRobotEntity") -> StateType:
     voltage = profile.battery_voltage if profile is not None else 14.8
     raw_kwh = round(actual_mah * voltage * int(cycles) / 1_000_000, 3)
 
-    rps = getattr(entity._config_entry.runtime_data, "robot_profile_store", None)
+    rps = entity._config_entry.runtime_data.robot_profile_store
     if rps is None:
         return raw_kwh
-    stored_floor = cast(float, rps.lifetime_energy_kwh_high_water)
+    stored_floor = rps.lifetime_energy_kwh_high_water
     if raw_kwh <= stored_floor:
         return stored_floor
     # Cycle count and estCap also change while charging after a mission, so
@@ -1536,15 +1538,12 @@ def _estimated_battery_eol(entity: "IRobotEntity") -> StateType:
         return None
 
     # v3.1.0 L9-BATTERY — self-calibration gate
-    rps = getattr(entity._config_entry.runtime_data, "robot_profile_store", None)
+    rps = entity._config_entry.runtime_data.robot_profile_store
     if rps is not None:
         if not rps.degradation_rate_is_significant(degradation_rate, int(cycles)):
             return None
-        remaining_cycles = (current_pct - _EOL_THRESHOLD) / degradation_rate
-        remaining_cycles = rps.cap_remaining_cycles(remaining_cycles)
-        if remaining_cycles is None:
-            return None
-        return cast('str | int | float | None', max(0, round(remaining_cycles)))
+        capped = rps.cap_remaining_cycles((current_pct - _EOL_THRESHOLD) / degradation_rate)
+        return None if capped is None else max(0, round(capped))
 
     # No RobotProfileStore at all (shouldn't normally happen, but handled
     # defensively) — fall back to the same conservative absolute threshold

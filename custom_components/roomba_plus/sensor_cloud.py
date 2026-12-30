@@ -321,7 +321,7 @@ class RoombaCleaningPerformanceSensor(_ConsolidatedCloudSensor):
     _attr_native_unit_of_measurement = PERCENTAGE
     _attr_state_class = SensorStateClass.MEASUREMENT
 
-    def __init__(self, roomba: Any, blid: str, coordinator: Any, config_entry: Any) -> None:
+    def __init__(self, roomba: Any, blid: str, coordinator: Any, config_entry: RoombaConfigEntry) -> None:
         super().__init__(roomba, blid, coordinator, config_entry)
         self._attr_unique_id = f"{self.robot_unique_id}_cleaning_performance"
 
@@ -358,7 +358,7 @@ class RoombaCleaningAnalytics30dSensor(_ConsolidatedCloudSensor):
     _attr_device_class = SensorDeviceClass.AREA
     _attr_state_class = SensorStateClass.MEASUREMENT
 
-    def __init__(self, roomba: Any, blid: str, coordinator: Any, config_entry: Any) -> None:
+    def __init__(self, roomba: Any, blid: str, coordinator: Any, config_entry: RoombaConfigEntry) -> None:
         super().__init__(roomba, blid, coordinator, config_entry)
         self._attr_unique_id = f"{self.robot_unique_id}_cleaning_analytics_30d"
 
@@ -421,7 +421,7 @@ class RoombaWifiHealthSensor(_ConsolidatedCloudSensor):
     _attr_native_unit_of_measurement = PERCENTAGE
     _attr_state_class = SensorStateClass.MEASUREMENT
 
-    def __init__(self, roomba: Any, blid: str, coordinator: Any, config_entry: Any) -> None:
+    def __init__(self, roomba: Any, blid: str, coordinator: Any, config_entry: RoombaConfigEntry) -> None:
         super().__init__(roomba, blid, coordinator, config_entry)
         self._attr_unique_id = f"{self.robot_unique_id}_wifi_health"
 
@@ -457,7 +457,7 @@ class RoombaEventCounts30dSensor(_ConsolidatedCloudSensor):
         translation_key="event_counts_30d",
     )
 
-    def __init__(self, roomba: Any, blid: str, coordinator: Any, config_entry: Any) -> None:
+    def __init__(self, roomba: Any, blid: str, coordinator: Any, config_entry: RoombaConfigEntry) -> None:
         super().__init__(roomba, blid, coordinator, config_entry)
         self._attr_unique_id = f"{self.robot_unique_id}_event_counts_30d"
 
@@ -521,7 +521,7 @@ class RoombaRobotHealthSensor(IRobotEntity, SensorEntity):
         """
         data = self._config_entry.runtime_data
         ms  = data.mission_store
-        rps = getattr(data, "robot_profile_store", None)
+        rps = data.robot_profile_store
 
         if ms is None or rps is None:
             return None, {}
@@ -645,7 +645,7 @@ class RoombaHealthScoreTrendSensor(IRobotEntity, SensorEntity):
 
     @property
     def _rps(self) -> Any | None:
-        return getattr(self._config_entry.runtime_data, "robot_profile_store", None)
+        return self._config_entry.runtime_data.robot_profile_store
 
     @property
     def native_value(self) -> StateType:
@@ -713,9 +713,7 @@ class _ArchiveSensor(_ConsolidatedCloudSensor):
 
     @property
     def _archive(self) -> MissionArchive | None:
-        archive: MissionArchive | None = getattr(
-            self._config_entry.runtime_data, "mission_archive", None
-        )
+        archive: MissionArchive | None = self._config_entry.runtime_data.mission_archive
         return archive
 
     @property
@@ -739,7 +737,7 @@ class RoombaWifiLastChannelSensor(_ArchiveSensor):
     )
     _attr_entity_category = EntityCategory.DIAGNOSTIC
 
-    def __init__(self, roomba: Any, blid: str, coordinator: Any, config_entry: Any) -> None:
+    def __init__(self, roomba: Any, blid: str, coordinator: Any, config_entry: RoombaConfigEntry) -> None:
         super().__init__(roomba, blid, coordinator, config_entry)
         self._attr_unique_id = f"{self.robot_unique_id}_wifi_last_channel"
 
@@ -776,7 +774,7 @@ class RoombaWifiChannelStabilitySensor(_ArchiveSensor):
     _attr_native_unit_of_measurement = PERCENTAGE
     _attr_state_class = SensorStateClass.MEASUREMENT
 
-    def __init__(self, roomba: Any, blid: str, coordinator: Any, config_entry: Any) -> None:
+    def __init__(self, roomba: Any, blid: str, coordinator: Any, config_entry: RoombaConfigEntry) -> None:
         super().__init__(roomba, blid, coordinator, config_entry)
         self._attr_unique_id = f"{self.robot_unique_id}_wifi_channel_stability"
 
@@ -822,7 +820,7 @@ class RoombaMissionsPerChargeSensor(_ArchiveSensor):
     _attr_entity_category = EntityCategory.DIAGNOSTIC
     _attr_state_class = SensorStateClass.MEASUREMENT
 
-    def __init__(self, roomba: Any, blid: str, coordinator: Any, config_entry: Any) -> None:
+    def __init__(self, roomba: Any, blid: str, coordinator: Any, config_entry: RoombaConfigEntry) -> None:
         super().__init__(roomba, blid, coordinator, config_entry)
         self._attr_unique_id = f"{self.robot_unique_id}_missions_per_charge"
 

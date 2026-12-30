@@ -47,8 +47,8 @@ async def async_run_classic_favorite(
     all -- something this project had assumed without checking.
     """
     data = config_entry.runtime_data
-    roomba = getattr(data, "roomba", None)
-    coordinator = getattr(data, "cloud_coordinator", None)
+    roomba = data.roomba
+    coordinator = data.cloud_coordinator
     if roomba is None or coordinator is None or coordinator.data is None:
         return False
 
@@ -135,7 +135,7 @@ async def async_run_favorite(
     and can change there at any time; an automation keyed on it breaks
     silently when it does.
     """
-    robot = getattr(config_entry.runtime_data, "prime_robot", None)
+    robot = config_entry.runtime_data.prime_robot
     if robot is None:
         return False
 

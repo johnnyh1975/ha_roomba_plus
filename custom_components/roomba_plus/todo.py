@@ -72,6 +72,7 @@ from .maintenance_model import (
 )
 from .maintenance_store import _parse
 from .models import ConnectionType, RoombaConfigEntry
+from .reported_state import loaded_data
 from .room_cleaning import smart_rooms_to_name
 from .sensor_prime import _KNOWN_PARTS
 from .zone_naming import unlabelled_zone_ids
@@ -257,14 +258,14 @@ class RoombaMaintenanceTodo(MaintenanceWording, IRobotEntity, TodoListEntity):
     @property
     def _prime(self) -> bool:
         return (
-            getattr(self._config_entry.runtime_data, "connection_type", None)
+            self._config_entry.runtime_data.connection_type
             is ConnectionType.CLOUD_ONLY
         )
 
     # ── Items ────────────────────────────────────────────────────────────────
 
     def _entries(self) -> list[MaintenanceItem]:
-        tracker = getattr(self._config_entry.runtime_data, "maintenance", None)
+        tracker = self._config_entry.runtime_data.maintenance
         if tracker is None:
             return []
         # The battery of a Classic robot has no interval and is never
@@ -309,8 +310,8 @@ class RoombaMaintenanceTodo(MaintenanceWording, IRobotEntity, TodoListEntity):
         a tester's i7 while every room on his map had its name.
         """
         options = self._config_entry.options
-        data = getattr(self._config_entry, "runtime_data", None)
-        coordinator = getattr(data, "cloud_coordinator", None)
+        data = loaded_data(self._config_entry)
+        coordinator = data.cloud_coordinator if data is not None else None
         if coordinator is not None and getattr(coordinator, "data", None) is not None:
             return bool(smart_rooms_to_name(data, options))
         return bool(unlabelled_zone_ids(self.vacuum_state, options))
@@ -326,7 +327,7 @@ class RoombaMaintenanceTodo(MaintenanceWording, IRobotEntity, TodoListEntity):
         """
         if item.status != TodoItemStatus.COMPLETED:
             return
-        tracker = getattr(self._config_entry.runtime_data, "maintenance", None)
+        tracker = self._config_entry.runtime_data.maintenance
         prime = self._prime
         entry = next(
             (e for e in self._entries() if _uid(e, prime) == item.uid), None
@@ -351,7 +352,7 @@ async def async_setup_entry(
 ) -> None:
     """The maintenance list, for a robot with maintenance entries."""
     data = config_entry.runtime_data
-    if getattr(data, "maintenance", None) is None:
+    if data.maintenance is None:
         return
     roomba = None if data.connection_type is ConnectionType.CLOUD_ONLY else data.roomba
     async_add_entities([RoombaMaintenanceTodo(roomba, data.blid, config_entry)])

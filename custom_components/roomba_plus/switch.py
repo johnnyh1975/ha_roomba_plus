@@ -52,9 +52,7 @@ async def _async_add_prime_schedule_switches(
         build_prime_schedule_switches,
     )
 
-    coordinator = getattr(
-        config_entry.runtime_data, "prime_schedule_coordinator", None
-    )
+    coordinator = config_entry.runtime_data.prime_schedule_coordinator
     if coordinator is None:
         return
 
@@ -981,7 +979,7 @@ class PrimeQuietHoursSwitch(IRobotEntity, SwitchEntity, RestoreEntity):
         return self._is_on
 
     async def _send(self, command: str, new_state: bool) -> None:
-        robot = getattr(self._config_entry.runtime_data, "prime_robot", None)
+        robot = self._config_entry.runtime_data.prime_robot
         if robot is None:
             raise ServiceValidationError(
                 "This robot has no cloud connection.",
@@ -1042,7 +1040,7 @@ class PrimePadDrySwitch(IRobotEntity, SwitchEntity):
     _attr_translation_key = "prime_pad_dry"
     _attr_has_entity_name = True
 
-    def __init__(self, blid: str, config_entry: Any) -> None:
+    def __init__(self, blid: str, config_entry: RoombaConfigEntry) -> None:
         IRobotEntity.__init__(self, None, blid, config_entry)
         self._config_entry = config_entry
         self._attr_unique_id = f"{self.robot_unique_id}_prime_pad_dry"

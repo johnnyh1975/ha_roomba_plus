@@ -13,12 +13,15 @@ A Prime robot reports the phase, too, and none of the rest
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.core import HomeAssistant, callback
 
 from .const import EVENT_STUCK, POSE_POINT_CM_TO_MM
 from .geometry_utils import pose_point_to_map_mm
+
+if TYPE_CHECKING:
+    from .models import RoombaConfigEntry
 
 
 def _last_known_position(reported: Mapping[str, Any]) -> dict[str, Any] | None:
@@ -50,7 +53,7 @@ def _last_known_position(reported: Mapping[str, Any]) -> dict[str, Any] | None:
 @callback
 def fire_stuck(
     hass: HomeAssistant,
-    entry: Any,
+    entry: RoombaConfigEntry,
     reported: Mapping[str, Any],
     *,
     phase: str,
@@ -58,7 +61,7 @@ def fire_stuck(
 ) -> None:
     """Fire the event for a Classic robot. `minutes` is how long it has
     been silent; None when it has just reported being stuck."""
-    timer = getattr(entry.runtime_data, "mission_timer_store", None)
+    timer = entry.runtime_data.mission_timer_store
     hass.bus.async_fire(EVENT_STUCK, {
         "entry_id": entry.entry_id,
         "name": entry.title,

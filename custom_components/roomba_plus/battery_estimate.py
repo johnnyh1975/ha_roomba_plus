@@ -48,7 +48,10 @@ start (`min_battery`) and a mission's battery use.
 from __future__ import annotations
 
 from statistics import median
-from typing import Any, Final
+from typing import TYPE_CHECKING, Any, Final
+
+if TYPE_CHECKING:
+    from .models import RoombaData
 
 #: Phases in which the battery drains, by the robot's use per minute.
 DRAINING: Final = frozenset({"run", "hmMidMsn", "hmPostMsn", "hmUsrDock"})
@@ -190,10 +193,10 @@ class BatteryClock:
         return min(100.0, max(0.0, level))
 
 
-def estimated_level(data: Any, now: float, drain_per_min: float | None) -> int | None:
+def estimated_level(data: RoombaData, now: float, drain_per_min: float | None) -> int | None:
     """The carried-forward level of this robot, whole percent; None
     without a report."""
-    clock = getattr(data, "battery_clock", None)
+    clock = data.battery_clock
     if not isinstance(clock, BatteryClock):
         return None
     value = clock.estimate(now, drain_per_min)

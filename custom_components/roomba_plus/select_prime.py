@@ -926,9 +926,7 @@ class PrimeMapSelect(IRobotEntity, RestoreEntity, SelectEntity):
 
     @property
     def current_option(self) -> str | None:
-        selected = getattr(
-            self._config_entry.runtime_data, "prime_selected_map_id", None
-        )
+        selected = self._config_entry.runtime_data.prime_selected_map_id
         if selected is None:
             return self.FOLLOW_ROBOT
         # A map deleted in the app leaves a selection pointing at
@@ -1105,7 +1103,7 @@ class PrimeCleaningModeSelect(IRobotEntity, RestoreEntity, SelectEntity):
         # wrong one decides whether water goes on the floor, so the
         # tier picks rather than a single table guessing.
         self.MODES = cleaning_modes_for(
-            getattr(config_entry.runtime_data, "connection_type", None)
+            config_entry.runtime_data.connection_type
             is ConnectionType.CLOUD_ONLY
         )
 
@@ -1152,7 +1150,7 @@ class PrimeCleaningModeSelect(IRobotEntity, RestoreEntity, SelectEntity):
     @property
     def _is_classic_tier(self) -> bool:
         return (
-            getattr(self._config_entry.runtime_data, "connection_type", None)
+            self._config_entry.runtime_data.connection_type
             is ConnectionType.CLOUD_ONLY
         )
 
@@ -1175,9 +1173,7 @@ class PrimeCleaningModeSelect(IRobotEntity, RestoreEntity, SelectEntity):
             if isinstance(caps, dict) and caps.get("oMode") is not None:
                 return caps["oMode"]
 
-        coordinator = getattr(
-            self._config_entry.runtime_data, "prime_status_coordinator", None
-        )
+        coordinator = self._config_entry.runtime_data.prime_status_coordinator
         shadows = getattr(coordinator, "data", None)
         if not isinstance(shadows, dict):
             return None
@@ -1508,7 +1504,7 @@ def _robot_sku(config_entry: RoombaConfigEntry) -> str | None:
             reported = raw.get("state", {}).get("reported") if "state" in raw else raw
             if isinstance(reported, dict) and reported.get("sku"):
                 return str(reported["sku"])
-    profile = getattr(config_entry.runtime_data, "robot_profile", None)
+    profile = config_entry.runtime_data.robot_profile
     return str(getattr(profile, "sku", "") or "") or None
 
 
@@ -1753,9 +1749,7 @@ class PrimeZoneSelect(IRobotEntity, SelectEntity):
 
         # And on map changes too: a retrained map changes the rooms
         # themselves, which the name signal does not cover.
-        coordinator = getattr(
-            self._config_entry.runtime_data, "prime_status_coordinator", None
-        )
+        coordinator = self._config_entry.runtime_data.prime_status_coordinator
         if coordinator is not None:
             self._map_signature = _map_signature(coordinator.data)
             self.async_on_remove(
@@ -1778,9 +1772,7 @@ class PrimeZoneSelect(IRobotEntity, SelectEntity):
         that does not, and costs a few requests an hour. Between reads
         only the robot's floor is updated, from the status itself.
         """
-        coordinator = getattr(
-            self._config_entry.runtime_data, "prime_status_coordinator", None
-        )
+        coordinator = self._config_entry.runtime_data.prime_status_coordinator
         signature = _map_signature(getattr(coordinator, "data", None))
         # A list not read yet, or whose last read failed, is due at once:
         # the signature and the time move only with a read that worked
@@ -1847,7 +1839,7 @@ class PrimeZoneSelect(IRobotEntity, SelectEntity):
         the same name gave both the room of whichever map came last. The
         map is in the zone's id; only an id without one falls back to all.
         """
-        by_map = getattr(self._config_entry.runtime_data, "prime_zone_rooms", None) or {}
+        by_map = self._config_entry.runtime_data.prime_zone_rooms or {}
         anywhere: dict[str, str] = {}
         for rooms in by_map.values():
             anywhere.update(rooms)

@@ -40,6 +40,7 @@ from .sensor_cloud import error_attributes, per_charge_attributes, performance_a
 
 if TYPE_CHECKING:
     from .mission_store import MissionStore
+    from .models import RoombaConfigEntry
 
 WINDOW_DAYS = 30
 
@@ -70,14 +71,14 @@ class _PrimeAnalyticsSensor(IRobotEntity, SensorEntity):
     _attr_entity_category = EntityCategory.DIAGNOSTIC
     _attr_has_entity_name = True
 
-    def __init__(self, blid: str, config_entry: Any) -> None:
+    def __init__(self, blid: str, config_entry: RoombaConfigEntry) -> None:
         super().__init__(None, blid, config_entry)
         self._config_entry = config_entry
         self._attr_unique_id = f"{self.robot_unique_id}_{self.entity_description.key}"
 
     @property
     def _store(self) -> Any:
-        return getattr(self._config_entry.runtime_data, "mission_store", None)
+        return self._config_entry.runtime_data.mission_store
 
     @property
     def _records(self) -> list[MissionRecord]:

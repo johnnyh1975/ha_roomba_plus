@@ -199,7 +199,7 @@ class TestTheHelpCatalogue:
         data = runtime_data(help_catalogue=pc.parse_help(HELP))
         assert pc.help_url_for(data, 48, prime=False) is None
         assert pc.help_url_for(data, 0, prime=False) is None
-        assert pc.help_url_for(SimpleNamespace(), 2, prime=False) is None
+        assert pc.help_url_for(runtime_data(), 2, prime=False) is None
         assert pc.help_url_for(None, 2, prime=False) is None
 
     @pytest.mark.asyncio

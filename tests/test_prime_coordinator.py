@@ -685,13 +685,7 @@ class TestZoneNamesComeFromTheCommand:
 
     @staticmethod
     def _data(regions):
-        from types import SimpleNamespace
-
-        return SimpleNamespace(
-            roomba_reported_state=lambda: {
-                "lastCommand": {"regions": regions}
-            }
-        )
+        return runtime_data(reported={"lastCommand": {"regions": regions}})
 
     def test_labels_are_collected(self):
         from custom_components.roomba_plus.prime_coordinator import (
@@ -1903,7 +1897,6 @@ class TestEachStreamIsNoted:
         data = runtime_data(prime_stream_seen={})
         pc.note_stream(data, "timeline")
         assert set(data.prime_stream_seen) == {"timeline"}
-        pc.note_stream(SimpleNamespace(), "timeline")  # no field, no error
 
     @pytest.mark.asyncio
     async def test_the_rejections_stream(self, monkeypatch):

@@ -11,18 +11,23 @@ from __future__ import annotations
 
 import logging
 import time
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.core import HomeAssistant
 
 from .mission_record import MissionRecord
 from .const import CONF_CORRELATION_ENTITIES
+from .reported_state import loaded_data
+
+if TYPE_CHECKING:
+    from .models import RoombaConfigEntry
 
 _LOGGER = logging.getLogger(__name__)
 
 
-def _profile_store(entry: Any) -> Any:
-    return getattr(getattr(entry, "runtime_data", None), "robot_profile_store", None)
+def _profile_store(entry: RoombaConfigEntry) -> Any:
+    data = loaded_data(entry)
+    return data.robot_profile_store if data is not None else None
 
 
 def capture_snapshot(hass: HomeAssistant, entry: Any) -> None:

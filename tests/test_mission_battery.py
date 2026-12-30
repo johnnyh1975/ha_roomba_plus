@@ -7,6 +7,7 @@ import pytest
 
 from custom_components.roomba_plus import mission_battery as mb
 from tests.mission_records import record_of
+from tests.runtime_data import runtime_data
 
 
 def _data():
@@ -131,7 +132,7 @@ class TestPrimeHandOver:
         mb.take_prime(data, record_of({}))
 
     def test_only_the_newest_are_kept(self):
-        data = SimpleNamespace()
+        data = runtime_data()
         for n in range(30):
             mb.keep_prime(data, n, {"battery_used_pct": n})
         assert len(data.prime_mission_end_figures) == 20

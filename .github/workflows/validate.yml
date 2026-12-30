@@ -535,7 +535,7 @@ jobs:
       - name: Check Prime code reads Prime sources
         run: python3 scripts/check_prime_sources.py
 
-      - name: Check runtime data reads are declared
+      - name: Check runtime data is read by its fields
         run: python3 scripts/check_runtime_data_reads.py
 
       # An inventory rather than a gate: prints which tests assert on

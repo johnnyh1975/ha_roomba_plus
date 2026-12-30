@@ -585,7 +585,7 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X35', 'the 900-series rooms map is not worked out when it is added (review 4.9.0b1, K10/B2)',
         'image.py',
-        '        if getattr(data, "map_capability", None) == MapCapability.EPHEMERAL:\n            await self._async_refresh_local_attributes()\n',
+        '        if data is not None and data.map_capability == MapCapability.EPHEMERAL:\n            await self._async_refresh_local_attributes()\n',
         '',
         ('tests/test_image.py',),
     ),
@@ -837,7 +837,7 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X70', 'the same outlines on another map are not published (review 4.9.0b1 round 2, F2)',
         'image_prime.py',
-        '            and p2map_id == getattr(data, "prime_room_outlines_map", None)\n',
+        '            and p2map_id == data.prime_room_outlines_map\n',
         '',
         ('tests/test_image_prime.py',),
     ),
@@ -1131,14 +1131,14 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X113', "the calendar edits another robot's schedule (Card I30)",
         'prime_schedule_services.py',
-        '    _refuse_another_robots(containers, schedule_id, getattr(config_entry.runtime_data, "blid", None))\n',
+        '    _refuse_another_robots(containers, schedule_id, config_entry.runtime_data.blid)\n',
         '',
         ('tests/test_prime_schedule_services.py',),
     ),
     Mutation(
         'X114', "delete_schedule removes another robot's schedule (Card I30)",
         'prime_schedule_services.py',
-        '    container_id, _schedules = target\n    _refuse_another_robots(containers, schedule_id, getattr(data, "blid", None))\n',
+        '    container_id, _schedules = target\n    _refuse_another_robots(containers, schedule_id, data.blid)\n',
         '    container_id, _schedules = target\n',
         ('tests/test_prime_schedule_services.py',),
     ),
@@ -1236,14 +1236,14 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X128', "robot A's calendar shows robot B's cleans (8.12.)",
         'calendar.py',
-        '            getattr(self._config_entry.runtime_data, "blid", None),\n',
+        '            self._config_entry.runtime_data.blid,\n',
         '            None,\n',
         ('tests/test_calendar.py',),
     ),
     Mutation(
         'X129', "robot B's start is robot A's next clean (8.12.)",
         'sensor_prime.py',
-        '            getattr(self._config_entry.runtime_data, "blid", None),\n',
+        '            self._config_entry.runtime_data.blid,\n',
         '            None,\n',
         ('tests/test_sensor_prime.py',),
     ),
@@ -1670,7 +1670,7 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X190', 'a mission is not kept while it runs (4.9-1)',
         'callbacks.py',
-        '                _flow_to_keep.keep(getattr(entry.runtime_data, "mission_battery", None))\n',
+        '                _flow_to_keep.keep(entry.runtime_data.mission_battery)\n',
         '                pass\n',
         ('tests/test_recorded_missions.py',),
     ),

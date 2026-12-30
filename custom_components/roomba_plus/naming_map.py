@@ -34,7 +34,8 @@ from homeassistant.helpers import entity_registry as er
 
 from .api_views import RoombaPlusView
 from .const import DOMAIN
-from .models import MapCapability
+from .models import MapCapability, RoombaConfigEntry
+from .reported_state import loaded_data
 
 NAMING_MAP_URL = "/api/roomba_plus/{entry_id}/naming_map.png"
 
@@ -43,12 +44,12 @@ NAMING_MAP_URL = "/api/roomba_plus/{entry_id}/naming_map.png"
 LINK_LIFETIME = timedelta(minutes=30)
 
 
-def _map_unique_id(entry: Any) -> str | None:
-    data = getattr(entry, "runtime_data", None)
-    blid = getattr(data, "blid", None)
+def _map_unique_id(entry: RoombaConfigEntry) -> str | None:
+    data = loaded_data(entry)
+    blid = data.blid if data is not None else None
     if not blid:
         return None
-    capability = getattr(data, "map_capability", None)
+    capability = data.map_capability if data is not None else None
     if capability == MapCapability.SMART:
         return f"roomba_plus_{blid}_rooms_map"
     if capability == MapCapability.EPHEMERAL:

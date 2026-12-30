@@ -38,7 +38,7 @@ import math
 import time as _time_mod
 from datetime import datetime as dt_datetime
 from collections.abc import Callable, Mapping
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.components.image import ImageEntity
 from homeassistant.const import EntityCategory
@@ -54,7 +54,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from .zone_naming import map_room_label, room_display_name
-from .reported_state import roomba_reported_state
+from .reported_state import loaded_data, roomba_reported_state
 from .mission_flow import MissionEnded, MissionEvent, MissionFlow, MissionStarted
 from .mission_queries import rooms_read_at
 from .const import (
@@ -151,6 +151,9 @@ from .image_prime import (
     _async_prime_floor_plans,
 )
 
+if TYPE_CHECKING:
+    from .models import RoombaData
+
 _LOGGER = logging.getLogger(__name__)
 
 
@@ -175,7 +178,7 @@ def _local_room_name(key: str, area_ids: list[str]) -> str:
     return area_number(key) if key in area_ids else key
 
 
-def _local_room_layout(holder: Any, config_entry: Any, robot_mm: float) -> RoomLayout | None:
+def _local_room_layout(holder: Any, config_entry: RoombaConfigEntry, robot_mm: float) -> RoomLayout | None:
     """A 900-series' layout from its areas, rebuilt only on a change.
 
     Shared by the cleaning path and the rooms map (4.8), which keep a
@@ -183,12 +186,12 @@ def _local_room_layout(holder: Any, config_entry: Any, robot_mm: float) -> RoomL
     robot's travel does not run along two axes
     (room_layout.MIN_AXIS_SHARE).
     """
-    data = getattr(config_entry, "runtime_data", None) if config_entry is not None else None
-    seg = getattr(data, "room_seg_store", None)
+    data = loaded_data(config_entry) if config_entry is not None else None
+    seg = data.room_seg_store if data is not None else None
     if seg is None or not isinstance(getattr(seg, "revision", None), int):
         return None
     wall_mm, door_mm = _wall_and_door_mm(getattr(config_entry, "options", None))
-    trajectories = getattr(data, "trajectory_store", None)
+    trajectories = data.trajectory_store if data is not None else None
     missions = (
         trajectories.missions
         if trajectories is not None and isinstance(getattr(trajectories, "missions", None), list)
@@ -630,17 +633,17 @@ def _anchored_runs(
     return out
 
 
-def _mission_was_whole_home(data: Any) -> bool:
+def _mission_was_whole_home(data: RoombaData) -> bool:
     """False for a mission sent to rooms or zones (4.5.4): read at its
     end from the robot's state, the way the mission record reads it at
     its start (mission_rules.mission_scope)."""
     reported = data.roomba_reported_state() if hasattr(data, "roomba_reported_state") else {}
     reported = reported if isinstance(reported, dict) else {}
     return mission_scope(
-        getattr(data, "map_capability", None) == MapCapability.SMART,
+        data is not None and data.map_capability == MapCapability.SMART,
         reported.get("cleanMissionStatus"),
         reported.get("lastCommand"),
-        getattr(data, "mission_command", None),
+        data.mission_command,
     ) != MISSION_SCOPE_ROOMS
 
 
@@ -999,21 +1002,20 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
         # Positions requested from a robot that publishes none (4.3).
         # Type-checked, not None-checked: runtime_data is a MagicMock in
         # much of the test suite, and a mock would accept the listener.
-        live = getattr(
-            getattr(self._config_entry, "runtime_data", None), "live_position", None
-        )
+        data = loaded_data(self._config_entry)
+        live = data.live_position if data is not None else None
         if isinstance(live, LivePositionStream):
             on_remove(live.add_listener(self._handle_live_position))
         on_remove(self._cancel_dock_pose_timer)
         # THE MISSION'S START AND END FROM MISSIONFLOW (4.9-1, S2): the
         # rule the mission records use, not one of the map's own.
-        flow = getattr(
-            getattr(self._config_entry, "runtime_data", None), "mission_flow", None
-        )
+        data = loaded_data(self._config_entry)
+        flow = data.mission_flow if data is not None else None
         if isinstance(flow, MissionFlow):
             on_remove(flow.add_listener(self._on_mission_event))
         # Options saved without a reload (4.4.1).
-        blid = getattr(getattr(self._config_entry, "runtime_data", None), "blid", None)
+        data = loaded_data(self._config_entry)
+        blid = data.blid if data is not None else None
         if isinstance(blid, str):
             on_remove(
                 async_dispatcher_connect(
@@ -1066,7 +1068,7 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
         area, the live map is shown instead.
         """
         data = self._config_entry.runtime_data if self._config_entry else None
-        store = getattr(data, "room_seg_store", None)
+        store = data.room_seg_store if data is not None else None
         areas = [
             (room.name or area_number(room.id), frozenset(room.cells))
             for room in (store.rooms.values() if store is not None else ())
@@ -1118,8 +1120,8 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
         # rendered at least once. Both images then fit to the same
         # extent, so their calibration_points agree and one can be
         # overlaid on the other (@Thonno).
-        _rt = getattr(self._config_entry, "runtime_data", None)
-        _extent = getattr(_rt, "room_map_extent_mm", None)
+        _rt = loaded_data(self._config_entry)
+        _extent = _rt.room_map_extent_mm if _rt is not None else None
         # The room map's extent is in the aligner's frame; a requested
         # path is not known to be (see _handle_live_position).
         if self._position_source == POSITION_SOURCE_REQUEST:
@@ -1210,7 +1212,7 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
         # F-EPHEMERAL — Room outline overlay (EPHEMERAL, mission_count >= 2)
         if self._config_entry is not None:
             _edata = self._config_entry.runtime_data
-            _outline_store = getattr(_edata, "outline_store", None)
+            _outline_store = _edata.outline_store
             if (
                 _outline_store is not None
                 and _outline_store.ready
@@ -1464,7 +1466,7 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
         # position can lag behind a large drift correction between
         # missions — same open-ended caveat class as observed_zone
         # centroids' Q6 note, not treated as a blocker.
-        geometry_store = getattr(data, "geometry_store", None)
+        geometry_store = data.geometry_store
         if geometry_store is not None and geometry_store.door_markers:
             attrs["door_markers"] = [
                 {
@@ -1481,7 +1483,7 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
         # candidates()'s x_mm/y_mm come from _cell_to_mm(), the same
         # pose-space family hotspots()/format=hazards already documents —
         # no transform needed, exposed as-is.
-        grid_store = getattr(data, "grid_store", None)
+        grid_store = data.grid_store
         if grid_store is not None:
             candidates = grid_store.furniture_candidates()
             if candidates:
@@ -1776,9 +1778,8 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
             self._handle_mission_end(phase)
 
     def _mission_flow(self) -> MissionFlow | None:
-        flow = getattr(
-            getattr(self._config_entry, "runtime_data", None), "mission_flow", None
-        )
+        data = loaded_data(self._config_entry)
+        flow = data.mission_flow if data is not None else None
         return flow if isinstance(flow, MissionFlow) else None
 
     def _ended_moments_ago(self) -> bool:
@@ -1979,8 +1980,8 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
             and not self._mission_points
         ):
             if self._config_entry is not None:
-                data = getattr(self._config_entry, "runtime_data", None)
-                robot_profile_store = getattr(data, "robot_profile_store", None) if data else None
+                data = loaded_data(self._config_entry)
+                robot_profile_store = data.robot_profile_store if data is not None else None
                 if robot_profile_store is not None:
                     robot_profile_store.update_dock_theta_baseline(theta)
         if self._renderer:
@@ -2070,11 +2071,11 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
         rooms map.
         """
         data = (
-            getattr(self._config_entry, "runtime_data", None)
+            loaded_data(self._config_entry)
             if self._config_entry is not None
             else None
         )
-        aligner: Any = getattr(data, "umf_aligner", None)
+        aligner: Any = data.umf_aligner if data is not None else None
         if aligner is None or self._renderer is None:
             return []
         polygons = getattr(aligner, "room_polygons_umf", None)
@@ -2114,11 +2115,11 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
     def _observe_position_room(self, x: float, y: float, *, frame: str) -> None:
         """Hand the position to room tracking (4.4.0, position_room)."""
         data = (
-            getattr(self._config_entry, "runtime_data", None)
+            loaded_data(self._config_entry)
             if self._config_entry is not None
             else None
         )
-        tracker = getattr(data, "position_room", None)
+        tracker = data.position_room if data is not None else None
         if not isinstance(tracker, PositionRoomTracker):
             return
         # ONLY WHILE CLEANING: a drive to the dock, or a wait on it, is
@@ -2126,7 +2127,7 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
         if self._last_phase != "run":
             return
         # The run's own names, so a zone clean is followed zone by zone.
-        mts = getattr(data, "mission_timer_store", None)
+        mts = data.mission_timer_store if data is not None else None
         planned = list(getattr(mts, "planned_rooms", None) or [])
         tracker.observe(room_at_position(data, x, y, frame=frame, zones=planned))
 
@@ -2139,7 +2140,7 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
         counts just changed the angle Automatic stands for.
         """
         data = (
-            getattr(self._config_entry, "runtime_data", None)
+            loaded_data(self._config_entry)
             if self._config_entry is not None
             else None
         )
@@ -2148,10 +2149,10 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
         tried = in_room_by_turn(data, x, y)
         if tried is None:
             return False
-        tracker = getattr(data, "position_room", None)
+        tracker = data.position_room if data is not None else None
         if isinstance(tracker, PositionRoomTracker):
             tracker.observe_turns(tried)
-        learner = getattr(data, "path_turn", None)
+        learner = data.path_turn if data is not None else None
         if not isinstance(learner, PathTurnLearner):
             return False
         umf = self._cloud_umf()
@@ -2160,12 +2161,8 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
 
     def _cloud_umf(self) -> Any:
         """The cloud map the coordinator holds, or None."""
-        entry = self._config_entry
-        coordinator = (
-            getattr(getattr(entry, "runtime_data", None), "cloud_coordinator", None)
-            if entry is not None
-            else None
-        )
+        data = loaded_data(self._config_entry)
+        coordinator = data.cloud_coordinator if data is not None else None
         return getattr(coordinator, "umf_data", None) if coordinator is not None else None
 
     @callback
@@ -2257,8 +2254,9 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
         )
         if self._live_turn_auto_rad is None:
             # The header's turn, or what this map's path showed (4.5.0b3).
+            data = loaded_data(entry)
             self._live_turn_auto_rad = auto_position_turn(
-                getattr(getattr(entry, "runtime_data", None), "path_turn", None)
+                (data.path_turn if data is not None else None)
                 if entry is not None
                 else None,
                 self._cloud_umf(),
@@ -2290,9 +2288,8 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
         tracker (card #38) read it."""
         if self._renderer is not None:
             self._renderer.requested_turn_rad = self._live_position_turn_rad
-        stream = getattr(
-            getattr(self._config_entry, "runtime_data", None), "live_position", None
-        )
+        data = loaded_data(self._config_entry)
+        stream = data.live_position if data is not None else None
         if isinstance(stream, LivePositionStream):
             stream.turn_rad = self._live_position_turn_rad
 
@@ -2393,7 +2390,8 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
         if not isinstance(options, Mapping):
             return False
         turns = quarter_turns(options.get(CONF_MAP_ROTATION, DEFAULT_MAP_ROTATION))
-        grid = getattr(getattr(entry, "runtime_data", None), "grid_store", None)
+        data = loaded_data(entry)
+        grid = data.grid_store if data is not None else None
         if isinstance(grid, GridStore) and grid.quarter_turns % 4 != turns % 4:
             grid.quarter_turns = turns
             # The coverage map draws from the grid and caches its picture.
@@ -2523,8 +2521,8 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
             return
         robot_profile_store = None
         if self._config_entry is not None:
-            data = getattr(self._config_entry, "runtime_data", None)
-            robot_profile_store = getattr(data, "robot_profile_store", None) if data else None
+            data = loaded_data(self._config_entry)
+            robot_profile_store = data.robot_profile_store if data is not None else None
 
         dock_theta_baseline = None
         if robot_profile_store is not None and robot_profile_store.dock_theta_baseline_ready:
@@ -2596,8 +2594,8 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
                 # its existing Repair-Issue-triggering behaviour, fed from
                 # the SAME correction vector this method just applied.
                 if self._config_entry is not None:
-                    data = getattr(self._config_entry, "runtime_data", None)
-                    geometry_store = getattr(data, "geometry_store", None) if data else None
+                    data = loaded_data(self._config_entry)
+                    geometry_store = data.geometry_store if data else None
                     if geometry_store is not None and (dx, dy) != (0.0, 0.0):
                         threshold_exceeded = geometry_store.record_drift(dx, dy)
                         if threshold_exceeded:
@@ -2876,7 +2874,7 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
                 "the coverage grid or the areas"
             )
             _rt = self._config_entry.runtime_data
-            _kept_out = getattr(_rt, "missions_kept_out_of_grid", 0)
+            _kept_out = _rt.missions_kept_out_of_grid
             _rt.missions_kept_out_of_grid = (
                 _kept_out if isinstance(_kept_out, int) else 0
             ) + 1
@@ -3507,9 +3505,8 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
         key = checkpoint.get("mission_start_ts")
         if not key or self._config_entry is None:
             return False
-        store = getattr(
-            getattr(self._config_entry, "runtime_data", None), "trajectory_store", None
-        )
+        data = loaded_data(self._config_entry)
+        store = data.trajectory_store if data is not None else None
         has = getattr(store, "has_mission", None)
         # `is True`: only a real answer counts, not a stand-in object.
         return callable(has) and has(str(key)) is True
@@ -3864,8 +3861,8 @@ class RoombaFloorPlanImage(IRobotEntity, ImageEntity):
         self._render_png: bytes | None = None
 
     def _cloud(self) -> Any:
-        runtime = getattr(self._config_entry, "runtime_data", None)
-        return getattr(runtime, "cloud_coordinator", None)
+        runtime = loaded_data(self._config_entry)
+        return runtime.cloud_coordinator if runtime is not None else None
 
     def _version(self) -> str | None:
         cloud = self._cloud()
@@ -4031,14 +4028,14 @@ class RoombaRoomsImage(IRobotEntity, ImageEntity):
         if data.umf_aligner and data.umf_aligner.room_polygons_umf:
             await self.hass.async_add_executor_job(self._render_rooms_png)
 
-        if getattr(data, "map_capability", None) == MapCapability.EPHEMERAL:
+        if data is not None and data.map_capability == MapCapability.EPHEMERAL:
             await self._async_refresh_local_attributes()
 
         @callback
         def _on_mission_images_updated() -> None:
             self._attr_image_last_updated = dt_util.now(datetime.timezone.utc)
             self._cache = None
-            if getattr(self._config_entry.runtime_data, "map_capability", None) != MapCapability.EPHEMERAL:
+            if self._config_entry.runtime_data.map_capability != MapCapability.EPHEMERAL:
                 self.async_write_ha_state()
                 return
             self._config_entry.async_create_background_task(
@@ -4066,7 +4063,7 @@ class RoombaRoomsImage(IRobotEntity, ImageEntity):
 
         # The robot's position for cards that draw it here (4.9.2): asked
         # for on a Smart Map robot, published by the others (on_message).
-        live = getattr(data, "live_position", None)
+        live = data.live_position
         if isinstance(live, LivePositionStream):
             self.async_on_remove(live.add_listener(lambda _position: self._robot_moved()))
         self.async_on_remove(self._forget_position_write)
@@ -4287,7 +4284,7 @@ class RoombaRoomsImage(IRobotEntity, ImageEntity):
         # SHARE IT. The cleaning path fits to its own content otherwise,
         # so the two images publish calibration_points that describe
         # different frames and cannot be overlaid.
-        _rt = getattr(self._config_entry, "runtime_data", None)
+        _rt = loaded_data(self._config_entry)
         if _rt is not None:
             _rt.room_map_extent_mm = (x_min, x_max, y_min, y_max)
         if aligned:
@@ -4318,15 +4315,16 @@ class RoombaRoomsImage(IRobotEntity, ImageEntity):
 
     def _local_layout(self) -> RoomLayout | None:
         """The 900-series' own layout, with at least one room, or None."""
-        data = getattr(self._config_entry, "runtime_data", None)
-        if getattr(data, "map_capability", None) != MapCapability.EPHEMERAL:
+        data = loaded_data(self._config_entry)
+        if data is None or data.map_capability != MapCapability.EPHEMERAL:
             return None
         layout = _local_room_layout(self, self._config_entry, float(ROBOT_DIAMETER_MM_900_SERIES))
         return layout if layout is not None and layout.rooms else None
 
     def _cloud_aligned(self) -> bool:
         """Whether the cloud map is there and aligned: it wins (A′)."""
-        aligner = getattr(getattr(self._config_entry, "runtime_data", None), "umf_aligner", None)
+        data = loaded_data(self._config_entry)
+        aligner = data.umf_aligner if data is not None else None
         return (
             bool(aligner) and bool(getattr(aligner, "room_polygons_umf", None))
             and getattr(aligner, "aligned", False) is True
@@ -4341,8 +4339,8 @@ class RoombaRoomsImage(IRobotEntity, ImageEntity):
         frame; a 900-series' own layout is in that frame from the start,
         where the unaligned cloud map is not.
         """
-        data = getattr(self._config_entry, "runtime_data", None)
-        aligner = getattr(data, "umf_aligner", None)
+        data = loaded_data(self._config_entry)
+        aligner = data.umf_aligner if data is not None else None
         has_cloud = bool(aligner) and bool(getattr(aligner, "room_polygons_umf", None))
         if self._cloud_aligned():
             return LAYOUT_SOURCE_CLOUD, aligner
@@ -4397,7 +4395,7 @@ class RoombaRoomsImage(IRobotEntity, ImageEntity):
         return {key: _local_room_name(key, area_ids.get(key) or [key]) for key in layout.rooms}
 
     def _local_area_ids(self) -> dict[str, list[str]]:
-        seg = getattr(self._config_entry.runtime_data, "room_seg_store", None)
+        seg = self._config_entry.runtime_data.room_seg_store
         ids = getattr(seg, "layout_area_ids", None)
         return ids() if callable(ids) else {}
 
@@ -4462,7 +4460,7 @@ class RoombaRoomsImage(IRobotEntity, ImageEntity):
             }
         if rooms:
             attrs["rooms"] = rooms
-        geometry_store = getattr(self._config_entry.runtime_data, "geometry_store", None)
+        geometry_store = self._config_entry.runtime_data.geometry_store
         if geometry_store is not None and geometry_store.door_markers:
             attrs["door_markers"] = [
                 {
@@ -4471,7 +4469,7 @@ class RoombaRoomsImage(IRobotEntity, ImageEntity):
                 }
                 for m in geometry_store.door_markers
             ]
-        grid_store = getattr(self._config_entry.runtime_data, "grid_store", None)
+        grid_store = self._config_entry.runtime_data.grid_store
         if grid_store is not None:
             candidates = grid_store.furniture_candidates()
             if candidates:
@@ -4699,7 +4697,7 @@ class RoombaRoomsImage(IRobotEntity, ImageEntity):
             # median position can lag behind a large drift correction
             # between missions — same open-ended caveat class as
             # observed_zone centroids' Q6 note, not treated as a blocker.
-            geometry_store = getattr(data, "geometry_store", None)
+            geometry_store = data.geometry_store
             if geometry_store is not None and geometry_store.door_markers:
                 attrs["door_markers"] = [
                     {
@@ -4716,7 +4714,7 @@ class RoombaRoomsImage(IRobotEntity, ImageEntity):
             # candidates()'s x_mm/y_mm come from _cell_to_mm(), the same
             # pose-space family hotspots()/format=hazards already
             # documents — no transform needed, exposed as-is.
-            grid_store = getattr(data, "grid_store", None)
+            grid_store = data.grid_store if data is not None else None
             if grid_store is not None:
                 candidates = grid_store.furniture_candidates()
                 if candidates:
@@ -4763,16 +4761,18 @@ class RoombaRoomsImage(IRobotEntity, ImageEntity):
         (4.2.15). The layout comes only from the iRobot account; without
         one this image stayed black for good, and the zone-naming notice
         sent people here to identify their zones (a tester)."""
-        runtime = getattr(self._config_entry, "runtime_data", None)
-        if getattr(runtime, "map_capability", None) == MapCapability.EPHEMERAL and getattr(
-            runtime, "umf_aligner", None
-        ) is None:
+        runtime = loaded_data(self._config_entry)
+        if (
+            runtime is not None
+            and runtime.map_capability == MapCapability.EPHEMERAL
+            and runtime.umf_aligner is None
+        ):
             return self._blank_png((
                 "No room layout yet.",
                 "A 900 series learns its rooms",
                 "from its cleaning runs.",
             ))
-        if getattr(runtime, "cloud_coordinator", None) is None:
+        if runtime is None or runtime.cloud_coordinator is None:
             return self._blank_png((
                 "No room layout.",
                 "Room shapes come from the iRobot account:",

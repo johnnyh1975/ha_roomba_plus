@@ -24,7 +24,6 @@ from collections import defaultdict
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any, NoReturn
 
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
@@ -43,10 +42,12 @@ from .const import BBRUN_SQFT_SCALE, DOMAIN, LIVE_PATH_TURN_CHOICES
 from .mission_archive import mission_from_history
 from .mission_record import MissionRecord
 from .mission_rules import in_cloud_words
+from .reported_state import loaded_data
 
 if TYPE_CHECKING:
     from .mission_store import MissionStore
     from .mission_archive import MissionArchive
+    from .models import RoombaConfigEntry
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -738,7 +739,7 @@ class IrobotCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     def __init__(
         self,
         hass: HomeAssistant,
-        config_entry: ConfigEntry,
+        config_entry: RoombaConfigEntry,
         blid: str,
         username: str,
         password: str,
@@ -1870,13 +1871,12 @@ class IrobotCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         seeded at setup. Read defensively: on a cloud-only entry there is
         no local state, and an empty dict is the honest answer.
         """
-        runtime = getattr(self.config_entry, "runtime_data", None)
-        getter = getattr(runtime, "roomba_reported_state", None)
-        if callable(getter):
+        runtime = loaded_data(self.config_entry)
+        if runtime is not None:
             try:
-                state = getter()
+                state = runtime.roomba_reported_state()
             except Exception:  # noqa: BLE001 -- a hint, never a failure
-                state = None
+                state = {}
             if isinstance(state, dict) and state:
                 return state
         seeded = getattr(self, "_seeded_state", None)

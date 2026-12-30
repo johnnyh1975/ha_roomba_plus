@@ -22,10 +22,13 @@ from __future__ import annotations
 
 from statistics import mean, median
 from collections.abc import Iterable
-from typing import Any, Final
+from typing import TYPE_CHECKING, Any, Final
 
 from .mission_record import MissionRecord
 from .room_times import REASON_PASSAGE, REASON_TOO_SHORT, _teaches_nothing, _timeline_rooms
+
+if TYPE_CHECKING:
+    from .models import RoombaData
 
 #: Until a mission has taught the robot's own figure: about what
 #: @msva17's j7+ took to leave the dock, reach the room and come back.
@@ -90,9 +93,9 @@ def learned_overhead_sec(records: Iterable[MissionRecord]) -> float | None:
     return median(samples) if samples else None
 
 
-def overhead_sec(data: Any) -> float:
+def overhead_sec(data: RoombaData) -> float:
     """This robot's fixed time per mission, learned or the default."""
-    profile = getattr(data, "robot_profile_store", None)
+    profile = data.robot_profile_store
     learned = _number(getattr(profile, "mission_overhead_sec", None))
     return learned if learned is not None else DEFAULT_OVERHEAD_SEC
 

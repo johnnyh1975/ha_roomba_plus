@@ -733,25 +733,25 @@ class RoombaData:
 type RoombaConfigEntry = ConfigEntry[RoombaData]
 
 
-def prime_names_by_map(data: Any) -> dict[str, dict[str, str]]:
+def prime_names_by_map(data: RoombaData | None) -> dict[str, dict[str, str]]:
     """{p2map_id: {region_id: name}} of the maps read so far."""
-    found = getattr(data, "prime_room_names_by_map", None)
+    found = data.prime_room_names_by_map if data is not None else None
     if not isinstance(found, dict):
         return {}
     return {str(m): names for m, names in found.items() if isinstance(names, dict)}
 
 
-def prime_names_on_map(data: Any, map_id: str | None) -> dict[str, str]:
+def prime_names_on_map(data: RoombaData | None, map_id: str | None) -> dict[str, str]:
     """{region_id: name} as this map has them (#321).
 
     A name whose map is not known counts for every map, one known to be
     of another map for none. Without a map, the flat view.
     """
-    flat = getattr(data, "prime_room_names", None)
+    flat = data.prime_room_names if data is not None else None
     flat = flat if isinstance(flat, dict) else {}
     if not map_id:
         return dict(flat)
-    owners = getattr(data, "prime_room_map_ids", None)
+    owners = data.prime_room_map_ids if data is not None else None
     owners = owners if isinstance(owners, dict) else {}
     return {
         **{rid: name for rid, name in flat.items() if owners.get(rid) in (None, map_id)},
@@ -759,7 +759,7 @@ def prime_names_on_map(data: Any, map_id: str | None) -> dict[str, str]:
     }
 
 
-def prime_reported_map(data: Any) -> str | None:
+def prime_reported_map(data: RoombaData | None) -> str | None:
     """The map a Prime robot reports being on, or was last sent to.
 
     PARKED IS NOT THE SAME AS UNKNOWN. A Prime robot reports its map
@@ -773,7 +773,8 @@ def prime_reported_map(data: Any) -> str | None:
     a wrong map survived three releases: a command that ended in a
     localisation error is evidence of where the robot is not.
     """
-    shadows = getattr(getattr(data, "prime_status_coordinator", None), "data", None)
+    coordinator = data.prime_status_coordinator if data is not None else None
+    shadows = getattr(coordinator, "data", None)
     if not isinstance(shadows, dict) or not shadows:
         return None
     mission = (shadows.get("ro-currentstate") or {}).get("cleanMissionStatus") or {}
@@ -787,22 +788,24 @@ def prime_reported_map(data: Any) -> str | None:
     return str(parked) if parked else None
 
 
-def prime_map_here(data: Any) -> str | None:
-    known = prime_reported_map(data) or getattr(data, "last_known_map_id", None)
+def prime_map_here(data: RoombaData | None) -> str | None:
+    if data is None:
+        return None
+    known = prime_reported_map(data) or data.last_known_map_id
     return known if isinstance(known, str) else None
 
 
-def prime_names_here(data: Any, map_id: str | None = None) -> dict[str, str]:
+def prime_names_here(data: RoombaData | None, map_id: str | None = None) -> dict[str, str]:
     """{region_id: name} for a mission: as `map_id`, else the map the robot
     is on, has them; a region that map does not have by its flat name."""
-    flat = getattr(data, "prime_room_names", None)
+    flat = data.prime_room_names if data is not None else None
     return {
         **(flat if isinstance(flat, dict) else {}),
         **prime_names_on_map(data, map_id or prime_map_here(data)),
     }
 
 
-def prime_region_map(data: Any, region_id: str) -> str | None:
+def prime_region_map(data: RoombaData, region_id: str) -> str | None:
     """The map a region id of the running mission belongs to, on a robot
     with several maps. None with one map: there the id says it all."""
     by_map = prime_names_by_map(data)
@@ -815,7 +818,7 @@ def prime_region_map(data: Any, region_id: str) -> str | None:
     return holding[0] if len(holding) == 1 else None
 
 
-def prime_names_for_history(data: Any, map_id: str | None = None) -> dict[str, str]:
+def prime_names_for_history(data: RoombaData | None, map_id: str | None = None) -> dict[str, str]:
     """{region_id: name} for naming PAST missions: today's names, and the
     last known one of a region the map has lost since (#300). What can be
     cleaned now is in `prime_room_names` alone. With the map a mission was
@@ -826,7 +829,7 @@ def prime_names_for_history(data: Any, map_id: str | None = None) -> dict[str, s
         if isinstance(found, dict):
             names.update({str(k): str(v) for k, v in found.items() if v})
     if map_id:
-        former = getattr(data, "prime_former_room_names", None) or {}
+        former = (data.prime_former_room_names if data is not None else None) or {}
         names.update({
             key.rsplit("/", 1)[1]: name for key, name in former.items()
             if key.startswith(f"{map_id}/")
@@ -835,15 +838,15 @@ def prime_names_for_history(data: Any, map_id: str | None = None) -> dict[str, s
     return names
 
 
-def prime_rooms_gone(data: Any) -> set[str]:
+def prime_rooms_gone(data: RoombaData) -> set[str]:
     """Names and ids of regions their map has lost, as the history knows
     them (#300). A room that no longer exists is never due again, and a
     clean of it is refused. A name a present region carries is not gone:
     a merged room often keeps one of the two names."""
-    former = getattr(data, "prime_former_room_names", None)
+    former = data.prime_former_room_names
     if not isinstance(former, dict):
         return set()
-    present = getattr(data, "prime_room_names", None) or {}
+    present = data.prime_room_names or {}
     lost_ids = {str(rid).rsplit("/", 1)[-1] for rid in former} - set(present)
     return (
         {str(rid) for rid in former} | lost_ids | {str(n) for n in former.values()}

@@ -32,27 +32,31 @@ import asyncio
 import logging
 import time
 from dataclasses import dataclass
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from .const import EVENT_COMMAND_NOT_DELIVERED, EVENT_STATE_FROZEN
-from .reported_state import roomba_reported_state
+from .reported_state import loaded_data, roomba_reported_state
+
+if TYPE_CHECKING:
+    from .models import RoombaConfigEntry, RoombaData
 
 _LOGGER = logging.getLogger(__name__)
 
-def _is_prime(data: Any) -> bool:
+def _is_prime(data: RoombaData) -> bool:
     from .models import ConnectionType  # noqa: PLC0415
 
-    return getattr(data, "connection_type", None) is ConnectionType.CLOUD_ONLY
+    return data.connection_type is ConnectionType.CLOUD_ONLY
 
 
-def topic_prefix_changed(entry: Any) -> bool:
+def topic_prefix_changed(entry: RoombaConfigEntry) -> bool:
     """Whether this entry's Prime robot reported a changed MQTT topic prefix
     (roombapy-prime's signal; False with a library that has none)."""
-    robot = getattr(getattr(entry, "runtime_data", None), "prime_robot", None)
+    data = loaded_data(entry)
+    robot = data.prime_robot if data is not None else None
     return getattr(robot, "topic_prefix_changed", False) is True
 
 
-def mission_status(entry: Any) -> dict[str, Any] | None:
+def mission_status(entry: RoombaConfigEntry) -> dict[str, Any] | None:
     """The robot's mission status in the Classic shape, from either generation.
 
     Classic reads its local state; Prime the `ro-currentstate` shadow the
@@ -60,11 +64,11 @@ def mission_status(entry: Any) -> dict[str, Any] | None:
     check. None when there is nothing to read yet, or reading failed: a
     caller must then say nothing rather than report a missing mission.
     """
-    data = getattr(entry, "runtime_data", None)
+    data = loaded_data(entry)
     if data is None:
         return None
     try:
-        if getattr(data, "roomba", None) is not None:
+        if data.roomba is not None:
 
             reported = roomba_reported_state(data.roomba)
             status = dict(reported.get("cleanMissionStatus") or {})
@@ -77,7 +81,7 @@ def mission_status(entry: Any) -> dict[str, Any] | None:
                 return None
             # The raw shadow: Prime's `cleanMissionStatus` carries the
             # Classic wire names (roombapy-prime `CleanMissionStatus`).
-            coordinator = getattr(data, "prime_status_coordinator", None)
+            coordinator = data.prime_status_coordinator
             shadows = getattr(coordinator, "data", None)
             current = shadows.get("ro-currentstate") if isinstance(shadows, dict) else None
             if not isinstance(current, dict):
@@ -162,10 +166,10 @@ class FrozenStateDetector:
         return None
 
 
-def note_state(hass: Any, entry: Any, status: dict[str, Any] | None) -> None:
+def note_state(hass: Any, entry: RoombaConfigEntry, status: dict[str, Any] | None) -> None:
     """Feed one status to the robot's frozen-state detector; report once."""
-    data = getattr(entry, "runtime_data", None)
-    detector = getattr(data, "frozen_state", None)
+    data = loaded_data(entry)
+    detector = data.frozen_state if data is not None else None
     if detector is None or not status:
         return
     found = detector.feed(status.get("phase"), status.get("batPct"))
@@ -188,9 +192,10 @@ def note_state(hass: Any, entry: Any, status: dict[str, Any] | None) -> None:
     })
 
 
-def frozen(entry: Any) -> bool:
+def frozen(entry: RoombaConfigEntry) -> bool:
     """Whether the robot's state is frozen right now (no resend into it)."""
-    detector = getattr(getattr(entry, "runtime_data", None), "frozen_state", None)
+    data = loaded_data(entry)
+    detector = data.frozen_state if data is not None else None
     return bool(getattr(detector, "reported", False))
 
 

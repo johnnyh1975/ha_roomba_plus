@@ -46,7 +46,7 @@ import logging
 import time
 from collections.abc import Callable
 from datetime import datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.helpers.event import async_call_later
@@ -56,7 +56,10 @@ from .const import DOMAIN
 from . import capabilities
 from .debug_capture import redact_text
 from .redaction import _is_secret_key
-from .reported_state import roomba_reported_state
+from .reported_state import loaded_data, roomba_reported_state
+
+if TYPE_CHECKING:
+    from .models import RoombaConfigEntry
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -306,11 +309,11 @@ def recordings(hass: HomeAssistant) -> dict[str, MissionRecording]:
     return found
 
 
-def _header(entry: Any, reported: dict[str, Any], version: str | None) -> dict[str, Any]:
-    data = getattr(entry, "runtime_data", None)
+def _header(entry: RoombaConfigEntry, reported: dict[str, Any], version: str | None) -> dict[str, Any]:
+    data = loaded_data(entry)
     caps = capabilities.of(entry, reported)
     firmware = reported.get("softwareVer")
-    capability = getattr(getattr(data, "map_capability", None), "value", None)
+    capability = data.map_capability.value if data is not None else None
     return {
         "generation": caps.generation,
         "sku_prefix": caps.sku_prefix,
@@ -323,7 +326,7 @@ def _header(entry: Any, reported: dict[str, Any], version: str | None) -> dict[s
 
 @callback
 def async_start(
-    hass: HomeAssistant, entry: Any, minutes: int, version: str | None = None
+    hass: HomeAssistant, entry: RoombaConfigEntry, minutes: int, version: str | None = None
 ) -> MissionRecording:
     """Start (or restart) the recording of one robot, either generation."""
     found = recordings(hass)
@@ -331,10 +334,10 @@ def async_start(
     if old is not None:
         old.stop()
     data = entry.runtime_data
-    blid = getattr(data, "blid", None)
+    blid = data.blid
     recording = MissionRecording((blid,) if isinstance(blid, str) and blid else ())
     if capabilities.of(entry).is_prime:
-        status = getattr(data, "prime_status_coordinator", None)
+        status = data.prime_status_coordinator
         shadows = dict(getattr(status, "data", None) or {})
         current = shadows.get("ro-currentstate") or {}
         recording.start(
@@ -342,7 +345,7 @@ def async_start(
         )
     else:
         reported = roomba_reported_state(data.roomba)
-        cloud = getattr(data, "cloud_coordinator", None)
+        cloud = data.cloud_coordinator if data is not None else None
         rooms = list(getattr(cloud, "regions", None) or [])
         recording.start(
             hass, data.roomba, _header(entry, reported, version), reported, minutes, rooms,

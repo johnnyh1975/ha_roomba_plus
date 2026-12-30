@@ -42,7 +42,7 @@ if TYPE_CHECKING:
     from homeassistant.helpers.storage import Store
 
     from .cloud_coordinator import IrobotCloudCoordinator
-    from .models import RoombaConfigEntry
+    from .models import RoombaConfigEntry, RoombaData
 
 
 from .prime_dirt import dirty_rooms
@@ -295,7 +295,7 @@ class DirtThresholdManager:
         data = self._entry.runtime_data
 
         # Gate 2: presence (all away) — only when PresenceManager is active
-        pm = getattr(data, "presence_manager", None)
+        pm = data.presence_manager
         if pm is not None:
             from .const import CONF_PRESENCE_ENTITIES
             person_ids: list[str] = self._entry.options.get(CONF_PRESENCE_ENTITIES, [])
@@ -316,7 +316,7 @@ class DirtThresholdManager:
         # the behaviour "abort" nothing is ever queued, so a door sensor
         # that was on let demand cleaning start the robot anyway -- the
         # one start nobody asked for, past the sensor meant to stop it.
-        bm = getattr(data, "blocking_manager", None)
+        bm = data.blocking_manager
         if bm is not None:
             if bm.blocking_entities:
                 return True, "blocking_sensor_active"
@@ -428,7 +428,7 @@ class DirtThresholdManager:
 
     def _warn_of_unreadable_sensors(self) -> None:
         """This start passes the blocking sensors too (4.9.2)."""
-        blocking = getattr(self._entry.runtime_data, "blocking_manager", None)
+        blocking = self._entry.runtime_data.blocking_manager
         if blocking is not None:
             blocking.warn_of_unreadable()
 
@@ -518,7 +518,7 @@ class DirtThresholdManager:
         _LOGGER.info("DirtThresholdManager: demand clean sent for %s", entry_id)
 
 
-def prime_robot_docked(data: Any) -> bool:
+def prime_robot_docked(data: RoombaData) -> bool:
     """Whether a Prime robot is on its dock and out of any mission.
 
     `charge` with no live cycle: a mid-mission recharge also reads
@@ -530,14 +530,14 @@ def prime_robot_docked(data: Any) -> bool:
     return phase == "charge" and cycle in (None, "", "none")
 
 
-def qualified_room_id(data: Any, room_id: str) -> str:
+def qualified_room_id(data: RoombaData, room_id: str) -> str:
     """`<p2map_id>/<room_id>` for the map the scores were read for.
 
     ROOM IDS ARE NUMBERED PER MAP (4.5.0). Sent bare, the room backend
     works out the map from the robot, and on a two-floor account room 3
     of the map the scores came from can be room 3 of the other floor.
     """
-    p2map_id = getattr(data, "prime_clean_scores_map_id", None)
+    p2map_id = data.prime_clean_scores_map_id
     room_id = str(room_id)
     if not p2map_id or "/" in room_id:
         return room_id
@@ -545,7 +545,7 @@ def qualified_room_id(data: Any, room_id: str) -> str:
 
 
 async def async_read_prime_clean_scores(
-    hass: HomeAssistant, entry: Any, backend: Any = None, *, unattended: bool = False
+    hass: HomeAssistant, entry: RoombaConfigEntry, backend: Any = None, *, unattended: bool = False
 ) -> Any | None:
     """The Prime robot's per-room scores for its map, or None.
 
@@ -580,7 +580,7 @@ async def async_read_prime_clean_scores(
     except Exception:  # noqa: BLE001
         p2map_id = None
     if not p2map_id and not unattended:
-        p2map_id = getattr(data, "prime_selected_map_id", None)
+        p2map_id = data.prime_selected_map_id
     if not p2map_id:
         _LOGGER.debug("DirtThresholdManager (Prime): no active map yet")
         return None

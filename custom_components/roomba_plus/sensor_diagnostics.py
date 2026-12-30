@@ -113,7 +113,7 @@ class RoombaOptimalCleanWindow(IRobotEntity, SensorEntity):
     _attr_entity_category = EntityCategory.DIAGNOSTIC
     _attr_state_class = None  # timestamp sensors have no state_class
 
-    def __init__(self, roomba: Any, blid: str, config_entry: Any) -> None:
+    def __init__(self, roomba: Any, blid: str, config_entry: RoombaConfigEntry) -> None:
         super().__init__(roomba, blid, config_entry)
         self._attr_unique_id = f"{self.robot_unique_id}_optimal_clean_window"
 

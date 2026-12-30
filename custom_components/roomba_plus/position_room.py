@@ -29,9 +29,12 @@ from __future__ import annotations
 from collections.abc import Callable, Collection, Mapping
 import math
 from time import monotonic
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from .const import CONF_LIVE_PATH_TURN, DEFAULT_LIVE_PATH_TURN, LIVE_PATH_TURN_CHOICES
+
+if TYPE_CHECKING:
+    from .models import RoombaData
 
 #: Seconds in a room before it counts.
 DWELL_SEC = 15.0
@@ -198,7 +201,7 @@ class PositionRoomTracker:
 TURN_ANGLES: tuple[str, ...] = tuple(a for a in LIVE_PATH_TURN_CHOICES if a != "auto")
 
 
-def in_room_by_turn(data: Any, x_mm: float, y_mm: float) -> dict[str, bool] | None:
+def in_room_by_turn(data: RoombaData | None, x_mm: float, y_mm: float) -> dict[str, bool] | None:
     """Whether a requested position, turned by each angle, lies in a room.
 
     `x_mm`, `y_mm` as the robot answered, before any turn: the same turn
@@ -206,7 +209,7 @@ def in_room_by_turn(data: Any, x_mm: float, y_mm: float) -> dict[str, bool] | No
     where no room can be said at all (no aligner, no rooms), so that a
     missing floor plan does not count as "in no room" at every angle.
     """
-    aligner = getattr(data, "umf_aligner", None)
+    aligner = data.umf_aligner if data is not None else None
     if aligner is None or not (math.isfinite(x_mm) and math.isfinite(y_mm)):
         return None
     if not getattr(aligner, "room_polygons_umf", None):
@@ -400,7 +403,7 @@ def auto_position_turn(learner: Any, umf: Any) -> tuple[float, str | None]:
 
 
 def room_at_position(
-    data: Any, x_mm: float, y_mm: float, *, frame: str, zones: Collection[str] = ()
+    data: RoombaData | None, x_mm: float, y_mm: float, *, frame: str, zones: Collection[str] = ()
 ) -> str | None:
     """The room a position lies in, or None where none can be said.
 
@@ -416,7 +419,7 @@ def room_at_position(
     """
     if not (math.isfinite(x_mm) and math.isfinite(y_mm)):
         return None
-    aligner = getattr(data, "umf_aligner", None)
+    aligner = data.umf_aligner if data is not None else None
     if frame == "umf":
         # Already in the rooms' frame: no alignment needed, only rooms.
         if aligner is None:
@@ -427,7 +430,7 @@ def room_at_position(
         if point is None:
             return None
         return _place_at(aligner, point[0], point[1], zones)
-    return _seg_room_at(getattr(data, "room_seg_store", None), x_mm, y_mm)
+    return _seg_room_at(data.room_seg_store if data is not None else None, x_mm, y_mm)
 
 
 def _place_at(

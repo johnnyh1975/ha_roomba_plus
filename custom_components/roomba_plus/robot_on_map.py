@@ -17,12 +17,16 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from .const import FRAME_CLOUD_MAP, FRAME_POSE
 from .geometry_utils import pose_point_to_map_mm
 from .live_position import LivePositionStream, requested_position_mm
 from .position_room import auto_position_turn, fixed_live_path_turn
+from .reported_state import loaded_data
+
+if TYPE_CHECKING:
+    from .models import RoombaConfigEntry, RoombaData
 
 
 @dataclass(frozen=True)
@@ -68,7 +72,7 @@ def _published(pose: Any) -> RobotOnMap | None:
     return RobotOnMap(x, y, heading, FRAME_POSE, requested=False)
 
 
-def _requested(entry: Any, data: Any, live: LivePositionStream) -> RobotOnMap | None:
+def _requested(entry: Any, data: RoombaData | None, live: LivePositionStream) -> RobotOnMap | None:
     """The last requested position (card #38, @ojschumann's i8+).
 
     The turn is the one the cleaning map applies to this mission; with
@@ -81,16 +85,16 @@ def _requested(entry: Any, data: Any, live: LivePositionStream) -> RobotOnMap | 
     if turn is None:
         turn = fixed_live_path_turn(getattr(entry, "options", None))
         if turn is None:
-            coordinator = getattr(data, "cloud_coordinator", None)
+            coordinator = data.cloud_coordinator if data is not None else None
             turn = auto_position_turn(
-                getattr(data, "path_turn", None),
+                (data.path_turn if data is not None else None),
                 getattr(coordinator, "umf_data", None),
             )[0]
     x, y = requested_position_mm(position, turn)
     theta = _number(position.theta)
     heading = None if theta is None else theta + turn
     frame = FRAME_CLOUD_MAP
-    aligner = getattr(data, "umf_aligner", None)
+    aligner = data.umf_aligner if data is not None else None
     if aligner is not None and getattr(aligner, "aligned", False) is True:
         placed = aligner.umf_to_pose(x, y)
         if isinstance(placed, tuple) and len(placed) == 2:
@@ -100,7 +104,8 @@ def _requested(entry: Any, data: Any, live: LivePositionStream) -> RobotOnMap | 
                 ahead = aligner.umf_to_pose(
                     x + 1000.0 * math.cos(heading), y + 1000.0 * math.sin(heading)
                 )
-                heading = math.atan2(ahead[1] - placed[1], ahead[0] - placed[0])
+                if ahead is not None:
+                    heading = math.atan2(ahead[1] - placed[1], ahead[0] - placed[0])
             x, y = float(placed[0]), float(placed[1])
             frame = FRAME_POSE
     return RobotOnMap(
@@ -109,18 +114,18 @@ def _requested(entry: Any, data: Any, live: LivePositionStream) -> RobotOnMap | 
     )
 
 
-def robot_on_map(entry: Any, state: dict[str, Any]) -> RobotOnMap | None:
+def robot_on_map(entry: RoombaConfigEntry, state: dict[str, Any]) -> RobotOnMap | None:
     """The robot's position in the frame the rooms map is drawn in, as
     far as that is known; None without one. `state`: what it reports."""
     published = _published(state.get("pose"))
     if published is not None:
         return published
-    data = getattr(entry, "runtime_data", None)
-    live = getattr(data, "live_position", None)
+    data = loaded_data(entry)
+    live = data.live_position if data is not None else None
     return _requested(entry, data, live) if isinstance(live, LivePositionStream) else None
 
 
-def vacuum_position(entry: Any, state: dict[str, Any], frame: Any) -> dict[str, float] | None:
+def vacuum_position(entry: RoombaConfigEntry, state: dict[str, Any], frame: Any) -> dict[str, float] | None:
     """The rooms map's `vacuum_position`: `{x, y, a}` in the coordinates
     of its `calibration_points`, `a` the heading.
 
@@ -132,7 +137,8 @@ def vacuum_position(entry: Any, state: dict[str, Any], frame: Any) -> dict[str, 
     if robot is None or robot.frame != frame:
         return None
     if robot.pmap_id is not None:
-        coordinator = getattr(getattr(entry, "runtime_data", None), "cloud_coordinator", None)
+        data = loaded_data(entry)
+        coordinator = data.cloud_coordinator if data is not None else None
         shown = (getattr(coordinator, "umf_data", None) or {}).get("pmap_id")
         if shown is not None and shown != robot.pmap_id:
             return None
