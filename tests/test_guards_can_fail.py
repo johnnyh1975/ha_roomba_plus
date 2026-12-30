@@ -741,6 +741,37 @@ class TestSilentExceptGuard:
 
 
 
+class TestSourceTestGuard:
+    """23 of 34 faults put into diagnostics and maintenance were noticed
+    only by tests that search the source for a line (#352)."""
+
+    @staticmethod
+    def _run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, text: str, known: int = 0) -> int:
+        guard = _load("check_source_tests")
+        (tmp_path / "test_keeper.py").write_text(text, encoding="utf-8")
+        monkeypatch.setattr(guard, "TESTS", tmp_path)
+        monkeypatch.setattr(guard, "KNOWN", {"test_keeper.py": known} if known else {})
+        return guard.main()
+
+    @pytest.mark.parametrize("text", [
+        "def test_a():\n    assert 'x' in inspect.getsource(keep)\n",
+        "def test_a():\n    assert 'x' in Path('keeper.py').read_text()\n",
+        "def test_a():\n    assert 'x' in Path(keeper.__file__).read_text()\n",
+        "SRC = getsource(keep)\nclass TestA:\n    def test_a(self):\n        assert 'x' in SRC\n",
+        "def _tree(p):\n    return ast.parse(p)\ndef _calls():\n    return _tree(1)\n"
+        "@pytest.fixture\ndef calls():\n    return _calls()\n"
+        "def test_a(calls):\n    assert calls\n",
+    ])
+    def test_it_reports_a_test_that_reads_source(self, tmp_path, monkeypatch, text) -> None:
+        assert self._run(tmp_path, monkeypatch, text) == 1
+        assert self._run(tmp_path, monkeypatch, text, known=1) == 0
+        assert self._run(tmp_path, monkeypatch, text, known=2) == 1
+
+    def test_reading_a_recording_passes(self, tmp_path, monkeypatch) -> None:
+        text = "def test_a():\n    assert json.loads(Path('mission.json').read_text())\n"
+        assert self._run(tmp_path, monkeypatch, text) == 0
+
+
 class TestRuntimeDataIsReadByItsFields:
     """`getattr` makes a misspelt field an empty value (#352)."""
 

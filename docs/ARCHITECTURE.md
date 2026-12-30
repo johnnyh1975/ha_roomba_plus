@@ -347,6 +347,7 @@ because each covers a class of mistake that leaves every test passing.
 | `check_delay_saves.py` | A class that saves via `async_delay_save` with no flush on unload or removal. Forgotten four times before the check existed. |
 | `check_issue_ids.py` | A repair issue about one robot whose id does not carry its entry id. |
 | `check_silent_excepts.py` | A new `except Exception` that only passes, continues or returns. Modules that still have some keep their count, which may only go down. |
+| `check_source_tests.py` | A new test that reads the integration's source instead of running it: it passes with the behaviour broken. Test files that still have some keep their count, which may only go down. |
 | `check_late_imports.py` | A late import with no stated reason. |
 | `check_vendor_value_tables.py` | An integration value table that disagrees with the vendor's enum. |
 | `check_service_schemas.py` | A field `services.yaml` advertises that its schema does not accept. |

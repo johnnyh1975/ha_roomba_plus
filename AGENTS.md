@@ -39,6 +39,9 @@ versions, the supported minimum (2025.5, Python 3.13) and a current one
 1. **Every fix comes with a test that fails without it.** Run the test
    with the fix reverted and say in the pull request that it failed.
    Keep tests to the core of the change.
+   A test runs the code and looks at the result; one that searches the
+   source for a line passes with the behaviour broken
+   (`scripts/check_source_tests.py`).
 2. **One test file per module**: tests for `presence_manager.py` go in
    `tests/test_presence_manager.py`.
 3. **Build objects through their constructors in tests.** Setting

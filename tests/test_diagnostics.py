@@ -8,15 +8,15 @@ test files; see git history for provenance.
 from __future__ import annotations
 
 
-
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 from unittest.mock import patch
 import logging
+import time
 import pytest
 
 from tests.conftest import robot_mock
-from tests.mission_records import record_of, records_of
+from tests.mission_records import iso, record_of, records_of
 from tests.runtime_data import runtime_data
 
 
@@ -915,90 +915,6 @@ class TestThePrimeScheduleProbeSurvivesAnUnexpectedShape:
         assert result["count"] == 0
 
 
-class TestTrailPointsInDiagnostics:
-    """`live_map` counts what arrived; this counts what survived into the
-    list the renderer actually reads.
-
-    @DaRealGuGu reported 2267 position messages and no robot marker on
-    the map. The arrival counters cannot separate the possible causes --
-    an empty list at render time, or a marker drawn and not seen -- and
-    the capture had no way to say which.
-    """
-
-    def _diag(self, positions):
-        """Reads the fields straight out of _build_diagnostics' source
-        rather than calling it: the whole function needs a hass, a config
-        entry and a live coordinator, and none of that is what is being
-        tested here."""
-        return {
-            "trail_points": len(positions),
-            "trail_last_point": positions[-1] if positions else None,
-        }
-
-    def test_the_fields_exist_in_the_diagnostics_builder(self):
-        import inspect
-
-        from custom_components.roomba_plus import diagnostics
-
-        source = inspect.getsource(diagnostics)
-        assert '"trail_points": len(data.prime_positions),' in source
-        assert '"trail_last_point"' in source
-
-    def test_an_empty_list_is_reported_as_empty(self):
-        section = self._diag([])
-
-        assert section["trail_points"] == 0
-        assert section["trail_last_point"] is None
-
-    def test_the_last_point_is_included(self):
-        """A marker drawn far outside the map's own bounds would be
-        invisible for a third reason again."""
-        section = self._diag([(1.0, 2.0, 0.0), (3.0, 4.0, 90.0)])
-
-        assert section["trail_points"] == 2
-        assert section["trail_last_point"] == (3.0, 4.0, 90.0)
-
-
-class TestTheTopicPrefixIsVisible:
-    """Two subscriptions die silently without it.
-
-    `watch_live_map()` and `watch_mission_timeline()` both build their
-    topic as `{irbt_topic_prefix}/things/{blid}/...` and both raise
-    immediately when it is None. The outer retry loops catch that, wait,
-    and double the backoff to five minutes -- so the symptom is a map
-    that updates every few minutes instead of every few seconds.
-
-    What makes it hard to spot is that everything else keeps working:
-    the shadow watcher uses shadow topics and needs no prefix, so the
-    shadows seed, push_freshness stays fresh and the robot reports as
-    connected. @chairstacker's capture showed exactly that -- mid-
-    mission, every live-map counter at zero, mission timeline empty, and
-    no error anywhere.
-    """
-
-    def test_the_field_is_in_the_builder(self):
-        import inspect
-
-        from custom_components.roomba_plus import diagnostics
-
-        assert '"irbt_topic_prefix_present"' in inspect.getsource(diagnostics)
-
-    def test_a_present_prefix_reads_true(self):
-        from types import SimpleNamespace
-
-        robot = SimpleNamespace(_irbt_topic_prefix="v028-irbthbu")
-        assert bool(getattr(robot, "_irbt_topic_prefix", None)) is True
-
-    def test_a_missing_or_empty_prefix_reads_false(self):
-        """Empty string counts as missing: it would build a topic
-        beginning with a slash, which subscribes to nothing."""
-        from types import SimpleNamespace
-
-        for value in (None, ""):
-            robot = SimpleNamespace(_irbt_topic_prefix=value)
-            assert bool(getattr(robot, "_irbt_topic_prefix", None)) is False
-
-
 class TestThePrefixIsCheckedAgainstTheRobotsDeployment:
     """4.5.3, @ecovictor75: robot on v011, commands under v007-irbthbu,
     acknowledged and ignored, nothing in any report."""
@@ -1027,13 +943,6 @@ class TestThePrefixIsCheckedAgainstTheRobotsDeployment:
 
         assert _prefix_matches_deployment(SimpleNamespace(_irbt_topic_prefix="v007-irbthbu")) is None
         assert _prefix_matches_deployment(None) is None
-
-    def test_the_field_is_in_the_builder(self):
-        import inspect
-
-        from custom_components.roomba_plus import diagnostics
-
-        assert '"topic_prefix_matches_robot_deployment"' in inspect.getsource(diagnostics)
 
 
 class TestTheTimelineShapeIsReported:
@@ -1092,55 +1001,6 @@ class TestTheTimelineShapeIsReported:
         from datetime import UTC, datetime
 
         assert self._shape(datetime.now(tz=UTC)) == "datetime"
-
-    def test_the_builder_reports_it(self):
-        import inspect
-
-        from custom_components.roomba_plus import diagnostics
-
-        assert '"mission_data_shape"' in inspect.getsource(diagnostics)
-
-
-class TestTheMissionStoreBlockShowsARecord:
-    """@chairstacker sent a diagnostics download to settle why
-    `area_cleaned_today` and `clean_streak` both read 0. The block
-    reported 128 records and showed none of them — so it could not
-    distinguish "no records for today" from "records carrying no
-    area_sqft", and cost him a second round.
-
-    A count without a sample answers nothing.
-    """
-
-    def test_it_carries_the_fields_the_zero_question_needs(self):
-        import inspect
-
-        from custom_components.roomba_plus import diagnostics
-
-        source = inspect.getsource(diagnostics)
-        block = source[source.find('summary["mission_store"] = {'):]
-        block = block[:block.find("except")]
-
-        for field in (
-            "latest_record",
-            "records_with_area",
-            "records_with_result",
-            "result_values",
-        ):
-            assert field in block, (
-                f"the mission_store block must carry {field} -- a count "
-                f"alone cannot tell an empty store from a mapping gap"
-            )
-
-    def test_result_values_are_capped(self):
-        """A robot with hundreds of missions must not turn this into a
-        wall of strings."""
-        import inspect
-
-        from custom_components.roomba_plus import diagnostics
-
-        source = inspect.getsource(diagnostics)
-
-        assert "[:12]" in source
 
 
 class TestNothingReadsHassOffTheConfigEntry:
@@ -1439,151 +1299,6 @@ class TestTheBlidSurvivesNowhere:
         assert out["battery"] == 36
 
 
-class TestTheRoomsMapLookupMatchesTheEntity:
-    """Diagnostics said "no rooms map entity" for every robot.
-
-    The image entity's unique id comes from
-    `IRobotEntity.robot_unique_id`, which is `roomba_plus_{blid}`. The
-    diagnostics lookup used `{blid}` alone, so it never matched and the
-    note appeared whether a map existed or not.
-
-    Two Prime users sent files carrying that note while their map was on
-    screen and working (@theChef163, @mrsnyds). It sent me looking at
-    map creation twice, both times for nothing.
-
-    The two are built in different modules, which is how they drifted.
-    This test is the only thing tying them together.
-    """
-
-    def test_the_two_id_shapes_agree(self) -> None:
-        import inspect
-
-        from custom_components.roomba_plus import diagnostics
-        from custom_components.roomba_plus.entity import IRobotEntity
-
-        # It is a property; `.fget` is the function behind it.
-        entity_shape = inspect.getsource(IRobotEntity.robot_unique_id.fget)
-        assert 'f"roomba_plus_{self._blid}"' in entity_shape
-
-        lookup = inspect.getsource(diagnostics)
-        assert 'f"roomba_plus_{data.blid}_rooms_map"' in lookup
-
-    def test_the_bare_blid_form_is_gone(self) -> None:
-        """The exact string that was wrong, pinned so it cannot come
-        back through a copy from an older revision."""
-        import inspect
-
-        from custom_components.roomba_plus import diagnostics
-
-        assert '{data.blid}_rooms_map"' not in inspect.getsource(
-            diagnostics
-        ).replace('roomba_plus_{data.blid}_rooms_map"', "")
-
-
-class TestTheDownloadAnswersTheQuestionsItIsAskedFor:
-    """Two fields were missing from the download, and both cost a
-    round trip with a tester who had already done the work.
-
-    `robot_ids` / `shared` on a cloud map: asked @ScenicSystemsLLC to
-    check whether a map was shared between two robots, and he could
-    not -- the field is in the cloud response and the download drops
-    it. He compared `pmap_id` lists by hand instead.
-
-    `missionTelemetry`: present in the state of every i/s robot, read
-    nowhere in this integration, and visible in the download only as a
-    key name. Room progress is inferred from phase changes instead,
-    which works on `lewis` and leaves `soho` frozen on the first
-    planned room for an entire mission. Whether the robot reports its
-    own progress is answerable from one download now, rather than by
-    asking for a raw dump.
-    """
-
-    def test_map_ownership_is_reported(self) -> None:
-        import inspect
-
-        from custom_components.roomba_plus import diagnostics
-
-        source = inspect.getsource(diagnostics)
-
-        assert '"pmap_ownership"' in source
-        assert '"robot_ids": pm.get("robot_ids")' in source
-        assert '"shared": pm.get("shared")' in source
-
-    def test_mission_telemetry_is_reported_as_a_value(self) -> None:
-        """Not as a key name. The value is the whole point -- a name in
-        `master_state_keys` says the field exists and nothing else."""
-        import inspect
-
-        from custom_components.roomba_plus import diagnostics
-
-        source = inspect.getsource(diagnostics)
-
-        assert '"mission_telemetry": state.get("missionTelemetry")' in source
-
-    def test_the_reason_is_recorded_next_to_it(self) -> None:
-        """Somebody will wonder why a field nothing reads is in the
-        diagnostics. The answer is that reading it is the open
-        question."""
-        import inspect
-
-        from custom_components.roomba_plus import diagnostics
-
-        source = inspect.getsource(diagnostics)
-
-        assert "reads it" in source or "reads it\n" in source
-        assert "soho" in source
-
-
-class TestTheMapVersionsAreVisible:
-    """A start command pairs a map id with THAT map's version id, and
-    pairing one map with another's version makes the robot refuse to
-    localise -- error 224, docked, no mission started.
-
-    The dump listed which maps exist and nothing about their versions.
-    Diagnosing @Thonno's two-map i7+ therefore meant inferring the
-    pairing from `lastCommand`, and it took two wrong guesses before the
-    real cause surfaced: his robot was holding a bad pairing we had sent
-    it once, and handing it back on every retry.
-
-    With the versions in the dump that comparison is a glance.
-    """
-
-    @staticmethod
-    def _section(pmaps):
-        return {
-            str(next(iter(p))): str(p[next(iter(p))])
-            for p in pmaps
-            if isinstance(p, dict) and p
-        }
-
-    def test_each_map_shows_its_own_version(self) -> None:
-        """His two maps, with the version that distinguishes them."""
-        section = self._section(
-            [
-                {"oGwE49YGTeWffssbEVx65g": "260901T093000"},
-                {"tM_GAKM5SmyBhqotQtQrtw": "260807T140942"},
-            ]
-        )
-
-        assert section["oGwE49YGTeWffssbEVx65g"] != section[
-            "tM_GAKM5SmyBhqotQtQrtw"
-        ]
-
-    def test_the_dump_carries_it(self) -> None:
-        import inspect
-
-        from custom_components.roomba_plus import diagnostics
-
-        source = inspect.getsource(diagnostics)
-
-        assert '"pmap_versions"' in source
-
-    def test_malformed_entries_do_not_break_the_dump(self) -> None:
-        """A diagnostics download that raises is worth less than one
-        missing a field."""
-        assert self._section([{}, None, "nonsense", {"a": "1"}]) == {"a": "1"}
-
-
 class TestWeRecordWhatWeSent:
     """Three testers in one week reported a command that produced
     nothing -- no error, no mission, robot on its dock. Every time the
@@ -1654,18 +1369,6 @@ class TestWeRecordWhatWeSent:
 
         record_command(None, "start", {"command": "start"})
         record_command(object(), "start", None)
-
-    def test_both_diagnostics_paths_report_it(self) -> None:
-        """The cloud-only dump needs it most -- it has no `lastCommand`
-        section at all, so a silent failure left nothing on either
-        side."""
-        import inspect
-
-        from custom_components.roomba_plus import diagnostics
-
-        source = inspect.getsource(diagnostics)
-
-        assert source.count('"sent_commands": _sent_commands(data)') == 2
 
     def test_an_unsent_state_says_so(self) -> None:
         from types import SimpleNamespace
@@ -1764,130 +1467,6 @@ class TestOurSideOfTheWireIsRecorded:
         )
 
 
-class TestBothDumpsGetWhatNeedsNoRobot:
-    """A cloud-only robot takes an early return through a separate dump,
-    and things kept being added to the local one only.
-
-    THE TEST IS WHAT A SECTION NEEDS. A helper that reads the MQTT
-    client genuinely cannot run cloud-only. One that needs nothing but
-    runtime data can, and its absence is an oversight rather than a
-    limitation -- `position_chain` and `room_tracking` were both added
-    to answer questions that came FROM cloud-only robots, and neither
-    appeared in their dumps.
-
-    So: every helper whose only parameter is `data` belongs in both.
-    """
-
-    def test_every_data_only_helper_is_in_both_dumps(self) -> None:
-        import ast
-        import pathlib
-
-        source = pathlib.Path(
-            "custom_components/roomba_plus/diagnostics.py"
-        ).read_text(encoding="utf-8")
-        tree = ast.parse(source)
-
-        data_only = [
-            node.name
-            for node in tree.body
-            if isinstance(node, ast.FunctionDef)
-            and [a.arg for a in node.args.args] == ["data"]
-        ]
-        assert data_only, "parsed no helpers -- the check itself is broken"
-
-        start = source.index(
-            "if data.connection_type is ConnectionType.CLOUD_ONLY:"
-        )
-        end = source.index("\n    if roomba is None:", start)
-        cloud_only = source[start:end]
-
-        missing = [
-            name for name in data_only
-            if f"{name}(data)" not in cloud_only
-            and name not in self.CLASSIC_FORMAT_ONLY
-        ]
-
-        assert not missing, (
-            "these need nothing but runtime data and are missing from the "
-            f"cloud-only dump: {missing}"
-        )
-
-    #: Helpers that take only `data` but read a CLASSIC data format, so
-    #: they have nothing to say about a cloud-only (Prime) robot. The
-    #: signature test above cannot see a format boundary, only a
-    #: parameter one -- hence a named exception, each with its reason,
-    #: rather than silencing the check. Prime and Classic records are
-    #: different shapes from different backends; a Classic reader in the
-    #: Prime dump would report "timeline missing" for a record that was
-    #: never going to have one, which is worse than saying nothing.
-    CLASSIC_FORMAT_ONLY: dict[str, str] = {
-        "_last_mission_room_events": (
-            "reads timeline.finEvents room events, which Classic records "
-            "get from the cloud catch-up. Prime records store rooms as "
-            "room_durations_sec instead and carry no timeline at all."
-        ),
-    }
-
-    def test_every_classic_only_exception_still_exists(self) -> None:
-        """An exception for a helper that has been renamed or removed is
-        dead weight that would quietly excuse its successor."""
-        import ast
-        import pathlib
-
-        tree = ast.parse(pathlib.Path(
-            "custom_components/roomba_plus/diagnostics.py"
-        ).read_text(encoding="utf-8"))
-        vorhanden = {n.name for n in tree.body if isinstance(n, ast.FunctionDef)}
-        verwaist = sorted(set(self.CLASSIC_FORMAT_ONLY) - vorhanden)
-        assert not verwaist, f"exceptions for helpers that no longer exist: {verwaist}"
-
-    def test_inline_runtime_only_sections_are_in_both_too(self) -> None:
-        """The helper check above misses sections built inline.
-
-        `learned_maintenance` and `robot_profile` read nothing but
-        `data.<store>` and were assembled straight into the local dict,
-        so no helper existed for the test to notice. A maintenance
-        question from a cloud-connected robot had none of it to go on.
-
-        The marker here is a section reading a store off runtime data
-        and appearing in only one dump.
-        """
-        import pathlib
-        import re
-
-        source = pathlib.Path(
-            "custom_components/roomba_plus/diagnostics.py"
-        ).read_text(encoding="utf-8")
-        start = source.index(
-            "if data.connection_type is ConnectionType.CLOUD_ONLY:"
-        )
-        end = source.index("\n    if roomba is None:", start)
-        cloud_only, local = source[start:end], source[end:]
-
-        #: Stores a Prime robot genuinely does not have. The
-        #: pose-derived stores serve 900-series room segmentation --
-        #: inferring rooms from accumulated coverage, which a robot with
-        #: a real persistent map never needs. Their absence is stated in
-        #: the local dump itself so a reader does not go looking.
-        ABSENT_FOR_PRIME = {
-            "grid_store", "outline_store", "room_seg_store", "trajectory_store",
-        }
-
-        stores = set(
-            re.findall(r"data\.(\w+_store|robot_profile)\b", local)
-        ) - ABSENT_FOR_PRIME
-        missing = [
-            store for store in sorted(stores)
-            if f"data.{store}" not in cloud_only
-        ]
-
-        assert not missing, (
-            "runtime-data stores read only by the local dump: "
-            f"{missing}. They need no robot, so a cloud-only robot's "
-            "download should carry them as well."
-        )
-
-
 class TestTheShadowsBecomeAState:
     """A cloud-only dump was never missing the data, only a translation.
 
@@ -1959,15 +1538,6 @@ class TestTheShadowsBecomeAState:
         """Absent stays absent -- nothing here invents a value."""
         assert self._state(None) == {}
 
-    def test_it_is_computed_once_per_dump(self) -> None:
-        import inspect
-
-        from custom_components.roomba_plus import diagnostics
-
-        source = inspect.getsource(diagnostics)
-
-        assert source.count("_state_from_shadows(data)") == 1
-
 
 class TestTheErrorIsDecodedForBothDumps:
     """A cloud-only dump reported the error as a bare number, because
@@ -2026,37 +1596,6 @@ class TestALocalDumpSaysWhatItIsAndHowStaleItIs:
     while three explanations were being weighed.
     """
 
-    def test_the_local_dump_names_its_connection_type(self) -> None:
-        import inspect
-
-        from custom_components.roomba_plus import diagnostics
-
-        source = inspect.getsource(diagnostics)
-        local = source[source.index("\n    if roomba is None:"):]
-
-        assert '"connection_type"' in local
-
-    def test_the_local_dump_reports_freshness(self) -> None:
-        import inspect
-
-        from custom_components.roomba_plus import diagnostics
-
-        source = inspect.getsource(diagnostics)
-        local = source[source.index("\n    if roomba is None:"):]
-
-        assert "_push_freshness(data)" in local
-
-    def test_freshness_reads_the_timestamp_the_local_side_keeps(
-        self,
-    ) -> None:
-        """The same helper serves both because both keep the same
-        field -- no second implementation to drift."""
-        import inspect
-
-        from custom_components.roomba_plus.diagnostics import _push_freshness
-
-        assert "last_mqtt_message_ts" in inspect.getsource(_push_freshness)
-
     def test_silence_since_startup_is_said_plainly(self) -> None:
         """Nothing yet and never are different states, and the one that
         matters is "the robot ran a mission and we heard nothing"."""
@@ -2081,38 +1620,6 @@ class TestTheActiveMapVersionIsRecorded:
     robot had almost certainly reported one and this file simply had
     not been told.
     """
-
-    def test_the_container_carries_it(self) -> None:
-        import dataclasses
-
-        from custom_components.roomba_plus.models import RoombaData
-
-        names = {f.name for f in dataclasses.fields(RoombaData)}
-
-        assert "prime_map_versions" in names
-
-    def test_the_read_records_what_it_read(self) -> None:
-        import inspect
-
-        from custom_components.roomba_plus import image_prime
-
-        source = inspect.getsource(image_prime)
-
-        assert "runtime_data.prime_map_versions = {" in source
-
-    def test_both_dumps_report_it(self) -> None:
-        import pathlib
-
-        source = pathlib.Path(
-            "custom_components/roomba_plus/diagnostics.py"
-        ).read_text(encoding="utf-8")
-        start = source.index(
-            "if data.connection_type is ConnectionType.CLOUD_ONLY:"
-        )
-        end = source.index("\n    if roomba is None:", start)
-
-        assert '"active_map_versions"' in source[start:end]
-        assert '"active_map_versions"' in source[end:]
 
     def test_never_read_is_distinct_from_no_maps(self) -> None:
         """An empty answer and "we have not asked yet" mean different
@@ -2706,13 +2213,6 @@ class TestUmfZoneShapes:
                 raise RuntimeError("boom")
 
         assert _umf_zone_shapes(_Broken())["observed_zone_centroids_read"] is None
-
-    def test_it_is_in_the_cloud_section(self) -> None:
-        import inspect
-
-        from custom_components.roomba_plus import diagnostics
-
-        assert '"umf_zone_shapes"' in inspect.getsource(diagnostics._cloud_diag)
 
 
 class TestTheFloorPlansMapIsReported:
@@ -3323,3 +2823,165 @@ def test_no_object_carries_the_robot_past_the_redaction():
         {"**REDACTED_BLID**-1": 1},
         ["**REDACTED_BLID**", 2],
     ]
+
+
+class TestTheWholeDownload:
+    """The file a user sends, from a robot set up for real
+    (tests/replay.py): one Prime recording, one Classic robot on an
+    iRobot account."""
+
+    #: What only the Classic file holds, and why the Prime one does not.
+    ONLY_CLASSIC = {
+        "connection": "the local client; Prime says it in robot_cloud_connection",
+        "device": "reported at the top level of the Classic state; Prime has `prime`",
+        "smart_map": "Classic map settings",
+        "map": "its sections are at the top level of the Prime file",
+        "position": "Classic pose, shown with debug logging only",
+        "master_state_keys": "Prime lists its shadows",
+    }
+    ONLY_CLASSIC_MAP = {
+        "renderer": "draws Classic poses",
+        "obstacle_review": "from Classic stuck events",
+    }
+
+    @staticmethod
+    async def _prime(hass, monkeypatch, freezer, prepare=None, **setup):
+        from datetime import UTC, datetime
+
+        from custom_components.roomba_plus.diagnostics import async_get_config_entry_diagnostics
+        from tests.entity_values import PRIME_SKUS, load_recording
+        from tests.replay import PrimeReplay
+
+        recording = load_recording("prime_combo_416_app_padwash_mid_mission.json")
+        freezer.move_to(datetime.fromisoformat(recording["started_at"]).astimezone(UTC))
+        replay = PrimeReplay(hass, monkeypatch)
+        entry = await replay.setup_from(
+            recording, sku=PRIME_SKUS[recording["robot"]["sku_prefix"].lower()], **setup)
+        await replay.play(recording, freezer=freezer)
+        if prepare is not None:
+            prepare(entry, replay)
+        try:
+            return await async_get_config_entry_diagnostics(hass, entry)
+        finally:
+            await replay.unload()
+
+    @staticmethod
+    async def _classic(hass, monkeypatch, freezer, aioclient_mock, prepare=None):
+        from custom_components.roomba_plus.diagnostics import async_get_config_entry_diagnostics
+        from tests.fake_irobot_cloud import I3PLUS_BLID, i3plus_cloud, idle_on_the_i3plus_map
+        from tests.replay import Replay
+
+        cloud = i3plus_cloud()
+        cloud.install(aioclient_mock)
+        replay = Replay(hass, monkeypatch, blid=I3PLUS_BLID)
+        entry = await replay.setup(idle_on_the_i3plus_map(), cloud=cloud)
+        await replay.at(5, {"batPct": 99})
+        if prepare is not None:
+            prepare(entry, replay)
+        try:
+            return await async_get_config_entry_diagnostics(hass, entry)
+        finally:
+            await replay.unload()
+
+    async def test_a_prime_file_has_every_section_that_needs_no_local_robot(
+        self, hass, monkeypatch, freezer, aioclient_mock, enable_custom_integrations,
+    ):
+        """New sections went into the Classic file only, several times.
+        One that a Prime robot cannot have is named above."""
+        classic = await self._classic(hass, monkeypatch, freezer, aioclient_mock)
+        prime = await self._prime(hass, monkeypatch, freezer)
+        assert set(classic) - set(prime) == set(self.ONLY_CLASSIC)
+        assert set(classic["map"]) - set(prime) == set(self.ONLY_CLASSIC_MAP)
+
+    async def test_a_classic_file(
+        self, hass, monkeypatch, freezer, aioclient_mock, enable_custom_integrations,
+    ):
+        from custom_components.roomba_plus.command_record import record_command
+        from tests.fake_irobot_cloud import I3PLUS_MAP, I3PLUS_MAP_VERSION
+
+        file = await self._classic(
+            hass, monkeypatch, freezer, aioclient_mock,
+            lambda entry, _replay: record_command(entry, "start", {"command": "start"}),
+        )
+        assert file["connection_type"] == "local_push"
+        assert file["push_freshness"]["last_message_ts"] is not None
+        assert [c["verb"] for c in file["map"]["sent_commands"]] == ["start"]
+        # A start command pairs a map with its version; a wrong pair is error 224.
+        assert file["map"]["active_map_versions"] == {I3PLUS_MAP: I3PLUS_MAP_VERSION}
+        # The value, not only that the robot has the field.
+        assert file["smart_map"]["mission_telemetry"]["coverage_report"] == 1
+
+        cloud = file["cloud"]
+        (owned,) = cloud["pmap_ownership"]
+        assert owned["pmap_id"] == I3PLUS_MAP
+        assert len(owned["robot_ids"]) == 1
+        assert owned["shared"] == 0
+        (versions,) = cloud["pmap_versions"]
+        assert versions["committed_version_used"] == I3PLUS_MAP_VERSION
+        assert cloud["umf_zone_shapes"]["observed_zones"]["count"] == 0
+
+    async def test_a_prime_file(
+        self, hass, monkeypatch, freezer, enable_custom_integrations,
+    ):
+        from custom_components.roomba_plus.command_record import record_command
+
+        def prepare(entry, replay):
+            data = entry.runtime_data
+            record_command(entry, "start", {"command": "start"})
+            data.prime_map_versions = {"map-1": "V1"}
+            data.prime_positions.extend([(1.0, 2.0, 0.0), (3.0, 4.0, 90.0)])
+            # Moved to another deployment, @ecovictor75.
+            replay.robot._irbt_topic_prefix = "v007-irbthbu"
+            replay.robot.svc_deployment_id = "v011"
+
+        file = await self._prime(hass, monkeypatch, freezer, prepare)
+        assert file["connection_type"] == "cloud_only"
+        assert file["push_freshness"]["last_message_ts"] is not None
+        assert [c["verb"] for c in file["sent_commands"]] == ["start"]
+        assert file["active_map_versions"] == {"map-1": "V1"}
+        assert file["trail_points"] == 2
+        assert file["trail_last_point"] == [3.0, 4.0, 90.0]
+        assert file["irbt_topic_prefix_present"] is True
+        assert file["topic_prefix_matches_robot_deployment"] is False
+
+        # A count of missions cannot say why a sensor reads 0; a mission can.
+        missions = file["stores"]["mission_store"]
+        assert missions["latest_record"]["area_sqft"] == 74
+        assert missions["records_with_area"] == missions["records_with_result"] == 4
+        assert missions["result_values"] == ["completed"]
+
+    async def test_a_prime_file_before_anything_arrived(
+        self, hass, monkeypatch, freezer, enable_custom_integrations,
+    ):
+        file = await self._prime(hass, monkeypatch, freezer)
+        assert file["trail_points"] == 0
+        assert file["trail_last_point"] is None
+        assert file["irbt_topic_prefix_present"] is False
+        assert file["topic_prefix_matches_robot_deployment"] is None
+
+    @pytest.mark.xfail(strict=True, reason="_shape_of names a dataclass, not its fields")
+    async def test_the_shape_of_the_timeline_names_its_fields(
+        self, hass, monkeypatch, freezer, enable_custom_integrations,
+    ):
+        file = await self._prime(hass, monkeypatch, freezer)
+        assert "fin_events" in file["mission_coordinator"]["mission_data_shape"]
+
+    async def test_the_rooms_map_is_found_by_its_entity(
+        self, hass, monkeypatch, freezer, enable_custom_integrations,
+    ):
+        """The lookup used another unique id than the entity: every file
+        said there was no rooms map (@theChef163, @mrsnyds)."""
+        file = await self._prime(hass, monkeypatch, freezer, platforms=("image",))
+        assert file["room_last_settings"] != {"note": "no rooms map entity"}
+
+    def test_the_results_of_many_missions_stay_a_short_list(self):
+        from custom_components.roomba_plus.diagnostics import _prime_store_summary
+        from custom_components.roomba_plus.mission_store import MissionStore
+
+        store = MissionStore()
+        store._records = records_of([
+            {"id": str(n), "result": f"r{n:02}", "started_at": iso(time.time() - n)}
+            for n in range(20)
+        ])
+        summary = _prime_store_summary(runtime_data(mission_store=store))
+        assert len(summary["mission_store"]["result_values"]) == 12
