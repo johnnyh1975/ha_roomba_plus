@@ -1,27 +1,9 @@
-"""Geometry Store for Roomba+ — door-crossing markers and user-authored room geometry.
+"""Doors found from the robot's paths, and walls, doors and obstacles the user drew.
 
-Only used for EPHEMERAL map capability (900-series robots like the Roomba 980).
+What the user drew is never changed by what was found. Also keeps how far the
+position was off at the dock in the last missions, for the repair about it.
 
-Design principles
------------------
-* The inference engine produces only what trajectory data reliably supports:
-    - DoorMarker: gap-crossing midpoint clusters across missions.
-    - Zone outline suggestions: room bounding boxes from RoomSegStore,
-      expanded by wall_offset_mm — offered to the editor as starting
-      shapes, never stored as walls themselves.
-* User-authored geometry (UserWall, UserDoor, UserObstacle) is the only
-  authoritative source. Once written via apply_user_edit(), inference never
-  overwrites it.
-* Drift is tracked via a bounded recent_drifts_mm window (v3.1.0 DRIFT-AUTO).
-    When the window's mean crosses _RECENT_DRIFT_THRESHOLD_MM (>= _DRIFT_MIN_SAMPLES
-    samples) a Repair Issue fires; the caller (image.py) handles issue
-    creation. The issue self-clears via drift_recovered() once the mean
-    drops back under the hysteresis recovery threshold — no manual
-    reconfirm required, though reset_drift() remains available for that.
-    cumulative_drift_mm is retained as a lifetime diagnostics value only.
-
-Storage key: roomba_plus_geometry_{entry_id}
-Storage version: 1
+Stored in `roomba_plus_geometry_{entry_id}`.
 """
 from __future__ import annotations
 
@@ -42,58 +24,28 @@ _LOGGER = logging.getLogger(__name__)
 
 STORAGE_KEY_PREFIX = "roomba_plus_geometry"
 
-# v2.9.0 CRITICAL FIX — this module was using a single STORAGE_VERSION
-# constant for BOTH homeassistant.helpers.storage.Store()'s own version
-# argument AND as its own application-level payload marker (checked via
-# data.get("version", 0) != STORAGE_VERSION below). This is the exact
-# dual-purpose pattern that caused the v2.8.2 production crash in
-# outline_store.py: bumping the combined constant to discard an
-# incompatible payload also changes what Store() expects on disk, and the
-# base Store class's default _async_migrate_func is `raise
-# NotImplementedError` — crashing async_setup_entry for every existing
-# installation. This module never actually NEEDED to bump its version
-# before now, so the bug was latent rather than triggered. It is needed
-# now: door markers/walls/obstacles were computed from pose coordinates
-# 10x too small (POSE_POINT_CM_TO_MM fix, const.py) and must be discarded,
-# not silently kept around as spatially wrong geometry. Split exactly per
-# the outline_store.py precedent — _HA_STORE_VERSION pinned forever,
-# PAYLOAD_VERSION free to bump.
+# Home Assistant's own file version: stays 1, see outline_store.py.
 _HA_STORE_VERSION  = 1
 PAYLOAD_VERSION    = 2
 
-# ── Clustering ────────────────────────────────────────────────────────────────
 DOOR_CLUSTER_TOL_MM = 400   # two midpoints within 400 mm → same crossing
 
-# ── Suggestion expansion ──────────────────────────────────────────────────────
 DEFAULT_WALL_OFFSET_MM = 200
 
-# ── Drift ─────────────────────────────────────────────────────────────────────
-# v3.1.0 DRIFT-AUTO — gleitendes Fenster statt monotoner Lebenszeit-Summe.
-# cumulative_drift_mm wächst zwangsläufig über jeden Schwellwert nach genug
-# normalen Missionen (50-100mm Pro-Mission-Drift ist bei VSLAM erwartbar) —
-# das Repair Issue feuerte dauerhaft als false-positive bei jedem
-# EPHEMERAL-Roboter mit ausreichend Historie. Das Fenster-Mittel der letzten
-# N Missionen ist die aussagekräftige Metrik ("driftet JETZT", nicht "hat
-# jemals gedriftet"). cumulative_drift_mm bleibt als Diagnostics-Wert.
+# The mean of the last missions decides, not a sum: 5 to 10 cm per mission are
+# normal and would reach any limit in time.
 _DRIFT_WINDOW                = 10
 _DRIFT_MIN_SAMPLES           = 3
 _RECENT_DRIFT_THRESHOLD_MM   = 250.0
 _RECENT_DRIFT_RECOVERY_MM    = 150.0   # Hysterese: ~60% des Trigger-Schwellwerts
 
-# ── Observation history cap ───────────────────────────────────────────────────
 MAX_MARKER_OBSERVATIONS = 20
 
 
-# ─────────────────────────────────────────────────────────────────────────────
-# Dataclasses
-# ─────────────────────────────────────────────────────────────────────────────
-
 @dataclass
 class DoorMarker:
-    """Inferred door-crossing position accumulated across missions.
-
-    Never written by the user editor. Promoted to UserDoor by the Options
-    Flow step when the user confirms a crossing as a real door.
+    """A place the robot goes through, found over several missions. Becomes a UserDoor when
+    the user confirms it.
     """
 
     id: str
@@ -102,10 +54,10 @@ class DoorMarker:
     label: str = ""
     mission_count: int = 0
     observations: list[list[float]] = field(default_factory=list)
-    # observations stored as [[x, y], ...] — plain lists for JSON round-trip.
+    # Plain lists, for JSON.
 
     def update(self, cx: float, cy: float) -> None:
-        """Add an observation and recompute median centroid."""
+        """Add a measurement; the place is the median of them."""
         self.observations.append([cx, cy])
         if len(self.observations) > MAX_MARKER_OBSERVATIONS:
             self.observations = self.observations[-MAX_MARKER_OBSERVATIONS:]
@@ -137,7 +89,7 @@ class DoorMarker:
 
 @dataclass
 class UserWall:
-    """User-authored wall segment, stored in mm dock-relative coordinates."""
+    """A wall the user drew, in mm from the dock."""
 
     id: str
     x1: float
@@ -166,7 +118,7 @@ class UserWall:
 
 @dataclass
 class UserDoor:
-    """User-authored (or inference-promoted) door, stored in mm dock-relative."""
+    """A door the user drew or confirmed, in mm from the dock."""
 
     id: str
     cx: float
@@ -200,7 +152,7 @@ class UserDoor:
 
 @dataclass
 class UserObstacle:
-    """User-authored blocking area (furniture, no-go zone), stored in mm."""
+    """Furniture or a blocked area the user drew, in mm."""
 
     id: str
     x: float
@@ -227,43 +179,18 @@ class UserObstacle:
         )
 
 
-# ─────────────────────────────────────────────────────────────────────────────
-# GeometryStore
-# ─────────────────────────────────────────────────────────────────────────────
-
 class GeometryStore:
-    """Manages door-crossing markers (inference) and user-authored geometry.
+    """The doors found and what the user drew.
 
-    Lifecycle::
-
-        store = GeometryStore()
-        await store.async_load(hass, entry_id)
-
-        # After each mission (called from image.py _handle_mission_end):
-        store.update_from_room_seg_store(room_seg_store)
-        exceeded = store.record_drift(dx, dy)   # image.py, at a confirmed dock contact
-        await store.async_save(hass, entry_id)
-
-        # From Options Flow / service handler:
-        store.apply_user_edit(payload_dict)
-        store.reset_drift()
-        await store.async_save(hass, entry_id)
+    At a mission's end `update_from_room_seg_store()` or `update_from_midpoints()`
+    brings the doors; `record_drift()` is called at a contact with the dock.
     """
 
     def __init__(self) -> None:
         self._reset()
 
     def _reset(self) -> None:
-        """Back to an empty store.
-
-        Called from `__init__` and from the load path when a stored
-        payload will not parse -- a half-loaded store is worse than an
-        empty one.
-
-        This used to be `self.__init__()`. It works, and it is unsound
-        the moment anybody subclasses: the instance would run the
-        subclass constructor rather than this one.
-        """
+        """Back to an empty store: better than one loaded by half."""
         self.door_markers: list[DoorMarker] = []
         self.walls: list[UserWall] = []
         self.doors: list[UserDoor] = []
@@ -271,20 +198,14 @@ class GeometryStore:
         self.zone_labels: dict[str, str] = {}
         self.wall_offset_mm: int = DEFAULT_WALL_OFFSET_MM
         self.cumulative_drift_mm: float = 0.0
-        # v3.1.0 DRIFT-AUTO — bounded, most-recent-last window of per-mission
-        # drift magnitudes. Drives the Repair Issue decision; cumulative_drift_mm
-        # is retained purely as a lifetime diagnostics value.
+        # How far off the last missions were, newest last. The sum of all is for the
+        # diagnostics only.
         self.recent_drifts_mm: list[float] = []
         self._next_marker_id: int = 1
 
-    # ── Persistence ───────────────────────────────────────────────────────────
 
     async def async_load(self, hass: HomeAssistant, entry_id: str) -> None:
-        """Load persisted geometry from hass.storage.
-
-        Silently starts clean on missing data or version mismatch — the store
-        accumulates from the next mission rather than crashing.
-        """
+        """Load, or start empty where nothing fits."""
         store: Store[dict[str, Any]] = Store(hass, _HA_STORE_VERSION, f"{STORAGE_KEY_PREFIX}_{entry_id}")
         data: dict[str, Any] | None = await store.async_load()
         if not data:
@@ -305,11 +226,10 @@ class GeometryStore:
             )
         except Exception as exc:  # noqa: BLE001
             _LOGGER.warning("GeometryStore: failed to load geometry for %s: %s", entry_id, exc)
-            # Reset to clean state — don't leave partially loaded data
             self._reset()
 
     async def async_save(self, hass: HomeAssistant, entry_id: str) -> None:
-        """Persist current geometry to hass.storage."""
+        """Save."""
         store: Store[dict[str, Any]] = Store(hass, _HA_STORE_VERSION, f"{STORAGE_KEY_PREFIX}_{entry_id}")
         await store.async_save(self._to_dict())
         _LOGGER.debug(
@@ -317,13 +237,10 @@ class GeometryStore:
             len(self.door_markers), len(self.walls), entry_id,
         )
 
-    # ── Mission processing ────────────────────────────────────────────────────
 
     def update_from_midpoints(self, midpoints: list[tuple[float, float]]) -> None:
-        """Cluster gap midpoints into DoorMarkers.
-
-        Primary write path for both EPHEMERAL (called via update_from_mission)
-        and SMART (called directly from image.py _handle_mission_end).
+        """Add places where a path went through a gap: each joins the door near it or makes a
+        new one.
         """
         for cx, cy in midpoints:
             existing = self._find_close_marker(cx, cy)
@@ -345,27 +262,12 @@ class GeometryStore:
                 )
 
     def update_from_room_seg_store(self, room_seg_store: RoomSegStore) -> None:
-        """EPHEMERAL path — sync door_markers 1:1 from RoomSegStore.doors.
-
-        Deliberately bypasses update_from_midpoints()'s own spatial-
-        proximity clustering (_find_close_marker / DOOR_CLUSTER_TOL_MM):
-        RoomSegStore's doors are already identity-stable by room-pair
-        (see room_seg_store.py's _match_doors), which is more precise
-        than re-clustering by raw distance — going through the midpoint
-        path here would re-introduce exactly the imprecision this data
-        doesn't have. Each SegDoor's own median-of-recent-observations
-        (cx, cy) — the same robustness-to-door-angle-variation mechanism
-        as DoorMarker.update() — carries over directly.
-
-        Replaces door_markers wholesale each call rather than appending:
-        RoomSegStore.doors is already the complete, deduplicated current
-        set, unlike the incremental per-mission midpoint stream
-        update_from_midpoints() was designed for.
+        """Take over the doors of a 900-series as they are: RoomSegStore already knows each by
+        its two rooms, which is more exact than by distance.
         """
         existing_by_id = {m.id: m for m in self.door_markers}
         synced: list[DoorMarker] = []
-        # THE DRIVEN DOORS ONLY (4.5.0): two areas touching across a wall
-        # are not a door.
+        # Why: docs/development/maps.md#a-door-is-where-a-path-went-through
         for seg_door in room_seg_store.driven_doors:
             gm_id = f"rs_{seg_door.id}"  # namespaced — can't collide with dm_N ids
             existing = existing_by_id.get(gm_id)
@@ -388,17 +290,7 @@ class GeometryStore:
         self.door_markers = synced
 
     def record_drift(self, dx: float, dy: float) -> bool:
-        """Accumulate drift magnitude. Returns True if the recent-window mean
-        exceeds the trigger threshold.
-
-        The caller (image.py) fires the geometry_drifted Repair Issue on True.
-        Only non-zero drift vectors are accumulated.
-
-        v3.1.0 DRIFT-AUTO: cumulative_drift_mm is still tracked (lifetime
-        diagnostics value) but no longer drives the Repair decision — that
-        now comes from the bounded recent_drifts_mm window's mean, which
-        reflects current drift severity rather than lifetime total.
-        """
+        """Add how far off a mission was; whether the mean of the last ones is over the limit."""
         magnitude = math.hypot(dx, dy)
         if magnitude < 1.0:
             return False
@@ -418,14 +310,8 @@ class GeometryStore:
         return mean >= _RECENT_DRIFT_THRESHOLD_MM
 
     def drift_recovered(self) -> bool:
-        """True when the recent-window mean has dropped back below the
-        recovery threshold (hysteresis: trigger at 250mm, recover at 150mm,
-        preventing flapping right at the boundary).
-
-        Returns False (not recovered) when there aren't yet enough samples
-        to judge — an empty or sparse window after migration should not be
-        treated as "recovered" in a way that suppresses a genuine future
-        trigger, nor does it fire a delete on a window that hasn't formed yet.
+        """Whether the mean is well below the limit again: 150 mm, against 250 mm to start,
+        so it does not flip. False while there are too few missions to tell.
         """
         if len(self.recent_drifts_mm) < _DRIFT_MIN_SAMPLES:
             return False
@@ -433,10 +319,7 @@ class GeometryStore:
         return mean < _RECENT_DRIFT_RECOVERY_MM
 
     def reset_drift(self) -> None:
-        """Reset both cumulative and recent-window drift after user re-confirms
-        layout. Manual reconfirm remains available, but is no longer the only
-        way to clear the Repair Issue — drift_recovered() also auto-clears it.
-        """
+        """Forget the drift, after the user confirmed the layout."""
         _LOGGER.debug(
             "GeometryStore: drift reset (was %.0f mm cumulative, window=%s)",
             self.cumulative_drift_mm, self.recent_drifts_mm,
@@ -444,13 +327,10 @@ class GeometryStore:
         self.cumulative_drift_mm = 0.0
         self.recent_drifts_mm = []
 
-    # ── User editing ──────────────────────────────────────────────────────────
 
     def apply_user_edit(self, payload: dict[str, Any]) -> None:
-        """Replace user geometry lists atomically from a validated payload.
-
-        Does NOT touch door_markers — those are inference-only.
-        Assigns stable IDs to any element missing one.
+        """Replace all the user drew by a checked payload. Leaves the found doors alone and
+        gives an id to what has none.
         """
         self.walls = [
             UserWall.from_dict(self._ensure_id(w)) for w in payload.get("walls", [])
@@ -470,22 +350,15 @@ class GeometryStore:
             len(self.walls), len(self.doors), len(self.obstacles),
         )
 
-    # ── Renderer support ──────────────────────────────────────────────────────
-
-    # ── Properties ────────────────────────────────────────────────────────────
 
     @property
     def has_user_geometry(self) -> bool:
-        """True when any user-authored geometry list is non-empty."""
+        """Whether the user drew anything."""
         return bool(self.walls or self.doors or self.obstacles)
 
-    # ── Diagnostics ───────────────────────────────────────────────────────────
 
     def diagnostic_info(self) -> dict[str, Any]:
-        """Return a diagnostics-safe summary.
-
-        Accesses only public attributes — safe to call from diagnostics.py.
-        """
+        """For the diagnostics."""
         return {
             "door_marker_count": len(self.door_markers),
             "wall_count": len(self.walls),
@@ -503,22 +376,11 @@ class GeometryStore:
         }
 
     def _restore_from_dict(self, data: dict[str, Any]) -> None:
-        """Restore store state from a previously serialised dict.
-
-        Called by async_load after version check. Separated to allow direct
-        testing of deserialisation without mocking hass.
-        """
+        """Fill the store from its stored form."""
         self._next_marker_id = int(data.get("next_marker_id", 1))
         self.cumulative_drift_mm = float(data.get("cumulative_drift_mm", 0.0))
-        # v3.1.0 DRIFT-AUTO — additive field, defaults to empty for any store
-        # persisted before this feature (PAYLOAD_VERSION deliberately NOT
-        # bumped: this is an additive field, not a structural break, and a
-        # version bump here would discard door_markers/walls/doors/obstacles
-        # for every existing installation, which is far more destructive than
-        # the problem being fixed). An empty window after migration means no
-        # immediate Repair fires even if cumulative_drift_mm is high — the
-        # window rebuilds itself over the next few missions, which is the
-        # desired self-healing behaviour for stale lifetime-drift state.
+        # Missing in older files. That needs no new payload version, which would drop
+        # the doors and all the user drew.
         raw_recent = data.get("recent_drifts_mm", [])
         self.recent_drifts_mm = [float(v) for v in raw_recent][-_DRIFT_WINDOW:]
         self.wall_offset_mm = int(data.get("wall_offset_mm", DEFAULT_WALL_OFFSET_MM))
@@ -530,7 +392,6 @@ class GeometryStore:
         self.doors = [UserDoor.from_dict(d) for d in data.get("doors", [])]
         self.obstacles = [UserObstacle.from_dict(o) for o in data.get("obstacles", [])]
 
-    # ── Serialisation ─────────────────────────────────────────────────────────
 
     def _to_dict(self) -> dict[str, Any]:
         return {
@@ -546,14 +407,10 @@ class GeometryStore:
             "obstacles": [o.to_dict() for o in self.obstacles],
         }
 
-    # ── Internal helpers ──────────────────────────────────────────────────────
 
     def _find_close_marker(self, cx: float, cy: float) -> DoorMarker | None:
-        """Return the closest existing DoorMarker within DOOR_CLUSTER_TOL_MM."""
+        """The nearest door within DOOR_CLUSTER_TOL_MM, or None."""
         best: DoorMarker | None = None
-        # `float`, because that is what `math.hypot` returns. The
-        # initial value is an int constant used as a ceiling, which
-        # fixed the inferred type at int.
         best_dist: float = DOOR_CLUSTER_TOL_MM
         for marker in self.door_markers:
             dist = math.hypot(cx - marker.cx, cy - marker.cy)
@@ -564,7 +421,7 @@ class GeometryStore:
 
     @staticmethod
     def _ensure_id(element: dict[str, Any]) -> dict[str, Any]:
-        """Return element dict with a stable id, generating one if absent."""
+        """The element, with an id if it had none."""
         if not element.get("id"):
             element = {**element, "id": uuid.uuid4().hex[:8]}
         return element

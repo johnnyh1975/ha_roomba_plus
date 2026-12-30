@@ -1,11 +1,8 @@
-"""UMF spatial fusion aligner — Roomba+ v2.3.0 F8.
+"""Lays iRobot's map over the robot's own coordinates, by the doors both know.
 
-Aligns iRobot UMF floor plan coordinate space with pose-space (dock-relative mm)
-using door-gap detection and Hungarian assignment against GeometryStore markers.
+The map's points are in metres; everything here is in mm.
 
-Coordinate system (Q6 resolved June 2026): UMF points2d values are in METRES.
-All coordinates are multiplied by UMF_TO_MM = 1000.0 in _build_coord_lookup()
-so that internal calculations and thresholds remain in mm throughout.
+Why: docs/development/positions.md#doors-lay-the-map-over-the-robots-coordinates
 """
 
 from __future__ import annotations
@@ -22,13 +19,9 @@ if TYPE_CHECKING:
 
 _LOGGER = logging.getLogger(__name__)
 
-# ── Coordinate scale ──────────────────────────────────────────────────────────
-# UMF points2d are in metres (Q6 resolved June 2026 from gap stats:
-# max gap ~11.5 in raw UMF = ~11.5m, consistent with house dimensions).
-# Applied once in _build_coord_lookup(); all thresholds below are in mm.
+# The map's points are in metres.
 UMF_TO_MM: float = 1000.0
 
-# ── Confidence thresholds (all in mm after UMF_TO_MM scaling) ─────────────────
 _MIN_CONFIDENCE:          float = 0.70   # below: no room coverage, no auto-naming
 _RESIDUAL_SCALE:          float = 500.0  # mm — residual > this → confidence ~0
 _DOOR_MATCH_TOLERANCE:    float = 400.0  # mm — max UMF↔GS marker distance for pair
@@ -36,17 +29,11 @@ _DOOR_GAP_MIN:            float = 600.0  # mm — minimum door width
 _DOOR_GAP_MAX:            float = 1200.0 # mm — maximum door width
 
 
-# ── Public API ────────────────────────────────────────────────────────────────
-
 class UmfAligner:
-    """Align UMF floor plan space with pose space via door-gap matching.
+    """iRobot's map and the robot's coordinates, laid over each other.
 
-    Usage::
-
-        aligner = UmfAligner(points2d, regions, geometry_store, pmap_version_id)
-        confidence = aligner.align()   # CPU-bound — call via async_add_executor_job
-        if aligner.aligned:
-            x_pose, y_pose = aligner.umf_to_pose(x_umf, y_umf)
+    `align()` takes time: run it in the executor. `umf_to_pose()` and
+    `pose_to_umf()` give None until `aligned`.
     """
 
     def __init__(
@@ -60,16 +47,12 @@ class UmfAligner:
         zones: list[dict[str, Any]] | None = None,
     ) -> None:
         self._points2d      = points2d
-        #: The map's clean zones as the cloud draws them (4.6.2): name,
-        #: id and an outline over points2d, as a keep-out zone has.
+        #: Its zones: name, id and an outline, like a keep-out zone.
         self._zones = [z for z in (zones or []) if isinstance(z, dict)]
-        #: The map this geometry belongs to (4.5.4). With more than one
-        #: Smart Map, two maps can carry versions that compare equal, so
-        #: a change of map is told by the id, not by the version alone.
+        #: The id of the map: with several maps the versions of two can be equal.
         self.pmap_id = pmap_id
-        # THE DOOR WIDTH THE USER SET (4.5.0): door candidates are gaps
-        # from 20 cm narrower to 40 cm wider. 80 cm gives the window the
-        # constants below always held.
+        # Doors are gaps from 20 cm narrower to 40 cm wider than the width set; at 80 cm
+        # that is what the constants say.
         self._door_gap_min = (
             door_mm - 200.0 if door_mm is not None else _DOOR_GAP_MIN
         )
@@ -86,36 +69,25 @@ class UmfAligner:
         self._transform:      tuple[float, float, float] | None = None  # (rot_rad, tx, ty)
         self._confidence:     float = 0.0
         self._aligned:        bool  = False
-        # GS-SMART-UMF (v2.7.0): synthetic DoorMarker objects seeded from cloud
-        # traversal data when local pose is unavailable (lewis firmware).
-        # Set via set_bootstrap_markers(); used by align() when GS is empty.
+        # Stand-ins for the robot's doors, from the cloud's records.
         self._bootstrap_markers: list[Any] = []
 
-    # ── Properties ────────────────────────────────────────────────────────────
 
     @property
     def aligned(self) -> bool:
-        """True when confidence >= _MIN_CONFIDENCE after align()."""
+        """Whether the match is good enough to use."""
         return self._aligned
 
     @property
     def confidence(self) -> float:
-        """Alignment confidence score 0.0–1.0."""
+        """0.0 to 1.0."""
         return self._confidence
 
     def set_bootstrap_markers(
         self, umf_positions: list[tuple[float, float]]
     ) -> None:
-        """GS-SMART-UMF (v2.7.0) — seed synthetic markers from UMF-space positions.
-
-        Used when local pose data is unavailable (lewis firmware 22.52.10+).
-        Each position is a UMF-space (x_mm, y_mm) door location derived from
-        cloud traversal events confirming the robot crossed known room boundaries.
-
-        Requires ≥2 positions. The synthetic DoorMarkers have mission_count=3
-        so they pass the ``mission_count >= 2`` filter in align().
-        When these markers are set and GeometryStore is empty, align() performs
-        UMF-space alignment (identity transform: UMF coords == pose coords).
+        """Doors for a robot that sends no position: places where it changed rooms, in the
+        map's own coordinates, so the match changes nothing. Needs two.
         """
         if len(umf_positions) < 2:
             _LOGGER.debug(
@@ -135,18 +107,13 @@ class UmfAligner:
 
     @property
     def room_polygons_umf(self) -> dict[str, list[tuple[float, float]]]:
-        """Per-room polygon vertices in UMF space. Empty until align() called."""
+        """Outline of each room on iRobot's map. Empty until `align()` ran."""
         return dict(self._room_polygons)
 
     @property
     def room_areas_m2(self) -> dict[str, float]:
-        """ROOM-SIZE (v2.9.1) — per-room floor area in m², keyed by region id.
-
-        Pure shoelace-formula area on room_polygons_umf's mm-space vertices.
-        Does NOT require pose alignment to have succeeded — room_polygons_umf
-        is populated by _resolve_room_polygons() before the alignment step,
-        so this is accurate even when `aligned` is False (see align()).
-        Rooms with fewer than 3 resolved vertices are omitted.
+        """Area of each room in m², by its id. Right without a match too. Rooms with fewer
+        than three points are left out.
         """
         areas: dict[str, float] = {}
         for rid, vertices_mm in self._room_polygons.items():
@@ -155,21 +122,11 @@ class UmfAligner:
                 areas[rid] = area
         return areas
 
-    # ── Public methods ────────────────────────────────────────────────────────
 
     def align(self) -> float:
-        """Run full alignment pipeline. Returns confidence score 0.0–1.0.
+        """Match the doors and return the confidence. Takes time: run it in the executor.
 
-        CPU-bound — call via hass.async_add_executor_job().
-
-        Steps:
-        1. Build coord lookup from points2d.
-        2. Detect door-width gaps in ordered points2d sequence.
-        3. Resolve room and keepout polygons.
-        4. Collect GeometryStore door markers with mission_count >= 2.
-        5. Hungarian assignment (>= 2 pairs required).
-        6. Estimate rigid body transform (rotation + translation).
-        7. Validate via room centroid residuals.
+        The rooms are resolved first, so they are there without a match too.
         """
         self._build_coord_lookup()
         self._detect_door_gaps()
@@ -179,8 +136,6 @@ class UmfAligner:
             m for m in self._geometry_store.door_markers
             if m.mission_count >= 2
         ]
-        # GS-SMART-UMF (v2.7.0): fall back to bootstrap markers when GeometryStore
-        # is empty — happens on lewis firmware where local MQTT pose data is absent.
         if not gs_markers and self._bootstrap_markers:
             gs_markers = self._bootstrap_markers
             _LOGGER.debug(
@@ -217,10 +172,7 @@ class UmfAligner:
         return self._confidence
 
     def umf_to_pose(self, x_umf: float, y_umf: float) -> tuple[float, float] | None:
-        """Transform UMF-space coordinates to pose-space (dock-relative mm).
-
-        Returns None when not aligned.
-        """
+        """From iRobot's map to the robot's coordinates (mm from the dock); None without a match."""
         if not self._aligned or self._transform is None:
             return None
         rot, tx, ty = self._transform
@@ -231,10 +183,7 @@ class UmfAligner:
         )
 
     def pose_to_umf(self, x_pose: float, y_pose: float) -> tuple[float, float] | None:
-        """Inverse transform: pose-space mm → UMF-space.
-
-        Returns None when not aligned.
-        """
+        """From the robot's coordinates to iRobot's map; None without a match."""
         if not self._aligned or self._transform is None:
             return None
         rot, tx, ty = self._transform
@@ -246,10 +195,7 @@ class UmfAligner:
         )
 
     def room_centroids_umf(self) -> dict[str, tuple[float, float]]:
-        """v3.3.0 SMART-ORDER routing — centroid (vertex mean) per room
-        polygon in UMF mm. Good enough for nearest-neighbour room
-        ordering; not an area-weighted centroid on purpose (ordering
-        only needs relative positions)."""
+        """The mean of each room's corners in mm: good enough to order rooms by distance."""
         out: dict[str, tuple[float, float]] = {}
         for rid, poly in self._room_polygons.items():
             if len(poly) < 3:
@@ -261,7 +207,7 @@ class UmfAligner:
         return out
 
     def room_name_at(self, x_umf: float, y_umf: float) -> str | None:
-        """Return room name for a UMF-space point, or None if outside all rooms."""
+        """The room a point on iRobot's map lies in, or None."""
         rid_map = self.rid_to_name()
         for rid, poly in self._room_polygons.items():
             if point_in_polygon(x_umf, y_umf, poly):
@@ -271,15 +217,9 @@ class UmfAligner:
     def zone_name_at(
         self, x_umf: float, y_umf: float, names: Collection[str]
     ) -> str | None:
-        """The clean zone among `names` a UMF-space point lies in, or None.
-
-        A ZONE CLEAN NAMES ZONES, NOT ROOMS (#252, @cwar36). Room tracking
-        follows the robot's position from room to room, and a zone run
-        lists its zones: a position names a room the run does not hold,
-        so the display stayed on the first zone, and two zones in one
-        room can never be told apart by their room. A zone's own outline
-        tells them apart. Only the zones of the running clean are asked
-        about, so a zone the robot crosses on the way is no visit.
+        """The zone among `names` a point lies in, or None. In a zone mission the room says
+        nothing: two zones can share one. Only the zones being cleaned count, so
+        one the robot only crosses is no visit.
         """
         wanted = {str(n).casefold() for n in names if n}
         if not wanted or not self._zones:
@@ -296,14 +236,8 @@ class UmfAligner:
         return None
 
     def zone_region_ids(self) -> dict[str, str]:
-        """Clean zone -> the region id of the room it lies in (#256).
-
-        Keyed by the zone's id and, as `name:<casefolded name>`, by its
-        name: the map's zone ids are expected to be the ones the zone
-        list uses, which no robot has confirmed yet.
-
-        The rule is `geometry_utils.room_of_zone`, shared with Prime.
-        Empty until align() has resolved the rooms.
+        """The room each zone lies in, by the zone's id and as `name:<casefolded name>`:
+        no robot has shown yet that these ids are those of the zone list.
         """
         if not self._zones or not self._room_polygons:
             return {}
@@ -324,7 +258,7 @@ class UmfAligner:
         return out
 
     def rid_to_name(self) -> dict[str, str]:
-        """Return {rid: name} from regions — used by EPHEMERAL CR4 path."""
+        """Room id to name."""
         return {
             r["id"]: r.get("name", r["id"])
             for r in self._regions
@@ -334,10 +268,7 @@ class UmfAligner:
     def keepout_polygon_umf(
         self, zone: dict[str, Any]
     ) -> list[tuple[float, float]] | None:
-        """Resolve keepout zone geometry to polygon vertices in UMF space.
-
-        Returns None when zone has no resolvable geometry (< 3 vertices).
-        """
+        """A zone's outline on iRobot's map, or None with fewer than three points."""
         geometry  = zone.get("geometry", {})
         ids_lists = geometry.get("ids", [])
         if not ids_lists:
@@ -354,14 +285,8 @@ class UmfAligner:
         self,
         mm_to_px_fn: Any,
     ) -> list[dict[str, Any]] | None:
-        """Return 3 calibration point pairs for xiaomi-vacuum-map-card.
-
-        Format: [{"vacuum": {"x": mm, "y": mm}, "map": {"x": px, "y": px}}, ...]
-
-        Uses dock origin (0, 0) + two bounding-box extremes in pose space.
-        mm_to_px_fn: callable(x_mm, y_mm) -> (px_x, px_y)
-
-        Returns None when not aligned or no room polygons.
+        """Three pairs of points for the vacuum map card, `{"vacuum": {x, y}, "map": {x, y}}`:
+        mm and pixels. None without a match or rooms.
         """
         if not self._aligned or not self._room_polygons:
             return None
@@ -377,11 +302,8 @@ class UmfAligner:
 
         xs = [p[0] for p in all_pose]
         ys = [p[1] for p in all_pose]
-        # Three bounding-box corners — all guaranteed to map inside the
-        # rendered 600×600 image regardless of dock position.
-        # Previously used (0, 0) as first anchor (dock origin) which maps
-        # outside the image for corner-docked robots (S9+/i7+ against a wall),
-        # corrupting XVMC's affine calibration transform.  (v2.7.2 fix)
+        # Corners of the rooms, not the dock: a dock at a wall can lie outside the
+        # picture, and then the card's whole map is off.
         anchors_mm: list[tuple[float, float]] = [
             (min(xs), min(ys)),
             (max(xs), min(ys)),
@@ -396,22 +318,11 @@ class UmfAligner:
             })
         return result
 
-    # ── Private: build lookups ────────────────────────────────────────────────
 
     def _build_coord_lookup(self) -> None:
-        """Build point_id → (x_mm, y_mm) lookup from points2d.
-
-        UMF coordinates are in metres — multiply by UMF_TO_MM so all internal
-        calculations and thresholds operate in mm throughout.
-        """
-        # v3.3.0 REVIEW-REMAINDER (thread-safety) — build into a local
-        # dict, publish via single rebind: the bootstrap path
-        # (GS-SMART-UMF) re-runs align() on the ALREADY-PUBLISHED aligner
-        # while the paho-MQTT render thread may be iterating these dicts.
-        # In-place fills risked "dictionary changed size during iteration"
-        # on the MQTT thread — the thread-death consequence class of the
-        # EVENT_ROOM_COMPLETED lesson. A reader now always holds either
-        # the complete old dict or the complete new one.
+        """Point id to (x, y) in mm."""
+        # Filled aside and set at once: `align()` can run again in the executor while
+        # the map is being drawn from the old one.
         lookup: dict[str, tuple[float, float]] = {}
         for p in self._points2d:
             pid    = p.get("id")
@@ -427,14 +338,8 @@ class UmfAligner:
         self._coord_lookup = lookup
 
     def _detect_door_gaps(self) -> None:
-        """Detect door-width gaps in the ordered points2d sequence.
-
-        Consecutive points whose Euclidean distance falls in
-        [_DOOR_GAP_MIN, _DOOR_GAP_MAX] are door candidates.
-        The midpoint of each gap is stored for Hungarian matching.
-
-        NOTE: thresholds assume Q6 = mm. If Q6 resolves to metres,
-        update _DOOR_GAP_MIN/_DOOR_GAP_MAX only — not this method.
+        """Two neighbouring wall points as far apart as a door is wide are one; its middle is
+        kept.
         """
         self._door_candidates = []
         gaps: list[float] = []
@@ -457,15 +362,10 @@ class UmfAligner:
             )
 
     def _resolve_room_polygons(self) -> None:
-        """Resolve per-room polygon vertices using region geometry.ids.
-
-        geometry.ids is a list of lists of string IDs referencing points2d.
-        First sublist = exterior boundary. Rooms with < 3 vertices are skipped.
+        """The outline of each room: the first list in `geometry.ids`. Rooms with fewer than
+        three points are left out.
         """
-        # v3.3.0 REVIEW-REMAINDER (thread-safety) — local build + single
-        # rebind, same rationale as _build_coord_lookup above: readers on
-        # the MQTT render thread iterate room_polygons_umf concurrently
-        # with a bootstrap re-align.
+        # Set at once, as in _build_coord_lookup.
         polygons: dict[str, Any] = {}
         for region in self._regions:
             rid       = region.get("id")
@@ -483,18 +383,14 @@ class UmfAligner:
                 polygons[rid] = vertices
         self._room_polygons = polygons
 
-    # ── Private: matching and transform ──────────────────────────────────────
 
     def _hungarian_match(
         self,
         candidates: list[tuple[float, float]],
         markers: list[DoorMarker],
     ) -> list[tuple[tuple[float, float], DoorMarker]]:
-        """Greedy minimum-distance matching between door candidates and GS markers.
-
-        Pure greedy (not true Hungarian) — sufficient for the small N typical
-        of residential floor plans (≤ 20 doors). Each candidate and each marker
-        is used at most once. Pairs with distance > _DOOR_MATCH_TOLERANCE dropped.
+        """Pair each door of the map with the nearest one left of the robot's, within the
+        tolerance. Not the best overall, which is enough for the doors of a home.
         """
         remaining_markers = list(markers)
         pairs: list[tuple[tuple[float, float], DoorMarker]] = []
@@ -502,7 +398,6 @@ class UmfAligner:
         for cand in candidates:
             if not remaining_markers:
                 break
-            # Find closest remaining marker
             best_marker = min(
                 remaining_markers,
                 key=lambda m: math.dist(cand, (m.cx, m.cy)),
@@ -518,21 +413,13 @@ class UmfAligner:
         self,
         pairs: list[tuple[tuple[float, float], DoorMarker]],
     ) -> tuple[float, float, float]:
-        """Estimate rotation + translation from matched point pairs (SVD-free).
-
-        Uses the closed-form solution for 2D rigid body from N >= 2 correspondences.
-        Returns (rotation_rad, tx, ty).
-
-        Source pairs: (umf_point, pose_point via DoorMarker.cx/cy).
-        """
+        """Turn and move, `(radians, tx, ty)`, that bring the pairs closest together."""
         n = len(pairs)
-        # Centroids
         cx_umf  = sum(c[0] for c, _ in pairs) / n
         cy_umf  = sum(c[1] for c, _ in pairs) / n
         cx_pose = sum(m.cx  for _, m in pairs) / n
         cy_pose = sum(m.cy  for _, m in pairs) / n
 
-        # Cross-covariance
         sxx = sxy = syx = syy = 0.0
         for (ux, uy), m in pairs:
             dux, duy = ux - cx_umf, uy - cy_umf
@@ -549,24 +436,10 @@ class UmfAligner:
         return (rot, tx, ty)
 
     def _validate_transform(self, gs_markers: list[Any] | None = None) -> float:
-        """Validate transform by measuring how well door candidates align with GS markers.
+        """How far the map's doors then lie from the robot's nearest ones, on average in mm.
+        Turns the points itself, since `umf_to_pose` waits for `aligned`.
 
-        Transforms each UMF door candidate to pose space using the just-estimated
-        transform and measures mean distance to the nearest GS marker. A small
-        residual means the UMF→pose alignment is accurate.
-
-        Returns mean residual error in mm. Returns 0.0 when inputs are absent
-        (caller interprets 0.0 as perfect alignment → confidence=1.0).
-
-        NOTE: applies self._transform directly (bypass umf_to_pose which requires
-        self._aligned=True, not yet set when this is called from align()).
-        Previous implementation (v2.6.3) compared room centroids to GS markers
-        which is geometrically incorrect — centroids are in the middle of rooms,
-        far from door markers — so all residuals were unreasonably large.
-
-        GS-SMART-UMF (v2.7.0): accepts optional gs_markers parameter so bootstrap
-        markers (UMF-space) can be passed directly from align() without re-reading
-        from GeometryStore (which may be empty on lewis firmware).
+        Why: docs/development/positions.md#doors-lay-the-map-over-the-robots-coordinates
         """
         if gs_markers is None:
             gs_markers = self._geometry_store.door_markers
@@ -580,7 +453,6 @@ class UmfAligner:
 
         residuals: list[float] = []
         for cx_umf, cy_umf in self._door_candidates:
-            # Apply transform directly — same math as umf_to_pose without _aligned gate
             x_pose = cos_r * cx_umf - sin_r * cy_umf + tx
             y_pose = sin_r * cx_umf + cos_r * cy_umf + ty
             nearest = min(
@@ -592,8 +464,6 @@ class UmfAligner:
         return sum(residuals) / len(residuals) if residuals else 0.0
 
 
-# ── Module-level utilities ────────────────────────────────────────────────────
-
 def aligner_from_umf(
     umf_data: dict[str, Any],
     fallback_regions: list[dict[str, Any]],
@@ -601,22 +471,10 @@ def aligner_from_umf(
     *,
     door_mm: float | None = None,
 ) -> UmfAligner | None:
-    """The aligner for the map the cloud's UMF describes, not yet aligned.
+    """For the map the cloud describes, not matched yet: the one builder for setup and
+    every rebuild. None without wall points, regions or a geometry store.
 
-    ONE BUILDER FOR SETUP, REBUILD AND BOOTSTRAP (4.5.4). Setup built it
-    from the map's own regions, which carry the room outlines
-    (`geometry.ids`). The rebuild after a new map version used the room
-    LIST instead (`cloud_coordinator.regions`): names, no outlines. So
-    every new version of a map -- an edit in the app, or a version the
-    cloud makes itself -- left an aligner without a single room, and the
-    rooms map stayed empty until Home Assistant restarted. The rebuild
-    and the bootstrap also dropped the door width the user set.
-
-    The room list stays the fallback when the UMF has no regions, as it
-    always was at setup.
-
-    None when there is nothing to align: no wall points, no regions, or
-    no geometry store.
+    Why: docs/development/positions.md#a-new-map-version-needs-its-outlines
     """
     points2d = umf_data.get("points2d")
     regions = umf_data.get("regions") or fallback_regions
@@ -634,8 +492,7 @@ def aligner_from_umf(
 
 
 class _NoEvidence:
-    """A geometry store with no door markers, for a layout that is only
-    drawn and never aligned (umf_room_layout)."""
+    """A geometry store without doors, for a map that is only drawn."""
 
     door_markers: list[Any] = []
 
@@ -643,11 +500,8 @@ class _NoEvidence:
 def umf_room_layout(
     points2d: list[dict[str, Any]], regions: list[dict[str, Any]]
 ) -> tuple[dict[str, list[tuple[float, float]]], dict[str, str]]:
-    """Room outlines (UMF space, mm) and names of one map, without aligning.
-
-    The floor plan of each map (4.5.4) draws a map the robot may not be
-    on, so there is nothing to align it with: only the outlines, resolved
-    exactly as the aligner resolves them for the rooms map.
+    """Outlines and names of the rooms of one map, in mm. For drawing a map the robot may
+    not be on, so nothing is matched.
     """
     layout = UmfAligner(points2d, regions, _NoEvidence())  # type: ignore[arg-type]
     layout._build_coord_lookup()
@@ -656,14 +510,7 @@ def umf_room_layout(
 
 
 def _polygon_area_m2(vertices_mm: list[tuple[float, float]]) -> float | None:
-    """Return polygon area in m² via the shoelace formula.
-
-    ROOM-SIZE (v2.9.1, moved here from sensor.py so both UmfAligner.room_areas_m2
-    and any future consumer share one implementation) — vertices are already
-    in mm (UMF metres × UMF_TO_MM). Needs >= 3 vertices; returns None
-    otherwise (mirrors the same >= 3 guard _resolve_room_polygons() applies
-    before storing a room polygon at all).
-    """
+    """Area in m², or None with fewer than three points."""
     if len(vertices_mm) < 3:
         return None
     area_mm2 = 0.0

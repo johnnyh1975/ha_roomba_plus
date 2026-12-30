@@ -1,26 +1,12 @@
-"""The obstacle image review of a Classic robot's last mission (#271).
+"""The review of the obstacle photos of a Classic robot's last mission, which the
+iRobot app offers for seven days. Behind the option `obstacle_review`, off at first.
 
-A Classic robot with a camera uploads what it photographed during a
-mission, and the iRobot app offers to review it for seven days: shoes,
-cables, socks and the like, to keep the robot away from them or not.
-@Jamd-PT asked whether Roomba+ can read that review; his Combo j9+
-confirmed the read path (roombapy-prime 1.0,
-`ClassicRestClient.get_mission_image_review()`).
+Fetched 2, 15 and 60 minutes after a mission's end, since nobody knows when the
+robot has uploaded its photos; a review with photos ends the tries. The sensor
+shows its state and counts, never an id, a position, a time or a phone.
 
-What this module offers, behind the option `obstacle_review` (off):
-
-- After each mission end the review of that mission is fetched, 2, 15
-  and 60 minutes later, because when the robot finishes its upload is
-  not known. A review with images ends the attempts.
-- `sensor.<robot>_obstacle_review` shows its state as the app reads it,
-  and from the answer only counts: how many images, which categories.
-  No image ids, positions, boxes, times or the ids of the phones that
-  hold a key. A review left open turns `time_expired` after seven days
-  without another request.
-
-The photos themselves are encrypted for each phone the app registered
-and are not read here, nor is anything approved, sorted or discarded:
-approving a photo sends iRobot its key.
+The photos are encrypted for each phone. They are not read, and nothing is approved,
+sorted or discarded: approving a photo sends iRobot its key.
 """
 
 from __future__ import annotations
@@ -51,9 +37,8 @@ if TYPE_CHECKING:
 
 _LOGGER = logging.getLogger(__name__)
 
-#: The SKU types for which the Classic app 7.18.0 offers the review
-#: (`SkuUtils::isSkuOfType`, matched whole): Sapphire, Stingray, Ruby.
-#: @Jamd-PT's Combo j9+ reports a `c9…` SKU, which is Stingray.
+#: The SKUs the Classic app offers the review for (`SkuUtils::isSkuOfType`, the
+#: whole SKU must match).
 _CAMERA_SKUS: Final = (
     re.compile(r"[QqJj][5678].*"),
     re.compile(r"(([Xx][Ss][Tt]0)|([Yy]1(15|55|10)))020|[Cc][79].*|[Xx]0.*"),
@@ -63,7 +48,7 @@ _CAMERA_SKUS: Final = (
 #: Seconds after a mission end at which the review is fetched.
 CHECK_DELAYS_S: Final = (120.0, 900.0, 3600.0)
 
-#: The sensor's states, in the app's words (ReviewStatus).
+#: In the app's words.
 STATES: Final = [status.value for status in ReviewStatus]
 
 
@@ -80,10 +65,8 @@ def enabled(entry: Any) -> bool:
 def summarize(
     review: MissionImageReview, mission_number: int, now: dt.datetime
 ) -> dict[str, Any]:
-    """The review as counts: state, images, categories, when it expires.
-
-    A category is the image's `class_label`, else its `taxonomy_name`,
-    else `unknown`. Nothing that identifies an image, a place or a phone.
+    """The review as counts. The category is the photo's `class_label`, else its
+    `taxonomy_name`, else `unknown`.
     """
     expires = review.expires_at()
     categories = Counter(
@@ -130,11 +113,10 @@ class ObstacleReviewChecker:
         self._listeners: list[Callable[[], None]] = []
         self._unsub_event: CALLBACK_TYPE | None = None
         self._timers: list[CALLBACK_TYPE] = []
-        #: The mission being checked, and whether its images arrived.
+        #: The mission being checked, and whether its photos came.
         self._mission: int | None = None
         self._settled = False
-        #: For the diagnostics: requests made and the last failure (its
-        #: class name only: a message may carry a URL).
+        #: For the diagnostics. Of an error only its class: a message may carry a URL.
         self.requests = 0
         self.last_error: str | None = None
 
@@ -193,14 +175,8 @@ class ObstacleReviewChecker:
             )
 
     def _mission_number(self, mission_id: Any) -> int | None:
-        """The finished mission's number: the record's, else the robot's.
-
-        THE LOCAL RECORD HAS NONE YET. `nMssn` reaches the record only with
-        the cloud history, merged after the mission (`_FROM_CLOUD`),
-        and the review was then never asked for (@Jamd-PT, #271, b15:
-        `requests: 0` after mission 693). Until the next mission starts,
-        the robot's own `cleanMissionStatus.nMssn` is the finished
-        mission's number -- the one the start event names too.
+        """The number of the mission that has just ended. Its record gets one only with the cloud
+        history, later; until the next mission the robot's own `nMssn` is it.
         """
         runtime = self._entry.runtime_data
         store: MissionStore | None = runtime.mission_store
@@ -219,11 +195,9 @@ class ObstacleReviewChecker:
         )
 
     async def async_check(self, number: int) -> None:
-        """Fetch the review of mission `number`, unless its images came.
-
-        A failure the cloud can be expected to produce (unreachable, a
-        refusal, no account) leaves the last result in place, so it never
-        surfaces as "Task exception was never retrieved"."""
+        """Fetch the review of mission `number`, unless its photos came. When the cloud fails,
+        the last result stays.
+        """
         if number != self._mission or self._settled:
             return
         cloud = self._entry.runtime_data.cloud_coordinator
