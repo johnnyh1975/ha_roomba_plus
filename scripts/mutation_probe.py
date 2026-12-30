@@ -1579,15 +1579,18 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X177', 'a stop in charge without rechrgTm counts as a recharge (4.9-1, S3)',
         'callbacks.py',
-        '            if mission.get("rechrgTm"):\n                ms.charge_stretch_recharging = True\n',
-        '            ms.charge_stretch_recharging = True\n',
+        "        if mission.get(\"rechrgTm\"):\n"
+        "            ms.charge_stretch_recharging = True\n",
+        "        ms.charge_stretch_recharging = True\n",
         ('tests/test_recorded_missions.py',),
     ),
     Mutation(
         'X178', 'the charge stretch counts a recharge the robot already gave minutes for (4.9-1, S3)',
         'callbacks.py',
-        '                mission_battery.note_resume(entry.runtime_data, _resume_level(entry))\n            if ms.charge_stretch_recharging and not ms.recharge_counted_by_robot:\n',
-        '                mission_battery.note_resume(entry.runtime_data, _resume_level(entry))\n            if ms.charge_stretch_recharging:\n',
+        "            mission_battery.note_resume(entry.runtime_data, _resume_level(entry))\n"
+        "        if ms.charge_stretch_recharging and not ms.recharge_counted_by_robot:\n",
+        "            mission_battery.note_resume(entry.runtime_data, _resume_level(entry))\n"
+        "        if ms.charge_stretch_recharging:\n",
         ('tests/test_callbacks.py',),
     ),
     Mutation(
@@ -1635,22 +1638,24 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X185', 'a robot that gave its own minutes once is never timed again (review of S3, C2)',
         'callbacks.py',
-        '            # it is its own question (review of S3, C2).\n            ms.recharge_counted_by_robot = False\n',
-        '            # it is its own question (review of S3, C2).\n            pass\n',
+        "        # it is its own question (review of S3, C2).\n"
+        "        ms.recharge_counted_by_robot = False\n",
+        "        # it is its own question (review of S3, C2).\n"
+        "        pass\n",
         ('tests/test_callbacks.py',),
     ),
     Mutation(
         'X186', 'mission progress shows a recharge only once the robot sets off again (review of S3, C1)',
         'callbacks.py',
-        '            _live_recharge_min += round(\n',
-        '            _live_recharge_min += 0 * round(\n',
+        "        _live_recharge_min += round(\n",
+        "        _live_recharge_min += 0 * round(\n",
         ('tests/test_callbacks.py',),
     ),
     Mutation(
         'X187', 'the recharge is truncated, not rounded, to minutes (review of S3, C3)',
         'callbacks.py',
-        '                ms.recharge_min_accumulator += round(\n',
-        '                ms.recharge_min_accumulator += int(\n',
+        "            ms.recharge_min_accumulator += round(\n",
+        "            ms.recharge_min_accumulator += int(\n",
         ('tests/test_callbacks.py',),
     ),
     Mutation(
@@ -1754,8 +1759,10 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X202', 'a robot without a dock never finishes its last room (review of 0800efd, C5)',
         'callbacks.py',
-        '            # closes it is how a robot without a dock ends (review, C5).\n            phase == "stop" and _cycle_open\n',
-        '            # closes it is how a robot without a dock ends (review, C5).\n            phase == "stop"\n',
+        "        # closes it is how a robot without a dock ends (review, C5).\n"
+        "        phase == \"stop\" and cycle_open\n",
+        "        # closes it is how a robot without a dock ends (review, C5).\n"
+        "        phase == \"stop\"\n",
         ('tests/test_callbacks.py',),
     ),
     Mutation(
@@ -1803,8 +1810,8 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X209', 'a robot that recharged and cleaned on is taken for one that ran out (@gloopy-purple-liquid, #286)',
         'callbacks.py',
-        '        elif phase in ("run", "stuck", "hmUsrDock", "hmPostMsn") or (\n',
-        '        elif phase in ("stuck", "hmUsrDock") or (\n',
+        "    elif phase in (\"run\", \"stuck\", \"hmUsrDock\", \"hmPostMsn\") or (\n",
+        "    elif phase in (\"stuck\", \"hmUsrDock\") or (\n",
         ('tests/test_recorded_missions.py',),
     ),
     Mutation(
@@ -1943,15 +1950,17 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X229', 'a drive home for a full bin is taken for the battery (review of 4.9.0b5, S2)',
         'callbacks.py',
-        '            ms.home_for_battery = not _merged_top_level(entry, reported, "bin").get("full")\n',
-        '            ms.home_for_battery = True\n',
+        "        ms.home_for_battery = not _merged_top_level(entry, reported, \"bin\").get(\"full\")\n",
+        "        ms.home_for_battery = True\n",
         ('tests/test_recorded_missions.py',),
     ),
     Mutation(
         'X230', 'cleaning again after a long absence keeps the mission ended at its last keep (review of 4.9.0b5, C1)',
         'callbacks.py',
-        '            # absence was not (review of 4.9.0b5, C1).\n            ms.ended_while_away_at = 0.0\n',
-        '            # absence was not (review of 4.9.0b5, C1).\n            pass\n',
+        "        # absence was not (review of 4.9.0b5, C1).\n"
+        "        ms.ended_while_away_at = 0.0\n",
+        "        # absence was not (review of 4.9.0b5, C1).\n"
+        "        pass\n",
         ('tests/test_callbacks.py',),
     ),
     Mutation(
@@ -2020,22 +2029,29 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X241', 'sent home after heading home for the battery is a low battery (review of 4.9.0b5, C6)',
         'callbacks.py',
-        '        elif phase in ("run", "stuck", "hmUsrDock", "hmPostMsn") or (\n            phase == "stop" and _cycle_open\n        ):\n            ms.home_for_battery = False\n',
-        '        elif phase in ("run", "stuck", "hmPostMsn") or (\n            phase == "stop" and _cycle_open\n        ):\n            ms.home_for_battery = False\n',
+        "    elif phase in (\"run\", \"stuck\", \"hmUsrDock\", \"hmPostMsn\") or (\n"
+        "        phase == \"stop\" and cycle_open\n"
+        "    ):\n"
+        "        ms.home_for_battery = False\n",
+        "    elif phase in (\"run\", \"stuck\", \"hmPostMsn\") or (\n"
+        "        phase == \"stop\" and cycle_open\n"
+        "    ):\n"
+        "        ms.home_for_battery = False\n",
         ('tests/test_recorded_missions.py',),
     ),
     Mutation(
         'X242', 'a robot sent home to empty its bin and on the dock is taken for the battery (review of 4.9.0b5, S2)',
         'callbacks.py',
-        '        elif phase == "charge" and _cycle_open and mission.get("notReady") == 16:\n            ms.home_for_battery = False\n',
-        '',
+        "    elif phase == \"charge\" and cycle_open and mission.get(\"notReady\") == 16:\n"
+        "        ms.home_for_battery = False\n",
+        "",
         ('tests/test_recorded_missions.py',),
     ),
     Mutation(
         'X243', 'a recharge on the way home after a full bin is not the battery (fixes review of 4.9.0b5, S2)',
         'callbacks.py',
-        '        elif phase == "charge" and _cycle_open and mission.get("rechrgTm"):\n',
-        '        elif False:\n',
+        "    elif phase == \"charge\" and cycle_open and mission.get(\"rechrgTm\"):\n",
+        "    elif False:\n",
         ('tests/test_recorded_missions.py',),
     ),
     Mutation(
@@ -2090,8 +2106,9 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X251', 'a full bin reported after the drive home leaves it the battery\'s (@msva17, #286)',
         'callbacks.py',
-        '            ms.home_for_battery = not _merged_top_level(entry, reported, "bin").get("full")\n',
-        '            if not _merged_top_level(entry, reported, "bin").get("full"):\n                ms.home_for_battery = True\n',
+        "        ms.home_for_battery = not _merged_top_level(entry, reported, \"bin\").get(\"full\")\n",
+        "        if not _merged_top_level(entry, reported, \"bin\").get(\"full\"):\n"
+        "            ms.home_for_battery = True\n",
         ('tests/test_recorded_missions.py',),
     ),
     Mutation(
@@ -2104,8 +2121,8 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X253', 'a stuck counted at the end is dated to the end (@msva17, #286)',
         'callbacks.py',
-        '                ms.stuck_at = ms.stuck_phase_at or _time_mod.time()\n',
-        '                ms.stuck_at = _time_mod.time()\n',
+        "            ms.stuck_at = ms.stuck_phase_at or _time_mod.time()\n",
+        "            ms.stuck_at = _time_mod.time()\n",
         ('tests/test_recorded_missions.py',),
     ),
     Mutation(
@@ -2335,8 +2352,8 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X286', "a J9+'s drive home overwrites the mode it cleaned in (@msva17, #286)",
         'callbacks.py',
-        '            if isinstance(_reported_mode, int) and cleaning_mode(_reported_mode):\n',
-        '            if isinstance(_reported_mode, int) and _reported_mode > 0:\n',
+        "        if isinstance(_reported_mode, int) and cleaning_mode(_reported_mode):\n",
+        "        if isinstance(_reported_mode, int) and _reported_mode > 0:\n",
         ('tests/test_callbacks.py',),
     ),
     Mutation(
@@ -3182,36 +3199,38 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X407', 'the first firmware version seen counts as an update',
         "callbacks.py",
-        '                _data.last_firmware_version is not None\n                and _fw_ver != _data.last_firmware_version\n',
-        '                _fw_ver != _data.last_firmware_version\n',
+        "            _data.last_firmware_version is not None\n"
+        "            and _fw_ver != _data.last_firmware_version\n",
+        "            _fw_ver != _data.last_firmware_version\n",
         ("tests/test_callbacks.py",),
     ),
     Mutation(
         'X408', 'the same firmware again counts as an update',
         "callbacks.py",
-        '                and _fw_ver != _data.last_firmware_version\n',
-        '                and _fw_ver == _data.last_firmware_version\n',
+        "            and _fw_ver != _data.last_firmware_version\n",
+        "            and _fw_ver == _data.last_firmware_version\n",
         ("tests/test_callbacks.py",),
     ),
     Mutation(
         'X409', 'a recharge the robot does not count is timed in 61-s minutes',
         "callbacks.py",
-        '                elapsed_min = int((_time_mod.monotonic() - ms.last_recharge_phase_ts) / 60)\n',
-        '                elapsed_min = int((_time_mod.monotonic() - ms.last_recharge_phase_ts) / 61)\n',
+        "            elapsed_min = int((_time_mod.monotonic() - ms.last_recharge_phase_ts) / 60)\n",
+        "            elapsed_min = int((_time_mod.monotonic() - ms.last_recharge_phase_ts) / 61)\n",
         ("tests/test_callbacks.py",),
     ),
     Mutation(
         'X410', "the robot's own count of a recharge leg is dropped",
         "callbacks.py",
-        '                ms.recharge_min_accumulator += ms.current_leg_rechrgM\n                ms.recharge_counted_by_robot = True\n',
-        '                ms.recharge_counted_by_robot = True\n',
+        "            ms.recharge_min_accumulator += ms.current_leg_rechrgM\n"
+        "            ms.recharge_counted_by_robot = True\n",
+        "            ms.recharge_counted_by_robot = True\n",
         ("tests/test_callbacks.py",),
     ),
     Mutation(
         'X411', 'the live recharge shows only the stretch running now',
         "callbacks.py",
-        '            _live_recharge_min += round(\n',
-        '            _live_recharge_min = round(\n',
+        "        _live_recharge_min += round(\n",
+        "        _live_recharge_min = round(\n",
         ("tests/test_callbacks.py",),
     ),
     Mutation(
@@ -3621,8 +3640,8 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         "AA9", "a Classic robot that says it is stuck fires nothing (4.9.0, #307)",
         "callbacks.py",
-        "            and ms.last_phase not in (\"\", \"stuck\")\n",
-        "            and False\n",
+        "        and ms.last_phase not in (\"\", \"stuck\")\n",
+        "        and False\n",
         ("tests/test_recorded_missions.py",),
     ),
     Mutation(
@@ -3635,8 +3654,8 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         "AA11", "a restart while a Classic robot is stuck says it again (4.9.1, #307)",
         "callbacks.py",
-        "            and ms.last_phase not in (\"\", \"stuck\")\n",
-        "            and ms.last_phase != \"stuck\"\n",
+        "        and ms.last_phase not in (\"\", \"stuck\")\n",
+        "        and ms.last_phase != \"stuck\"\n",
         ("tests/test_recorded_missions.py",),
     ),
     Mutation(

@@ -3003,6 +3003,515 @@ def _has_unvisited_planned_rooms(
     return True
 
 
+def _note_firmware(entry: RoombaConfigEntry, reported: dict[str, Any]) -> None:
+    """When the robot last changed its firmware."""
+    # v2.8.3 — FW-SENSOR: track softwareVer changes for binary_sensor.*_firmware_updated.
+    # Only fires once per actual firmware upgrade (not on every message).
+    _fw_ver = reported.get("softwareVer")
+    if _fw_ver is not None:
+        _data = entry.runtime_data
+        if (
+            _data.last_firmware_version is not None
+            and _fw_ver != _data.last_firmware_version
+        ):
+            _data.firmware_updated_at = _time_mod.time()
+            _LOGGER.info(
+                "Roomba+: firmware updated %s → %s",
+                _data.last_firmware_version, _fw_ver,
+            )
+        _data.last_firmware_version = _fw_ver
+
+
+def _note_way_home(ms: _MissionState, hass: HomeAssistant, entry: RoombaConfigEntry, phase: str) -> None:
+    """Whether the robot is on its way home, and whether it was sent."""
+    # SENT HOME, ROOM LEFT (4.5.0, @Thonno's suggestion a). A room the
+    # user abandons by sending the robot home is not cleaned -- the
+    # cloud's own room event for it says "interrupted" (status 5),
+    # which no source counts. Recorded like a skip, so the mission
+    # record does not list it as cleaned.
+    if phase == "hmUsrDock" and ms.last_phase != "hmUsrDock" and ms.had_cleaning_phase:
+        _leave_room_sent_home(hass, entry)
+    if phase == "hmUsrDock" and ms.had_cleaning_phase:
+        ms.sent_home = True
+    elif phase == "run":
+        ms.sent_home = False   # resumed: the plan holds again
+    if phase in ("hmUsrDock", "hmMidMsn"):
+        ms.heading_home = True
+    elif phase == "run":
+        ms.heading_home = False
+
+
+def _note_reported_recharge(ms: _MissionState, reported: dict[str, Any], phase: str) -> None:
+    """The minutes of a recharge in `hmMidMsn`: the robot's own, or timed."""
+    # F4e — accumulate recharge time on every hmMidMsn entry
+    if phase == "hmMidMsn" and ms.last_phase != "hmMidMsn":
+        # A new recharge: whether the robot gives its own minutes for
+        # it is its own question (review of S3, C2).
+        ms.recharge_counted_by_robot = False
+    if phase == "hmMidMsn":
+        rechrgM = reported.get("cleanMissionStatus", {}).get("rechrgM")
+        if rechrgM is not None:
+            # rechrgM is cumulative for THIS leg — SET, don't add, or
+            # repeated messages during the same leg would double-count
+            # (e.g. 1, 2, 3 across three messages summing to 6 instead
+            # of the correct 3).
+            ms.current_leg_rechrgM = int(rechrgM)
+        elif ms.last_recharge_phase_ts == 0.0:
+            # Fallback: record timestamp to compute elapsed on phase exit
+            ms.last_recharge_phase_ts = _time_mod.monotonic()
+
+    # F4e fallback: if rechrgM was unavailable, compute elapsed time.
+    # Also handles locking the rechrgM-based leg total (if that path was
+    # used instead) into the completed-legs accumulator exactly once,
+    # when the robot actually leaves hmMidMsn.
+    if ms.last_phase == "hmMidMsn" and phase != "hmMidMsn":
+        if ms.last_recharge_phase_ts > 0.0:
+            elapsed_min = int((_time_mod.monotonic() - ms.last_recharge_phase_ts) / 60)
+            ms.recharge_min_accumulator += elapsed_min
+            ms.last_recharge_phase_ts = 0.0
+        elif ms.current_leg_rechrgM > 0:
+            ms.recharge_min_accumulator += ms.current_leg_rechrgM
+            ms.recharge_counted_by_robot = True
+        ms.current_leg_rechrgM = 0
+
+
+def _note_recharge_on_dock(
+    ms: _MissionState, entry: RoombaConfigEntry, reported: dict[str, Any], mission: dict[str, Any], phase: str,
+    *, cycle_open: bool,
+) -> None:
+    """The minutes of a recharge in `charge`; and start time and mode as the
+    robot reports them while it cleans."""
+    # THE RECHARGE IN `charge` (4.9-1, S3). These robots drive home in
+    # `hmMidMsn`, then charge in `charge` with the cycle still open,
+    # reporting `rechrgTm` while they do. A stop in `charge` without
+    # it is a bin emptied or a full bin waiting, not a recharge (a
+    # recorded i7 waited 7 minutes with a full bin). Timed from the
+    # first message in `charge` to the first one after it; not when
+    # the robot already gave its own figure for this recharge.
+    if cycle_open and ms.had_cleaning_phase:
+        # As the robot reports it now, for a restart (review, S2, C5).
+        _reported_start = mission.get("mssnStrtTm")
+        if isinstance(_reported_start, int) and _reported_start > 0:
+            ms.robot_start_ts = _reported_start
+        # ONLY A MODE THAT CLEANS. A J9+ reports 2 (vacuum) while it
+        # vacuums and 1 (travel) between rooms and on the way home,
+        # so every mission ended on 1 -- no cleaning mode at all, and
+        # the room time fell back to the robot's default mode (@msva17,
+        # #286). Travel says where it goes, not what it cleans in.
+        _reported_mode = mission.get("operatingMode")
+        if isinstance(_reported_mode, int) and cleaning_mode(_reported_mode):
+            ms.operating_mode = _reported_mode
+    if phase == "charge" and cycle_open and ms.had_cleaning_phase:
+        if ms.charge_stretch_started == 0.0:
+            ms.charge_stretch_started = _time_mod.time()
+            # The level it docked at, for the use leg by leg (4.9.0rc4).
+            mission_battery.note_dock(entry.runtime_data, _battery_level(entry, reported))
+        if mission.get("rechrgTm"):
+            ms.charge_stretch_recharging = True
+    elif ms.charge_stretch_started > 0.0:
+        if ms.charge_stretch_recharging:
+            mission_battery.note_resume(entry.runtime_data, _resume_level(entry))
+        if ms.charge_stretch_recharging and not ms.recharge_counted_by_robot:
+            ms.recharge_min_accumulator += round(
+                (_time_mod.time() - ms.charge_stretch_started) / 60
+            )
+        ms.charge_stretch_started = 0.0
+        ms.charge_stretch_recharging = False
+
+
+def _note_who_ends_it(
+    ms: _MissionState, entry: RoombaConfigEntry, reported: dict[str, Any], mission: dict[str, Any], phase: str,
+    *, cycle_open: bool,
+) -> None:
+    """Whether the robot finished by itself, and whether it drove home for
+    its battery."""
+    # WHO ENDED IT (review of S3, S1): `hmPostMsn` is the robot's own
+    # "done, going home". Every Classic recording that finished on its
+    # own drives home in it last; a stop, a send-home (`hmUsrDock`),
+    # a stuck robot or a recharge (`hmMidMsn`) does not, and cleaning
+    # again after a brief `hmPostMsn` between rooms takes it back.
+    # HOME FOR THE BATTERY: set by the drive home to recharge, taken
+    # back by cleaning again or any other way of ending.
+    # A FULL BIN sends it home in `hmMidMsn` too (an i7 and a j9
+    # recorded it, `bin.full` set): not the battery. On the dock
+    # `notReady: 16` says the bin, too (review of 4.9.0b5, S2).
+    # The bin's `full` can come a moment after `hmMidMsn` (a J9+,
+    # @msva17): read at each message of the drive home.
+    if phase == "hmMidMsn" and ms.had_cleaning_phase:
+        ms.home_for_battery = not _merged_top_level(entry, reported, "bin").get("full")
+    elif phase == "charge" and cycle_open and mission.get("rechrgTm"):
+        # Recharging on its way: the battery, a full bin or not (a
+        # j9 emptied its bin and recharged in one trip; fixes review
+        # of 4.9.0b5, S2).
+        ms.home_for_battery = ms.had_cleaning_phase
+    elif phase == "charge" and cycle_open and mission.get("notReady") == 16:
+        ms.home_for_battery = False
+    elif phase in ("run", "stuck", "hmUsrDock", "hmPostMsn") or (
+        phase == "stop" and cycle_open
+    ):
+        ms.home_for_battery = False
+    if phase == "run" and cycle_open:
+        # Cleaning again: a mission taken for over after a long
+        # absence was not (review of 4.9.0b5, C1).
+        ms.ended_while_away_at = 0.0
+    if phase == "hmPostMsn" and ms.had_cleaning_phase:
+        ms.finished_by_robot = True
+    elif phase in ("run", "stuck", "hmUsrDock", "hmMidMsn") or (
+        # A stop with the cycle still open is the user's; one that
+        # closes it is how a robot without a dock ends (review, C5).
+        phase == "stop" and cycle_open
+    ):
+        ms.finished_by_robot = False
+
+
+def _show_recharge_and_standstill(
+    ms: _MissionState, hass: HomeAssistant, entry: RoombaConfigEntry, phase: str, *, cycle_open: bool,
+) -> None:
+    """The recharge and the standstill so far, for the progress sensor."""
+    # v2.9.0 — mirror the F4e accumulator into MissionTimerStore so it's
+    # readable live (mission_progress sensor) and survives HA restarts,
+    # not just written once into the MissionStore record at mission end.
+    # Total = completed legs (recharge_min_accumulator) + the
+    # IN-PROGRESS leg's live value (current_leg_rechrgM, 0 if not
+    # currently in hmMidMsn) — only mirrors when it actually changed
+    # this message, to avoid a redundant storage write on every message.
+    _live_recharge_min = ms.recharge_min_accumulator + ms.current_leg_rechrgM
+    if ms.charge_stretch_recharging and not ms.recharge_counted_by_robot:
+        # THE RECHARGE AS IT RUNS (review of S3, C1): otherwise the
+        # figure stood still for the whole recharge and jumped by it
+        # when the robot set off again. Same rounding as at the end.
+        _live_recharge_min += round(
+            (_time_mod.time() - ms.charge_stretch_started) / 60
+        )
+    # THE TIME IT STANDS STILL IS NOT PROGRESS (#337): paused, or stuck.
+    _mts_standing = entry.runtime_data.mission_timer_store
+    if _mts_standing is not None and ms.had_cleaning_phase:
+        _mts_standing.note_standing(
+            cycle_open and phase in ("stop", "stuck"), hass, entry.entry_id,
+        )
+    if _live_recharge_min != ms._last_mirrored_recharge_min:
+        _mts_for_recharge = entry.runtime_data.mission_timer_store
+        if _mts_for_recharge is not None and _mts_for_recharge.mission_id is not None:
+            _mts_for_recharge.recharge_min = float(_live_recharge_min)
+            _mts_for_recharge.schedule_save(hass, entry.entry_id)
+        ms._last_mirrored_recharge_min = _live_recharge_min
+
+
+def _note_trouble(
+    ms: _MissionState, hass: HomeAssistant, entry: RoombaConfigEntry,
+    reported: dict[str, Any], mission: dict[str, Any], phase: str,
+) -> None:
+    """The mission's error, and whether and when the robot got stuck."""
+    # F6h — detect stuck event: nStuck increased during this mission.
+    # v2.6.3 A — check whenever mission is active (had_cleaning_phase=True),
+    # not just during specific phases. This catches nStuck increments that
+    # arrive while the robot is in the 'stuck' phase itself.
+    # Whenever it appears -- see mission_error_code above.
+    _err = mission.get("error") or 0
+    if isinstance(_err, int) and _err > 0:
+        ms.mission_error_code = _err
+
+    if phase == "stuck" and ms.had_cleaning_phase and not ms.stuck_phase_at:
+        ms.stuck_phase_at = _time_mod.time()
+    # SAID ONCE PER TIME IT GETS STUCK, as on Prime (#307): not again
+    # while it stays stuck, and not for a robot already stuck when
+    # Home Assistant started.
+    if (
+        phase == "stuck"
+        and ms.had_cleaning_phase
+        and ms.last_phase not in ("", "stuck")
+    ):
+        fire_stuck(hass, entry, entry.runtime_data.roomba_reported_state(), phase=phase)
+    if ms.had_cleaning_phase and "bbrun" in reported and not ms.had_stuck_event:
+        bbrun_now = reported["bbrun"]
+        current_nstuck = bbrun_now.get("nStuck", ms.nstuck_at_start)
+        if current_nstuck > ms.nstuck_at_start:
+            ms.had_stuck_event = True
+            ms.stuck_cleared_ts = _time_mod.monotonic()
+            # WHEN IT GOT STUCK, not when it said so: a Braava m6
+            # counts it only at the end, after it had been freed and
+            # had cleaned on (@msva17, #286).
+            ms.stuck_at = ms.stuck_phase_at or _time_mod.time()
+            _LOGGER.debug("MissionStore: stuck event detected during mission")
+
+    # F6h — if robot returned to cleaning after a stuck event, mark resumed
+    if ms.had_stuck_event and phase in _ACTIVE_CLEANING_PHASES and ms.last_phase not in _ACTIVE_CLEANING_PHASES:
+        # Robot re-entered active cleaning after a non-active phase (e.g. stuck)
+        if ms.stuck_cleared_ts > 0 and (_time_mod.monotonic() - ms.stuck_cleared_ts) < 1800:
+            # Still within 30-min window — mark as resumed
+            ms.stuck_cleared_ts = _time_mod.monotonic()  # reset timer for next end
+
+
+def _read_end_signal(
+    ms: _MissionState, entry: RoombaConfigEntry, mission: dict[str, Any], phase: str,
+) -> tuple[bool, bool]:
+    """Whether this message looks like the mission's end, and whether the
+    gate lets an end through: held long enough, no planned room to go."""
+    # v2.6.3 A — use had_cleaning_phase instead of last_phase guard so that
+    # stuck → stop/charge (stuck_and_abandoned) is correctly detected.
+    #
+    # v2.8.0 INTER-ROOM-TRANSITION guard: on lewis firmware (i7+/s9+),
+    # the robot briefly shows mission-end phases (charge, hmPostMsn) between
+    # rooms in a multi-room mission.  Each room segment ends with a non-run
+    # phase before the next room begins.
+    #
+    # Primary discriminator: cleanMissionStatus.cycle
+    #   "clean" / "quick" → robot is still in an active mission (inter-room)
+    #   "none"  / absent  → robot truly finished, heading to dock
+    #
+    # Without this guard, _mts.clear() fires at every room transition,
+    # resetting run_sec=0, mission_id=None → progress resets to 0% each room.
+    # (Thonno regression reported for v2.7.6.)
+    #
+    # v2.8.1 (END-DEBOUNCE): cycle alone was confirmed insufficient — Thonno
+    # reproduced a reset even with the v2.8.0 guard above. The symptom
+    # (elapsed time reset to 0, then current_room/next_room briefly showing
+    # raw region IDs and progress/estimated-remaining going Unknown) is
+    # consistent with cycle momentarily reporting outside ("clean","quick")
+    # on a single inter-room MQTT message while the mission is genuinely
+    # still running.
+    #
+    # An earlier draft of this fix tried corroborating with nMssn (the
+    # lifetime mission counter), but nMssn is constant for the entire
+    # duration of one mission — start through true end — so "nMssn
+    # changed" can never confirm a genuine end of *this* mission; it only
+    # ever becomes true once a *later* mission starts. That approach was
+    # caught and dropped by the existing test_mission_timer_store.py
+    # genuine-end tests before shipping.
+    #
+    # Fix actually used: debounce, scoped to the genuinely ambiguous
+    # phases only. _ROOM_TRANSITION_CANDIDATE_PHASES ("charge",
+    # "hmPostMsn") are the two phases already established (by
+    # AUTO-ADVANCE-ROOM, above) as appearing both at genuine mission end
+    # AND transiently between rooms — exactly where a cycle misread can
+    # cause a false end. "stop", "completed", "cancelled" are deliberate,
+    # unambiguous terminal phases that are never used for inter-room
+    # signalling, so they keep confirming on a single message, same as
+    # before.  A genuine end on an ambiguous phase is a stable state —
+    # the robot keeps reporting it on every subsequent message while
+    # sitting docked — while a transient inter-room blip is not: the
+    # very next message reverts to phase=="run" or a correctly-reported
+    # cycle. Requiring the signal to hold for _END_SIGNAL_DEBOUNCE_COUNT
+    # consecutive messages filters out single-message blips at the cost
+    # of a small, acceptable detection delay on genuine ends.
+    _cycle = mission.get("cycle", "")
+    _is_inter_room_transition = _cycle in ("clean", "quick")
+    _looks_like_end = phase in _MISSION_END_PHASES and not _is_inter_room_transition
+    _ambiguous_end_phase = phase in _ROOM_TRANSITION_CANDIDATE_PHASES
+
+
+
+    if ms.had_cleaning_phase:
+        if not _looks_like_end:
+            ms.end_signal_streak = 0
+            ms.end_signal_first_ts = 0.0
+        elif _ambiguous_end_phase:
+            if ms.end_signal_streak == 0:
+                # Record when the current streak started — used by the
+                # v2.8.3 time gate to reject rapid inter-room bursts.
+                ms.end_signal_first_ts = _time_mod.monotonic()
+            ms.end_signal_streak += 1
+        else:
+            # Unambiguous terminal phase — confirm immediately.
+            ms.end_signal_streak = _END_SIGNAL_DEBOUNCE_COUNT
+
+    # THE END GATE, COMPUTED ONCE.
+    #
+    # Until Group 5 the decision below and the diagnostic here each
+    # computed this gate on their own, and disagreed where it mattered
+    # least and could matter most: the diagnostic treated
+    # `end_signal_first_ts == 0` as "held for 0 s", the decision took
+    # `monotonic() - 0` as "held since boot". They agreed in practice
+    # only because another block always sets first_ts when an
+    # ambiguous streak starts — an invariant neither of them knew
+    # about. `TestEndGateInvariant` now pins it.
+    #
+    # One computation means the log explains the decision the code
+    # actually made, rather than a parallel reconstruction of it.
+    # The 0 guard is the right reading: a streak with no start time
+    # has not held for anything.
+    _time_held = (
+        _time_mod.monotonic() - ms.end_signal_first_ts
+        if ms.end_signal_first_ts > 0
+        else 0.0
+    )
+    _time_gate_open = _time_held >= _END_SIGNAL_MIN_HOLD_SECONDS
+    # Only asked when it can matter: an ambiguous end phase after a
+    # clean. `_has_unvisited_planned_rooms` reads the timer store and
+    # the cloud, so it is not called for every message.
+    _unvisited_rooms = bool(
+        _ambiguous_end_phase
+        and phase in _MISSION_END_PHASES
+        and ms.had_cleaning_phase
+        # SENT HOME (#257): the user ended it. @willfanguy's i4 docked
+        # with seven rooms to go, the end was held for them, and a new
+        # run two minutes later was taken for the same mission.
+        and not ms.sent_home
+        and _has_unvisited_planned_rooms(ms, entry)
+        and _time_held < _UNVISITED_ROOMS_MAX_SUPPRESSION_SECONDS
+    )
+    _end_gate_passes = not _ambiguous_end_phase or (
+        _time_gate_open and not _unvisited_rooms
+    )
+
+    if phase in _MISSION_END_PHASES and ms.had_cleaning_phase:
+        # v2.9.0 SAFETY CAP — confirmed in the field (Thonno, i7+, lewis
+        # 22.52.10): a genuine, fully-completed 2-room mission never
+        # confirmed because current_room_idx never advanced past 0 for
+        # the whole charge-phase hold (streak reached 10, time_held
+        # reached 66+ seconds, unvisited_rooms stayed True throughout).
+        # Past this many seconds, treat current_room_idx as unreliable
+        # for this firmware/scenario and stop honouring it — see
+        # UNVISITED_ROOMS_MAX_SUPPRESSION_SECONDS in const.py.
+        _LOGGER.debug(
+            "MissionStore: end-phase check phase=%s cycle=%s ambiguous=%s "
+            "is_inter_room=%s end_signal_streak=%d time_held=%.3fs "
+            "unvisited_rooms=%s",
+            phase, _cycle, _ambiguous_end_phase,
+            _is_inter_room_transition, ms.end_signal_streak, _time_held,
+            _unvisited_rooms,
+        )
+        # Logged exactly when the decision below refuses on the gate —
+        # the same predicate, negated, so the two cannot drift.
+        if (
+            _looks_like_end
+            and ms.end_signal_streak >= _END_SIGNAL_DEBOUNCE_COUNT
+            and not _end_gate_passes
+        ):
+            # v2.9.0 — log message now names the ACTUAL reason for
+            # rejection instead of always printing the time-gate
+            # wording. Reported by Thonno: "time_held value is well
+            # above the 2-second threshold, yet the log message still
+            # appears to reference the debounce rejection path" —
+            # confirmed bug, the old message hardcoded the time-gate
+            # phrasing even when unvisited_rooms was the actual cause.
+            if not _time_gate_open and _unvisited_rooms:
+                _reason = "time gate AND unvisited rooms"
+            elif not _time_gate_open:
+                _reason = "time gate (time_held=%.3fs < %.1fs)" % (
+                    _time_held, _END_SIGNAL_MIN_HOLD_SECONDS,
+                )
+            else:
+                _reason = "unvisited rooms (time_held=%.3fs, OK)" % _time_held
+            # DEBUG SINCE 4.4.4 (#207): holding the end back for 2 s
+            # is the design; at INFO it read as a fault in a tester's
+            # log.
+            _LOGGER.debug(
+                "MissionStore: end-phase burst rejected (%s) — "
+                "mission still active",
+                _reason,
+            )
+    return _looks_like_end, _end_gate_passes
+
+
+def _note_driving(
+    ms: _MissionState, entry: RoombaConfigEntry, mission: dict[str, Any], phase: str,
+) -> bool:
+    """Whether the robot drives or cleans; True when a drive just ended."""
+    # THE TRAVEL FLAG IS READ ON EVERY MESSAGE, whatever the phase.
+    #
+    # THIS WAS THE BUG. The read sat inside the `phase != "run"`
+    # branch below, and travel happens DURING `run`. So the field
+    # was only ever looked at in phases where it cannot be 1, and
+    # `was_travelling` stayed False for an entire mission -- the
+    # return edge could not fire even once.
+    #
+    # @ScenicSystemsLLC captured nine unbroken seconds of
+    # `operatingMode: 1` at a confirmed room boundary on his S9+,
+    # and the display did not move. The signal was there; we were
+    # reading the wrong branch.
+    #
+    # CLASSIC ONLY. Bit 0 = `Traveling` is confirmed twice over for
+    # Classic firmware -- the app names it, and
+    # `MissionStatusMessage::get_operating_mode()` sets it when the
+    # internal mode is `CLEANING_MODE_TRAVEL`. Prime has no such
+    # producer and models a repositioning drive as a timeline event
+    # instead; it does report the field, so absence is not a safe
+    # test and the scoping is explicit.
+    _mode = (
+        mission.get("operatingMode")
+        if entry.runtime_data.prime_status_coordinator
+        is None
+        else None
+    )
+    _travelling = bool(_mode & 1) if isinstance(_mode, int) else None
+
+    # EDGE ON THE RETURN, not the departure: the robot is in the new
+    # room once the drive ENDS. Travel also covers evading and
+    # relocalising, so counting departures would over-count.
+    # HOW LONG THE DRIVE LASTED, which is the thing that separates
+    # a room boundary from a shuffle inside one room.
+    #
+    # An earlier version gated this on how long the robot had been
+    # in the PREVIOUS room. That measures the wrong thing entirely:
+    # it says nothing about whether a boundary was crossed, and it
+    # made @Thonno's display advance nine minutes late -- on a
+    # travel edge that happened INSIDE the new room, not on the one
+    # that entered it. Right room, wrong event, by luck.
+    #
+    # Drives between rooms are longer. @ScenicSystemsLLC timed his
+    # confirmed boundary crossings at 8, 16, 16, 24 and 32 seconds,
+    # and separately watched a repositioning drive within a single
+    # undivided hallway. The floor below sits under his shortest
+    # confirmed crossing.
+    #
+    # STILL A JUDGEMENT. Nobody has timed an intra-room drive, so
+    # the floor is set from one side only. It is logged on every
+    # edge so the next report can move it with evidence instead of
+    # taste.
+    _returned_from_travel = _evaluate_travel_edge(ms, _travelling)
+
+    # THE ROBOT WORKED HERE.
+    #
+    # `cleaned_in_room` is what turns a boundary CANDIDATE into a
+    # confirmed room change: arriving somewhere proves nothing, but
+    # arriving and then working there does.
+    #
+    # IT WAS NEVER SET. The flag was declared, read in the
+    # confirmation condition, and reset -- and assigned True
+    # nowhere in the module, so `_returned_from_travel and
+    # cleaned_in_room` could not become true and the travel route
+    # was unreachable. Every transition fell through to the phase
+    # route instead, which requires an estimate, and on a robot in
+    # auto pass mode no per-room estimate exists at all.
+    #
+    # @ScenicSystemsLLC watched his robot finish the Hallway and
+    # dock while the display still read Guest Bathroom, on the
+    # fourth run of the same two rooms, and read the debug log
+    # closely enough to show the candidate being raised and never
+    # confirmed.
+    #
+    # Not travelling, and running: the robot is doing work, and the
+    # room it is doing it in is the one it travelled to. Both
+    # generations report `phase` and the travel bit the same way.
+    if _travelling is True and not ms.was_travelling and _is_drive_off_the_dock(ms):
+        # What the robot did before this drive was backing off the dock.
+        ms.cleaned_in_room = False
+        # Nor has it worked in the first room yet. @msva17's j7+ (#286)
+        # said `run` without the travel bit while it backed off the
+        # dock, then drove to a room it could not reach and went home:
+        # the room was recorded as cleaned and reported completed.
+        ms.ran_in_room = False
+    # NOT ON THE MESSAGE THAT ENDS A DRIVE (#257). That message is
+    # `run` and not travelling, so it set the flag just before the
+    # advance read it: every drive ending in `run` counted as leaving
+    # a worked room, and resetting it on the drive off the dock (4.6.3)
+    # changed nothing. @willfanguy's i4 on 4.6.3: off the dock 28 s
+    # into the mission, and the Kitchen was reported done on arrival.
+    if phase == "run" and _travelling is False and not _returned_from_travel:
+        ms.cleaned_in_room = True
+    # For the mission record: run counts unless the robot says it is
+    # only driving -- see `_MissionState.ran_in_room`.
+    if phase == "run" and _travelling is not True:
+        ms.ran_in_room = True
+
+    if isinstance(_travelling, bool):
+        ms.was_travelling = _travelling
+    if _travelling is True:
+        ms.saw_travelling = True
+    return _returned_from_travel
+
+
 def make_mission_callback(
     hass: Any,
     entry: RoombaConfigEntry,
@@ -3097,24 +3606,8 @@ def make_mission_callback(
         # silence ended with a false "Problem" blip (v3.2.1). The 30 s
         # recheck calls THIS function directly, never the registered
         # chain, so it never stamps.
+        _note_firmware(entry, reported)
 
-        # v2.8.3 — FW-SENSOR: track softwareVer changes for binary_sensor.*_firmware_updated.
-        # Only fires once per actual firmware upgrade (not on every message).
-        _fw_ver = reported.get("softwareVer")
-        if _fw_ver is not None:
-            _data = entry.runtime_data
-            if (
-                _data.last_firmware_version is not None
-                and _fw_ver != _data.last_firmware_version
-            ):
-                _data.firmware_updated_at = _time_mod.time()
-                _LOGGER.info(
-                    "Roomba+: firmware updated %s → %s",
-                    _data.last_firmware_version, _fw_ver,
-                )
-            _data.last_firmware_version = _fw_ver
-        if "cleanMissionStatus" not in reported:
-            return
         mission = reported["cleanMissionStatus"]
         phase = mission.get("phase", "")
 
@@ -3173,195 +3666,13 @@ def make_mission_callback(
             candidate_mission_start_ts=_candidate_mission_start_ts,
         )
 
-        # SENT HOME, ROOM LEFT (4.5.0, @Thonno's suggestion a). A room the
-        # user abandons by sending the robot home is not cleaned -- the
-        # cloud's own room event for it says "interrupted" (status 5),
-        # which no source counts. Recorded like a skip, so the mission
-        # record does not list it as cleaned.
-        if phase == "hmUsrDock" and ms.last_phase != "hmUsrDock" and ms.had_cleaning_phase:
-            _leave_room_sent_home(hass, entry)
-        if phase == "hmUsrDock" and ms.had_cleaning_phase:
-            ms.sent_home = True
-        elif phase == "run":
-            ms.sent_home = False   # resumed: the plan holds again
-        if phase in ("hmUsrDock", "hmMidMsn"):
-            ms.heading_home = True
-        elif phase == "run":
-            ms.heading_home = False
-
-        # F4e — accumulate recharge time on every hmMidMsn entry
-        if phase == "hmMidMsn" and ms.last_phase != "hmMidMsn":
-            # A new recharge: whether the robot gives its own minutes for
-            # it is its own question (review of S3, C2).
-            ms.recharge_counted_by_robot = False
-        if phase == "hmMidMsn":
-            rechrgM = reported.get("cleanMissionStatus", {}).get("rechrgM")
-            if rechrgM is not None:
-                # rechrgM is cumulative for THIS leg — SET, don't add, or
-                # repeated messages during the same leg would double-count
-                # (e.g. 1, 2, 3 across three messages summing to 6 instead
-                # of the correct 3).
-                ms.current_leg_rechrgM = int(rechrgM)
-            elif ms.last_recharge_phase_ts == 0.0:
-                # Fallback: record timestamp to compute elapsed on phase exit
-                ms.last_recharge_phase_ts = _time_mod.monotonic()
-
-        # F4e fallback: if rechrgM was unavailable, compute elapsed time.
-        # Also handles locking the rechrgM-based leg total (if that path was
-        # used instead) into the completed-legs accumulator exactly once,
-        # when the robot actually leaves hmMidMsn.
-        if ms.last_phase == "hmMidMsn" and phase != "hmMidMsn":
-            if ms.last_recharge_phase_ts > 0.0:
-                elapsed_min = int((_time_mod.monotonic() - ms.last_recharge_phase_ts) / 60)
-                ms.recharge_min_accumulator += elapsed_min
-                ms.last_recharge_phase_ts = 0.0
-            elif ms.current_leg_rechrgM > 0:
-                ms.recharge_min_accumulator += ms.current_leg_rechrgM
-                ms.recharge_counted_by_robot = True
-            ms.current_leg_rechrgM = 0
-
-        # THE RECHARGE IN `charge` (4.9-1, S3). These robots drive home in
-        # `hmMidMsn`, then charge in `charge` with the cycle still open,
-        # reporting `rechrgTm` while they do. A stop in `charge` without
-        # it is a bin emptied or a full bin waiting, not a recharge (a
-        # recorded i7 waited 7 minutes with a full bin). Timed from the
-        # first message in `charge` to the first one after it; not when
-        # the robot already gave its own figure for this recharge.
+        _note_way_home(ms, hass, entry, phase)
+        _note_reported_recharge(ms, reported, phase)
         _cycle_open = mission.get("cycle") in ("clean", "quick")
-        if _cycle_open and ms.had_cleaning_phase:
-            # As the robot reports it now, for a restart (review, S2, C5).
-            _reported_start = mission.get("mssnStrtTm")
-            if isinstance(_reported_start, int) and _reported_start > 0:
-                ms.robot_start_ts = _reported_start
-            # ONLY A MODE THAT CLEANS. A J9+ reports 2 (vacuum) while it
-            # vacuums and 1 (travel) between rooms and on the way home,
-            # so every mission ended on 1 -- no cleaning mode at all, and
-            # the room time fell back to the robot's default mode (@msva17,
-            # #286). Travel says where it goes, not what it cleans in.
-            _reported_mode = mission.get("operatingMode")
-            if isinstance(_reported_mode, int) and cleaning_mode(_reported_mode):
-                ms.operating_mode = _reported_mode
-        if phase == "charge" and _cycle_open and ms.had_cleaning_phase:
-            if ms.charge_stretch_started == 0.0:
-                ms.charge_stretch_started = _time_mod.time()
-                # The level it docked at, for the use leg by leg (4.9.0rc4).
-                mission_battery.note_dock(entry.runtime_data, _battery_level(entry, reported))
-            if mission.get("rechrgTm"):
-                ms.charge_stretch_recharging = True
-        elif ms.charge_stretch_started > 0.0:
-            if ms.charge_stretch_recharging:
-                mission_battery.note_resume(entry.runtime_data, _resume_level(entry))
-            if ms.charge_stretch_recharging and not ms.recharge_counted_by_robot:
-                ms.recharge_min_accumulator += round(
-                    (_time_mod.time() - ms.charge_stretch_started) / 60
-                )
-            ms.charge_stretch_started = 0.0
-            ms.charge_stretch_recharging = False
-
-        # WHO ENDED IT (review of S3, S1): `hmPostMsn` is the robot's own
-        # "done, going home". Every Classic recording that finished on its
-        # own drives home in it last; a stop, a send-home (`hmUsrDock`),
-        # a stuck robot or a recharge (`hmMidMsn`) does not, and cleaning
-        # again after a brief `hmPostMsn` between rooms takes it back.
-        # HOME FOR THE BATTERY: set by the drive home to recharge, taken
-        # back by cleaning again or any other way of ending.
-        # A FULL BIN sends it home in `hmMidMsn` too (an i7 and a j9
-        # recorded it, `bin.full` set): not the battery. On the dock
-        # `notReady: 16` says the bin, too (review of 4.9.0b5, S2).
-        # The bin's `full` can come a moment after `hmMidMsn` (a J9+,
-        # @msva17): read at each message of the drive home.
-        if phase == "hmMidMsn" and ms.had_cleaning_phase:
-            ms.home_for_battery = not _merged_top_level(entry, reported, "bin").get("full")
-        elif phase == "charge" and _cycle_open and mission.get("rechrgTm"):
-            # Recharging on its way: the battery, a full bin or not (a
-            # j9 emptied its bin and recharged in one trip; fixes review
-            # of 4.9.0b5, S2).
-            ms.home_for_battery = ms.had_cleaning_phase
-        elif phase == "charge" and _cycle_open and mission.get("notReady") == 16:
-            ms.home_for_battery = False
-        elif phase in ("run", "stuck", "hmUsrDock", "hmPostMsn") or (
-            phase == "stop" and _cycle_open
-        ):
-            ms.home_for_battery = False
-        if phase == "run" and _cycle_open:
-            # Cleaning again: a mission taken for over after a long
-            # absence was not (review of 4.9.0b5, C1).
-            ms.ended_while_away_at = 0.0
-        if phase == "hmPostMsn" and ms.had_cleaning_phase:
-            ms.finished_by_robot = True
-        elif phase in ("run", "stuck", "hmUsrDock", "hmMidMsn") or (
-            # A stop with the cycle still open is the user's; one that
-            # closes it is how a robot without a dock ends (review, C5).
-            phase == "stop" and _cycle_open
-        ):
-            ms.finished_by_robot = False
-
-        # v2.9.0 — mirror the F4e accumulator into MissionTimerStore so it's
-        # readable live (mission_progress sensor) and survives HA restarts,
-        # not just written once into the MissionStore record at mission end.
-        # Total = completed legs (recharge_min_accumulator) + the
-        # IN-PROGRESS leg's live value (current_leg_rechrgM, 0 if not
-        # currently in hmMidMsn) — only mirrors when it actually changed
-        # this message, to avoid a redundant storage write on every message.
-        _live_recharge_min = ms.recharge_min_accumulator + ms.current_leg_rechrgM
-        if ms.charge_stretch_recharging and not ms.recharge_counted_by_robot:
-            # THE RECHARGE AS IT RUNS (review of S3, C1): otherwise the
-            # figure stood still for the whole recharge and jumped by it
-            # when the robot set off again. Same rounding as at the end.
-            _live_recharge_min += round(
-                (_time_mod.time() - ms.charge_stretch_started) / 60
-            )
-        # THE TIME IT STANDS STILL IS NOT PROGRESS (#337): paused, or stuck.
-        _mts_standing = entry.runtime_data.mission_timer_store
-        if _mts_standing is not None and ms.had_cleaning_phase:
-            _mts_standing.note_standing(
-                _cycle_open and phase in ("stop", "stuck"), hass, entry.entry_id,
-            )
-        if _live_recharge_min != ms._last_mirrored_recharge_min:
-            _mts_for_recharge = entry.runtime_data.mission_timer_store
-            if _mts_for_recharge is not None and _mts_for_recharge.mission_id is not None:
-                _mts_for_recharge.recharge_min = float(_live_recharge_min)
-                _mts_for_recharge.schedule_save(hass, entry.entry_id)
-            ms._last_mirrored_recharge_min = _live_recharge_min
-
-        # F6h — detect stuck event: nStuck increased during this mission.
-        # v2.6.3 A — check whenever mission is active (had_cleaning_phase=True),
-        # not just during specific phases. This catches nStuck increments that
-        # arrive while the robot is in the 'stuck' phase itself.
-        # Whenever it appears -- see mission_error_code above.
-        _err = mission.get("error") or 0
-        if isinstance(_err, int) and _err > 0:
-            ms.mission_error_code = _err
-
-        if phase == "stuck" and ms.had_cleaning_phase and not ms.stuck_phase_at:
-            ms.stuck_phase_at = _time_mod.time()
-        # SAID ONCE PER TIME IT GETS STUCK, as on Prime (#307): not again
-        # while it stays stuck, and not for a robot already stuck when
-        # Home Assistant started.
-        if (
-            phase == "stuck"
-            and ms.had_cleaning_phase
-            and ms.last_phase not in ("", "stuck")
-        ):
-            fire_stuck(hass, entry, entry.runtime_data.roomba_reported_state(), phase=phase)
-        if ms.had_cleaning_phase and "bbrun" in reported and not ms.had_stuck_event:
-            bbrun_now = reported["bbrun"]
-            current_nstuck = bbrun_now.get("nStuck", ms.nstuck_at_start)
-            if current_nstuck > ms.nstuck_at_start:
-                ms.had_stuck_event = True
-                ms.stuck_cleared_ts = _time_mod.monotonic()
-                # WHEN IT GOT STUCK, not when it said so: a Braava m6
-                # counts it only at the end, after it had been freed and
-                # had cleaned on (@msva17, #286).
-                ms.stuck_at = ms.stuck_phase_at or _time_mod.time()
-                _LOGGER.debug("MissionStore: stuck event detected during mission")
-
-        # F6h — if robot returned to cleaning after a stuck event, mark resumed
-        if ms.had_stuck_event and phase in _ACTIVE_CLEANING_PHASES and ms.last_phase not in _ACTIVE_CLEANING_PHASES:
-            # Robot re-entered active cleaning after a non-active phase (e.g. stuck)
-            if ms.stuck_cleared_ts > 0 and (_time_mod.monotonic() - ms.stuck_cleared_ts) < 1800:
-                # Still within 30-min window — mark as resumed
-                ms.stuck_cleared_ts = _time_mod.monotonic()  # reset timer for next end
+        _note_recharge_on_dock(ms, entry, reported, mission, phase, cycle_open=_cycle_open)
+        _note_who_ends_it(ms, entry, reported, mission, phase, cycle_open=_cycle_open)
+        _show_recharge_and_standstill(ms, hass, entry, phase, cycle_open=_cycle_open)
+        _note_trouble(ms, hass, entry, reported, mission, phase)
 
         # KEPT FOR A RESTART (4.9-1): saved when it changed, once this
         # message's error and stuck are in (review, C3).
@@ -3370,268 +3681,15 @@ def make_mission_callback(
             if _flow_to_keep is not None:
                 _flow_to_keep.keep(entry.runtime_data.mission_battery)
 
-        # v2.6.3 A — use had_cleaning_phase instead of last_phase guard so that
-        # stuck → stop/charge (stuck_and_abandoned) is correctly detected.
-        #
-        # v2.8.0 INTER-ROOM-TRANSITION guard: on lewis firmware (i7+/s9+),
-        # the robot briefly shows mission-end phases (charge, hmPostMsn) between
-        # rooms in a multi-room mission.  Each room segment ends with a non-run
-        # phase before the next room begins.
-        #
-        # Primary discriminator: cleanMissionStatus.cycle
-        #   "clean" / "quick" → robot is still in an active mission (inter-room)
-        #   "none"  / absent  → robot truly finished, heading to dock
-        #
-        # Without this guard, _mts.clear() fires at every room transition,
-        # resetting run_sec=0, mission_id=None → progress resets to 0% each room.
-        # (Thonno regression reported for v2.7.6.)
-        #
-        # v2.8.1 (END-DEBOUNCE): cycle alone was confirmed insufficient — Thonno
-        # reproduced a reset even with the v2.8.0 guard above. The symptom
-        # (elapsed time reset to 0, then current_room/next_room briefly showing
-        # raw region IDs and progress/estimated-remaining going Unknown) is
-        # consistent with cycle momentarily reporting outside ("clean","quick")
-        # on a single inter-room MQTT message while the mission is genuinely
-        # still running.
-        #
-        # An earlier draft of this fix tried corroborating with nMssn (the
-        # lifetime mission counter), but nMssn is constant for the entire
-        # duration of one mission — start through true end — so "nMssn
-        # changed" can never confirm a genuine end of *this* mission; it only
-        # ever becomes true once a *later* mission starts. That approach was
-        # caught and dropped by the existing test_mission_timer_store.py
-        # genuine-end tests before shipping.
-        #
-        # Fix actually used: debounce, scoped to the genuinely ambiguous
-        # phases only. _ROOM_TRANSITION_CANDIDATE_PHASES ("charge",
-        # "hmPostMsn") are the two phases already established (by
-        # AUTO-ADVANCE-ROOM, above) as appearing both at genuine mission end
-        # AND transiently between rooms — exactly where a cycle misread can
-        # cause a false end. "stop", "completed", "cancelled" are deliberate,
-        # unambiguous terminal phases that are never used for inter-room
-        # signalling, so they keep confirming on a single message, same as
-        # before.  A genuine end on an ambiguous phase is a stable state —
-        # the robot keeps reporting it on every subsequent message while
-        # sitting docked — while a transient inter-room blip is not: the
-        # very next message reverts to phase=="run" or a correctly-reported
-        # cycle. Requiring the signal to hold for _END_SIGNAL_DEBOUNCE_COUNT
-        # consecutive messages filters out single-message blips at the cost
-        # of a small, acceptable detection delay on genuine ends.
-        _cycle = mission.get("cycle", "")
-        _is_inter_room_transition = _cycle in ("clean", "quick")
-        _looks_like_end = phase in _MISSION_END_PHASES and not _is_inter_room_transition
-        _ambiguous_end_phase = phase in _ROOM_TRANSITION_CANDIDATE_PHASES
-
-
-
-        if ms.had_cleaning_phase:
-            if not _looks_like_end:
-                ms.end_signal_streak = 0
-                ms.end_signal_first_ts = 0.0
-            elif _ambiguous_end_phase:
-                if ms.end_signal_streak == 0:
-                    # Record when the current streak started — used by the
-                    # v2.8.3 time gate to reject rapid inter-room bursts.
-                    ms.end_signal_first_ts = _time_mod.monotonic()
-                ms.end_signal_streak += 1
-            else:
-                # Unambiguous terminal phase — confirm immediately.
-                ms.end_signal_streak = _END_SIGNAL_DEBOUNCE_COUNT
-
-        # THE END GATE, COMPUTED ONCE.
-        #
-        # Until Group 5 the decision below and the diagnostic here each
-        # computed this gate on their own, and disagreed where it mattered
-        # least and could matter most: the diagnostic treated
-        # `end_signal_first_ts == 0` as "held for 0 s", the decision took
-        # `monotonic() - 0` as "held since boot". They agreed in practice
-        # only because another block always sets first_ts when an
-        # ambiguous streak starts — an invariant neither of them knew
-        # about. `TestEndGateInvariant` now pins it.
-        #
-        # One computation means the log explains the decision the code
-        # actually made, rather than a parallel reconstruction of it.
-        # The 0 guard is the right reading: a streak with no start time
-        # has not held for anything.
-        _time_held = (
-            _time_mod.monotonic() - ms.end_signal_first_ts
-            if ms.end_signal_first_ts > 0
-            else 0.0
+        _looks_like_end, _end_gate_passes = _read_end_signal(ms, entry, mission, phase)
+        _confirm_mission_end(
+            ms, hass, entry, end_gate_passes=_end_gate_passes, looks_like_end=_looks_like_end,
+            mission=mission, phase=phase, reported=reported, counters=counters,
         )
-        _time_gate_open = _time_held >= _END_SIGNAL_MIN_HOLD_SECONDS
-        # Only asked when it can matter: an ambiguous end phase after a
-        # clean. `_has_unvisited_planned_rooms` reads the timer store and
-        # the cloud, so it is not called for every message.
-        _unvisited_rooms = bool(
-            _ambiguous_end_phase
-            and phase in _MISSION_END_PHASES
-            and ms.had_cleaning_phase
-            # SENT HOME (#257): the user ended it. @willfanguy's i4 docked
-            # with seven rooms to go, the end was held for them, and a new
-            # run two minutes later was taken for the same mission.
-            and not ms.sent_home
-            and _has_unvisited_planned_rooms(ms, entry)
-            and _time_held < _UNVISITED_ROOMS_MAX_SUPPRESSION_SECONDS
-        )
-        _end_gate_passes = not _ambiguous_end_phase or (
-            _time_gate_open and not _unvisited_rooms
-        )
-
-        if phase in _MISSION_END_PHASES and ms.had_cleaning_phase:
-            # v2.9.0 SAFETY CAP — confirmed in the field (Thonno, i7+, lewis
-            # 22.52.10): a genuine, fully-completed 2-room mission never
-            # confirmed because current_room_idx never advanced past 0 for
-            # the whole charge-phase hold (streak reached 10, time_held
-            # reached 66+ seconds, unvisited_rooms stayed True throughout).
-            # Past this many seconds, treat current_room_idx as unreliable
-            # for this firmware/scenario and stop honouring it — see
-            # UNVISITED_ROOMS_MAX_SUPPRESSION_SECONDS in const.py.
-            _LOGGER.debug(
-                "MissionStore: end-phase check phase=%s cycle=%s ambiguous=%s "
-                "is_inter_room=%s end_signal_streak=%d time_held=%.3fs "
-                "unvisited_rooms=%s",
-                phase, _cycle, _ambiguous_end_phase,
-                _is_inter_room_transition, ms.end_signal_streak, _time_held,
-                _unvisited_rooms,
-            )
-            # Logged exactly when the decision below refuses on the gate —
-            # the same predicate, negated, so the two cannot drift.
-            if (
-                _looks_like_end
-                and ms.end_signal_streak >= _END_SIGNAL_DEBOUNCE_COUNT
-                and not _end_gate_passes
-            ):
-                # v2.9.0 — log message now names the ACTUAL reason for
-                # rejection instead of always printing the time-gate
-                # wording. Reported by Thonno: "time_held value is well
-                # above the 2-second threshold, yet the log message still
-                # appears to reference the debounce rejection path" —
-                # confirmed bug, the old message hardcoded the time-gate
-                # phrasing even when unvisited_rooms was the actual cause.
-                if not _time_gate_open and _unvisited_rooms:
-                    _reason = "time gate AND unvisited rooms"
-                elif not _time_gate_open:
-                    _reason = "time gate (time_held=%.3fs < %.1fs)" % (
-                        _time_held, _END_SIGNAL_MIN_HOLD_SECONDS,
-                    )
-                else:
-                    _reason = "unvisited rooms (time_held=%.3fs, OK)" % _time_held
-                # DEBUG SINCE 4.4.4 (#207): holding the end back for 2 s
-                # is the design; at INFO it read as a fault in a tester's
-                # log.
-                _LOGGER.debug(
-                    "MissionStore: end-phase burst rejected (%s) — "
-                    "mission still active",
-                    _reason,
-                )
-
-        _confirm_mission_end(ms, hass, entry, end_gate_passes=_end_gate_passes, looks_like_end=_looks_like_end, mission=mission, phase=phase, reported=reported, counters=counters)
-            # had_cleaning_phase already reset to False above
 
         # MP1 (v2.6.0): accumulate run-only seconds in MissionTimerStore
         _mts_upd = entry.runtime_data.mission_timer_store
-        # THE TRAVEL FLAG IS READ ON EVERY MESSAGE, whatever the phase.
-        #
-        # THIS WAS THE BUG. The read sat inside the `phase != "run"`
-        # branch below, and travel happens DURING `run`. So the field
-        # was only ever looked at in phases where it cannot be 1, and
-        # `was_travelling` stayed False for an entire mission -- the
-        # return edge could not fire even once.
-        #
-        # @ScenicSystemsLLC captured nine unbroken seconds of
-        # `operatingMode: 1` at a confirmed room boundary on his S9+,
-        # and the display did not move. The signal was there; we were
-        # reading the wrong branch.
-        #
-        # CLASSIC ONLY. Bit 0 = `Traveling` is confirmed twice over for
-        # Classic firmware -- the app names it, and
-        # `MissionStatusMessage::get_operating_mode()` sets it when the
-        # internal mode is `CLEANING_MODE_TRAVEL`. Prime has no such
-        # producer and models a repositioning drive as a timeline event
-        # instead; it does report the field, so absence is not a safe
-        # test and the scoping is explicit.
-        _mode = (
-            mission.get("operatingMode")
-            if entry.runtime_data.prime_status_coordinator
-            is None
-            else None
-        )
-        _travelling = bool(_mode & 1) if isinstance(_mode, int) else None
-
-        # EDGE ON THE RETURN, not the departure: the robot is in the new
-        # room once the drive ENDS. Travel also covers evading and
-        # relocalising, so counting departures would over-count.
-        # HOW LONG THE DRIVE LASTED, which is the thing that separates
-        # a room boundary from a shuffle inside one room.
-        #
-        # An earlier version gated this on how long the robot had been
-        # in the PREVIOUS room. That measures the wrong thing entirely:
-        # it says nothing about whether a boundary was crossed, and it
-        # made @Thonno's display advance nine minutes late -- on a
-        # travel edge that happened INSIDE the new room, not on the one
-        # that entered it. Right room, wrong event, by luck.
-        #
-        # Drives between rooms are longer. @ScenicSystemsLLC timed his
-        # confirmed boundary crossings at 8, 16, 16, 24 and 32 seconds,
-        # and separately watched a repositioning drive within a single
-        # undivided hallway. The floor below sits under his shortest
-        # confirmed crossing.
-        #
-        # STILL A JUDGEMENT. Nobody has timed an intra-room drive, so
-        # the floor is set from one side only. It is logged on every
-        # edge so the next report can move it with evidence instead of
-        # taste.
-        _returned_from_travel = _evaluate_travel_edge(ms, _travelling)
-
-        # THE ROBOT WORKED HERE.
-        #
-        # `cleaned_in_room` is what turns a boundary CANDIDATE into a
-        # confirmed room change: arriving somewhere proves nothing, but
-        # arriving and then working there does.
-        #
-        # IT WAS NEVER SET. The flag was declared, read in the
-        # confirmation condition, and reset -- and assigned True
-        # nowhere in the module, so `_returned_from_travel and
-        # cleaned_in_room` could not become true and the travel route
-        # was unreachable. Every transition fell through to the phase
-        # route instead, which requires an estimate, and on a robot in
-        # auto pass mode no per-room estimate exists at all.
-        #
-        # @ScenicSystemsLLC watched his robot finish the Hallway and
-        # dock while the display still read Guest Bathroom, on the
-        # fourth run of the same two rooms, and read the debug log
-        # closely enough to show the candidate being raised and never
-        # confirmed.
-        #
-        # Not travelling, and running: the robot is doing work, and the
-        # room it is doing it in is the one it travelled to. Both
-        # generations report `phase` and the travel bit the same way.
-        if _travelling is True and not ms.was_travelling and _is_drive_off_the_dock(ms):
-            # What the robot did before this drive was backing off the dock.
-            ms.cleaned_in_room = False
-            # Nor has it worked in the first room yet. @msva17's j7+ (#286)
-            # said `run` without the travel bit while it backed off the
-            # dock, then drove to a room it could not reach and went home:
-            # the room was recorded as cleaned and reported completed.
-            ms.ran_in_room = False
-        # NOT ON THE MESSAGE THAT ENDS A DRIVE (#257). That message is
-        # `run` and not travelling, so it set the flag just before the
-        # advance read it: every drive ending in `run` counted as leaving
-        # a worked room, and resetting it on the drive off the dock (4.6.3)
-        # changed nothing. @willfanguy's i4 on 4.6.3: off the dock 28 s
-        # into the mission, and the Kitchen was reported done on arrival.
-        if phase == "run" and _travelling is False and not _returned_from_travel:
-            ms.cleaned_in_room = True
-        # For the mission record: run counts unless the robot says it is
-        # only driving -- see `_MissionState.ran_in_room`.
-        if phase == "run" and _travelling is not True:
-            ms.ran_in_room = True
-
-        if isinstance(_travelling, bool):
-            ms.was_travelling = _travelling
-        if _travelling is True:
-            ms.saw_travelling = True
-
+        _returned_from_travel = _note_driving(ms, entry, mission, phase)
         _update_room_progress(ms, hass, entry, mts_upd=_mts_upd, phase=phase)
 
                 # v2.8.0 AUTO-ADVANCE-ROOM — automatic confidence-based room
@@ -3661,8 +3719,10 @@ def make_mission_callback(
                 # saw six excursions on a seven-room run, two of which
                 # were not room changes.
 
-        _advance_room_on_drive_end(ms, hass, entry, mts_upd=_mts_upd, returned_from_travel=_returned_from_travel, mission=mission, phase=phase)
-
+        _advance_room_on_drive_end(
+            ms, hass, entry, mts_upd=_mts_upd, returned_from_travel=_returned_from_travel,
+            mission=mission, phase=phase,
+        )
         ms.last_phase = phase
 
     @callback
