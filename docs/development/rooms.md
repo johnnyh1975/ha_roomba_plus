@@ -323,4 +323,4 @@ way.
 
 ---
 
-[Development](README.md) · [Missions](missions.md) · [Documentation home](../README.md)
+[Development](README.md) · [Missions](missions.md) · [Room commands](room-commands.md) · [Documentation home](../README.md)

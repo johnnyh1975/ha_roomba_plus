@@ -10,6 +10,7 @@ here go into detail.
 |---|---|
 | [Missions](missions.md) | when a mission starts and ends, how it ended, what is stored, what the cloud adds |
 | [Rooms](rooms.md) | which room the robot is in, which rooms count as cleaned, how long a room takes |
+| [Room commands](room-commands.md) | which rooms are offered, what their ids mean, which map and version a command carries |
 
 More topics follow, one at a time: maps, schedules, maintenance, what Classic robots report,
 and what the code does because of Home Assistant. Until a topic has its page, its reasons are in the
