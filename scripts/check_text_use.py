@@ -15,7 +15,7 @@ code passes. This looks at the use, in both directions:
   win over the translation, and gives Home Assistant an English object
   id, or the entity id would follow the language of the installation.
 - CHOICES. A selector's labels come from strings.json and cover its
-  options.
+  options, and every entry of a menu has a label.
 
 What is true of strings.json is true of the eight languages:
 check_translations.py holds their keys equal.
@@ -290,6 +290,17 @@ def choices_have_labels(modules: Modules, selectors: dict[str, Any]) -> list[str
     return found
 
 
+def menus_have_labels(modules: Modules, steps: dict[str, Any]) -> list[str]:
+    """`menu.append("rooms")`: an entry without a label shows its key."""
+    named = {option for step in steps.values() for option in step.get("menu_options", {})}
+    return [
+        f"{where}: the menu entry {call.args[0].value} has no label"
+        for where, call, name in _calls(modules)
+        if name == "append" and isinstance(call.func, ast.Attribute) and _name(call.func.value) == "menu"
+        and call.args and isinstance(call.args[0], ast.Constant) and call.args[0].value not in named
+    ]
+
+
 def problems(modules: Modules, texts: dict[str, Any], icons: dict[str, Any]) -> list[str]:
     names = texts.get("entity", {})
     return [
@@ -299,6 +310,7 @@ def problems(modules: Modules, texts: dict[str, Any], icons: dict[str, Any]) -> 
         *no_name_or_icon_left_over(modules, names, icons),
         *names_follow_the_language(modules),
         *choices_have_labels(modules, texts.get("selector", {})),
+        *menus_have_labels(modules, texts.get("options", {}).get("step", {})),
     ]
 
 

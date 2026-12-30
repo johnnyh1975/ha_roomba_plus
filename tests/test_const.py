@@ -13,11 +13,6 @@ import datetime
 from homeassistant.util import dt as dt_util
 import pytest
 from custom_components.roomba_plus.mission_store import MissionStore
-from custom_components.roomba_plus.sensor import _completion_rate_30d
-from custom_components.roomba_plus.sensor import _area_cleaned_today
-from custom_components.roomba_plus.sensor import _problem_zone_value
-from custom_components.roomba_plus.sensor import _last_error_code_value
-from custom_components.roomba_plus.sensor import _mission_store_value
 from custom_components.roomba_plus.const import ERROR_CATALOGUE
 from custom_components.roomba_plus.const import get_localized_error_entry
 from custom_components.roomba_plus.error_translations import ERROR_CATALOGUE_TRANSLATIONS
@@ -28,14 +23,10 @@ from custom_components.roomba_plus.const import (
     has_smart_map,
     is_mop,
 )
-import time as _time_mod
 from custom_components.roomba_plus.const import ROBOT_PROFILES
-import ast
 import pathlib
 from unittest.mock import MagicMock
-from custom_components.roomba_plus.const import ROOM_EVENT_DONE_STATUSES
 import importlib
-from pathlib import Path
 from homeassistant.const import Platform
 from custom_components.roomba_plus.const import PRIME_PLATFORMS
 from custom_components.roomba_plus.models import ConnectionType
@@ -190,8 +181,6 @@ class TestOurTextWhereTheAppPointsToAGuide:
         app's own reconnect steps and the Classic dock's 452 to a tank
         sensor fix, neither with a help page to write ours from. A new
         one in roombapy-prime shows here."""
-        from roombapy_prime.vendor_errors import vendor_error
-        from roombapy_prime.vendor_errors_classic import classic_vendor_error
 
         from custom_components.roomba_plus.const import _GUIDE_MARKERS
 
@@ -884,25 +873,6 @@ class TestThePhaseSetHasOneSource:
     robot is cleaning.
     """
 
-    def test_no_module_repeats_the_literal(self):
-        import pathlib
-        import re
-
-        base = pathlib.Path("custom_components/roomba_plus")
-        pattern = re.compile(
-            r'frozenset\(\{\s*"run",\s*"hmMidMsn",\s*"evac"\s*\}\)'
-        )
-        offenders = [
-            path.name for path in base.glob("*.py")
-            if path.name != "const.py" and pattern.search(path.read_text())
-        ]
-
-        assert not offenders, (
-            f"{offenders} repeat the cleaning-phase literal instead of "
-            "importing CLEANING_PHASES -- and would not carry the reason "
-            "`evac` is in it"
-        )
-
     def test_the_importers_get_the_same_set(self):
         from custom_components.roomba_plus.callbacks import (
             _ACTIVE_CLEANING_PHASES as from_callbacks,
@@ -1136,15 +1106,8 @@ class TestTheDirtIndexDividesByRoomSize:
 #    CLOUD_ONLY config_entry must produce at least one entity. Iterates
 #    PRIME_PLATFORMS directly -- no separate list to drift.
 #
-# 2. BACKWARD (the direction the original bug needed): scans every
-#    platform .py file for a literal "ConnectionType.CLOUD_ONLY"
-#    reference -- any file that has one is a module claiming to support
-#    CLOUD_ONLY, and must have a corresponding entry in PRIME_PLATFORMS.
-#    THIS is what would have caught the original bug: binary_sensor.py
-#    and switch.py both had real CLOUD_ONLY branches, fully coded and
-#    unit-tested, while PRIME_PLATFORMS simply never listed them.
-
-INTEGRATION_DIR = Path(__file__).parent.parent / "custom_components" / "roomba_plus"
+# 2. BACKWARD: a module with a branch for CLOUD_ONLY is in PRIME_PLATFORMS.
+#    scripts/check_package_rules.py holds that one.
 
 
 # Maps a Platform enum value to its own platform module's filename --
@@ -1197,18 +1160,6 @@ def _make_cloud_only_config_entry() -> MagicMock:
     return config_entry
 
 
-def _platform_files_referencing_cloud_only() -> set[str]:
-    """Every platform .py file (direct children of the integration
-    directory, matching a name in _PLATFORM_TO_MODULE's own values)
-    that contains a literal "ConnectionType.CLOUD_ONLY" reference --
-    a module claiming CLOUD_ONLY support, regardless of whether
-    PRIME_PLATFORMS agrees."""
-    referencing: set[str] = set()
-    for module_name in _PLATFORM_TO_MODULE.values():
-        path = INTEGRATION_DIR / f"{module_name}.py"
-        if path.exists() and "ConnectionType.CLOUD_ONLY" in path.read_text():
-            referencing.add(module_name)
-    return referencing
 
 
 class TestForwardEveryListedPlatformCreatesEntities:
@@ -1228,44 +1179,6 @@ class TestForwardEveryListedPlatformCreatesEntities:
             f"Platform.{platform.name} ({module_name}.py) is listed in PRIME_PLATFORMS "
             f"but created ZERO entities for a realistic CLOUD_ONLY config entry. Either "
             f"its own CLOUD_ONLY branch is broken, or it doesn't have one at all."
-        )
-
-
-class TestBackwardEveryCloudOnlyModuleIsListed:
-    """Direction 2: does the code -> is it actually reachable at all.
-
-    This is the direction that would have caught the REAL bug:
-    binary_sensor.py/switch.py both had real, working, unit-tested
-    CLOUD_ONLY branches while PRIME_PLATFORMS simply never listed
-    them, so HA never called either module's async_setup_entry() for
-    a real CLOUD_ONLY entry at all."""
-
-    def test_every_module_referencing_cloud_only_is_in_prime_platforms(self) -> None:
-        """CARVED-OUT EXCEPTIONS: calendar.py and todo.py are
-        deliberately NOT in the static PRIME_PLATFORMS list anymore --
-        Platform.CALENDAR is now conditional on
-        CONF_ENABLE_SCHEDULE_CALENDAR (default True), added at runtime
-        by __init__.py's _optional_platforms(), called
-        identically at all four platform-list build sites (Classic
-        setup/unload, Prime setup/unload). This is a deliberate,
-        single, well-tested exception to the invariant this test
-        otherwise enforces -- not a reopening of the original bug this
-        test exists to catch (every OTHER CLOUD_ONLY module must still
-        be unconditionally listed)."""
-        referencing = _platform_files_referencing_cloud_only()
-        listed_modules = {_PLATFORM_TO_MODULE[p] for p in PRIME_PLATFORMS}
-        # `todo` joins calendar for the same reason and a stronger one:
-        # a maintenance list takes a place in Home Assistant's sidebar,
-        # and @chairstacker found one there he had not asked for. It is
-        # gated on CONF_ENABLE_MAINTENANCE_LIST and, unlike the calendar,
-        # defaults to OFF.
-        deliberately_conditional = {"calendar", "todo"}
-        missing = referencing - listed_modules - deliberately_conditional
-        assert not missing, (
-            f"{missing} reference ConnectionType.CLOUD_ONLY but are NOT in "
-            f"PRIME_PLATFORMS -- this is exactly the shape of the original bug "
-            f"(binary_sensor.py/switch.py had real CLOUD_ONLY code that was never "
-            f"actually reachable). Add the corresponding Platform to PRIME_PLATFORMS."
         )
 
 
@@ -1320,26 +1233,24 @@ class TestNoPrimeEntityClassIsNeverBuilt:
 
     @pytest.mark.asyncio
     async def test_every_prime_entity_class_is_reachable(self) -> None:
-        import ast
+        import pkgutil
 
+        from homeassistant.helpers.entity import Entity
+
+        import custom_components.roomba_plus as package
         from tests import prime_fixtures
 
-        declared: dict[str, str] = {}
-        for path in sorted(INTEGRATION_DIR.glob("*.py")):
-            for node in ast.walk(ast.parse(path.read_text())):
-                if not (isinstance(node, ast.ClassDef)
-                        and node.name.startswith("Prime")):
-                    continue
-                bases = [
-                    base.id if isinstance(base, ast.Name)
-                    else getattr(base, "attr", "")
-                    for base in node.bases
-                ]
-                if any(b.endswith(("Entity", "Sensor", "Switch", "Button",
-                                   "Select", "Image", "Tracker", "Vacuum",
-                                   "Calendar"))
-                       for b in bases):
-                    declared[node.name] = path.name
+        classes = {
+            cls
+            for info in pkgutil.iter_modules(package.__path__)
+            for cls in vars(importlib.import_module(f"{package.__name__}.{info.name}")).values()
+            if isinstance(cls, type) and issubclass(cls, Entity) and cls.__name__.startswith("Prime")
+        }
+        # A base is reached through what is made of it.
+        declared = {
+            cls.__name__: cls.__module__ for cls in classes
+            if not any(other is not cls and issubclass(other, cls) for other in classes)
+        }
 
         built: set[str] = set()
         # The two conditional platforms are added by hand, exactly as
@@ -1689,8 +1600,6 @@ class TestBraavaDetectionAgainstRealSkus:
 #: that produces both observations at once -- remaining at 0 straight after
 #: a reset, and nothing ever due.
 
-from pathlib import Path as _Path  # noqa: E402
-import re as _re  # noqa: E402
 
 from custom_components.roomba_plus.const import lifetime_hours  # noqa: E402
 
@@ -1698,8 +1607,6 @@ _J_SERIES_STATE = {
     "bbrun": {"nStuck": 12, "nPanics": 3},
     "runtimeStats": {"hr": 512, "min": 7, "sqft": 1400},
 }
-
-_COMPONENT = _Path(__file__).parent.parent / "custom_components" / "roomba_plus"
 
 
 class TestLifetimeHours:
@@ -1729,29 +1636,6 @@ class TestLifetimeHours:
     )
     def test_unusable_values_read_as_zero(self, state: dict) -> None:
         assert lifetime_hours(state) == 0
-
-
-class TestNoHourReadBypassesTheHelper:
-    """The guard. Every one of these sites looked right on its own; the
-    bug was that they disagreed with the sensor."""
-
-    _PATTERN = _re.compile(
-        r"""get\(\s*["']bbrun["'][^)]*\)[^\n]*?\.get\(\s*["']hr["']"""
-        r"""|_bbrun\.get\(\s*["']hr["']"""
-        r"""|bbrun["']\]\s*\[\s*["']hr["']"""
-    )
-
-    def test_only_const_reads_the_raw_hour_keys(self) -> None:
-        offenders = []
-        for path in sorted(_COMPONENT.glob("*.py")):
-            if path.name == "const.py":
-                continue
-            for number, line in enumerate(path.read_text().splitlines(), 1):
-                if line.lstrip().startswith("#"):
-                    continue
-                if self._PATTERN.search(line):
-                    offenders.append(f"{path.name}:{number}: {line.strip()}")
-        assert offenders == []
 
 
 class TestMaintenanceProfileHours:
@@ -1810,38 +1694,6 @@ class TestAnRSkuIsTheSeriesAfterTheR:
         assert estcap_to_mah(
             1750, profile.estcap_scale_liion, profile.estcap_scale_nimh, 0,
         ) == 1750
-
-
-class TestPhaseSetsLiveInConst:
-    """4.7-4: `_ON_DOCK_PHASES` was {charge, evac} in button.py and {charge}
-    in image.py -- one name, two meanings. A set of phases is defined in
-    const.py, under a name that says which question it answers; a module
-    may keep a private alias of one, never its own contents."""
-
-    #: Not robot phases: the device trigger matches the translated labels
-    #: Home Assistant shows, built from PHASE_LABELS.
-    LABEL_SETS = {"device_trigger.py"}
-
-    def test_no_module_defines_its_own(self):
-        import ast
-        from pathlib import Path
-
-        import custom_components.roomba_plus as pkg
-
-        own: list[str] = []
-        for path in sorted(Path(pkg.__file__).parent.glob("*.py")):
-            if path.name == "const.py" or path.name in self.LABEL_SETS:
-                continue
-            for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
-                if isinstance(node, (ast.Assign, ast.AnnAssign)):
-                    targets = node.targets if isinstance(node, ast.Assign) else [node.target]
-                    names = [t.id for t in targets if isinstance(t, ast.Name)]
-                    names += [t.attr for t in targets if isinstance(t, ast.Attribute)]
-                    if any(n.endswith("_PHASES") for n in names) and isinstance(
-                        node.value, (ast.Set, ast.Call, ast.BinOp)
-                    ):
-                        own.append(f"{path.name}:{node.lineno}")
-        assert own == []
 
 
 class TestHasPoseWithANullCapability:

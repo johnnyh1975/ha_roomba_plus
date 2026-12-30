@@ -3487,6 +3487,9 @@ class TestGridAtMissionEnd:
         monkeypatch.setattr(img, "_anchored_mission_points", lambda pts, *_a, **_k: pts)
         m._handle_mission_end("charge")
         outline.recompute_sync.assert_called_once()
+        # Saved, not computed again: that would count the mission twice.
+        outline.async_save.assert_called_once()
+        outline.async_recompute.assert_not_called()
         seg.maybe_recompute.assert_not_called()
         seg.async_maybe_recompute.assert_not_called()
         assert any("_async_segment_rooms_after_mission" in s for s in scheduled)
