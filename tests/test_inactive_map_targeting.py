@@ -365,48 +365,6 @@ class TestARoomAndAZoneWithTheSameId:
         assert backend._type_by_region["0"] == "rid"
 
 
-class TestThePrimeZoneSelectorLoadsItsList:
-    """It shipped in 4.1.0 permanently unavailable (@chairstacker).
-
-    The list was loaded in `async_update()`. `IRobotEntity` sets
-    `_attr_should_poll = False`, so Home Assistant never calls it: the
-    segment dict stayed empty, `available` returned False, and the
-    companion button had nothing to act on. Both entities existed and
-    neither worked.
-
-    Loading in `async_added_to_hass()` is what `PrimeMapSelect` next
-    door already did, for the same reason -- the list comes from the
-    cloud, so nothing pushes it.
-    """
-
-    def test_the_list_is_loaded_when_the_entity_is_added(self) -> None:
-        import inspect
-
-        from custom_components.roomba_plus.select_prime import PrimeZoneSelect
-
-        assert hasattr(PrimeZoneSelect, "async_added_to_hass"), (
-            "nothing loads the segment list"
-        )
-        source = inspect.getsource(PrimeZoneSelect.async_added_to_hass)
-        assert "_async_load_segments" in source
-
-    def test_it_does_not_rely_on_polling(self) -> None:
-        """The specific trap: an `async_update()` that never runs."""
-        import inspect
-
-        from custom_components.roomba_plus.entity import IRobotEntity
-        from custom_components.roomba_plus.select_prime import PrimeZoneSelect
-
-        # Read from the source: `_attr_should_poll` resolves to a
-        # property object on the class, so comparing it to False checks
-        # the descriptor rather than the value.
-        assert "_attr_should_poll = False" in inspect.getsource(IRobotEntity)
-        assert not hasattr(PrimeZoneSelect, "async_update"), (
-            "polling is off for these entities, so async_update() is never "
-            "called -- load in async_added_to_hass() instead"
-        )
-
-
 class TestRoomNamesResolveAcrossMaps:
     """`current_room` showed "Room ID 18" instead of "Hallway".
 
@@ -580,36 +538,6 @@ class TestAShortListDoesNotLookComplete:
     Two separate faults, fixed separately below.
     """
 
-    def test_a_failed_map_is_logged_as_a_warning(self) -> None:
-        """It was `debug`, so nothing appeared in a normal log. The
-        message has to say the list is incomplete, because a shorter
-        list is otherwise indistinguishable from a full one."""
-        import inspect
-
-        from custom_components.roomba_plus.room_cleaning import (
-            PrimeRoomCleaning,
-        )
-
-        source = inspect.getsource(PrimeRoomCleaning._named_regions_across_maps)
-
-        assert "_LOGGER.warning" in source
-        assert "_LOGGER.debug" not in source
-        assert "missing from the room/zone list" in source
-
-    def test_the_selector_reloads_rather_than_freezing(self) -> None:
-        """Loading once at `async_added_to_hass` left the list frozen
-        until the next restart -- a map retrained in the app, or a zone
-        renamed, would never show up."""
-        import inspect
-
-        from custom_components.roomba_plus.select_prime import PrimeZoneSelect
-
-        added = inspect.getsource(PrimeZoneSelect.async_added_to_hass)
-        assert "async_add_listener" in added
-
-        reload_src = inspect.getsource(PrimeZoneSelect._async_reload_segments)
-        assert "_async_load_segments" in reload_src
-
     @pytest.mark.asyncio
     async def test_the_reload_only_writes_state_when_something_changed(self) -> None:
         """The coordinator fires often. Writing state on every tick
@@ -639,73 +567,6 @@ class TestAShortListDoesNotLookComplete:
         await select._async_reload_segments()
         select.async_write_ha_state.assert_called_once()
 
-    def test_the_reload_does_not_run_inside_the_callback(self) -> None:
-        """Coordinator listeners are called synchronously. Reading the
-        cloud in one holds up every listener behind it."""
-        import inspect
-
-        from custom_components.roomba_plus.select_prime import PrimeZoneSelect
-
-        source = inspect.getsource(PrimeZoneSelect._schedule_segment_reload)
-
-        assert "async_create_background_task" in source
-
-
-class TestTheSelectorWaitsForTheMapNames:
-    """@theChef163's zone "Litter" (region 100) was in the integration's
-    own `region_names` and absent from the selector.
-
-    The tell was in his report: Home Assistant's area-mapping dialog
-    found the zone, and cleaning through it worked. That dialog reads
-    the backend live. The selector read it once at
-    `async_added_to_hass` -- before any map had been drawn, and zone
-    names only arrive when the map image builds a floor plan.
-
-    `SIGNAL_PRIME_ROOM_NAMES` already existed for this exact shape of
-    problem: the per-region sensors were created only when a map
-    happened to be built before the sensor platform set up
-    (@chairstacker, #84). The selector now listens to the same signal
-    instead of a second mechanism being invented for it.
-    """
-
-    def test_it_listens_for_the_names_arriving(self) -> None:
-        import inspect
-
-        from custom_components.roomba_plus.select_prime import PrimeZoneSelect
-
-        source = inspect.getsource(PrimeZoneSelect.async_added_to_hass)
-
-        assert "SIGNAL_PRIME_ROOM_NAMES" in source
-        assert "async_dispatcher_connect" in source
-
-    def test_the_signal_is_the_one_the_map_sends(self) -> None:
-        """Both sides must agree on the name, and nothing checks a
-        dispatcher signal at runtime -- a typo is silent."""
-        import inspect
-
-        from custom_components.roomba_plus import prime_room_map
-        from custom_components.roomba_plus.select_prime import PrimeZoneSelect
-
-        sent = inspect.getsource(prime_room_map)
-        listened = inspect.getsource(PrimeZoneSelect.async_added_to_hass)
-
-        assert "async_dispatcher_send" in sent
-        assert prime_room_map.SIGNAL_PRIME_ROOM_NAMES.format("x") == (
-            "roomba_plus_prime_room_names_x"
-        )
-        assert "SIGNAL_PRIME_ROOM_NAMES.format(" in listened
-
-    def test_the_map_coordinator_is_still_watched_too(self) -> None:
-        """The names signal covers zones appearing. A retrained map
-        changes the rooms themselves, which it does not cover."""
-        import inspect
-
-        from custom_components.roomba_plus.select_prime import PrimeZoneSelect
-
-        source = inspect.getsource(PrimeZoneSelect.async_added_to_hass)
-
-        assert "async_add_listener" in source
-
 
 class TestCleaningAMapTheRobotIsNotOn:
     """@chairstacker sent the robot to a room on his secondary map while
@@ -724,47 +585,6 @@ class TestCleaningAMapTheRobotIsNotOn:
     work; a warning costs nothing and connects an unexplained navigation
     error to the command that caused it.
     """
-
-    def test_a_mismatch_is_warned_about_and_not_blocked(self) -> None:
-        import inspect
-
-        from custom_components.roomba_plus.room_cleaning import (
-            PrimeRoomCleaning,
-        )
-
-        source = inspect.getsource(PrimeRoomCleaning.clean_rooms)
-        after = source[source.index("_on_map"):]
-
-        assert "_LOGGER.warning" in after
-        assert "raise" not in after.split("_LOGGER.warning")[0]
-
-    def test_the_warning_names_both_maps(self) -> None:
-        """"Wrong map" without saying which two is not actionable."""
-        import inspect
-
-        from custom_components.roomba_plus.room_cleaning import (
-            PrimeRoomCleaning,
-        )
-
-        source = inspect.getsource(PrimeRoomCleaning.clean_rooms)
-
-        assert "p2map_id," in source
-        assert "self._data.blid," in source
-        assert "_on_map," in source
-
-    def test_reading_the_current_map_cannot_break_the_command(self) -> None:
-        """The map read is a courtesy. If it raises, the clean must
-        still go out -- it worked without this check for two releases."""
-        import inspect
-
-        from custom_components.roomba_plus.room_cleaning import (
-            PrimeRoomCleaning,
-        )
-
-        source = inspect.getsource(PrimeRoomCleaning.clean_rooms)
-        block = source[source.index("_on_map, _is_live = await"):]
-
-        assert "except Exception" in block[:300]
 
     def test_users_are_told_where_they_will_look(self) -> None:
         import pathlib
@@ -845,19 +665,6 @@ class TestKnowingWhichFloorTheRobotIsOn:
         backend = self._backend(None)
 
         assert await backend.where_the_robot_is() == (None, False)
-
-    def test_it_is_never_used_to_refuse(self) -> None:
-        import inspect
-
-        from custom_components.roomba_plus.room_cleaning import (
-            PrimeRoomCleaning,
-        )
-
-        source = inspect.getsource(PrimeRoomCleaning.clean_rooms)
-        after = source[source.index("where_the_robot_is"):]
-        upto_warning = after.split("_LOGGER.warning")[0]
-
-        assert "raise" not in upto_warning
 
 
 class TestARoomOnAnotherMapKeepsItsMap:

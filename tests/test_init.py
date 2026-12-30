@@ -751,6 +751,7 @@ class TestClassicSetupEndToEnd:
         entry.add_to_hass(hass)
         with pytest.raises(ConfigEntryNotReady, match="roombapy 2.x"):
             await init_mod.async_setup_entry(hass, entry)
+        repairs.async_check_core_roomba_conflict.assert_awaited_once_with(hass)
 
 
 class TestSmallModuleHelpers:
@@ -3603,6 +3604,22 @@ def _loaded(entry) -> bool:
 
 
 class TestRealLifecycleWithTwoRobots:
+
+    @pytest.mark.asyncio
+    async def test_a_classic_setup_looks_for_the_built_in_integration(
+        self, hass, monkeypatch, enable_custom_integrations,
+    ):
+        from homeassistant.helpers import issue_registry as ir
+
+        from custom_components.roomba_plus import repairs
+        from tests.replay import Replay
+
+        monkeypatch.setattr(repairs, "core_roomba_shares_our_library", lambda: False)
+        MockConfigEntry(domain="roomba", unique_id="FEDCBA9876543210").add_to_hass(hass)
+        robot = Replay(hass, monkeypatch)
+        await robot.setup(_CLASSIC_STATE)
+        assert ir.async_get(hass).async_get_issue(DOMAIN, "core_roomba_conflict")
+        await robot.unload()
 
     @pytest.mark.asyncio
     async def test_a_classic_reload_registers_each_callback_once(

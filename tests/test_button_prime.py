@@ -219,6 +219,22 @@ class TestLocateButton:
         )
 
 
+    @pytest.mark.asyncio
+    async def test_a_command_that_was_not_delivered_is_said(self, monkeypatch):
+        from homeassistant.exceptions import HomeAssistantError
+
+        from custom_components.roomba_plus.button_prime import PrimeLocateButton
+
+        entry = _entry()
+        entry.runtime_data.prime_robot.send_simple_command = AsyncMock(return_value=False)
+        dock = _dock_button(monkeypatch)
+        dock._config_entry = entry
+        for button in (PrimeLocateButton("BLID", entry), dock):
+            with pytest.raises(HomeAssistantError) as err:
+                await button.async_press()
+            assert err.value.translation_key == "command_not_delivered"
+
+
 class TestFavoritesAttributeAndService:
     """Three routes to the same favourites, each answering a case the
     others cannot.

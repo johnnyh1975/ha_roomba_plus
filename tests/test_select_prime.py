@@ -1632,10 +1632,24 @@ class TestZoneChoice:
     @pytest.mark.asyncio
     async def test_it_follows_room_name_changes_and_the_robot(self, monkeypatch):
         monkeypatch.setattr(IRobotEntity, "async_added_to_hass", AsyncMock())
-        monkeypatch.setattr(room_cleaning, "async_get_room_cleaning_backend", lambda *_a: None)
+        monkeypatch.setattr(room_cleaning, "async_get_room_cleaning_backend",
+                            lambda *_a: _backend(segments=SEGS))
         z = _zone()
         await z.async_added_to_hass()
+        assert sorted(z.options) == ["Hall", "Kitchen"], "read at the start: nothing polls it"
+        assert z.should_poll is False
+        coordinator = z._config_entry.runtime_data.prime_status_coordinator
+        coordinator.async_add_listener.assert_called_once_with(z._on_status_update)
         assert z.async_on_remove.call_count == 2, "the room-name signal and the status coordinator"
+
+    @pytest.mark.asyncio
+    async def test_a_reload_reads_the_list_again(self, monkeypatch):
+        monkeypatch.setattr(room_cleaning, "async_get_room_cleaning_backend",
+                            lambda *_a: _backend(segments=SEGS))
+        z = _zone({"Kitchen": "rid_m1/3"})
+        await z._async_reload_segments()
+        assert sorted(z.options) == ["Hall", "Kitchen"]
+        z.async_write_ha_state.assert_called_once()
 
     def test_attributes_name_the_floors(self):
         z = _zone({"Kitchen": "m1/3"}, selected="Kitchen")
