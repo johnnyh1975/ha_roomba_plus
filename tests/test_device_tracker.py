@@ -928,7 +928,6 @@ class TestRequestedPosition:
         entry.runtime_data.live_position.turn_rad = turn_rad
         entry.runtime_data.cloud_coordinator = MagicMock()
         entry.runtime_data.cloud_coordinator.umf_data = umf
-        entry.runtime_data.path_turn = None
         entry.runtime_data.umf_aligner = aligner
         entry.options = options or {}
         _set_state(roomba, phase="run", pose=None)

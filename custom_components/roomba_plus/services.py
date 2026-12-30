@@ -34,7 +34,6 @@ from homeassistant.helpers.storage import Store
 from homeassistant.loader import async_get_integration
 
 from .mission_record import MissionRecord
-from .robot_profile_store import RobotProfileStore
 from .command_record import record_command
 from .favorites import async_run_classic_favorite, async_run_favorite
 from .prime_commands import raise_if_not_delivered, start_verb
@@ -2066,7 +2065,7 @@ async def async_forget_old_battery(hass: HomeAssistant, config_entry: RoombaConf
     """
     data = loaded_data(config_entry)
     profile = data.robot_profile_store if data is not None else None
-    if isinstance(profile, RobotProfileStore):
+    if profile is not None:
         profile.forget_battery_readings()
         await profile.async_save(hass, config_entry.entry_id)
 

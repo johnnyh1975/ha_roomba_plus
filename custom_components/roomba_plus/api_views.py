@@ -492,8 +492,6 @@ class MissionHistoryView(RoombaPlusView):
                 else None
             )
             # v3.3.0 ROOM-SCHED foundation fix — derive rooms per record
-            if data.mission_store is None:
-                return self.json({"rooms": []})
             return self.json(data.mission_store.room_coverage_health(
                 dt_util.now().isoformat(), region_map=_region_map, umf_regions=_umf
             ))

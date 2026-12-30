@@ -36,7 +36,6 @@ from .mission_estimate import overhead_sec
 from .mission_result import rooms_left_out
 from .mission_rules import mission_command, mission_command_regions, mission_counts
 from .entity import IRobotEntity
-from .position_room import PositionRoomTracker
 from .prime_room_map import SIGNAL_PRIME_ROOM_NAMES
 from .models import RoombaConfigEntry, prime_names_for_history, prime_rooms_gone
 from .reported_state import roomba_reported_state
@@ -445,8 +444,6 @@ def remember_confident_estimates(config_entry: RoombaConfigEntry) -> int:
         return 0
 
     cache = profile.room_estimate_cache
-    if cache is None:
-        return 0
 
     stored = 0
     for region_id, candidates in by_region.items():
@@ -1118,7 +1115,7 @@ def _resolve_smart_tier_room_state(config_entry: RoombaConfigEntry) -> dict[str,
     _tracker = data.position_room
     _last_position = (
         _by_position
-        and isinstance(_tracker, PositionRoomTracker)
+        and _tracker is not None
         and _tracker.last_in_room is not None
         and _tracker.current == current_room
         and not _tracker.active()

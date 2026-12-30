@@ -849,8 +849,6 @@ def prime_rooms_gone(data: RoombaData) -> set[str]:
     clean of it is refused. A name a present region carries is not gone:
     a merged room often keeps one of the two names."""
     former = data.prime_former_room_names
-    if not isinstance(former, dict):
-        return set()
     present = data.prime_room_names or {}
     lost_ids = {str(rid).rsplit("/", 1)[-1] for rid in former} - set(present)
     return (

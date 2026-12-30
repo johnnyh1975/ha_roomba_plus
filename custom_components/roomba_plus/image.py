@@ -93,8 +93,6 @@ from .geometry_utils import pose_point_to_map_mm
 from .cloud_coordinator import stored_maps
 from .umf_aligner import umf_room_layout
 from .position_room import (
-    PathTurnLearner,
-    PositionRoomTracker,
     auto_position_turn,
     fixed_live_path_turn,
     in_room_by_turn,
@@ -109,7 +107,7 @@ from .room_layout import (
     layout_from_stores,
 )
 from .geometry_utils import label_point
-from .live_position import LivePositionStream, requested_position_mm
+from .live_position import requested_position_mm
 from .robot_on_map import vacuum_position
 from .room_cleaning import region_names_across_maps
 from .segment_anchoring import anchor_segment
@@ -428,18 +426,8 @@ def _compute_dock_correction(
 
 
 def _driven_door_ids(room_seg_store: RoomSegStore) -> set[str]:
-    """Ids of the doors a path went through (4.5.0); none from a store
-    without them."""
-    doors = room_seg_store.driven_doors
-    if not isinstance(doors, list):
-        return set()
-    return {str(getattr(d, "id", "")) for d in doors}
-
-
-def _missions_learned(grid_store: GridStore) -> int | None:
-    """GridStore.missions_learned, None from a stand-in without it."""
-    value = grid_store.missions_learned
-    return value if isinstance(value, int) and not isinstance(value, bool) else None
+    """Ids of the doors a path went through (4.5.0)."""
+    return {str(d.id) for d in room_seg_store.driven_doors}
 
 
 def _carried_back(dx: float, dy: float, picked_up: bool) -> bool:
@@ -971,19 +959,19 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
         # much of the test suite, and a mock would accept the listener.
         data = loaded_data(self._config_entry)
         live = data.live_position if data is not None else None
-        if isinstance(live, LivePositionStream):
+        if live is not None:
             on_remove(live.add_listener(self._handle_live_position))
         on_remove(self._cancel_dock_pose_timer)
         # THE MISSION'S START AND END FROM MISSIONFLOW (4.9-1, S2): the
         # rule the mission records use, not one of the map's own.
         data = loaded_data(self._config_entry)
         flow = data.mission_flow if data is not None else None
-        if isinstance(flow, MissionFlow):
+        if flow is not None:
             on_remove(flow.add_listener(self._on_mission_event))
         # Options saved without a reload (4.4.1).
         data = loaded_data(self._config_entry)
         blid = data.blid if data is not None else None
-        if isinstance(blid, str):
+        if blid is not None:
             on_remove(
                 async_dispatcher_connect(
                     self.hass, map_options_changed_signal(blid),
@@ -1007,7 +995,7 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
         # mission callback hears messages from before the platforms are
         # set up, so a restart in the middle of a mission can open it
         # while the map is still loading (review of 4.9-1).
-        if isinstance(flow, MissionFlow) and flow.in_mission and not self._had_cleaning_phase:
+        if flow is not None and flow.in_mission and not self._had_cleaning_phase:
             if self.vacuum is not None:
                 self.vacuum_state = roomba_reported_state(self.vacuum)
             if self._pending_checkpoint is not None:
@@ -1741,8 +1729,7 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
 
     def _mission_flow(self) -> MissionFlow | None:
         data = loaded_data(self._config_entry)
-        flow = data.mission_flow if data is not None else None
-        return flow if isinstance(flow, MissionFlow) else None
+        return data.mission_flow if data is not None else None
 
     def _ended_moments_ago(self) -> bool:
         """The map closed a mission within the replay window."""
@@ -2080,7 +2067,7 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
             else None
         )
         tracker = data.position_room if data is not None else None
-        if not isinstance(tracker, PositionRoomTracker):
+        if tracker is None:
             return
         # ONLY WHILE CLEANING: a drive to the dock, or a wait on it, is
         # no visit to the rooms it passes.
@@ -2110,10 +2097,10 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
         if tried is None:
             return False
         tracker = data.position_room if data is not None else None
-        if isinstance(tracker, PositionRoomTracker):
+        if tracker is not None:
             tracker.observe_turns(tried)
         learner = data.path_turn if data is not None else None
-        if not isinstance(learner, PathTurnLearner):
+        if learner is None:
             return False
         umf = self._cloud_umf()
         header = auto_position_turn(None, umf)[0]
@@ -2250,7 +2237,7 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
             self._renderer.requested_turn_rad = self._live_position_turn_rad
         data = loaded_data(self._config_entry)
         stream = data.live_position if data is not None else None
-        if isinstance(stream, LivePositionStream):
+        if stream is not None:
             stream.turn_rad = self._live_position_turn_rad
 
     @callback
@@ -2352,13 +2339,13 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
         turns = quarter_turns(options.get(CONF_MAP_ROTATION, DEFAULT_MAP_ROTATION))
         data = loaded_data(entry)
         grid = data.grid_store if data is not None else None
-        if isinstance(grid, GridStore) and grid.quarter_turns % 4 != turns % 4:
+        if grid is not None and grid.quarter_turns % 4 != turns % 4:
             grid.quarter_turns = turns
             # The coverage map draws from the grid and caches its picture.
             async_dispatcher_send(
                 self.hass, _SIGNAL_COVERAGE_UPDATED.format(entry.entry_id)
             )
-        if not isinstance(self._renderer, MapRenderer):
+        if self._renderer is None:
             return False
         return self._renderer.reconfigure(
             size_px=int(options.get(CONF_MAP_SIZE_PX, DEFAULT_MAP_SIZE_PX)),
@@ -2607,11 +2594,7 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
             self._mission_thetas.extend(thetas)
         end = len(self._mission_points)
         if end > start:
-            ranges = self._unverified_ranges
-            if not isinstance(ranges, list):
-                ranges = []
-                self._unverified_ranges = ranges
-            ranges.append([start, end])
+            self._unverified_ranges.append([start, end])
         _LOGGER.info(
             "Map: dock contact %.1f m from where the robot measured itself, "
             "with no pickup counted -- carried back, not drift; %d points "
@@ -2999,7 +2982,7 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
                             # not the robot's lifetime count: after the grid
                             # was emptied, that count let the first mission
                             # cut the areas.
-                            missions_seen=_missions_learned(_gdata.grid_store),
+                            missions_seen=_gdata.grid_store.missions_learned,
                             # Which doors a path went through (4.5.0).
                             paths=[*_recent_paths, *_learned_paths],
                             learned_paths=list(_learned_paths),
@@ -4008,7 +3991,7 @@ class RoombaRoomsImage(IRobotEntity, ImageEntity):
         # The robot's position for cards that draw it here (4.9.2): asked
         # for on a Smart Map robot, published by the others (on_message).
         live = data.live_position
-        if isinstance(live, LivePositionStream):
+        if live is not None:
             self.async_on_remove(live.add_listener(lambda _position: self._robot_moved()))
         self.async_on_remove(self._forget_position_write)
 

@@ -2054,8 +2054,6 @@ class PrimeScheduleCoordinator(DataUpdateCoordinator[list[tuple[str, list[Any]]]
             _LOGGER.debug("roomba_plus: could not refresh favourites", exc_info=True)
             return
         current = data.prime_favorites
-        if current is None:
-            return
         # IN PLACE, not reassigned. Entities were handed this exact list
         # object at setup; rebinding the attribute would leave every
         # button reading the old one.
@@ -2144,9 +2142,7 @@ def note_stream(data: RoombaData, stream: str) -> None:
     shadow stream went unseen -- and the rejections, on the irbt
     namespace, write nothing at all. Per stream, a quiet one shows.
     """
-    seen = data.prime_stream_seen
-    if isinstance(seen, dict):
-        seen[stream] = _time.time()
+    data.prime_stream_seen[stream] = _time.time()
 
 
 def prime_reported_state(data: RoombaData) -> dict[str, Any]:
@@ -2298,8 +2294,6 @@ def prime_region_names_from_command(data: RoombaData) -> dict[str, str]:
     """
     last = prime_last_command(data)
     former = data.prime_former_room_names
-    if not isinstance(former, dict):
-        former = {}
     names: dict[str, str] = {}
     for region in (last or {}).get("regions") or []:
         if not isinstance(region, dict):

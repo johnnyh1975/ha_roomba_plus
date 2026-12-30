@@ -395,7 +395,7 @@ def auto_position_turn(learner: Any, umf: Any) -> tuple[float, str | None]:
     from .cloud_coordinator import umf_position_turn
 
     header, source = umf_position_turn(umf)
-    if not isinstance(learner, PathTurnLearner):
+    if learner is None:
         return header, source
     learned = learner.learned(turn_map_key(umf, header))
     if learned is None or learned == nearest_turn_angle(header):

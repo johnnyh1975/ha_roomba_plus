@@ -19,10 +19,9 @@ from homeassistant.components.diagnostics import async_redact_data
 from homeassistant.core import HomeAssistant
 
 from . import travel_rooms
-from .live_position import LivePositionStream
 from .prime_coordinator import prime_reported_state as _state_from_shadows
 from .redaction import _MAC_PATTERN, _SECRET_SUBSTRINGS, _is_secret_key  # noqa: F401 - re-exported
-from .position_room import PathTurnLearner, PositionRoomTracker, auto_position_turn, turn_map_key
+from .position_room import auto_position_turn, turn_map_key
 from .structural_failures import diagnostic_info
 from .prime_parts import prime_part_role
 from .prime_favorites import _raw_favorite_is_for
@@ -38,7 +37,6 @@ from .const import (
     DEFAULT_WALL_THICKNESS_CM,
 )
 from .map_renderer import fallback_font_names
-from .battery_estimate import BatteryClock
 from .schedule_parser import schedule2_command
 from .room_layout import layout_diagnostics, polygon_walls
 from .withheld_features import withheld_features
@@ -915,7 +913,7 @@ def _position_chain(data: RoombaData, options: Any = None) -> dict[str, Any]:
         # whether the stream ran, how much arrived and why it stopped.
         # Counts and a status only -- no coordinates.
         "live_position": (
-            live.diagnostics() if isinstance(live, LivePositionStream) else None
+            live.diagnostics() if live is not None else None
         ),
         # HOW FAR THE IROBOT APP TURNED THE MAP (4.3.4, @frnchfrgg):
         # requested positions are turned back by this before they are
@@ -946,8 +944,7 @@ def _position_chain(data: RoombaData, options: Any = None) -> dict[str, Any]:
             data.path_turn.diagnostics(
                 turn_map_key(umf, umf_position_turn(umf)[0])
             )
-            if isinstance(data.path_turn, PathTurnLearner)
-            and (cc := (data.cloud_coordinator if data is not None else None)) is not None
+            if (cc := data.cloud_coordinator) is not None
             and isinstance(umf := cc.umf_data, dict)
             else None
         ),
@@ -1207,8 +1204,6 @@ def _battery_clock_summary(data: RoombaData) -> dict[str, Any] | None:
     battery_estimate.py): whether this robot reports on a clock, its
     charging rate, the last report and how old it is."""
     clock = data.battery_clock
-    if not isinstance(clock, BatteryClock):
-        return None
     now = _time_mod.time()
     return {
         "regular": clock.regular,
@@ -1274,7 +1269,7 @@ def _room_tracking_summary(data: RoombaData) -> dict[str, Any] | str:
         "rooms_from_positions": store.rooms_from_positions,
         "position_room": (
             tracker.diagnostics()
-            if isinstance(tracker := data.position_room, PositionRoomTracker)
+            if (tracker := data.position_room) is not None
             else None
         ),
         "learned_runs": _learned_runs(data.robot_profile_store),
@@ -1286,9 +1281,9 @@ def _learned_runs(profile: RobotProfileStore | None) -> dict[str, Any] | None:
     """The run log behind the learned room times (B10): how many runs,
     how many taken out, from how many missions, and whether the runs of
     earlier missions were worked out. Counts only."""
-    runs = profile.room_runs if profile is not None else None
-    if not isinstance(runs, list):
+    if profile is None:
         return None
+    runs = profile.room_runs
     return {
         "runs": len(runs),
         "excluded": sum(1 for r in runs if isinstance(r, dict) and r.get("excluded")),

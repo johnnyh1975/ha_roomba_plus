@@ -53,7 +53,6 @@ from roombapy_prime.models.mission_history import FaultScene
 
 from .parts_catalog import guide_url_for, help_url_for
 from .prime_parts import part_count_in_display_unit
-from .maintenance_model import MaintenanceItem
 from .prime_dirt import unfinished_missions
 from .sensor_helpers import gone_silent
 from .const import (
@@ -2037,7 +2036,7 @@ class PrimeConsumablePartSensor(IRobotEntity, SensorEntity):
         """The maintenance entry's figures for this part (4.5.0)."""
         tracker = self._config_entry.runtime_data.maintenance
         item = tracker.item_for_part(self._part_id) if tracker is not None else None
-        if not isinstance(item, MaintenanceItem):
+        if item is None:
             return {}
         attrs: dict[str, Any] = {
             "level": item.level,
@@ -2430,8 +2429,6 @@ class PrimeReadinessSensor(_PrimeCurrentStateSensorBase):
     def _record(self) -> None:
         """Keep each change of the code for the diagnostics (4.3.2)."""
         log = self._config_entry.runtime_data.readiness_observations
-        if log is None:
-            return
         seen = readiness_observation(
             self._current_state, dt_util.utcnow().isoformat(timespec="seconds")
         )

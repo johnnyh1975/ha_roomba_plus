@@ -1558,7 +1558,7 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X174', 'a start MissionFlow decided before the map subscribed is lost (review of 4.9-1, S1)',
         'image.py',
-        '        if isinstance(flow, MissionFlow) and flow.in_mission and not self._had_cleaning_phase:\n',
+        '        if flow is not None and flow.in_mission and not self._had_cleaning_phase:\n',
         '        if False:\n',
         ('tests/test_image.py',),
     ),

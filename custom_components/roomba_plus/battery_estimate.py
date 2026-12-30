@@ -196,8 +196,5 @@ class BatteryClock:
 def estimated_level(data: RoombaData, now: float, drain_per_min: float | None) -> int | None:
     """The carried-forward level of this robot, whole percent; None
     without a report."""
-    clock = data.battery_clock
-    if not isinstance(clock, BatteryClock):
-        return None
-    value = clock.estimate(now, drain_per_min)
+    value = data.battery_clock.estimate(now, drain_per_min)
     return round(value) if value is not None else None

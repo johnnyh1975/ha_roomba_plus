@@ -1074,6 +1074,7 @@ class TestMissionCompleteCallback:
         hass = hass_mock()
         hass.loop = self._new_loop()
         entry = entry_mock(schedule_on=hass)
+        entry.runtime_data.mission_store = MagicMock()
         entry.runtime_data.mission_store.latest.return_value = record_of(latest_record)
         # The timeline is what a Smart Map robot waits for.
         from custom_components.roomba_plus.models import MapCapability
@@ -1549,6 +1550,7 @@ class TestMissionCompleteCallback:
         hass = hass_mock()
         hass.loop = self._new_loop()
         entry = entry_mock(schedule_on=hass)
+        entry.runtime_data.mission_store = MagicMock()
         entry.runtime_data.mission_store.latest.side_effect = lambda: state["latest"]
         from custom_components.roomba_plus.models import MapCapability
         entry.runtime_data.map_capability = MapCapability.SMART
@@ -1601,6 +1603,7 @@ class TestMissionCompleteCallback:
         hass = hass_mock()
         hass.loop = self._new_loop()
         entry = entry_mock(schedule_on=hass)
+        entry.runtime_data.mission_store = MagicMock()
         entry.runtime_data.mission_store.latest.side_effect = lambda: state["latest"]
         from custom_components.roomba_plus.models import MapCapability
         entry.runtime_data.map_capability = MapCapability.SMART
@@ -2611,6 +2614,7 @@ class TestMergedTopLevelHelper:
     def test_uses_message_value_when_present(self):
         from custom_components.roomba_plus.callbacks import _merged_top_level
         entry = self._entry()
+        entry.runtime_data.roomba = classic_client()
         entry.runtime_data.roomba.master_state = {
             "state": {"reported": {"bbrun": {"nStuck": 99}}}
         }
@@ -2627,6 +2631,7 @@ class TestMergedTopLevelHelper:
     def test_empty_dict_when_absent_everywhere(self):
         from custom_components.roomba_plus.callbacks import _merged_top_level
         entry = self._entry()
+        entry.runtime_data.roomba = classic_client()
         entry.runtime_data.roomba.master_state = {}
         assert _merged_top_level(entry, {}, "bbrun") == {}
 
@@ -2715,6 +2720,7 @@ class TestCaptureZoneNamesSurvivesPartialStartMessage:
         entry = entry_mock()
         entry.runtime_data.room_seg_store = None
         entry.runtime_data.map_capability = MapCapability.SMART
+        entry.runtime_data.cloud_coordinator = MagicMock()
         entry.runtime_data.cloud_coordinator.regions = [
             {"id": "1", "name": "Kitchen"},
             {"id": "2", "name": "Hallway"},
@@ -2735,7 +2741,9 @@ class TestCaptureZoneNamesSurvivesPartialStartMessage:
         entry = entry_mock()
         entry.runtime_data.room_seg_store = None
         entry.runtime_data.map_capability = MapCapability.SMART
+        entry.runtime_data.cloud_coordinator = MagicMock()
         entry.runtime_data.cloud_coordinator.regions = [{"id": "1", "name": "Kitchen"}]
+        entry.runtime_data.roomba = classic_client()
         entry.runtime_data.roomba.master_state = {
             "state": {"reported": {"lastCommand": {"regions": [{"region_id": "999"}]}}}
         }
@@ -2756,7 +2764,7 @@ class TestCaptureZoneNamesSurvivesPartialStartMessage:
         entry.runtime_data.room_seg_store = None
         entry.runtime_data.map_capability = MapCapability.SMART
         entry.runtime_data.mission_command = None
-        cc = entry.runtime_data.cloud_coordinator
+        cc = entry.runtime_data.cloud_coordinator = MagicMock()
         cc.active_pmap_id = "MAP_A"
         cc.region_names_by_type = {
             "MAP_A": {"rid": {"21": "Kitchen", "1": "Primary Bathroom"}, "zid": {"21": "Couch"}},
@@ -6401,6 +6409,7 @@ class TestAButtonStartNamesNoZones:
         entry = entry_mock()
         entry.runtime_data.room_seg_store = None
         entry.runtime_data.map_capability = MapCapability.SMART
+        entry.runtime_data.cloud_coordinator = MagicMock()
         entry.runtime_data.cloud_coordinator.regions = [{"id": "21", "name": "Couch"}]
         _set_master_state(
             entry,
@@ -6565,6 +6574,7 @@ class TestTheMissionsOwnCommandIsHeld:
         entry = entry_mock()
         entry.runtime_data.room_seg_store = None
         entry.runtime_data.map_capability = MapCapability.SMART
+        entry.runtime_data.cloud_coordinator = MagicMock()
         entry.runtime_data.cloud_coordinator.regions = [{"id": "21", "name": "Foyer"}]
         entry.runtime_data.mission_command = dict(self._START)
         _set_master_state(entry, lastCommand={"command": "skip", "initiator": "localApp"})
@@ -6629,17 +6639,6 @@ class TestWhichCommandAStartingMissionFound:
         nxt = entry.runtime_data.mission_start_commands[-1]["next_command"]
         assert (nxt["command"], nxt["initiator"], nxt["regions"]) == ("clean", "manual", 0)
         assert isinstance(nxt["seconds_after_start"], int)
-
-    def test_nothing_is_kept_without_the_store(self):
-        from custom_components.roomba_plus.callbacks import (
-            _note_mission_start_command,
-            _note_next_command,
-        )
-
-        entry = entry_mock()
-        entry.runtime_data.mission_start_commands = None
-        _note_mission_start_command(entry, {}, "rooms")
-        _note_next_command(entry, {"command": "clean"})
 
 
 class TestRoomFromThePosition:
@@ -8109,6 +8108,8 @@ class TestAStartLeavesNothingOfTheMissionBefore:
         entry.runtime_data.mission_store = MagicMock()
         entry.runtime_data.prime_status_coordinator = None
         entry.runtime_data.mission_timer_store = MissionTimerStore()
+        entry.runtime_data.presence_manager = MagicMock()
+        entry.runtime_data.robot_profile_store = MagicMock()
         ms = MissionState()
         for field in dataclasses.fields(ms):
             stale = {bool: True, int: 7, float: 7.0, str: "x", list: ["Old room"]}

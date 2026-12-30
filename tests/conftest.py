@@ -450,6 +450,8 @@ def entry_mock(schedule_on: object = None, **attrs: object) -> "MagicMock":
     import asyncio
     from unittest.mock import MagicMock
 
+    from tests.runtime_data import runtime_data
+
     mock = MagicMock()
 
     def _close_coroutines(*args: object, **kwargs: object) -> MagicMock:
@@ -478,6 +480,7 @@ def entry_mock(schedule_on: object = None, **attrs: object) -> "MagicMock":
     _handler = _schedule if schedule_on is not None else _close_coroutines
     mock.async_create_background_task = MagicMock(side_effect=_handler)
     mock.async_create_task = MagicMock(side_effect=_handler)
+    mock.runtime_data = runtime_data()
     for name, value in attrs.items():
         setattr(mock, name, value)
     return mock

@@ -12,6 +12,7 @@ the only test in the library used `{"minutes": 30}`, invented; the real
 key is `estimate` with the unit beside it.
 """
 
+from unittest.mock import MagicMock
 from tests.config_entries import make_entry
 from types import SimpleNamespace
 
@@ -166,6 +167,7 @@ class TestTheRobotOverridesTheEstimate:
 
         cal = object.__new__(PrimeScheduleCalendar)
         entry = entry_mock()
+        entry.runtime_data.prime_status_coordinator = MagicMock()
         entry.runtime_data.prime_status_coordinator.data = {
             "ro-currentstate": {"cleanMissionStatus": {"phase": phase}}
         }

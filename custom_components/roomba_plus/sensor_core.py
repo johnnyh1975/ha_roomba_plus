@@ -35,7 +35,6 @@ import datetime as dt_stdlib
 from homeassistant.util import dt as dt_util
 
 from .parts_catalog import guide_url_for, help_url_for
-from .maintenance_model import MaintenanceItem
 from . import capabilities
 from .mission_record import FINISHED_RESULTS
 from .const import (
@@ -210,7 +209,7 @@ def _maintenance_item_attributes(e: IRobotEntity, role: str | None) -> dict[str,
     state = getattr(e, "vacuum_state", None) or {}
     part = "pad" if role == "main_brush" and capabilities.of_state(state).is_braava else role
     item = tracker.item_for_part(part)
-    if not isinstance(item, MaintenanceItem):
+    if item is None:
         return {}
     attrs: dict[str, Any] = {
         "level": item.level,

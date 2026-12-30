@@ -155,9 +155,6 @@ def keep_prime(data: RoombaData, number: Any, fields: dict[str, Any]) -> None:
     if number is None:
         return
     done = data.prime_mission_end_figures
-    if not isinstance(done, dict):
-        done = {}
-        data.prime_mission_end_figures = done
     done[str(number)] = dict(fields)
     while len(done) > _PRIME_DONE_KEEP:
         done.pop(next(iter(done)))

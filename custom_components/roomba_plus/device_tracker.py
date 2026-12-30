@@ -55,7 +55,6 @@ from .const import (
     POSE_POINT_CM_TO_MM,
 )
 from .geometry_utils import pose_point_to_map_mm
-from .live_position import LivePositionStream
 from .robot_on_map import robot_on_map
 from .entity import IRobotEntity
 from .structural_failures import record_failure, record_success
@@ -380,7 +379,7 @@ class RoombaDeviceTracker(IRobotEntity, TrackerEntity):
         # A CLASSIC ROBOT THAT PUBLISHES NO POSITION (4.3): written on
         # each requested one, as a 900-series' tracker is on each pose.
         live = self._config_entry.runtime_data.live_position
-        if isinstance(live, LivePositionStream):
+        if live is not None:
             self.async_on_remove(
                 live.add_listener(lambda _position: self.async_write_ha_state())
             )
@@ -673,7 +672,7 @@ class RoombaDeviceTracker(IRobotEntity, TrackerEntity):
         live = data.live_position
         if (
             "x_mm" not in attrs
-            and isinstance(live, LivePositionStream)
+            and live is not None
             and live.latest is not None
         ):
             attrs["x_mm"] = round(live.latest.x * 1000.0)

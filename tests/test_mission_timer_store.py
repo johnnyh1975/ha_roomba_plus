@@ -2919,6 +2919,7 @@ class TestPeriodicStuckMissionRecheck:
         roomba_reported_state(), let alone crash."""
         mts = _make_mts_v280_inter_room_recharge()
         entry = _make_entry(mts)
+        entry.runtime_data.roomba_reported_state = MagicMock()
         hass = MagicMock()
 
         cb = make_mission_callback(hass, entry)
@@ -3020,9 +3021,6 @@ class TestPeriodicStuckMissionRecheck:
         mts.total_estimated_sec = 200.0
         entry = _make_entry(mts)
         entry.runtime_data.last_mqtt_message_ts = 12345.0
-        # Derived on RoombaData: a MagicMock would answer with a
-        # MagicMock, not a number.
-        entry.runtime_data.silence_reference_ts = 12345.0
         hass = MagicMock()
 
         def _close_coro(*args, **kwargs):
@@ -3067,9 +3065,6 @@ class TestPeriodicStuckMissionRecheck:
             # NOT re-stamp this, even though _time_mod.time() would return
             # the same 99999.0 if it were (wrongly) called.
             entry.runtime_data.last_mqtt_message_ts = 12345.0
-            # Derived on RoombaData: a MagicMock would answer with a
-            # MagicMock, not a number.
-            entry.runtime_data.silence_reference_ts = 12345.0
             entry.runtime_data.roomba_reported_state = MagicMock(
                 return_value=_msg_v280_inter_room_recharge("run", cycle="clean")
                 ["state"]["reported"]
@@ -3085,6 +3080,7 @@ class TestPeriodicStuckMissionRecheck:
         be a harmless no-op (had_cleaning_phase is now False)."""
         mts = _make_mts_v280_inter_room_recharge()
         entry = _make_entry(mts)
+        entry.runtime_data.roomba_reported_state = MagicMock()
         hass = MagicMock()
 
         cb = make_mission_callback(hass, entry)

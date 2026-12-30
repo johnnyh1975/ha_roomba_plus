@@ -160,7 +160,6 @@ from .map_renderer import (
 from .migrations import async_migrate_entry  # noqa: F401 -- re-exported for HA's own lookup
 from .structural_failures import record_failure, record_success
 from .live_position import LivePositionStream
-from .position_room import PathTurnLearner
 from .models import ConnectionType, MapCapability, RoombaConfigEntry, RoombaData
 from .services import async_register_services
 from .setup_hints import (
@@ -1367,11 +1366,10 @@ async def _phase_finalize(ctx: _SetupContext) -> None:
     config_entry.runtime_data.loaded_platforms = list(platforms)
     await async_setup_care_guides(hass)
     await _async_setup_map_fonts(hass)
-    _path_turn = config_entry.runtime_data.path_turn
-    if _live_position is not None and isinstance(_path_turn, PathTurnLearner):
+    if _live_position is not None:
         # The turns this robot's path showed per map (4.5.0b3), before
         # the map entity draws the first requested position.
-        await _path_turn.async_load(hass, config_entry.entry_id)
+        await config_entry.runtime_data.path_turn.async_load(hass, config_entry.entry_id)
     _attach_maintenance(hass, config_entry)
     # ONE MISSIONFLOW PER ENTRY (4.9-1), made before anything listens to
     # it: the map subscribes while its platform is set up, the cloud
@@ -2737,12 +2735,10 @@ async def async_unload_entry(
         # Classic has done this since v3.3.0, found in its own bug hunt.
         # The Prime path was written later and did not inherit it: the
         # short CLOUD_ONLY branch returns before that code is reached.
-        path_turn = config_entry.runtime_data.path_turn
-        if isinstance(path_turn, PathTurnLearner):
-            try:
-                await path_turn.async_flush()
-            except Exception:  # noqa: BLE001 — unload must never fail on this
-                _LOGGER.debug("Path turn unload flush failed", exc_info=True)
+        try:
+            await config_entry.runtime_data.path_turn.async_flush()
+        except Exception:  # noqa: BLE001 — unload must never fail on this
+            _LOGGER.debug("Path turn unload flush failed", exc_info=True)
         mts = config_entry.runtime_data.mission_timer_store
         if mts is not None:
             try:
@@ -2798,12 +2794,10 @@ async def async_unload_entry(
                 await mts.async_save(hass, config_entry.entry_id)
             except Exception:  # noqa: BLE001 — unload must never fail on this
                 _LOGGER.debug("MTS unload flush failed", exc_info=True)
-        path_turn = config_entry.runtime_data.path_turn
-        if isinstance(path_turn, PathTurnLearner):
-            try:
-                await path_turn.async_flush()
-            except Exception:  # noqa: BLE001 — unload must never fail on this
-                _LOGGER.debug("Path turn unload flush failed", exc_info=True)
+        try:
+            await config_entry.runtime_data.path_turn.async_flush()
+        except Exception:  # noqa: BLE001 — unload must never fail on this
+            _LOGGER.debug("Path turn unload flush failed", exc_info=True)
 
         # `roomba` IS SET FROM HERE DOWN. The CLOUD_ONLY branch above
         # returns before reaching this code, so a Prime entry -- which
@@ -2930,7 +2924,7 @@ async def _async_reload_on_options_change(
     # nothing else tells them before the robot's next message.
     data = loaded_data(config_entry)
     blid = data.blid if data is not None else None
-    if isinstance(blid, str):
+    if blid is not None:
         async_dispatcher_send(hass, maintenance_changed_signal(blid))
         # The cleaning map (4.4.1): rotation, size and scale move it and
         # the coverage grid, "Turn of the live path" turns a path already
