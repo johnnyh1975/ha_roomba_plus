@@ -33,7 +33,7 @@ class TestAFinishedMissionReadsOneHundred:
             RoombaMissionProgress,
         )
 
-        sensor = object.__new__(RoombaMissionProgress)
+        sensor = built(RoombaMissionProgress)
         sensor._last_progress = last
         sensor._last_mission_id = "m1"
         entry = MagicMock()
@@ -79,6 +79,7 @@ class TestAFinishedMissionReadsOneHundred:
 
 from unittest.mock import MagicMock, patch  # noqa: E402
 from custom_components.roomba_plus.room_dirt import RoomDirt
+from tests.entities import built
 from tests.mission_records import archive_of, archived, cloud_missions, cloud_with_maps, record_of
 
 from tests.conftest import robot_mock  # noqa: E402
@@ -1781,7 +1782,7 @@ def _entry(*, cloud=True, reported=None, estimates=None, mts=None, rps=None, pla
 
 
 def _progress(entry, *, last=None, last_mission=None):
-    s = sr.RoombaMissionProgress.__new__(sr.RoombaMissionProgress)
+    s = built(sr.RoombaMissionProgress)
     s._config_entry = entry
     s._last_progress = last
     s._last_mission_id = last_mission
@@ -1808,7 +1809,7 @@ ROOM_CLASSES = _room_classes()
 
 
 def _bare(cls, *, cloud=None):
-    e = cls.__new__(cls)
+    e = built(cls)
     e._config_entry = MagicMock()
     e._config_entry.options = {}
     e._entry = e._config_entry          # some classes use the shorter name

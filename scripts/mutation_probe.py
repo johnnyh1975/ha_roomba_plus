@@ -473,8 +473,8 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         "X19", "the 900-series rooms map works its layout out on the event loop again (review 4.8, C9)",
         "image.py",
-        '        local = getattr(self, "_local_attrs", None)\n        if local is not None and not self._cloud_aligned():\n',
-        '        self._refresh_local_attributes()\n        local = getattr(self, "_local_attrs", None)\n        if local is not None and not self._cloud_aligned():\n',
+        '        local = self._local_attrs\n        if local is not None and not self._cloud_aligned():\n',
+        '        self._refresh_local_attributes()\n        local = self._local_attrs\n        if local is not None and not self._cloud_aligned():\n',
         ("tests/test_image.py",),
     ),
     Mutation(
@@ -1544,7 +1544,7 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X172', 'a resumed mission MissionFlow never opened stays open on the map (review of 4.9-1, B1)',
         'image.py',
-        '        if not getattr(self, "_resumed_outside_flow", False):\n            return\n',
+        '        if not self._resumed_outside_flow:\n            return\n',
         '        if True:\n            return\n',
         ('tests/test_image.py',),
     ),

@@ -28,6 +28,10 @@ has a `planned_rooms`. Some of these names exist elsewhere too (`data`
 of a config entry, `mission_id` of a Prime report); such a read is in
 `KNOWN_FIELDS` like any other.
 
+AN OBJECT READS ITS OWN ATTRIBUTES DIRECTLY TOO. `getattr(self, "x", ...)`
+is refused everywhere: set the attribute in the constructor. A name built
+from a table (`f"{slot}_reset_hr"`) is fine.
+
 A RATCHET. `KNOWN` and `KNOWN_FIELDS` hold the reads left. In `KNOWN` the
 field's name comes from a table. A module may only go down.
 """
@@ -136,11 +140,30 @@ def field_reads(path: Path, fields: set[str]) -> list[int]:
     )
 
 
+def self_reads(path: Path) -> list[int]:
+    """Line numbers of `getattr(self, "<name>", ...)`."""
+    return sorted(
+        node.lineno
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8")))
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Name)
+        and node.func.id == "getattr"
+        and len(node.args) >= 2
+        and isinstance(node.args[0], ast.Name)
+        and node.args[0].id == "self"
+        and isinstance(node.args[1], ast.Constant)
+    )
+
+
 def problems(package: Path) -> list[str]:
     found: list[str] = []
     modules = {path.name: path for path in package.glob("*.py")}
     fields = own_fields(package)
     for name, path in sorted(modules.items()):
+        found.extend(
+            f"{name}:{line}: getattr(self, ...); set it in the constructor and read it directly"
+            for line in self_reads(path)
+        )
         for table, known, lines in (
             ("KNOWN", KNOWN, guarded_reads(path)),
             ("KNOWN_FIELDS", KNOWN_FIELDS, field_reads(path, fields)),

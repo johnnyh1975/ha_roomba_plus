@@ -1330,11 +1330,11 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
 
         # Some lightweight callers (including HA's entity test helpers)
         # construct the image without running async_added_to_hass().
-        saved_bundle = getattr(self, "_stored_live_bundle", None)
+        saved_bundle = self._stored_live_bundle
         if (
-            getattr(self, "_show_live_overlay", True)
+            self._show_live_overlay
             and
-            getattr(self, "_live_bundle", None) is None
+            self._live_bundle is None
             and isinstance(saved_bundle, dict)
             and saved_bundle.get("map_id") == p2map_id
             and isinstance(saved_bundle.get("bundle"), dict)
@@ -1539,7 +1539,7 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
         # which is why its map is complete before the first mission.
         rings = [
             *self._polygons.values(),
-            *getattr(self, "_zone_polygons", {}).values(),
+            *self._zone_polygons.values(),
             *getattr(self._floor_plan, "floor_plan", ()),
             *self._floor_plan.carpet,
             *self._floor_plan.borders,
@@ -1560,8 +1560,8 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
         draw = ImageDraw.Draw(img)
 
         to_px = self._renderer._mm_to_px_fit  # noqa: SLF001
-        show_live = getattr(self, "_show_live_overlay", True)
-        show_room_fills = getattr(self, "_include_live", True)
+        show_live = self._show_live_overlay
+        show_room_fills = self._include_live
         live_bundle = self._live_bundle or {} if show_live else {}
         # A known manifest mismatch rules out coverage and trajectories as
         # well as live positions. Older bundles may not have a manifest.
@@ -1654,7 +1654,7 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
         # room fill.
         # getattr: tests build this entity without __init__, and a
         # missing attribute must not take the whole render down.
-        for ring in getattr(self, "_zone_polygons", {}).values():
+        for ring in self._zone_polygons.values():
             points = [to_px(x, y) for x, y in ring]
             if len(points) >= 2:
                 draw.line(points + [points[0]], fill=(120, 190, 255), width=2)
@@ -2026,7 +2026,7 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
             # of the room label it overlaps.
             _labelled = [
                 (self._polygons, (230, 230, 230)),
-                (getattr(self, "_zone_polygons", None) or {}, (150, 195, 230)),
+                (self._zone_polygons or {}, (150, 195, 230)),
             ]
             for _rings, _colour in _labelled:
                 for room_id, ring in _rings.items():
@@ -2073,7 +2073,7 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
         map change is picked up without a subscription.
         """
         await self._async_refresh_if_map_changed()
-        if getattr(self, "_show_live_overlay", True) and self._live_dirty and self._polygons:
+        if self._show_live_overlay and self._live_dirty and self._polygons:
             # Keep any invalidation raised while the executor is rendering.
             self._live_dirty = False
             try:
@@ -2276,7 +2276,7 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
     def _closed_with_fresh_bundle(self) -> bool:
         """A restored bundle cannot replace a live trail from this process."""
         data = self._config_entry.runtime_data
-        received = getattr(self, "_live_bundle_received_at", None)
+        received = self._live_bundle_received_at
         started = data.prime_trail_started_at
         if (
             received is None or started is None or received <= started
@@ -2289,7 +2289,7 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
 
     def _bundle_just_became_preferred(self) -> bool:
         preferred = self._closed_with_fresh_bundle()
-        changed = preferred and not getattr(self, "_prefer_closed_bundle", False)
+        changed = preferred and not self._prefer_closed_bundle
         self._prefer_closed_bundle = preferred
         return changed
 
@@ -2317,8 +2317,8 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
         """
         self._live_bundle = bundle
         self._live_bundle_received_at = _time_mod.monotonic()
-        live_bundle_store = getattr(self, "_live_bundle_store", None)
-        current_map_id = getattr(self, "_current_map_id", None)
+        live_bundle_store = self._live_bundle_store
+        current_map_id = self._current_map_id
         if live_bundle_store is not None and current_map_id is not None:
             live_bundle_store.async_delay_save(
                 self._live_bundle_save_payload,
@@ -2334,8 +2334,8 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
         writes and cancels the pending timer.
         """
         await super().async_will_remove_from_hass()
-        store = getattr(self, "_live_bundle_store", None)
-        if store is not None and getattr(self, "_current_map_id", None) is not None:
+        store = self._live_bundle_store
+        if store is not None and self._current_map_id is not None:
             try:
                 await store.async_save(self._live_bundle_save_payload())
             except Exception:  # noqa: BLE001 -- removal must never fail on this
@@ -2345,7 +2345,7 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
         """Persist only the rendered live layers for the current map."""
         bundle = self._live_bundle if isinstance(self._live_bundle, dict) else {}
         return {
-            "map_id": getattr(self, "_current_map_id", None),
+            "map_id": self._current_map_id,
             "bundle": {
                 layer: bundle[layer]
                 for layer in _LIVE_BUNDLE_LAYERS
@@ -2356,7 +2356,7 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
     @callback
     def _on_live_position(self) -> None:
         """Marks the Rooms Map dirty when a live position arrives."""
-        if getattr(self, "_prefer_closed_bundle", False):
+        if self._prefer_closed_bundle:
             self._prefer_closed_bundle = self._closed_with_fresh_bundle()
         self._mark_live_dirty()
 
@@ -2366,7 +2366,7 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
         self._live_dirty = True
         now = _time_mod.monotonic()
         if (
-            force or now - getattr(self, "_last_live_state_write", 0.0)
+            force or now - self._last_live_state_write
             >= _LIVE_MAP_STATE_UPDATE_INTERVAL
         ):
             self._last_live_state_write = now

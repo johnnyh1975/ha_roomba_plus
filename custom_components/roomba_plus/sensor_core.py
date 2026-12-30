@@ -2196,7 +2196,7 @@ class RoombaSensor(IRobotEntity, RestoreSensor):
                     role, self._config_entry.options
                 )
                 months = replacement_guidance_months(
-                    (getattr(self, "vacuum_state", None) or {}).get("sku"), role
+                    (self.vacuum_state or {}).get("sku"), role
                 )
                 if months is not None:
                     attrs["replace_every_months"] = list(months)
@@ -2206,7 +2206,7 @@ class RoombaSensor(IRobotEntity, RestoreSensor):
         if key == "last_error_code":
             code = self.native_value
             if code is not None:
-                state = getattr(self, "vacuum_state", None) or {}
+                state = self.vacuum_state or {}
                 # A Prime robot's code is read in the Prime app's table
                 # (review before 4.8.0, F6): this sensor is on both.
                 prime = getattr(

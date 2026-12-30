@@ -1550,10 +1550,10 @@ class PrimeErrorSensor(_PrimeCurrentStateSensorBase):
         # block below needs it too, and that one fires on a readiness
         # refusal where `error` is 0.
         language = (
-            getattr(getattr(self, "hass", None), "config", None)
+            getattr(self.hass, "config", None)
             and self.hass.config.language
         ) or "en"
-        robot_name = getattr(getattr(self, "_config_entry", None), "title", None)
+        robot_name = getattr(self._config_entry, "title", None)
         if status.error:
             entry = get_localized_error_entry(
                 int(status.error), language, prime=True, robot_name=robot_name
@@ -1569,7 +1569,7 @@ class PrimeErrorSensor(_PrimeCurrentStateSensorBase):
             if entry.get("source"):
                 attrs["error_text_source"] = entry["source"]
             help_url = help_url_for(
-                loaded_data(getattr(self, "_config_entry", None)),
+                loaded_data(self._config_entry),
                 int(status.error),
                 prime=True,
             )
@@ -2091,6 +2091,10 @@ class PrimePhaseSensor(_PrimeCurrentStateSensorBase):
     def __init__(self, blid: str, config_entry: RoombaConfigEntry) -> None:
         super().__init__(blid, config_entry)
         self._attr_unique_id = f"{self.robot_unique_id}_prime_phase"
+        self._last_battery: float | None = None
+        self._last_phase: str | None = None
+        #: When the running phase began, by `time.monotonic()`.
+        self._run_since: float | None = None
 
     #: How long a `run` must have been running before a rising battery
     #: may read as `stale`. Ten minutes is noise against the 61-hour
@@ -2109,7 +2113,7 @@ class PrimePhaseSensor(_PrimeCurrentStateSensorBase):
         level = getattr(state, "bat_pct", None) if state else None
         if not isinstance(level, (int, float)):
             return False
-        previous = getattr(self, "_last_battery", None)
+        previous = self._last_battery
         self._last_battery = level
         return isinstance(previous, (int, float)) and level > previous
 
@@ -2209,7 +2213,7 @@ class PrimePhaseSensor(_PrimeCurrentStateSensorBase):
         # rises for HOURS -- waiting out the first ten minutes of a run
         # costs detection nothing.
         now = time.monotonic()
-        if text == "run" and getattr(self, "_last_phase", None) != "run":
+        if text == "run" and self._last_phase != "run":
             self._run_since = now
         self._last_phase = text
         if text == "run":
@@ -2220,7 +2224,7 @@ class PrimePhaseSensor(_PrimeCurrentStateSensorBase):
             # history empty and the first post-grace reading would have
             # nothing to compare against.
             rising = self._battery_rising()
-            run_since = getattr(self, "_run_since", None)
+            run_since = self._run_since
             grace_over = (
                 run_since is not None
                 and (now - run_since) >= self._STALE_GRACE_SEC

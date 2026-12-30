@@ -340,7 +340,7 @@ because each covers a class of mistake that leaves every test passing.
 | `check_command_path_parity.py` | One room-cleaning command path doing what another does not. |
 | `check_prime_sources.py` | Prime code reading a Classic-only source. |
 | `check_request_budget.py` | A polling entity making cloud calls, or the same call twice in one method. Found on its first run: the Prime calendar polling every 30 seconds with two calls, roughly 5,760 requests a day. |
-| `check_runtime_data_reads.py` | A read of `runtime_data`, or of a store or coordinator in it, with `getattr`, which turns a name that does not exist into an empty value. The fields are read directly; `loaded_data(entry)` answers whether the entry is set up. |
+| `check_runtime_data_reads.py` | A read of `runtime_data`, of a store or coordinator in it, or of an object's own attribute with `getattr`, which turns a name that does not exist into an empty value. The fields are read directly; `loaded_data(entry)` answers whether the entry is set up. |
 | `check_never_filled.py` | An attribute created empty and never filled: a feature that does nothing. |
 | `check_client_attributes.py` | An attribute read off the robot client that roombapy does not have. The client is typed `Any` on the entity base, so mypy checks nothing there. |
 | `check_no_executor_coroutines.py` | A roombapy coroutine handed to `async_add_executor_job()`: it runs in a worker thread, returns a coroutine nobody awaits, and the robot never sees the command. |

@@ -451,7 +451,7 @@ class RoombaDeviceTracker(IRobotEntity, TrackerEntity):
         # Refetch while either source could still add something: no
         # rooms yet, or the flat name table has entries this cache has
         # not picked up.
-        data = loaded_data(getattr(self, '_config_entry', None))
+        data = loaded_data(self._config_entry)
         _flat = (data.prime_room_names if data is not None else None) or {}
         # COMPARE REGION IDS, not counts. `_prime_rooms` is keyed by
         # NAME and `prime_room_names` by region id, so two regions
@@ -461,9 +461,7 @@ class RoombaDeviceTracker(IRobotEntity, TrackerEntity):
         # REGIONS NOT YET CONSIDERED. Not "not in the cache": the merge
         # legitimately skips some (unnamed, or a name a room already
         # holds), and those would otherwise keep the gate open forever.
-        _unseen = {str(rid) for rid in _flat} - getattr(
-            self, "_seen_region_ids", set()
-        )
+        _unseen = {str(rid) for rid in _flat} - self._seen_region_ids
         if not self._prime_rooms or _unseen:
             self._config_entry.async_create_task(
                 self.hass, self._async_refresh_prime_rooms()
@@ -740,7 +738,7 @@ class RoombaDeviceTracker(IRobotEntity, TrackerEntity):
         # passes its own Prime room cache, `{name: "<p2map_id>/<room_id>"}`.
         return async_area_for_room(
             self.hass, self._config_entry, room,
-            getattr(self, "_prime_rooms", None),
+            self._prime_rooms,
         )
 
     def new_state_filter(self, new_state: dict[str, Any]) -> bool:

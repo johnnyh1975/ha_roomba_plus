@@ -26,6 +26,7 @@ import inspect
 from homeassistant.components.sensor import SensorEntity
 from custom_components.roomba_plus import sensor_prime as sp
 from custom_components.roomba_plus.entity import IRobotEntity
+from tests.entities import built
 from tests.mission_records import record_of
 from tests.runtime_data import runtime_data
 
@@ -1463,7 +1464,7 @@ class TestThePhaseOptionsMatchTheVendorEnum:
 
         from custom_components.roomba_plus.sensor_prime import PrimePhaseSensor
 
-        entity = object.__new__(PrimePhaseSensor)
+        entity = built(PrimePhaseSensor)
         entity._config_entry = MagicMock()
         return set(PrimePhaseSensor.options.fget(entity))
 
@@ -1588,7 +1589,7 @@ class TestAFrozenShadowIsNotReportedAsCleaning:
 
         from custom_components.roomba_plus.sensor_prime import PrimePhaseSensor
 
-        entity = object.__new__(PrimePhaseSensor)
+        entity = built(PrimePhaseSensor)
         entity._config_entry = MagicMock()
         readings = []
         clock = {"now": 1000.0}
@@ -1636,7 +1637,7 @@ class TestAFrozenShadowIsNotReportedAsCleaning:
 
         from custom_components.roomba_plus.sensor_prime import PrimePhaseSensor
 
-        entity = object.__new__(PrimePhaseSensor)
+        entity = built(PrimePhaseSensor)
         entity._config_entry = MagicMock()
 
         assert "not_responding" in PrimePhaseSensor.options.fget(entity)
@@ -2529,7 +2530,7 @@ class TestBothGenerationsReportTheSameStates:
 
         from custom_components.roomba_plus.sensor_prime import PrimePhaseSensor
 
-        sensor = PrimePhaseSensor.__new__(PrimePhaseSensor)
+        sensor = built(PrimePhaseSensor)
         # A SimpleNamespace CARRYING WHAT THE COORDINATORS ACTUALLY
         # WRITE, and a bare namespace for the coordinator so a phantom
         # attribute read fails loudly.
@@ -2597,7 +2598,7 @@ class TestBothGenerationsReportTheSameStates:
 
         from custom_components.roomba_plus.sensor_prime import PrimePhaseSensor
 
-        sensor = PrimePhaseSensor.__new__(PrimePhaseSensor)
+        sensor = built(PrimePhaseSensor)
         sensor._config_entry = MagicMock()
 
         assert "charging_mid_mission" in sensor.options
@@ -2684,7 +2685,7 @@ class TestSilenceThatPredatesTheRestart:
 
         from custom_components.roomba_plus.sensor_prime import PrimePhaseSensor
 
-        sensor = PrimePhaseSensor.__new__(PrimePhaseSensor)
+        sensor = built(PrimePhaseSensor)
         entry = MagicMock()
         entry.runtime_data = runtime_data(
             last_mqtt_message_ts=last_ts,

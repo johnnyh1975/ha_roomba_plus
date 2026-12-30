@@ -19,6 +19,7 @@ import datetime as dt
 
 import pytest
 
+from tests.entities import built
 from tests.conftest import robot_mock, hass_mock, entry_mock
 from unittest.mock import MagicMock
 from custom_components.roomba_plus.entity import IRobotEntity
@@ -278,7 +279,7 @@ class TestCoverageImageBlankFallback:
 class TestRoombaMapImageAttrs:
     def _entity(self, aligner=None, renderer=None):
         from custom_components.roomba_plus.image import RoombaMapImage
-        entity = object.__new__(RoombaMapImage)
+        entity = built(RoombaMapImage)
         entity._config_entry = entry_mock()
         entity._config_entry.runtime_data.umf_aligner = aligner
         entity._renderer = renderer
@@ -286,7 +287,7 @@ class TestRoombaMapImageAttrs:
 
     def test_no_config_entry(self):
         from custom_components.roomba_plus.image import RoombaMapImage
-        entity = object.__new__(RoombaMapImage)
+        entity = built(RoombaMapImage)
         entity._config_entry = None
         entity._renderer = MagicMock()
         assert entity.extra_state_attributes == {}
@@ -443,7 +444,7 @@ class TestRoombaRoomsImage:
     def test_unique_id_pattern(self):
         """Entity unique_id includes robot blid + rooms_map suffix."""
         from custom_components.roomba_plus.image import RoombaRoomsImage
-        entity = object.__new__(RoombaRoomsImage)
+        entity = built(RoombaRoomsImage)
         entity._config_entry = entry_mock()
         entity._config_entry.runtime_data.umf_aligner = None
         entity._last_x_min = entity._last_y_min = 0.0
@@ -466,7 +467,7 @@ class TestRoombaRoomsImage:
         import collections
         from custom_components.roomba_plus.image import RoombaRoomsImage
         # HA wraps _attr_* as cached_property; create a minimal instance to read the value.
-        entity = object.__new__(RoombaRoomsImage)
+        entity = built(RoombaRoomsImage)
         entity._config_entry = None
         entity._last_x_min = entity._last_y_min = 0.0
         entity._last_x_max = entity._last_y_max = 5000.0
@@ -525,7 +526,7 @@ class TestZoneOverlayAndFurnitureRoombaMapImage:
 
     def _entity(self, aligner=None, renderer=None):
         from custom_components.roomba_plus.image import RoombaMapImage
-        entity = object.__new__(RoombaMapImage)
+        entity = built(RoombaMapImage)
         entity._config_entry = entry_mock()
         entity._config_entry.runtime_data.umf_aligner = aligner
         entity._config_entry.runtime_data.cloud_coordinator.regions = []
@@ -770,7 +771,7 @@ class TestTerminalMissionImageRefresh:
         coverage.async_on_remove = MagicMock()
         coverage.async_write_ha_state = MagicMock()
 
-        rooms = RoombaRoomsImage.__new__(RoombaRoomsImage)
+        rooms = built(RoombaRoomsImage)
         rooms._config_entry = entry
         rooms._cache = b"old"
         rooms._attr_image_last_updated = before
@@ -789,7 +790,7 @@ class TestTerminalMissionImageRefresh:
             await coverage.async_added_to_hass()
             await rooms.async_added_to_hass()
 
-        route = RoombaMapImage.__new__(RoombaMapImage)
+        route = built(RoombaMapImage)
         route.hass = hass
         route._config_entry = entry
         route._mission_points = []
@@ -896,7 +897,7 @@ class TestTerminalMissionImageRefresh:
         ):
             await coverage.async_added_to_hass()
 
-        route = RoombaMapImage.__new__(RoombaMapImage)
+        route = built(RoombaMapImage)
         route.hass = hass
         route._config_entry = entry
         route._renderer = MagicMock()
@@ -996,7 +997,7 @@ def _make_map_entity():
     roomba = robot_mock()
     roomba.master_state = {"state": {"reported": {}}}
 
-    entity = RoombaMapImage.__new__(RoombaMapImage)
+    entity = built(RoombaMapImage)
     entity.vacuum = roomba
     entity._renderer = MagicMock()
     # v3.2.1 DOCK-ANCHOR — a real int, not a bare MagicMock: incidental
@@ -1673,7 +1674,7 @@ class TestMissionCheckpointV282:
         verified."""
         from custom_components.roomba_plus.image import RoombaMapImage
 
-        entity = RoombaMapImage.__new__(RoombaMapImage)
+        entity = built(RoombaMapImage)
         entity.hass = hass_mock()
         entity._config_entry = entry_mock()
         entity._renderer = MagicMock()
@@ -1712,7 +1713,7 @@ class TestMissionCheckpointV282:
         gs = GridStore()
         assert gs.last_processed_nmssn == 0
 
-        entity = RoombaMapImage.__new__(RoombaMapImage)
+        entity = built(RoombaMapImage)
         entity.hass = hass_mock()
         entity.hass.loop = MagicMock()
         entity._config_entry = entry_mock()
@@ -1747,7 +1748,7 @@ class TestMissionCheckpointV282:
 
         gs = GridStore()
 
-        entity = RoombaMapImage.__new__(RoombaMapImage)
+        entity = built(RoombaMapImage)
         entity.hass = hass_mock()
         entity.hass.loop = MagicMock()
         entity._config_entry = entry_mock()
@@ -1908,7 +1909,7 @@ class TestRoomPalette:
 
     def _entity_with_rooms(self, room_polygons: dict) -> Any:
         from custom_components.roomba_plus.image import RoombaRoomsImage
-        entity = object.__new__(RoombaRoomsImage)
+        entity = built(RoombaRoomsImage)
         aligner = _make_aligner(aligned=True)
         aligner._room_polygons = room_polygons
         entity._config_entry = entry_mock()
@@ -1994,7 +1995,7 @@ class TestTheRoomsMapLabels:
     def _entity(self, options: dict, cloud_names: dict | None = None) -> Any:
         from custom_components.roomba_plus.image import RoombaRoomsImage
 
-        entity = object.__new__(RoombaRoomsImage)
+        entity = built(RoombaRoomsImage)
         aligner = _make_aligner(aligned=True)
         aligner._room_polygons = dict(self.ROOMS)
         aligner.pmap_version_id = "v1"
@@ -2108,7 +2109,7 @@ class TestZoneLayerCache:
 
     def _entity_with_rooms(self, room_polygons: dict, pmap_version_id="v1") -> Any:
         from custom_components.roomba_plus.image import RoombaRoomsImage
-        entity = object.__new__(RoombaRoomsImage)
+        entity = built(RoombaRoomsImage)
         aligner = _make_aligner(aligned=True)
         aligner._room_polygons = room_polygons
         aligner.pmap_version_id = pmap_version_id
@@ -3913,7 +3914,7 @@ def _make_entity_m(
     cloud_coordinator=True,
     config_entry_present=True,
 ):
-    entity = RoombaMapImage.__new__(RoombaMapImage)
+    entity = built(RoombaMapImage)
     entity.hass = MagicMock()
     entity.hass.async_add_executor_job = AsyncMock(side_effect=_run_executor)
     entity.vacuum = MagicMock()
@@ -5265,7 +5266,7 @@ class TestAMissionThatStartedOffTheDockIsNotLearnedFrom:
         entry.runtime_data.grid_store = MagicMock()
         entry.runtime_data.umf_aligner = None
         entry.runtime_data.missions_kept_out_of_grid = 0
-        route = RoombaMapImage.__new__(RoombaMapImage)
+        route = built(RoombaMapImage)
         route.hass = hass_mock()
         route._config_entry = entry
         route._renderer = MagicMock()
@@ -5323,7 +5324,7 @@ class TestAMissionThatStartedOffTheDockIsNotLearnedFrom:
         entry.runtime_data.umf_aligner = None
         from custom_components.roomba_plus.image import RoombaMapImage
 
-        route = RoombaMapImage.__new__(RoombaMapImage)
+        route = built(RoombaMapImage)
         route.hass = hass_mock()
         route._config_entry = entry
         route._renderer = MagicMock()
@@ -5362,7 +5363,7 @@ class TestTheRoomsMapTurnsWithTheOtherPictures:
     def _entity(self, rotation: str):
         from types import SimpleNamespace
 
-        entity = object.__new__(img.RoombaRoomsImage)
+        entity = built(img.RoombaRoomsImage)
         aligner = SimpleNamespace(
             room_polygons_umf=self.ROOMS, aligned=False, pmap_version_id="v1",
             rid_to_name=lambda: {},
@@ -5828,7 +5829,7 @@ class TestARobotCarriedBackIsNotDrift:
         entry.runtime_data.geometry_store = None
         entry.runtime_data.freeze_snapshot_store = None
         entry.runtime_data.umf_aligner = None
-        route = RoombaMapImage.__new__(RoombaMapImage)
+        route = built(RoombaMapImage)
         route.hass = hass_mock()
         route._config_entry = entry
         route._renderer = MagicMock()
@@ -5902,7 +5903,7 @@ class TestTheMapEntityBuildsThe900SeriesLayout:
         seg = RoomSegStore()
         seg.rooms["room_1"] = SegRoom(id="room_1", cells={(x, y) for x in range(10) for y in range(10)})
         lanes = MagicMock(missions=[{"mission_key": "m1", "points": [[float(x), 0.0] for x in range(0, 30_000, 100)]}])
-        entity = RoombaMapImage.__new__(RoombaMapImage)
+        entity = built(RoombaMapImage)
         entity._map_capability = capability
         entity._renderer = MagicMock()
         entity._renderer._cfg.robot_diameter_mm = 353
@@ -6064,7 +6065,7 @@ class TestTheFloorPlanOfEachMap:
 
         options = {"map_room_labels": True}
         entity, _cloud = _floor_plan(options)
-        rooms = object.__new__(RoombaRoomsImage)
+        rooms = built(RoombaRoomsImage)
         rooms._config_entry = entry_mock()
         rooms._config_entry.options = options
         aligner = UmfAligner(_plan()["points2d"], _plan()["regions"], MagicMock(door_markers=[]))

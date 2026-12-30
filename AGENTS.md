@@ -47,6 +47,8 @@ versions, the supported minimum (2025.5, Python 3.13) and a current one
    A config entry's runtime data comes from `runtime_data()`
    (`tests/runtime_data.py`), the real `RoombaData`: it refuses a field that
    does not exist.
+   An entity comes from `built()` (`tests/entities.py`), which runs its
+   constructor.
 4. **A task started with `async_create_task` catches what it can
    expect**, such as an unreachable robot. Otherwise the error surfaces only
    as "Task exception was never retrieved".

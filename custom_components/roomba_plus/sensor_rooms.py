@@ -1332,7 +1332,7 @@ class RoombaMissionProgress(IRobotEntity, SensorEntity):
         # is the robot charging in the middle of the mission: it read 100%
         # there and the card showed "Living Room 100 %" through the rest of
         # @djdelorie's j7+ mission (#286). The figure is held instead.
-        _cms = getattr(self, "clean_mission_status", None)
+        _cms = self.clean_mission_status
         _cycle = _cms.get("cycle") if isinstance(_cms, dict) else None
         if phase == "charge" and _mission_active and _cycle not in (None, "", "none"):
             return self._last_progress
@@ -1401,7 +1401,7 @@ class RoombaMissionProgress(IRobotEntity, SensorEntity):
         # with 156 minutes on the clock against 116 to clean, and read
         # 100% for the rest of the mission.
         _elapsed_wall = _mission_elapsed_wall_sec(
-            getattr(self, "clean_mission_status", None)
+            self.clean_mission_status
         )
         if _elapsed_wall is not None:
             _recharged = mts.recharge_min or 0

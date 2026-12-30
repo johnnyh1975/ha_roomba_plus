@@ -10,6 +10,7 @@ import asyncio
 import pytest
 from hypothesis import given, strategies as st
 
+from tests.entities import built
 from tests.conftest import hass_mock
 from tests.runtime_data import runtime_data
 
@@ -1120,7 +1121,7 @@ class TestLiveBundleUpdatesTheRoomsMap:
 
         from custom_components.roomba_plus.image import PrimeRoomsImage
 
-        entity = object.__new__(PrimeRoomsImage)
+        entity = built(PrimeRoomsImage)
         entity._refresh_lock = asyncio.Lock()  # set by __init__ (#284)
         entity._undrawn, entity._retry_undrawn_at, entity._refresh_generation = (None, None), 0.0, 0
         entity._live_dirty = False
@@ -1143,7 +1144,7 @@ class TestLiveBundleUpdatesTheRoomsMap:
 
         from custom_components.roomba_plus.image import PrimeRoomsImage
 
-        entity = object.__new__(PrimeRoomsImage)
+        entity = built(PrimeRoomsImage)
         entity._refresh_lock = asyncio.Lock()  # set by __init__ (#284)
         entity._undrawn, entity._retry_undrawn_at, entity._refresh_generation = (None, None), 0.0, 0
         entity._renderer = None
@@ -1387,7 +1388,7 @@ class TestTheRobotMarkerIsActuallyVisible:
 
         from custom_components.roomba_plus.image import PrimeRoomsImage
 
-        entity = object.__new__(PrimeRoomsImage)
+        entity = built(PrimeRoomsImage)
         entity._refresh_lock = asyncio.Lock()  # set by __init__ (#284)
         entity._undrawn, entity._retry_undrawn_at, entity._refresh_generation = (None, None), 0.0, 0
         entity._renderer = None
@@ -1996,7 +1997,7 @@ class TestTheDockIsDrawnWhereItWasSeen:
 
         from custom_components.roomba_plus.image import PrimeRoomsImage
 
-        entity = object.__new__(PrimeRoomsImage)
+        entity = built(PrimeRoomsImage)
         entity._refresh_lock = asyncio.Lock()  # set by __init__ (#284)
         entity._undrawn, entity._retry_undrawn_at, entity._refresh_generation = (None, None), 0.0, 0
         entry = MagicMock()
@@ -2207,7 +2208,7 @@ class TestStaticPrimeRoomsMap:
         """The existing raw image already owns ``cleaning_map`` on upgrades."""
         from custom_components.roomba_plus.image import PrimeRoomsImage
 
-        entity = object.__new__(PrimeRoomsImage)
+        entity = built(PrimeRoomsImage)
         entity._refresh_lock = asyncio.Lock()  # set by __init__ (#284)
         entity._undrawn, entity._retry_undrawn_at, entity._refresh_generation = (None, None), 0.0, 0
         entity._include_live = True
@@ -2222,7 +2223,7 @@ class TestStaticPrimeRoomsMap:
 
         from custom_components.roomba_plus.image import PrimeRoomsImage
 
-        entity = object.__new__(PrimeRoomsImage)
+        entity = built(PrimeRoomsImage)
         entity._refresh_lock = asyncio.Lock()  # set by __init__ (#284)
         entity._undrawn, entity._retry_undrawn_at, entity._refresh_generation = (None, None), 0.0, 0
         entity._include_live = False
@@ -2341,7 +2342,7 @@ class TestTheRobotIsDrawnOnlyOnItsOwnMap:
 
         from custom_components.roomba_plus.image import PrimeRoomsImage
 
-        image = PrimeRoomsImage.__new__(PrimeRoomsImage)
+        image = built(PrimeRoomsImage)
         image._floor_plan = SimpleNamespace(p2map_id=plan_id)
         image._config_entry = MagicMock()
         # ON THE ENTITY, not on runtime_data. The first version of this
@@ -2524,7 +2525,7 @@ class TestZonesAreActuallyDrawn:
         from custom_components.roomba_plus.image import PrimeRoomsImage
         from custom_components.roomba_plus.prime_room_map import PrimeFloorPlan
 
-        entity = PrimeRoomsImage.__new__(PrimeRoomsImage)
+        entity = built(PrimeRoomsImage)
         entity._renderer = None
         entity._names = {}
         entity._last_settings = {}
@@ -2691,7 +2692,7 @@ class TestAMapOptionSavedIsAMapRedrawn:
         from custom_components.roomba_plus.entity import IRobotEntity
         from custom_components.roomba_plus.image import PrimeRoomsImage
 
-        entity = object.__new__(PrimeRoomsImage)
+        entity = built(PrimeRoomsImage)
         entity._refresh_lock = asyncio.Lock()  # set by __init__ (#284)
         entity._undrawn, entity._retry_undrawn_at, entity._refresh_generation = (None, None), 0.0, 0
         entity.hass = hass
@@ -2733,7 +2734,7 @@ class TestThePrimeRoomsMapMarksDoors:
         from custom_components.roomba_plus.image import PrimeRoomsImage
         from custom_components.roomba_plus.prime_room_map import PrimeFloorPlan
 
-        entity = PrimeRoomsImage.__new__(PrimeRoomsImage)
+        entity = built(PrimeRoomsImage)
         entity._renderer = None
         entity._names = {}
         entity._last_settings = {}

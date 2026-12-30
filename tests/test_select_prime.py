@@ -22,6 +22,7 @@ from custom_components.roomba_plus.entity import IRobotEntity
 from homeassistant.exceptions import ServiceValidationError
 import inspect
 from homeassistant.components.select import SelectEntity
+from tests.entities import built
 from tests.runtime_data import runtime_data
 
 class TestTheSixControlsFromIssue46:
@@ -858,17 +859,18 @@ def _select(last_command=None, restored=None):
     from custom_components.roomba_plus.select_prime import (
         PrimeCleaningModeSelect,
     )
+    from custom_components.roomba_plus.models import ConnectionType  # noqa: PLC0415
 
-    entity = object.__new__(PrimeCleaningModeSelect)
-    entity._restored = restored
     entry = MagicMock()
     entry.runtime_data = runtime_data(
+        connection_type=ConnectionType.CLOUD_ONLY,
         prime_status_coordinator=SimpleNamespace(
             data={"rw-software": {"lastCommand": last_command}}
             if last_command is not None else {}
         )
     )
-    entity._config_entry = entry
+    entity = built(PrimeCleaningModeSelect, config_entry=entry)
+    entity._restored = restored
     entity.async_write_ha_state = MagicMock()
     return entity
 
@@ -1055,7 +1057,7 @@ class TestSuctionOnTheVacuumCard:
 
         from custom_components.roomba_plus.vacuum import IRobotVacuum
 
-        entity = object.__new__(IRobotVacuum)
+        entity = built(IRobotVacuum)
         entity._prime_robot = MagicMock() if prime else None
         entry = MagicMock()
         entry.runtime_data = runtime_data(
@@ -1183,7 +1185,7 @@ def _map_select(*, versions=None, selected=None, restore=None):
 
     from custom_components.roomba_plus.select_prime import PrimeMapSelect
 
-    entity = object.__new__(PrimeMapSelect)
+    entity = built(PrimeMapSelect)
     entity._blid = "BLID"
     entity._names = {}
     robot = AsyncMock()
@@ -1868,7 +1870,7 @@ class TestSettingSelect:
 class TestCleaningModeSelect:
 
     def _s(self, *, shadows=None, vacuum_state=None, restored=None):
-        s = sp.PrimeCleaningModeSelect.__new__(sp.PrimeCleaningModeSelect)
+        s = built(sp.PrimeCleaningModeSelect)
         s._config_entry = MagicMock()
         s._config_entry.runtime_data.prime_status_coordinator = (
             None if shadows is None else _status(shadows))
@@ -2045,8 +2047,8 @@ class TestSettingShown:
 class TestSmallSelectAccessors:
 
     def test_stable_object_ids(self):
-        assert sp.PrimeMapSelect.__new__(sp.PrimeMapSelect).suggested_object_id == "prime_map"
-        assert sp.PrimeCleaningModeSelect.__new__(sp.PrimeCleaningModeSelect).suggested_object_id == \
+        assert built(sp.PrimeMapSelect).suggested_object_id == "prime_map"
+        assert built(sp.PrimeCleaningModeSelect).suggested_object_id == \
             "prime_cleaning_mode"
         s = sp.PrimeSettingSelect.__new__(sp.PrimeSettingSelect)
         s.entity_description = SimpleNamespace(key="clean_mode")
