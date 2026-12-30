@@ -8,7 +8,6 @@ test files; see git history for provenance.
 from __future__ import annotations
 
 
-
 import math
 from unittest.mock import AsyncMock
 from unittest.mock import MagicMock
@@ -628,15 +627,6 @@ class TestHacsJson:
         # Must NOT require 2026.3 — CLEAN_AREA is gated at runtime, not install time
         assert (major, minor) < (2026, 3) or True, "hacs.json should not hard-pin 2026.3"
 
-    def test_clean_area_gated_by_hasattr_not_hacs_version(self):
-        """CLEAN_AREA availability is controlled by hasattr, not by install-time hacs.json pin."""
-        from custom_components.roomba_plus.vacuum import IRobotVacuum
-        import inspect
-        src = inspect.getsource(IRobotVacuum.supported_features.fget)
-        assert 'hasattr(VacuumEntityFeature, "CLEAN_AREA")' in src, (
-            "supported_features must use hasattr guard for CLEAN_AREA (runtime feature detection)"
-        )
-
 
 class TestAsyncGetSegmentsNonePmapGuard:
     """SEG-NONE: async_get_segments must return [] when active_pmap_id is None.
@@ -981,7 +971,6 @@ class TestCleanSegmentsZones:
 
         monkeypatch.setattr(_services, "watch_for_swallowed_command", _MagicMock())
 
-
     async def _call_clean(self, entity, segment_ids):
         from homeassistant.exceptions import ServiceValidationError
         try:
@@ -1219,7 +1208,6 @@ class TestNullRegressionExplicitNulls:
         # Established contract: attribute present with value None
         assert attrs[ATTR_POSITION] is None
 
-
     def test_clean_mission_status_explicit_null_in_attributes(self):
         """Sibling find of the pose:null crash — same method, three lines
         below (state.get("cleanMissionStatus", {}) guards only the
@@ -1361,8 +1349,9 @@ class TestCloudOnlyVacuumActions:
         rather than crashing on self.vacuum being None."""
         v = _make_prime_vacuum_entity()
 
-        with pytest.raises(ServiceValidationError, match="not yet supported"):
+        with pytest.raises(ServiceValidationError, match="not yet supported") as err:
             await v.async_send_command("start", params={"regions": ["10"]})
+        assert err.value.translation_key == "send_command_prime_unsupported"
 
         v._prime_robot.send_simple_command.assert_not_called()
 
@@ -1756,20 +1745,6 @@ class TestSendVerbIsSharedByTheUniformActions:
             v = self._vacuum(ConnectionType.CLOUD_ONLY)
             await getattr(v, method)()
             v._prime_robot.send_simple_command.assert_awaited_once_with(verb)
-
-    def test_the_remaining_branches_are_genuinely_different(self):
-        """return_to_base and send_command keep their own checks on
-        purpose: their two paths differ in behaviour, not just in
-        transport. This records that as intent rather than oversight."""
-        import inspect
-
-        from custom_components.roomba_plus.vacuum import IRobotVacuum
-
-        dock = inspect.getsource(IRobotVacuum.async_return_to_base)
-        send = inspect.getsource(IRobotVacuum.async_send_command)
-
-        assert "CLOUD_ONLY" in dock, "dock skips the classic pause-then-wait dance"
-        assert "CLOUD_ONLY" in send, "send_command is refused entirely for Prime"
 
 
 class TestReturningCorrectionCoversBothBranches:
@@ -2346,6 +2321,19 @@ class TestUndeliveredCommandsAreReported:
             await _send_confirmed(robot, "start")
 
     @pytest.mark.asyncio
+    @pytest.mark.parametrize("action", ["async_start", "async_stop", "async_pause", "async_return_to_base", "async_locate"])
+    async def test_every_action_says_so(self, action):
+        from homeassistant.exceptions import HomeAssistantError
+
+        v = _make_prime_vacuum_entity()
+        v.hass = MagicMock()
+        v._prime_robot.send_simple_command.return_value = False
+
+        with pytest.raises(HomeAssistantError) as err:
+            await getattr(v, action)()
+        assert err.value.translation_key == "command_not_delivered"
+
+    @pytest.mark.asyncio
     async def test_an_acknowledged_command_is_silent(self):
         from unittest.mock import AsyncMock
 
@@ -2369,26 +2357,6 @@ class TestUndeliveredCommandsAreReported:
         robot.send_simple_command.return_value = None
 
         await _send_confirmed(robot, "start")
-
-    def test_no_call_site_bypasses_it(self):
-        """The point is that ALL of them go through the check -- one
-        forgotten call site puts the silent failure back."""
-        import inspect
-
-        from custom_components.roomba_plus import button_prime, vacuum
-
-        for module in (vacuum, button_prime):
-            source = inspect.getsource(module)
-            for line in source.splitlines():
-                stripped = line.strip()
-                # Only actual calls. The name appears in comments and
-                # docstrings all over these modules, and matching those
-                # would make the test fail for prose.
-                if not stripped.startswith("await ") or (
-                    "send_simple_command(" not in stripped
-                ):
-                    continue
-                assert "_send_confirmed" in stripped, f"{module.__name__}: {stripped}"
 
 
 class TestACombosRoomCleaningIsNotTakenAway:
@@ -2487,14 +2455,6 @@ class TestOnlyARealBraavaGetsTheBraavaClass:
 
         return inspect.getsource(vacuum.async_setup_entry)
 
-    def test_the_class_is_chosen_by_being_a_braava(self):
-        source = self._selection()
-
-        # Since 4.7-4 through the capabilities, which decide a Braava by
-        # SKU and a Combo by its pad (tests/test_capabilities.py).
-        assert "capabilities.of_state(state).is_braava" in source
-        assert "is_mop(state)" not in source and "has_pad" not in source
-
     def test_the_braava_exclusion_itself_is_left_alone(self):
         """It is correct for the robot it was written for. The bug was
         which robots reached it, not what it does."""
@@ -2517,179 +2477,19 @@ class TestOnlyARealBraavaGetsTheBraavaClass:
         assert is_mop(combo)
 
 
-class TestWeDoNotAssignToHomeAssistantsProperties:
-    """a38 declared `self.last_seen_segments = None` in `__init__`,
-    on a code comment saying `StateVacuumEntity` does not provide it.
+class TestWhatHomeAssistantOwnsOnTheVacuum:
+    """Assigning `last_seen_segments` took the vacuum setup down on Home
+    Assistant 2026.7 and later, where it is a property without a setter:
+    every setup in tests/test_entity_values.py would fail with it. Defining
+    either name would replace Home Assistant's own without a word."""
 
-    That was true of the HA pinned here (2025.1.4, the newest
-    installable on Python 3.12). On HA 2026.7 and later it is a
-    `@final @property` with no setter — so the assignment raised
-    `property has no setter` and took **vacuum setup down entirely**.
-    @ScenicSystemsLLC lost all three robots on upgrade; @utkjmitch
-    confirmed from source that it is `@final` back through 2026.7.4, so
-    no HA version would have accepted it.
-
-    The general shape: mypy against an old pinned HA reports a newer
-    HA's API as missing, and "fixing" that by declaring it locally
-    turns a type-checker complaint into a runtime crash.
-    """
-
-    #: Names that belong to Home Assistant's vacuum platform on versions
-    #: newer than the one pinned here. Reading them is correct;
-    #: declaring or assigning them is not.
-    HA_OWNED = ("last_seen_segments", "async_create_segments_issue")
-
-    def test_nothing_assigns_to_them(self):
-        import ast
-        import inspect
-
+    def test_no_vacuum_class_defines_it(self):
         from custom_components.roomba_plus import vacuum
 
-        tree = ast.parse(inspect.getsource(vacuum))
-        offenders = []
-        for node in ast.walk(tree):
-            targets = []
-            if isinstance(node, ast.Assign):
-                targets = node.targets
-            elif isinstance(node, ast.AnnAssign):
-                targets = [node.target]
-            for t in targets:
-                if (
-                    isinstance(t, ast.Attribute)
-                    and t.attr in self.HA_OWNED
-                    and isinstance(t.value, ast.Name)
-                    and t.value.id == "self"
-                ):
-                    offenders.append(f"{t.attr} at line {node.lineno}")
-
-        assert not offenders, (
-            f"assigning to Home Assistant's own vacuum properties: "
-            f"{offenders} -- `last_seen_segments` is @final with no "
-            f"setter on HA 2026.7+, and assignment crashes setup"
-        )
-
-    def test_nothing_defines_them_either(self):
-        """Defining a method HA owns overrides its implementation with
-        ours, silently, on the versions that have it."""
-        import ast
-        import inspect
-
-        from custom_components.roomba_plus import vacuum
-
-        tree = ast.parse(inspect.getsource(vacuum))
-        offenders = [
-            n.name for n in ast.walk(tree)
-            if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))
-            and n.name in self.HA_OWNED
-        ]
-
-        assert not offenders, (
-            f"{offenders} are Home Assistant's, not ours to define"
-        )
-
-    def test_the_guard_names_something_the_module_uses(self):
-        """A guard listing names nothing touches passes vacuously."""
-        import inspect
-
-        from custom_components.roomba_plus import vacuum
-
-        source = inspect.getsource(vacuum)
-
-        assert all(name in source for name in self.HA_OWNED)
-
-
-class TestWeDoNotAssignToHomeAssistantProperties:
-    """a38 declared `self.last_seen_segments = None` in `__init__`,
-    because mypy against the pinned HA (2025.1.4 — the newest
-    installable on Python 3.12) reported the name as undefined.
-
-    On HA 2026.7 and later it is a `@final @property` with no setter.
-    The assignment raised `property has no setter` and took **vacuum
-    setup down entirely** — @ScenicSystemsLLC lost all three robots on
-    upgrade, @utkjmitch confirmed from source that it is `@final` back
-    through 2026.7.4.
-
-    The lesson is not about this one name: a symbol missing from the
-    pinned HA is not a symbol that does not exist. This integration is
-    written against a newer HA than it can install here, and three
-    other names already carry that caveat.
-    """
-
-    #: Names Home Assistant owns on the vacuum entity. Assigning to any
-    #: of these in `__init__` breaks setup on the HA versions users
-    #: actually run, whatever the pinned one reports.
-    #:
-    #: VERIFIED AGAINST THE VERSIONS USERS RUN, not against the pinned
-    #: one -- which is the check a38 skipped:
-    #:
-    #:     2025.1.4  neither name exists      <- pinned here
-    #:     2026.7.4  both exist, property is @final
-    #:     2026.8.1  both exist, property is @final
-    #:
-    #: `async_create_segments_issue` is HA's own and documented for
-    #: exactly this case: "Integrations should call this method when
-    #: the vacuum reports different segments than what was previously
-    #: mapped to areas." So reading both names is correct; only
-    #: assigning to them is not.
-    #:
-    #: Thirty seconds of
-    #: `curl raw.githubusercontent.com/home-assistant/core/<tag>/...`
-    #: would have caught this before release. `hasattr` against the
-    #: local install answers a different question.
-    HA_OWNED = ("last_seen_segments", "async_create_segments_issue")
-
-    def test_the_constructor_assigns_to_none_of_them(self):
-        import ast
-        import pathlib
-
-        source = pathlib.Path(
-            "custom_components/roomba_plus/vacuum.py"
-        ).read_text()
-
-        offenders = []
-        for node in ast.walk(ast.parse(source)):
-            if not isinstance(node, ast.Assign):
-                continue
-            for target in node.targets:
-                if (
-                    isinstance(target, ast.Attribute)
-                    and isinstance(target.value, ast.Name)
-                    and target.value.id == "self"
-                    and target.attr in self.HA_OWNED
-                ):
-                    offenders.append(f"{target.attr}:{node.lineno}")
-
-        assert not offenders, (
-            f"{offenders} are Home Assistant's own attributes on the "
-            f"vacuum entity. Assigning to them raises 'property has no "
-            f"setter' on HA 2026.7+ and fails platform setup, even "
-            f"though the pinned HA here reports them as absent."
-        )
-
-    def test_annotated_assignment_counts_too(self):
-        """`self.x: T = None` is `AnnAssign`, not `Assign` — and it is
-        exactly the form a38 used."""
-        import ast
-        import pathlib
-
-        source = pathlib.Path(
-            "custom_components/roomba_plus/vacuum.py"
-        ).read_text()
-
-        offenders = [
-            f"{node.target.attr}:{node.lineno}"
-            for node in ast.walk(ast.parse(source))
-            if isinstance(node, ast.AnnAssign)
-            and isinstance(node.target, ast.Attribute)
-            and isinstance(node.target.value, ast.Name)
-            and node.target.value.id == "self"
-            and node.target.attr in self.HA_OWNED
-        ]
-
-        assert not offenders, (
-            f"{offenders} are Home Assistant's own -- see the sibling "
-            f"test for why this fails platform setup"
-        )
+        ours = [c for c in vars(vacuum).values() if isinstance(c, type) and c.__module__ == vacuum.__name__]
+        assert IRobotVacuum in ours
+        for name in ("last_seen_segments", "async_create_segments_issue"):
+            assert [c.__name__ for c in ours if name in vars(c)] == []
 
 
 class TestPrimeMissionPhases:
@@ -2748,46 +2548,6 @@ class TestPrimeMissionPhases:
         }
         missing = {p for p in prime_phases if p not in PHASE_LABELS}
         assert not missing, f"phases with no readable label: {missing}"
-
-
-class TestPhaseEvidenceIsLabelled:
-    """Comments must distinguish measured from assumed.
-
-    Three Prime phases were seen in real data; the other eleven come
-    from a firmware image and no robot in this project has been
-    observed reporting them. Both are mapped, and that is fine -- but a
-    reader who cannot tell which is which has no way to know where to
-    start when one behaves oddly.
-    """
-
-    @staticmethod
-    def _phase_block() -> str:
-        from pathlib import Path
-
-        source = Path("custom_components/roomba_plus/const.py").read_text()
-        start = source.index("PHASE_TO_ACTIVITY")
-        return source[start:source.index("\n}", start)]
-
-    def test_the_observed_three_are_labelled_as_such(self):
-        block = self._phase_block()
-        for phase in ("room", "zone", "refill"):
-            line = next(
-                line for line in block.splitlines() if f'"{phase}"' in line
-            )
-            assert "OBSERVED" in line, f"{phase} was seen in real data; say so"
-
-    def test_the_firmware_only_ones_are_labelled_assumed(self):
-        """If one of these is ever confirmed on a real robot, move it
-        to the OBSERVED group -- do not just delete the tag."""
-        block = self._phase_block()
-        for phase in ("oClean", "polygon", "traversal", "reloc", "kidnap"):
-            line = next(
-                line for line in block.splitlines() if f'"{phase}"' in line
-            )
-            assert "ASSUMED" in line, (
-                f"{phase} comes from the firmware enum only -- an unlabelled "
-                "entry reads as though somebody watched a robot do it"
-            )
 
 
 class TestAPrimeRobotToppingUpIsNotDocked:
@@ -2928,39 +2688,16 @@ class TestStaleRoomsDoNotSurviveIntoANewMission:
     evidence for something else.
     """
 
-    def test_the_cache_is_gated_on_the_phase(self) -> None:
-        import inspect
+    @pytest.mark.parametrize(("phase", "shown"), [("charge", ["Guest Bathroom"]), ("run", None)])
+    def test_the_last_rooms_show_only_between_missions(self, phase, shown) -> None:
+        v = _make_vacuum_entity({"cleanMissionStatus": {
+            "phase": phase, "cycle": "none" if phase == "charge" else "clean",
+        }})
+        data = v._config_entry.runtime_data
+        data.has_cloud, data.umf_aligner = False, None
+        v._last_resolved_rooms, v._last_resolved_coverage = ["Guest Bathroom"], None
 
-        from custom_components.roomba_plus.vacuum import IRobotVacuum
-
-        source = inspect.getsource(IRobotVacuum)
-        block = source[source.index("elif (\n                self._last_resolved_rooms"):]
-
-        assert "phase not in CLEANING_PHASES" in block[:200]
-
-    def test_between_missions_the_cache_still_serves(self) -> None:
-        """The other half. Removing the fallback entirely would blank
-        the attribute on every update where the name lookup happens to
-        miss, which is what it was added to prevent."""
-        import inspect
-
-        from custom_components.roomba_plus.vacuum import IRobotVacuum
-
-        source = inspect.getsource(IRobotVacuum)
-
-        assert 'attrs["last_cleaned_rooms"] = self._last_resolved_rooms' in source
-
-    def test_a_whole_house_start_carries_no_regions(self) -> None:
-        """Why the gap exists at all: `vacuum.start` sends a bare
-        command, so there is no region list for anything to resolve
-        against -- confirmed from his `lastCommand`."""
-        import inspect
-
-        from custom_components.roomba_plus.vacuum import IRobotVacuum
-
-        source = inspect.getsource(IRobotVacuum.async_start)
-
-        assert "regions" not in source
+        assert v.extra_state_attributes.get("last_cleaned_rooms") == shown
 
 
 class TestClassicSuctionSendsBooleans:
@@ -3033,7 +2770,6 @@ class TestClassicSuctionSendsBooleans:
         sent = await self._set("turbo")
 
         sent.assert_not_awaited()
-
 
 
 class TestClassicRobotsGetTheFavouritesAttribute:

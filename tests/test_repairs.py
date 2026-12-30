@@ -8,12 +8,14 @@ test files; see git history for provenance.
 from __future__ import annotations
 
 
-
+import asyncio
 from dataclasses import replace
+
 import pytest
+import voluptuous as vol
+from homeassistant.config_entries import ConfigEntryDisabler
 
 from tests.conftest import robot_mock
-import re
 import uuid
 from unittest.mock import AsyncMock, MagicMock
 from unittest.mock import patch
@@ -1145,7 +1147,6 @@ class TestErrorRecurrenceArchivePreferred:
         entry = self._entry(ms=None, archive=None)
         await async_check_error_recurrence(MagicMock(), entry)  # no exception
 
-
     @pytest.mark.asyncio
     async def test_falls_back_to_mission_store_when_archive_has_only_old_records(self):
         """v2.8.2 bug-hunt fix — record_count > 0 alone is not enough to
@@ -2156,15 +2157,6 @@ class TestTheCollectiveOverdueIssueIsGone:
             async_remove_maintenance_due_issue(hass, entry)
         delete.assert_called_once_with(hass, "roomba_plus", "maintenance_due_e1")
 
-    def test_nothing_creates_it_any_more(self):
-        import json
-        import pathlib
-
-        base = pathlib.Path("custom_components/roomba_plus")
-        source = "".join(p.read_text() for p in base.glob("*.py"))
-        assert "async_check_maintenance_due" not in source
-        assert "maintenance_due" not in json.loads((base / "strings.json").read_text())["issues"]
-
 
 class TestMakeMapUpdatingCallback:
     """v2.9.0 MAP-RETRAIN-WF — make_map_updating_callback() MQTT factory."""
@@ -2272,38 +2264,16 @@ class TestMakeMapUpdatingCallback:
 #   commas, names containing equals signs, unknown IDs, and empty input.
 # ═══════════════════════════════════════════════════════════════════════
 
-# ── Extract the parser logic as a standalone helper for unit testing ──────────
-# Rather than instantiating the full RepairsFlow (which needs HA internals),
-# we extract the exact parsing algorithm from repairs.py into a function that
-# takes (raw, unlabelled) and returns the parsed dict.  Any change to the
-# production parser must be reflected here.
-
 def _parse_zone_input(raw: str, unlabelled: list[str]) -> dict[str, str]:
-    """Mirror of the parser in SmartZoneNamingRepairFlow.async_step_init."""
-    parsed: dict[str, str] = {}
-    raw = raw.strip()
-    if not raw:
-        return parsed
-
-    _comma_delim = re.compile(r",\s*\d")
-    if _comma_delim.search(raw):
-        tokens = re.split(r",(?=\s*\d)", raw)
-    else:
-        tokens = raw.splitlines()
-
-    for token in tokens:
-        token = token.strip()
-        if not token:
-            continue
-        if "=" not in token:
-            continue
-        rid_part, _, name_part = token.partition("=")
-        rid = rid_part.strip()
-        name = name_part.strip()
-        if rid in unlabelled and name:
-            parsed[rid] = name
-
-    return parsed
+    """The names the dialog saves for what was typed into its text box."""
+    entry = MagicMock(options={"discovered_zone_ids": unlabelled}, title="Robbie")
+    entry.runtime_data = runtime_data(
+        roomba=MagicMock(master_state={"state": {"reported": {"lastCommand": {"pmap_id": "p1"}}}}))
+    flow = rp.SmartZoneNamingRepairFlow(entry)
+    flow.hass, flow.flow_id, flow.handler, flow._dismiss = MagicMock(), "f1", DOMAIN, MagicMock()
+    asyncio.run(flow.async_step_init({"zones": raw}))
+    saved = flow.hass.config_entries.async_update_entry.call_args
+    return saved.kwargs["options"]["smart_zone_labels"] if saved else {}
 
 
 # ── Shared fixtures ───────────────────────────────────────────────────────────
@@ -2557,7 +2527,6 @@ class TestBugReportScenario:
         raw = "1=Cucina,17=Armadio,19=Bagno"
         result = _parse_zone_input(raw, ["1", "17", "19"])
         assert result == {"1": "Cucina", "17": "Armadio", "19": "Bagno"}
-
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -3016,7 +2985,6 @@ class TestDecodeNotReady:
             assert self._decode(junk) is None
 
 
-
 class TestTheSharedLibraryConflictIsAnnounced:
     """Home Assistant installs integration dependencies into ONE shared
     environment. Roomba+ requires `roombapy` 2.x; the built-in `roomba`
@@ -3034,53 +3002,6 @@ class TestTheSharedLibraryConflictIsAnnounced:
     which is not ours to do. Saying so turns a stack trace into a
     sentence.
     """
-
-    def test_the_check_exists_and_is_called_at_setup(self) -> None:
-        import inspect
-
-        import custom_components.roomba_plus as init
-        from custom_components.roomba_plus import repairs
-
-        assert hasattr(repairs, "async_check_core_roomba_conflict")
-        assert "async_check_core_roomba_conflict" in inspect.getsource(init)
-
-    def test_it_looks_for_the_built_in_domain(self) -> None:
-        import inspect
-
-        from custom_components.roomba_plus.repairs import (
-            async_check_core_roomba_conflict,
-        )
-
-        source = inspect.getsource(async_check_core_roomba_conflict)
-
-        assert 'entry.domain == "roomba"' in source
-
-    def test_it_clears_itself_when_the_other_one_goes(self) -> None:
-        """A warning that outlives its cause trains people to ignore
-        warnings."""
-        import inspect
-
-        from custom_components.roomba_plus.repairs import (
-            async_check_core_roomba_conflict,
-        )
-
-        source = inspect.getsource(async_check_core_roomba_conflict)
-
-        assert "async_delete_issue" in source
-
-    def test_it_is_not_offered_as_fixable(self) -> None:
-        """Both answers are legitimate -- somebody running only older
-        robots may well prefer the built-in one. Offering a one-click
-        fix would be choosing for them."""
-        import inspect
-
-        from custom_components.roomba_plus.repairs import (
-            async_check_core_roomba_conflict,
-        )
-
-        source = inspect.getsource(async_check_core_roomba_conflict)
-
-        assert "is_fixable=False" in source
 
     def test_every_language_has_the_text(self) -> None:
         import json
@@ -3161,6 +3082,27 @@ class TestTheBuiltInRoombaFromHomeAssistant2026_11:
         issues = await self._check(hass, shares=False, core_ids=["FEDCBA9876543210"])
         assert set(issues) == {"core_roomba_conflict"}
 
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("unloaded", [
+        {"source": "ignore"}, {"disabled_by": ConfigEntryDisabler.USER},
+    ])
+    async def test_an_entry_that_never_loads_is_no_conflict(self, hass, unloaded):
+        """@boelle, @mermr1: the notice named a second integration that
+        the list of integrations did not show."""
+        from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+        MockConfigEntry(domain="roomba", unique_id="FEDCBA9876543210", **unloaded).add_to_hass(hass)
+        assert await self._check(hass, shares=False, core_ids=[]) == {}
+
+    @pytest.mark.asyncio
+    async def test_the_notice_leaves_the_choice_to_the_user_and_goes_with_its_cause(self, hass):
+        issues = await self._check(hass, shares=False, core_ids=["FEDCBA9876543210"])
+        assert issues["core_roomba_conflict"].is_fixable is False
+        [core] = hass.config_entries.async_entries("roomba")
+        # Not `async_remove`: that imports the core integration.
+        del hass.config_entries._entries[core.entry_id]
+        assert await self._check(hass, shares=False, core_ids=[], ours=()) == {}
+
     def test_the_version_line(self):
         from custom_components.roomba_plus import repairs
 
@@ -3198,44 +3140,6 @@ class TestTheZoneNamingDialogIsUsable:
     the user was left to guess what to type instead.
     """
 
-    def test_the_field_is_multiline(self) -> None:
-        import inspect
-
-        from custom_components.roomba_plus import repairs
-
-        source = inspect.getsource(repairs)
-
-        assert "multiline=True" in source
-
-    def test_there_is_no_prefill_to_misread(self) -> None:
-        """THE PRE-FILL WAS THE PROBLEM, not its line endings.
-
-        A grey box holding `2=`, `20=`, `21=` reads as a result list,
-        not as something to type into -- a tester opened it and wrote
-        "I haven't the foggiest idea what to do here". Small zone
-        counts now get a labelled, empty field each, which cannot be
-        mistaken for output and needs no format at all.
-        """
-        import inspect
-
-        from custom_components.roomba_plus import repairs
-
-        source = inspect.getsource(repairs)
-
-        assert '"\\n".join(f"{rid}=" for rid in unlabelled)' not in source
-        assert 'vol.Optional(f"Zone {rid}")' in source
-
-    def test_the_dialog_names_the_robot(self) -> None:
-        """The issue is raised per config entry, so this was always
-        knowable -- it just was not said."""
-        import inspect
-
-        from custom_components.roomba_plus import repairs
-
-        source = inspect.getsource(repairs)
-
-        assert '"robot"' in source
-
     def test_every_language_names_it_too(self) -> None:
         """A placeholder passed and never used would be worse than not
         passing it."""
@@ -3249,51 +3153,6 @@ class TestTheZoneNamingDialogIsUsable:
             if "{zone_count}" not in text:
                 continue
             assert "{robot}" in text, path.name
-
-
-class TestTheConflictWarningNeedsARealConflict:
-    """Core ships roombapy 1.8.x, this needs 2.x, and Home Assistant
-    installs one copy — so one integration fails to load. The warning is
-    right and stays.
-
-    It only applies when the built-in integration actually LOADS.
-    `async_entries()` also returns entries that never do: ignored
-    discoveries and disabled entries. Neither installs roombapy, so
-    neither can collide — and neither appears in the integrations list.
-
-    So the notice named a second integration the user could not find and
-    could not remove. @boelle and @mermr1 both reported it, one after a
-    full restart and shutdown.
-    """
-
-    def test_an_ignored_discovery_is_not_a_conflict(self) -> None:
-        import inspect
-
-        from custom_components.roomba_plus import repairs
-
-        source = inspect.getsource(repairs.async_check_core_roomba_conflict)
-
-        assert "entry.source != SOURCE_IGNORE" in source
-
-    def test_a_disabled_entry_is_not_a_conflict(self) -> None:
-        import inspect
-
-        from custom_components.roomba_plus import repairs
-
-        source = inspect.getsource(repairs.async_check_core_roomba_conflict)
-
-        assert "entry.disabled_by is None" in source
-
-    def test_a_loaded_core_entry_still_warns(self) -> None:
-        """The whole point of the check must survive the narrowing."""
-        import inspect
-
-        from custom_components.roomba_plus import repairs
-
-        source = inspect.getsource(repairs.async_check_core_roomba_conflict)
-
-        assert 'entry.domain == "roomba"' in source
-        assert "async_delete_issue" in source
 
 
 class TestTheNamingFormNamesTheRobot:
@@ -3339,15 +3198,6 @@ class TestTheNamingFormNamesTheRobot:
                 continue
             assert "{robot}" in step["description"], path.name
 
-    def test_the_flow_passes_that_placeholder(self) -> None:
-        """A placeholder in the text and not in the call renders as the
-        literal `{robot}`."""
-        import inspect
-
-        from custom_components.roomba_plus import repairs
-
-        assert '"robot"' in inspect.getsource(repairs)
-
 
 class TestTheZoneFormIsRecognisableAsAForm:
     """A tester opened it and wrote "I haven't the foggiest idea what to
@@ -3359,48 +3209,6 @@ class TestTheZoneFormIsRecognisableAsAForm:
     removes the `id=Name` format, and with it the parser, the "No valid
     entries found" error, and every way to write it wrong.
     """
-
-    @staticmethod
-    def _parse(user_input):
-        """The extraction the flow now performs."""
-        return {
-            key[len("Zone "):]: str(value).strip()
-            for key, value in user_input.items()
-            if key.startswith("Zone ") and str(value).strip()
-        }
-
-    def test_naming_two_of_six_gives_two(self) -> None:
-        """Leaving four blank is a normal answer, not an error — under
-        the old format it meant deleting four lines."""
-        assert self._parse({
-            "Zone 21": "Corridor",
-            "Zone 22": "Kitchen",
-        }) == {"21": "Corridor", "22": "Kitchen"}
-
-    def test_whitespace_is_not_a_name(self) -> None:
-        assert self._parse({"Zone 2": "   "}) == {}
-
-    def test_the_field_key_reads_as_a_label(self) -> None:
-        """Labels come from `step.data`, keyed by field name, and these
-        names are built from zone ids at runtime — so no translation can
-        exist and Home Assistant shows the key. The key is written to be
-        shown."""
-        import inspect
-
-        from custom_components.roomba_plus import repairs
-
-        assert 'f"Zone {rid}"' in inspect.getsource(repairs)
-
-    def test_many_zones_fall_back_to_one_box(self) -> None:
-        """Thirty labelled fields is a worse form than one box."""
-        import inspect
-
-        from custom_components.roomba_plus import repairs
-
-        source = inspect.getsource(repairs)
-
-        assert "_MAX_ZONE_FIELDS" in source
-        assert "multiline=True" in source
 
     def test_the_card_title_names_the_robot(self) -> None:
         """Two robots produced two cards with the same generic title,
@@ -3520,6 +3328,16 @@ class TestNamingFlowShape:
         f, _e = _flow(hass, options={"discovered_zone_ids": ids})
         result = await f.async_step_init()
         assert {str(k) for k in result["data_schema"].schema} == {"zones"}
+        [(key, box)] = result["data_schema"].schema.items()
+        assert box.config["multiline"] is True, "one line per zone"
+        assert key.default is vol.UNDEFINED, "empty: a filled box reads as a result"
+
+    @pytest.mark.asyncio
+    async def test_the_form_names_the_robot(self, hass):
+        f, entry = _flow(hass, options={"discovered_zone_ids": ["3"]})
+        hass.config_entries.async_update_entry(entry, title="Robbie")
+        result = await f.async_step_init()
+        assert result["description_placeholders"]["robot"] == "Robbie"
 
     @pytest.mark.asyncio
     async def test_with_nothing_stored_the_live_state_supplies_the_zones(self, hass):

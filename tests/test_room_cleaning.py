@@ -145,6 +145,39 @@ class TestPrimeRoomCleaning:
         return PrimeRoomCleaning(data), robot
 
     @pytest.mark.asyncio
+    async def test_a_map_that_cannot_be_read_is_said_in_the_log(self, caplog):
+        """@chairstacker: 18 entries in one list, 17 in another. A list
+        without one map's zones looks like a complete one."""
+        import logging
+
+        backend, _robot = self._backend(maps=[{"p2map_id": "MAP-1"}, {"p2map_id": "MAP-2"}])
+        backend._version_regions = AsyncMock(side_effect=[{"9": "Rug"}, OSError("down")])
+        with caplog.at_level(logging.WARNING):
+            assert await backend._named_regions_across_maps() == {"9": "Rug"}
+        assert "region names from map MAP-2" in caplog.text
+        assert "missing from the room/zone list" in caplog.text
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(("on_map", "warned"), [("MAP-2", True), ("MAP-1", False), (None, False)])
+    async def test_a_room_of_another_floor_is_cleaned_with_a_warning(self, caplog, on_map, warned):
+        """The robot may have been carried there, and what it last
+        reported is often old: a refusal would block missions that work."""
+        import logging
+
+        backend, robot = self._backend(current_map=on_map)
+        with caplog.at_level(logging.WARNING):
+            await backend.clean_rooms(["MAP-1/12"], ordered=False)
+        robot.send_routine_command_via_cmd_topic.assert_awaited_once()
+        assert ("cleaning a room on map MAP-1 while BLID123 reports being on map MAP-2" in caplog.text) is warned
+
+    @pytest.mark.asyncio
+    async def test_not_knowing_the_floor_does_not_stop_the_clean(self):
+        backend, robot = self._backend()
+        backend.where_the_robot_is = AsyncMock(side_effect=OSError("down"))
+        await backend.clean_rooms(["MAP-1/12"], ordered=False)
+        robot.send_routine_command_via_cmd_topic.assert_awaited_once()
+
+    @pytest.mark.asyncio
     @pytest.mark.parametrize("published", [False, True])
     async def test_region_publish_failure_reaches_the_caller(self, monkeypatch, published):
         """A missing PUBACK fails the action and leaves its mission plan alone."""

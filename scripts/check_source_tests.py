@@ -39,7 +39,6 @@ KNOWN: dict[str, int] = {
     "test_build_reference.py": 1,
     "test_button.py": 2,
     "test_button_prime.py": 1,
-    "test_calendar.py": 8,
     "test_care_guides.py": 1,
     "test_cloud_account.py": 3,
     "test_cloud_coordinator.py": 8,
@@ -54,7 +53,7 @@ KNOWN: dict[str, int] = {
     "test_form_placeholders.py": 2,
     "test_geometry_utils.py": 1,
     "test_image.py": 7,
-    "test_inactive_map_targeting.py": 13,
+    "test_inactive_map_targeting.py": 1,
     "test_init.py": 14,
     "test_migrations.py": 4,
     "test_mission_recorder.py": 1,
@@ -69,7 +68,6 @@ KNOWN: dict[str, int] = {
     "test_prime_schedule_switch.py": 3,
     "test_prime_setup.py": 3,
     "test_quality_scale.py": 5,
-    "test_repairs.py": 14,
     "test_repo_shape_guards.py": 15,
     "test_robot_profile_store.py": 1,
     "test_room_cleaning.py": 3,
@@ -84,7 +82,6 @@ KNOWN: dict[str, int] = {
     "test_switch.py": 7,
     "test_todo.py": 2,
     "test_translations.py": 18,
-    "test_vacuum.py": 14,
     "test_withheld_features.py": 2,
 }
 

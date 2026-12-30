@@ -1120,15 +1120,6 @@ class TestClassicIdentityIsTheWeekday:
 
 
 class TestPrimeOccurrencesCarryTheScheduleId:
-    def test_the_parser_appends_it(self):
-        import inspect
-
-        from custom_components.roomba_plus import schedule_parser
-
-        source = inspect.getsource(
-            schedule_parser.parse_prime_schedule_occurrences
-        )
-        assert 'getattr(schedule, "schedule_id", None)' in source
 
     def test_reading_it_tolerates_the_shorter_classic_tuple(self):
         """Classic occurrences have four fields, Prime five. Widening one
@@ -1297,16 +1288,6 @@ class TestAnEditThatSaysNothingAboutRecurrenceKeepsIt:
         an edit that never mentioned recurrence should do."""
         assert self._calendar()._existing_frequency("SOMETHING_ELSE") is None
 
-    def test_the_handler_only_derives_when_an_rrule_is_present(self):
-        import inspect
-
-        from custom_components.roomba_plus.calendar import PrimeScheduleCalendar
-
-        source = inspect.getsource(PrimeScheduleCalendar.async_update_event)
-
-        assert 'if event.get("rrule"):' in source
-        assert "_existing_frequency(uid)" in source
-
 
 class TestCalendarSummariesUseEveryNameSource:
     """@utkjmitch's four-map account labels its rooms correctly on the
@@ -1337,29 +1318,6 @@ class TestCalendarSummariesUseEveryNameSource:
         ) if hasattr(
             PrimeScheduleCalendar._fetch_room_names, "__wrapped__"
         ) else None
-
-    def test_the_bundle_names_are_read(self):
-        """Pinned at the source level: the calendar consults
-        `prime_room_names`, which the room map fills."""
-        import inspect
-
-        from custom_components.roomba_plus import calendar as cal
-
-        source = inspect.getsource(cal)
-
-        assert 'prime_room_names' in source
-        assert "fills the gaps rather than winning them" in source
-
-    def test_the_room_map_stores_what_it_parsed(self):
-        """One fetch, two consumers — rather than the calendar making its
-        own call for names the map already has."""
-        import inspect
-
-        from custom_components.roomba_plus import prime_room_map
-
-        source = inspect.getsource(prime_room_map)
-
-        assert "runtime.prime_room_names = existing" in source
 
     def test_the_runtime_field_exists(self):
         """The last three times a field like this was used it did not
@@ -1485,21 +1443,6 @@ class TestTheWeekdayBasisMatchesTheWire:
         assert _WEEKDAYS["sun"] == 0
         assert _WEEKDAYS["mon"] == 1
 
-    def test_every_calendar_call_converts_the_basis(self):
-        import inspect
-        import re
-
-        from custom_components.roomba_plus import calendar as cal
-
-        source = inspect.getsource(cal)
-        raw = re.findall(r"weekday=local_start\.weekday\(\)", source)
-
-        assert not raw, (
-            "a calendar call passes Python's Monday-based weekday "
-            "straight to a Sunday-based wire table -- every day lands "
-            "one early"
-        )
-
     def test_monday_converts_to_the_wire_value_for_monday(self):
         import datetime
 
@@ -1575,42 +1518,6 @@ class TestZonesCanBeNamedInACalendarEvent:
         assert entity._room_names() == {"16": "Kitchen"}
 
 
-class TestEditingChangesMoreThanTheTime:
-    """@chairstacker (#71): editing a calendar entry in Home Assistant
-    changed the time and nothing else — not the summary, not the day.
-
-    Two separate causes, both "the value was accepted and never sent".
-    """
-
-    def test_the_name_reaches_the_payload(self):
-        import inspect
-
-        from custom_components.roomba_plus import prime_schedule_services
-
-        source = inspect.getsource(
-            prime_schedule_services.async_update_schedule_from_calendar
-        )
-
-        assert 'call_data["name"] = name' in source, (
-            "the function takes `name` and _reshaped_options handles "
-            "call_data['name'] -- the two were never connected"
-        )
-
-    def test_an_empty_summary_does_not_blank_the_name(self):
-        """An edit that leaves the summary alone must not wipe the
-        schedule's name."""
-        import inspect
-
-        from custom_components.roomba_plus import prime_schedule_services
-
-        source = inspect.getsource(
-            prime_schedule_services.async_update_schedule_from_calendar
-        )
-        i = source.find('call_data["name"] = name')
-
-        assert "if name:" in source[max(0, i - 200):i]
-
-
 class TestBydayIsReadOnAnEdit:
     """`_days_for_update` keeps the schedule's existing days unless an
     explicit recurrence names others — right, because editing one
@@ -1646,17 +1553,6 @@ class TestBydayIsReadOnAnEdit:
         )
 
         assert _weekdays_from_rrule("FREQ=MONTHLY;BYDAY=2TU") == [1]
-
-    def test_the_edit_path_passes_them_on(self):
-        import inspect
-
-        from custom_components.roomba_plus.calendar import (
-            PrimeScheduleCalendar,
-        )
-
-        source = inspect.getsource(PrimeScheduleCalendar.async_update_event)
-
-        assert "explicit_days=explicit_days" in source
 
 
 class TestEventsCarryARecurrenceRule:
@@ -1982,6 +1878,20 @@ class TestPrimeCalendarUpdateAndDelete:
         kw = update.await_args.kwargs
         assert kw["frequency"] == "WEEKLY"
         assert kw["room_ids"] == ["5"]
+        assert kw["name"] == "Hall"
+        assert kw["weekday"] == 1, "a Monday: the robot counts from Sunday"
+        assert kw["explicit_days"] is None
+
+    @pytest.mark.asyncio
+    async def test_the_days_of_a_new_rule_are_passed_on(self, monkeypatch):
+        """@chairstacker (#71): an entry could not be moved to another day."""
+        from custom_components.roomba_plus import prime_schedule_services as pss
+
+        update = AsyncMock()
+        monkeypatch.setattr(pss, "async_update_schedule_from_calendar", update)
+        await _prime().async_update_event(
+            "s1", {"dtstart": _at(0), "summary": "Hall", "rrule": "FREQ=WEEKLY;BYDAY=WE"})
+        assert update.await_args.kwargs["explicit_days"] == [2]
 
     @pytest.mark.asyncio
     async def test_update_refuses_what_create_refuses(self, monkeypatch):
@@ -2162,7 +2072,6 @@ class TestTheCalendarWritesInTurnWithTheActions:
         )
         days = [e["start"]["day"] for e in reported["cleanSchedule2"] if e.get("enabled")]
         assert sorted(days) == ([[2], [4], [6]] if edit == "create" else [[4]])
-
 
 
 class TestSchedulesOnTwoFloors:
