@@ -774,7 +774,7 @@ def prime_reported_map(data: RoombaData | None) -> str | None:
     localisation error is evidence of where the robot is not.
     """
     coordinator = data.prime_status_coordinator if data is not None else None
-    shadows = getattr(coordinator, "data", None)
+    shadows = coordinator.data if coordinator is not None else None
     if not isinstance(shadows, dict) or not shadows:
         return None
     mission = (shadows.get("ro-currentstate") or {}).get("cleanMissionStatus") or {}

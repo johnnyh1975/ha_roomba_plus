@@ -322,7 +322,7 @@ async def async_setup_entry(
             # vanish in practice -- but tying deletion to a flag that
             # says "this is current" is the difference between a rule and
             # a coincidence.
-            if not getattr(coordinator, "last_update_success", True):
+            if not coordinator.last_update_success:
                 return
 
             registry = er.async_get(hass)

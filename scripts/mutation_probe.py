@@ -3649,7 +3649,7 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         "AA13", "Mission active turns on for a drive home with no mission (4.9.0)",
         "prime_coordinator.py",
-        'getattr(coordinator, "driving_home_only", False) is True',
+        '(coordinator.driving_home_only if coordinator is not None else False) is True',
         "False",
         ("tests/test_recorded_missions.py",),
     ),
@@ -3740,14 +3740,14 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         "AA28", "the skip button skips the tracked room, not the one shown (4.9.0, I38)",
         "sensor_rooms.py",
-        "    return rooms.index(shown) if rooms.count(shown) == 1 else None\n",
+        "    return rooms.index(shown) if shown is not None and rooms.count(shown) == 1 else None\n",
         "    return index\n",
         ("tests/test_vacuum.py",),
     ),
     Mutation(
         "AA29", "the last room by the clock sends the robot home (4.9.0, I38)",
         "vacuum.py",
-        ' or getattr(mts, "current_room_idx", None) == index):',
+        ' or (mts.current_room_idx if mts is not None else None) == index):',
         ' or True):',
         ("tests/test_vacuum.py",),
     ),
@@ -3761,7 +3761,7 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         "AA31", "after a skip an estimate reads `position` (4.9.0, I38)",
         "sensor_rooms.py",
-        '        _by_position = getattr(mts, "room_from_position", False) is True\n',
+        '        _by_position = mts.room_from_position is True\n',
         "        _by_position = True\n",
         ("tests/test_vacuum.py", "tests/test_sensor_rooms.py"),
     ),

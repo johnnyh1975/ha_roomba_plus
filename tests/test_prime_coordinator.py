@@ -29,6 +29,7 @@ from types import SimpleNamespace
 from homeassistant.helpers.update_coordinator import UpdateFailed
 from custom_components.roomba_plus import prime_coordinator as pc
 from custom_components.roomba_plus.prime_coordinator import add_prime_entities_when_available
+from tests.conftest import hass_mock
 from tests.conftest import entry_tasks_via_hass
 from tests.runtime_data import runtime_data
 
@@ -793,7 +794,7 @@ class TestDemandCleaningAfterTheMission:
     async def _run(self, added, *, evaluate=None, watched=True):
         from custom_components.roomba_plus import prime_mission_sync
 
-        c = object.__new__(PrimeStatusCoordinator)
+        c = PrimeStatusCoordinator(hass_mock(), MagicMock(), "PRIME", MagicMock())
         c._watched_a_mission = watched
         entry = MagicMock()
         dtm = MagicMock()
@@ -829,7 +830,7 @@ class TestDemandCleaningAfterTheMission:
     async def test_a_watched_mission_is_evaluated_once(self):
         from custom_components.roomba_plus import prime_mission_sync
 
-        c = object.__new__(PrimeStatusCoordinator)
+        c = PrimeStatusCoordinator(hass_mock(), MagicMock(), "PRIME", MagicMock())
         c._watched_a_mission = True
         c.config_entry = MagicMock()
         dtm = MagicMock(async_evaluate_prime=AsyncMock())
@@ -845,7 +846,7 @@ class TestDemandCleaningAfterTheMission:
         dtm.async_evaluate_prime.assert_awaited_once()
 
     def test_the_run_phase_marks_a_watched_mission(self):
-        c = object.__new__(PrimeStatusCoordinator)
+        c = PrimeStatusCoordinator(hass_mock(), MagicMock(), "PRIME", MagicMock())
         c.entry = MagicMock()
         c.entry.runtime_data.mission_timer_store = MagicMock()
         c._schedule_mission_history_sync = MagicMock()
@@ -960,7 +961,7 @@ class TestAMissedChargeTransitionStillSyncs:
             PrimeStatusCoordinator,
         )
 
-        c = PrimeStatusCoordinator.__new__(PrimeStatusCoordinator)
+        c = PrimeStatusCoordinator(hass_mock(), MagicMock(), "PRIME", MagicMock())
         c._schedule_mission_history_sync = MagicMock()
         c._note_dock_position = MagicMock()
         # The handler returns early without a timer store, so the mock
@@ -1930,7 +1931,7 @@ class TestAMissionStartedElsewhereGetsAPlan:
         hass = MagicMock()
         if plan is not None:
             store.set_mission_plan(plan[0], plan[1], None, hass, "e1")
-        c = PrimeStatusCoordinator.__new__(PrimeStatusCoordinator)
+        c = PrimeStatusCoordinator(hass_mock(), MagicMock(), "PRIME", MagicMock())
         c.hass = hass
         c._schedule_mission_history_sync = MagicMock()
         c._note_dock_position = MagicMock()

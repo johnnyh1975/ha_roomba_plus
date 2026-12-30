@@ -37,7 +37,7 @@ import asyncio
 import logging
 from collections.abc import Callable
 from itertools import chain, repeat
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from roombapy_prime.models import ConnectionStatusShadow
 from homeassistant.core import HomeAssistant, callback
@@ -45,6 +45,9 @@ from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import async_call_later
 
 from .const import DOMAIN
+
+if TYPE_CHECKING:
+    from .prime_coordinator import PrimeCoordinator, PrimeStatusCoordinator
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -190,8 +193,8 @@ class PrimeAvailabilityWatcher(LocalAvailabilityWatcher):
         self,
         hass: HomeAssistant,
         blid: str,
-        prime_coordinator: Any,
-        status_coordinator: Any,
+        prime_coordinator: PrimeCoordinator | None,
+        status_coordinator: PrimeStatusCoordinator | None,
     ) -> None:
         super().__init__(hass, None, blid)
         self._prime = prime_coordinator
@@ -234,12 +237,15 @@ class PrimeAvailabilityWatcher(LocalAvailabilityWatcher):
 
     async def _async_reread(self) -> None:
         """Ask for the robot's state until it is available again."""
+        status = self._status
+        if status is None:
+            return
         task = asyncio.current_task()
         for delay in chain(self.REREAD_DELAYS_SEC, repeat(self.REREAD_DELAYS_SEC[-1])):
             await asyncio.sleep(delay)
             try:
                 async with asyncio.timeout(self.REREAD_TIMEOUT_SEC):
-                    answered = await self._status.async_reread()
+                    answered = await status.async_reread()
             except TimeoutError:
                 answered = False
             except Exception:  # noqa: BLE001 -- the next attempt may work
@@ -253,9 +259,9 @@ class PrimeAvailabilityWatcher(LocalAvailabilityWatcher):
                 return
 
     def _currently_connected(self) -> bool:
-        if self._prime is not None and not getattr(self._prime, "last_update_success", True):
+        if self._prime is not None and not self._prime.last_update_success:
             return False
-        data = getattr(self._status, "data", None) if self._status is not None else None
+        data = self._status.data if self._status is not None else None
         raw = data.get("rw-constatus") if isinstance(data, dict) else None
         if raw is None:
             return True

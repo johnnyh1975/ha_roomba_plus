@@ -37,7 +37,7 @@ def parts_the_robot_cannot_have(config_entry: RoombaConfigEntry) -> set[str]:
     """
     data = loaded_data(config_entry)
     coordinator = data.prime_status_coordinator if data is not None else None
-    shadows = getattr(coordinator, "data", None)
+    shadows = coordinator.data if coordinator is not None else None
     if not isinstance(shadows, dict):
         return set()
     caps: dict[str, Any] = {}
@@ -102,7 +102,7 @@ def prime_parts_due(config_entry: RoombaConfigEntry) -> list[str]:
     """
     data = loaded_data(config_entry)
     coordinator = data.prime_parts_coordinator if data is not None else None
-    parts = getattr(coordinator, "data", None)
+    parts = coordinator.data if coordinator is not None else None
     if not isinstance(parts, dict):
         return []
     absent = parts_the_robot_cannot_have(config_entry)

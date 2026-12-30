@@ -72,6 +72,7 @@ from .mission_map import (
 import time as _time_mod
 
 if TYPE_CHECKING:
+    from .umf_aligner import UmfAligner
     from .mission_store import MissionStore
     from .cloud_coordinator import IrobotCloudCoordinator
     from .models import RoombaConfigEntry, RoombaData
@@ -220,10 +221,10 @@ def _observed_rooms(entry: RoombaConfigEntry, last_room_worked: bool = True) -> 
     try:
         data = loaded_data(entry)
         store = data.mission_timer_store if data is not None else None
-        planned = list(getattr(store, "planned_rooms", None) or [])
+        planned = list((store.planned_rooms if store is not None else None) or [])
         if not planned:
             return None
-        index = max(0, min(int(getattr(store, "current_room_idx", 0) or 0), len(planned) - 1))
+        index = max(0, min(int((store.current_room_idx if store is not None else 0) or 0), len(planned) - 1))
         return planned[: index + 1] if last_room_worked else planned[:index]
     except Exception:  # noqa: BLE001
         robot_logger(_LOGGER, entry).debug(
@@ -280,16 +281,16 @@ def _the_last_room(entry: RoombaConfigEntry, ms: _MissionState) -> tuple[str, in
     the rooms before it did.
     """
     mts = entry.runtime_data.mission_timer_store
-    planned = getattr(mts, "planned_rooms", None)
+    planned = mts.planned_rooms if mts is not None else None
     if mts is None or not isinstance(planned, list) or not planned or not ms.ran_in_room:
         return None
-    idx = getattr(mts, "current_room_idx", 0)
+    idx = mts.current_room_idx
     idx = max(0, min(idx if isinstance(idx, int) else 0, len(planned) - 1))
     room = planned[idx]
-    skipped = getattr(mts, "skipped_rooms", None)
+    skipped = mts.skipped_rooms
     if isinstance(skipped, list) and room in skipped:
         return None
-    seconds = getattr(mts, "time_in_current_room_sec", None)
+    seconds = mts.time_in_current_room_sec
     if not isinstance(seconds, (int, float)) or isinstance(seconds, bool):
         seconds = 0.0
     return room, idx, float(seconds)
@@ -358,8 +359,8 @@ def _skipped_rooms(entry: RoombaConfigEntry) -> tuple[list[str], list[str]]:
     (4.4.2). Read when the mission ends, before the timer store clears."""
     data = loaded_data(entry)
     store = data.mission_timer_store if data is not None else None
-    names = getattr(store, "skipped_rooms", None)
-    rids = getattr(store, "skipped_rids", None)
+    names = store.skipped_rooms if store is not None else None
+    rids = store.skipped_rids if store is not None else None
     return (
         [str(n) for n in names] if isinstance(names, list) else [],
         [str(r) for r in rids] if isinstance(rids, list) else [],
@@ -376,10 +377,10 @@ def _leave_room_sent_home(hass: HomeAssistant, entry: RoombaConfigEntry) -> None
     dock) is not recorded twice."""
     data = loaded_data(entry)
     store = data.mission_timer_store if data is not None else None
-    if store is None or getattr(store, "mission_id", None) is None:
+    if store is None or store.mission_id is None:
         return
-    planned = getattr(store, "planned_rooms", None)
-    idx = getattr(store, "current_room_idx", None)
+    planned = store.planned_rooms
+    idx = store.current_room_idx
     if not isinstance(planned, list) or not isinstance(idx, int) or not 0 <= idx < len(planned):
         return
     if store.mark_skipped(idx, hass, entry.entry_id):
@@ -402,7 +403,7 @@ def _rooms_are_guesses(entry: RoombaConfigEntry, *, saw_travelling: bool) -> boo
     if runtime is None or runtime.cloud_coordinator is None:
         return False
     store = runtime.mission_timer_store if runtime is not None else None
-    planned = getattr(store, "planned_rooms", None) or []
+    planned = (store.planned_rooms if store is not None else None) or []
     return isinstance(planned, list) and len(planned) > 1
 
 
@@ -433,7 +434,7 @@ def _remember_measured_room_time(
         profile = data.robot_profile_store if data is not None else None
         if profile is None:
             return
-        cache = getattr(profile, "room_estimate_cache", None)
+        cache = profile.room_estimate_cache
         if cache is None:
             return
         # THE SAME KEY THE LOOKUP USES, or the write is unreachable.
@@ -470,12 +471,12 @@ def _remember_measured_room_time(
         # THE RUN WITH ITS MISSION (B10), so it can be taken out again:
         # keyed like the record this mission will get ("m_<start>",
         # room_times.mission_keys).
-        runs = getattr(profile, "room_runs", None)
+        runs = profile.room_runs
         if isinstance(runs, list) and mission_start_ts:
             add_run(runs, f"id:m_{int(mission_start_ts)}", room, float(seconds), _mode)
         # B9 (4.6.0): what was learned, for the mission record.
         timer = entry.runtime_data.mission_timer_store
-        learned = getattr(timer, "learned_rooms", None)
+        learned = timer.learned_rooms if timer is not None else None
         if isinstance(learned, list):
             learned.append({
                 "room": room, "seconds": round(float(seconds), 1),
@@ -496,7 +497,7 @@ def _remember_measured_room_time(
 
 def _room_transition_confidence_ok(
     mission: dict[str, Any],
-    mts: Any,
+    mts: MissionTimerStore,
     *,
     from_travel: bool = False,
 ) -> bool:
@@ -1214,12 +1215,12 @@ async def async_record_mission(
         # Its end was not seen: the cloud's copy, if there is one, gives
         # it (MissionStore._take_cloud_end; review of 4.9.0b5, B1).
         record.end_unknown = True
-    _learned = getattr(data.mission_timer_store, "learned_rooms", None)
+    _learned = data.mission_timer_store.learned_rooms if data.mission_timer_store is not None else None
     if isinstance(_learned, list) and _learned:
         record.room_learning = [dict(row) for row in _learned]
     # B11 (4.6.0): what the run was estimated to take, to measure the
     # estimates against what missions took (estimate_quality.py).
-    _estimate = getattr(data.mission_timer_store, "total_estimated_sec", None)
+    _estimate = data.mission_timer_store.total_estimated_sec if data.mission_timer_store is not None else None
     if isinstance(_estimate, (int, float)) and not isinstance(_estimate, bool) and _estimate > 0:
         # With the fixed time per mission (4.9.0): what the mission is
         # estimated to take, not only its rooms.
@@ -2002,7 +2003,7 @@ def _update_room_progress(
     hass: HomeAssistant,
     entry: "RoombaConfigEntry",
     *,
-    mts_upd: Any,
+    mts_upd: MissionTimerStore | None,
     phase: str,
 ) -> None:
     """Advance the room display and its timer from one message.
@@ -2116,10 +2117,10 @@ def _update_room_progress(
                 _names = [
                     _cloud_names.name(r)
                     or r.get("region_name")
-                    or (_zone.get(_MS.extract_rid(r)) or {}).get("name")
-                    or _MS.extract_rid(r)
+                    or (_zone.get(_rid) or {}).get("name")
+                    or _rid
                     for r in _regions
-                    if isinstance(r, dict) and _MS.extract_rid(r)
+                    if isinstance(r, dict) and (_rid := _MS.extract_rid(r))
                 ]
                 if _names:
                     # v2.8.0 AUTO-ADVANCE-ROOM (live wiring): use the real
@@ -2233,7 +2234,7 @@ def _update_room_progress(
                             # (same behaviour as before this fix).
                             _rps = entry.runtime_data.robot_profile_store
                             _mean_min = (
-                                getattr(_rps, "mission_duration_mean", None)
+                                _rps.mission_duration_mean
                                 if _rps is not None else None
                             )
                             _total_est = (
@@ -2336,7 +2337,7 @@ def _update_room_progress(
                     ]
                     if _retry_known:
                         mts_upd.update_estimates(
-                            sum(_retry_known), _retry_secs,
+                            sum(_retry_known), [*_retry_secs],
                             hass, entry.entry_id,
                         )
                         _LOGGER.info(
@@ -2642,7 +2643,7 @@ def _travel_route_switched_off(entry: RoombaConfigEntry, ms: _MissionState, *, t
     ms.travel_room_changes += 1
     data = loaded_data(entry)
     profile = data.robot_profile_store if data is not None else None
-    checks = getattr(profile, "travel_checks", None)
+    checks = profile.travel_checks if profile is not None else None
     if isinstance(checks, list) and not travel_rooms.trusted(checks):
         _LOGGER.debug(
             "TRAVEL: drive ended in a cleaning phase, room kept: on this robot "
@@ -2657,7 +2658,7 @@ def _advance_room_on_drive_end(
     hass: HomeAssistant,
     entry: "RoombaConfigEntry",
     *,
-    mts_upd: Any,
+    mts_upd: MissionTimerStore | None,
     returned_from_travel: bool,
     mission: dict[str, Any],
     phase: str,
@@ -2724,7 +2725,7 @@ def _advance_room_on_drive_end(
             # His question was the right one: four real runs of the
             # same two rooms, and nothing learned. We had the
             # measurement every time.
-            _measured = getattr(mts_upd, "time_in_current_room_sec", None)
+            _measured = mts_upd.time_in_current_room_sec if mts_upd is not None else None
             # `planned_rooms` holds NAMES; the estimate cache is
             # keyed by region id. Resolving here rather than at
             # write time keeps the resolution next to the data that
@@ -2964,13 +2965,13 @@ def _has_unvisited_planned_rooms(
     _mts_check = entry.runtime_data.mission_timer_store
     if _mts_check is None:
         return False
-    _rooms = getattr(_mts_check, "planned_rooms", None) or []
+    _rooms = _mts_check.planned_rooms or []
     if not isinstance(_rooms, list) or not _rooms:
         return False
-    _room_secs = getattr(_mts_check, "room_estimates_sec", None) or []
+    _room_secs = _mts_check.room_estimates_sec or []
     _has_any_estimate = (
         any(_s is not None for _s in _room_secs)
-        or getattr(_mts_check, "total_estimated_sec", None) is not None
+        or _mts_check.total_estimated_sec is not None
     )
     if not _has_any_estimate:
         # current_room_idx cannot be trusted — AUTO-ADVANCE-ROOM
@@ -2978,14 +2979,14 @@ def _has_unvisited_planned_rooms(
         # advance past 0. Don't penalise this mission with the 90s
         # safety-cap wait; fall back to the plain time gate.
         return False
-    _idx = getattr(_mts_check, "current_room_idx", 0)
+    _idx = _mts_check.current_room_idx
     if not isinstance(_idx, int):
         return False
     # ROOMS SEEN BY POSITION (4.4.0) are known visited in any order; a
     # whole-home run's rooms are rooms entered, not a plan.
-    if getattr(_mts_check, "rooms_from_positions", False) is True:
+    if _mts_check.rooms_from_positions is True:
         return False
-    _visited = getattr(_mts_check, "visited_rooms", None)
+    _visited = _mts_check.visited_rooms
     if isinstance(_visited, list) and _visited and all(
         i in _visited for i in range(len(_rooms))
     ):
@@ -4034,7 +4035,7 @@ def make_mission_complete_callback(
         # The vacuum's own fallback for a robot without Smart Map names
         # (review of C12, S2): the aligned UMF map.
         aligner = entry.runtime_data.umf_aligner
-        if not names and aligner is not None and getattr(aligner, "aligned", False):
+        if not names and aligner is not None and aligner.aligned:
             umf = aligner.rid_to_name()
         rooms = coverage = source = None
         # The rooms and coverage of the NEWEST record only: the store
@@ -4171,7 +4172,7 @@ def make_map_retrain_callback(
 
 def make_map_changed_callback(
     hass: HomeAssistant,
-    cloud_coordinator: Any,
+    cloud_coordinator: IrobotCloudCoordinator,
     entry: RoombaConfigEntry,
 ) -> Any:
     """Return a cloud listener that announces a map the USER changed.
@@ -4250,7 +4251,7 @@ def make_map_updating_callback(
 
 
 def _umf_version_changed(
-    coordinator: Any,
+    coordinator: IrobotCloudCoordinator,
     entry: "RoombaConfigEntry",
 ) -> bool:
     """True when the cloud's UMF is another map or another version than
@@ -4269,13 +4270,13 @@ def _umf_version_changed(
     if aligner is None:
         return True
     current_map = coordinator.umf_data.get("pmap_id")
-    aligned_map = getattr(aligner, "pmap_id", "")
+    aligned_map = aligner.pmap_id
     if isinstance(aligned_map, str) and aligned_map and current_map and aligned_map != current_map:
         return True
     return bool(aligner.pmap_version_id != current_version)
 
 
-async def async_align(hass: HomeAssistant, aligner: Any, coordinator: Any) -> float:
+async def async_align(hass: HomeAssistant, aligner: UmfAligner, coordinator: IrobotCloudCoordinator) -> float:
     """Align a newly built aligner with everything already at hand.
 
     The robot's own door crossings decide where there are any. A robot
@@ -4288,8 +4289,7 @@ async def async_align(hass: HomeAssistant, aligner: Any, coordinator: Any) -> fl
     conf: float = await hass.async_add_executor_job(aligner.align)
     if aligner.aligned:
         return conf
-    markers = getattr(aligner, "_geometry_store", None)
-    if any(m.mission_count >= 2 for m in getattr(markers, "door_markers", None) or []):
+    if any(m.mission_count >= 2 for m in aligner._geometry_store.door_markers):
         return conf
     positions = _extract_traversal_umf_positions(coordinator.missions, aligner)
     if not positions:
@@ -4301,7 +4301,7 @@ async def async_align(hass: HomeAssistant, aligner: Any, coordinator: Any) -> fl
 async def _async_realign(
     hass: HomeAssistant,
     entry: "RoombaConfigEntry",
-    coordinator: Any,
+    coordinator: IrobotCloudCoordinator,
 ) -> None:
     """Re-instantiate and run UmfAligner after a pmap version change.
 
@@ -4331,11 +4331,11 @@ async def _async_realign(
 
 def _extract_traversal_umf_positions(
     records: list[MissionRecord],
-    aligner: Any,
+    aligner: UmfAligner,
     min_missions: int = 3,
 ) -> list[tuple[float, float]]:
     """Return UMF door candidate positions confirmed by ≥min_missions traversal missions."""
-    door_candidates = getattr(aligner, "_door_candidates", [])
+    door_candidates = aligner._door_candidates
     if len(door_candidates) < 2:
         return []
     missions_with_traversals = 0
@@ -4435,7 +4435,7 @@ async def _async_update_robot_profile_store(
 async def _async_bootstrap_umf_aligner(
     hass: HomeAssistant,
     entry: "RoombaConfigEntry",
-    coordinator: Any,
+    coordinator: IrobotCloudCoordinator,
 ) -> None:
     """GS-SMART-UMF — align without local pose data using cloud traversal evidence.
 
@@ -4503,7 +4503,7 @@ async def _async_bootstrap_umf_aligner(
         return
     if not coordinator.last_update_success:
         return
-    if not getattr(aligner, "_door_candidates", []):
+    if not aligner._door_candidates:
         await hass.async_add_executor_job(aligner.align)
 
     positions = _extract_traversal_umf_positions(coordinator.missions, aligner)
@@ -4599,7 +4599,7 @@ def _gs_coverage_mission_day(started_at: Any) -> int | None:
 
 
 def _gs_coverage_umf_points_to_pose(
-    coverage_mm: list[Any], aligner: Any
+    coverage_mm: list[Any], aligner: UmfAligner
 ) -> list[tuple[float, float]]:
     """Convert UMF-space mm points (already unit-converted by
     mission_map.py's _points_to_mm()) to pose-space via the aligner.
@@ -4628,7 +4628,7 @@ def _gs_coverage_umf_points_to_pose(
 
 
 def _gs_coverage_classify_stuck_events(
-    escape_events: list[Any], aligner: Any
+    escape_events: list[Any], aligner: UmfAligner
 ) -> list[tuple[float, float]]:
     """Filter escape_events to the "stuck" subset (see
     _GS_SMART_COVERAGE_STUCK_EVENT_TYPES above) and convert their UMF
@@ -4673,7 +4673,7 @@ def _gs_coverage_classify_stuck_events(
 async def _async_update_gs_smart_coverage(
     hass: HomeAssistant,
     entry: "RoombaConfigEntry",
-    cloud_coordinator: Any,
+    cloud_coordinator: IrobotCloudCoordinator,
 ) -> None:
     """v3.4.0 GS-SMART-COVERAGE — cloud-derived GridStore backfill for
     pose-less SMART robots (lewis firmware, which reports the pose
@@ -4790,7 +4790,7 @@ def check_travel_rooms(config_entry: RoombaConfigEntry, store: MissionStore) -> 
     when the profile changed and needs saving."""
     data = loaded_data(config_entry)
     profile = data.robot_profile_store if data is not None else None
-    checks = getattr(profile, "travel_checks", None)
+    checks = profile.travel_checks if profile is not None else None
     if profile is None or not isinstance(checks, list):
         return False
     updated = travel_rooms.check(list(store.records), checks)
@@ -4821,8 +4821,8 @@ def learn_room_times_from_store(
     store needs saving. (0, 0) without a profile store."""
     runtime = loaded_data(config_entry)
     profile = runtime.robot_profile_store if runtime is not None else None
-    cache = getattr(profile, "room_estimate_cache", None)
-    learned_keys = getattr(profile, "room_times_learned", None)
+    cache = profile.room_estimate_cache if profile is not None else None
+    learned_keys = profile.room_times_learned if profile is not None else None
     if cache is None or not isinstance(learned_keys, list) or store is None or runtime is None:
         return 0, 0
     try:
@@ -4935,7 +4935,7 @@ def backfill_and_reassess(
 def make_cloud_refresh_callback(
     hass: HomeAssistant,
     config_entry: "RoombaConfigEntry",
-    cloud_coordinator: Any,
+    cloud_coordinator: IrobotCloudCoordinator,
 ) -> Any:
     """Factory: return the @callback for cloud coordinator listener registration.
 
@@ -4961,7 +4961,7 @@ def make_cloud_refresh_callback(
         )
         # The cloud's rooms into the records' stored field (4.2.14).
         _names = region_names_across_maps(cloud_coordinator)
-        _by_pmap = getattr(cloud_coordinator, "regions_by_pmap", None)
+        _by_pmap = cloud_coordinator.regions_by_pmap
         _rooms = ms.store_rooms_from_timelines(_names, _by_pmap)
         # And how long each room took, from the same events (4.2.15).
         _learned, _added = learn_room_times_from_store(

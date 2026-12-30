@@ -82,7 +82,7 @@ def mission_status(entry: RoombaConfigEntry) -> dict[str, Any] | None:
             # The raw shadow: Prime's `cleanMissionStatus` carries the
             # Classic wire names (roombapy-prime `CleanMissionStatus`).
             coordinator = data.prime_status_coordinator
-            shadows = getattr(coordinator, "data", None)
+            shadows = coordinator.data if coordinator is not None else None
             current = shadows.get("ro-currentstate") if isinstance(shadows, dict) else None
             if not isinstance(current, dict):
                 return None
@@ -196,7 +196,7 @@ def frozen(entry: RoombaConfigEntry) -> bool:
     """Whether the robot's state is frozen right now (no resend into it)."""
     data = loaded_data(entry)
     detector = data.frozen_state if data is not None else None
-    return bool(getattr(detector, "reported", False))
+    return bool(detector.reported if detector is not None else False)
 
 
 def make_classic_state_callback(hass: Any, entry: Any) -> Any:

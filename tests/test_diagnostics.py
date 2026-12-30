@@ -1705,7 +1705,7 @@ class TestOurSideOfTheWireIsRecorded:
 
         return _shadow_map_picture(
             SimpleNamespace(
-                prime_status_coordinator=SimpleNamespace(data=shadows)
+                prime_status_coordinator=SimpleNamespace(data=shadows, driving_home_only=False)
             )
         )
 
@@ -1925,7 +1925,7 @@ class TestTheShadowsBecomeAState:
 
         return _state_from_shadows(
             SimpleNamespace(
-                prime_status_coordinator=SimpleNamespace(data=shadows)
+                prime_status_coordinator=SimpleNamespace(data=shadows, driving_home_only=False)
             )
         )
 
@@ -2191,7 +2191,7 @@ class TestAFailedAlignmentSaysWhy:
         return _position_chain(
             runtime_data(
                 umf_aligner=aligner,
-                renderer=SimpleNamespace(point_count=0),
+                renderer=SimpleNamespace(point_count=0, requested_turn_rad=None),
                 geometry_store=SimpleNamespace(door_markers=[]),
             )
         )
@@ -2203,6 +2203,8 @@ class TestAFailedAlignmentSaysWhy:
         return SimpleNamespace(
             _points2d=points,
             _door_candidates=candidates,
+            confidence=None,
+            _bootstrap_markers=None,
             aligned=bool(candidates),
             room_polygons_umf={"1": []},
         )
@@ -2270,7 +2272,7 @@ class TestTheDiagnosticsSayHowFarTheAppTurnedTheMap:
 
         return _position_chain(runtime_data(
             umf_aligner=None,
-            renderer=SimpleNamespace(point_count=0),
+            renderer=SimpleNamespace(point_count=0, requested_turn_rad=None),
             cloud_coordinator=SimpleNamespace(umf_data=umf),
         ))
 
@@ -2310,7 +2312,7 @@ class TestTheDiagnosticsSayHowFarTheAppTurnedTheMap:
         }
         data = runtime_data(
             umf_aligner=None,
-            renderer=SimpleNamespace(point_count=0),
+            renderer=SimpleNamespace(point_count=0, requested_turn_rad=None),
             cloud_coordinator=SimpleNamespace(umf_data=umf),
         )
 
@@ -2345,7 +2347,7 @@ class TestTheDiagnosticsSayHowFarTheAppTurnedTheMap:
             learner.add("p1|180", {"0": True, "90": False, "180": False, "270": False}, "180")
         data = runtime_data(
             umf_aligner=None,
-            renderer=SimpleNamespace(point_count=0),
+            renderer=SimpleNamespace(point_count=0, requested_turn_rad=None),
             cloud_coordinator=SimpleNamespace(umf_data=umf),
             path_turn=learner,
         )
@@ -2393,11 +2395,11 @@ class TestAFalseAlignmentSaysWhatItCosts:
 
         out = _position_chain(runtime_data(
             umf_aligner=SimpleNamespace(
-                aligned=False, _points2d=[{}] * 169,
+                aligned=False, confidence=None, _bootstrap_markers=None, _points2d=[{}] * 169,
                 _door_candidates=[(1.0, 2.0)] * 39,
                 room_polygons_umf={"1": []},
             ),
-            renderer=SimpleNamespace(point_count=0),
+            renderer=SimpleNamespace(point_count=0, requested_turn_rad=None),
             geometry_store=SimpleNamespace(door_markers=[]),
             mission_store=None,
         ))
@@ -2412,10 +2414,10 @@ class TestAFalseAlignmentSaysWhatItCosts:
 
         out = _position_chain(runtime_data(
             umf_aligner=SimpleNamespace(
-                aligned=True, _points2d=[], _door_candidates=[],
+                aligned=True, confidence=None, _bootstrap_markers=None, _points2d=[], _door_candidates=[],
                 room_polygons_umf={},
             ),
-            renderer=SimpleNamespace(point_count=10),
+            renderer=SimpleNamespace(point_count=10, requested_turn_rad=None),
             geometry_store=SimpleNamespace(door_markers=[1, 2]),
             mission_store=None,
         ))
@@ -3217,6 +3219,7 @@ class TestTheBatteryClock:
         entry = _make_entry({"batPct": 42})
         entry.runtime_data.battery_clock = clock
         entry.runtime_data.robot_profile_store = SimpleNamespace(
+            room_runs=[], room_runs_seeded=True, travel_checks=[],
             mission_overhead_sec=160.0, whole_home_mean_sec=None)
         hass = MagicMock()
         hass.config_entries.async_entries.return_value = []

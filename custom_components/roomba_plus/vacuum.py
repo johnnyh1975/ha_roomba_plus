@@ -421,7 +421,7 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
             return None
 
         coordinator = data.prime_status_coordinator
-        shadows = getattr(coordinator, "data", None) or {}
+        shadows = (coordinator.data if coordinator is not None else None) or {}
         status = (shadows.get("ro-currentstate") or {}).get("cleanMissionStatus") or {}
 
         if status.get("cycle") in (None, "none"):
@@ -449,7 +449,7 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
             return None
 
         coordinator = data.prime_status_coordinator
-        shadows = getattr(coordinator, "data", None) or {}
+        shadows = (coordinator.data if coordinator is not None else None) or {}
         dock = (shadows.get("ro-currentstate") or {}).get("dock") or {}
 
         try:
@@ -643,7 +643,7 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
         entry = self._config_entry
         data = loaded_data(entry)
         coordinator = data.cloud_coordinator if data is not None else None
-        raw = (getattr(coordinator, "data", None) or {}).get("favorites") or []
+        raw = ((coordinator.data if coordinator is not None else None) or {}).get("favorites") or []
         if not raw:
             return []
 
@@ -1184,7 +1184,7 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
                 return caps["oMode"]
         data = loaded_data(self._config_entry)
         coordinator = data.prime_status_coordinator if data is not None else None
-        shadows = getattr(coordinator, "data", None)
+        shadows = coordinator.data if coordinator is not None else None
         if isinstance(shadows, dict):
             for body in shadows.values():
                 block = body.get("cap") if isinstance(body, dict) else None
@@ -1666,7 +1666,7 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
         if self._connection_type is ConnectionType.CLOUD_ONLY:
             data = loaded_data(self._config_entry)
             coordinator = data.prime_status_coordinator if data is not None else None
-            current = ((getattr(coordinator, "data", None) or {}).get("ro-currentstate")) or {}
+            current = (((coordinator.data if coordinator is not None else None) or {}).get("ro-currentstate")) or {}
             status = current.get("cleanMissionStatus") or {}
             last: dict[str, Any] = {}
         else:
@@ -1674,10 +1674,10 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
             last = self.vacuum_state.get("lastCommand") or {}
         data = loaded_data(self._config_entry)
         mts = data.mission_timer_store if data is not None else None
-        planned = getattr(mts, "planned_rooms", None)
+        planned = mts.planned_rooms if mts is not None else None
         return {
             **{k: status.get(k) for k in ("cycle", "phase", "nMssn", "error", "notReady", "initiator")},
-            "room_index": getattr(mts, "current_room_idx", None),
+            "room_index": (mts.current_room_idx if mts is not None else None),
             "rooms_planned": len(planned) if isinstance(planned, list) else None,
             "last_command": {k: last.get(k) for k in ("command", "initiator", "time")},
         }
@@ -1876,7 +1876,7 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
         # mission with rooms still to clean; the plain skip, which the
         # Classic app sends for the last room too, leaves out that one.
         mts = self._config_entry.runtime_data.mission_timer_store
-        if last and (len(regions) == 1 or getattr(mts, "current_room_idx", None) == index):
+        if last and (len(regions) == 1 or (mts.current_room_idx if mts is not None else None) == index):
             return "dock", {}, {**how, "last_room": True}
         payload: dict[str, Any] = {
             "pmap_id": pmap_id,
@@ -1915,8 +1915,8 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
                 translation_domain=DOMAIN, translation_key="skip_room_unknown",
             )
         mts = self._config_entry.runtime_data.mission_timer_store
-        planned = getattr(mts, "planned_rooms", None)
-        index = getattr(mts, "current_room_idx", None)
+        planned = mts.planned_rooms if mts is not None else None
+        index = mts.current_room_idx if mts is not None else None
         # THE INDEX MEANS SOMETHING ONLY IN THE MISSION'S ORDER: an
         # unordered start lets the robot choose, and a plan of another
         # length is not this command's.

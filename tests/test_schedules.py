@@ -289,6 +289,8 @@ class TestThePayload:
         coordinator = MagicMock(spec=PrimeScheduleCoordinator)
         coordinator.data = containers
         coordinator.room_names = {"12": "Kitchen"}
+        coordinator.room_names_by_map = {}
+        coordinator.weekday_names = {}
         coordinator.quiet_hours = SimpleNamespace(daily_start=22 * 60, daily_end=7 * 60)
         runtime = runtime_data(
             connection_type=ConnectionType.CLOUD_ONLY, roomba=None, blid="0123456789ABCDEF",

@@ -2073,7 +2073,7 @@ class TestSmallSelectAccessors:
         (None, None, None),
         ({"state": {"state": {"reported": {"sku": "G185020"}}}}, None, "G185020"),   # the whole shadow
         ({"thing": {"sku": "G186020"}}, None, "G186020"),                         # the named shadow
-        ({"state": "odd"}, SimpleNamespace(sku="G181"), "G181"),                  # fall back to the profile
+        ({"state": "odd"}, None, None),                                           # no document with one
     ])
     def test_robot_sku(self, shadow, profile, sku):
         entry = SimpleNamespace(runtime_data=runtime_data(

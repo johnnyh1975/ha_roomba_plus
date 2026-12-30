@@ -87,7 +87,7 @@ def last_start_command(config_entry: RoombaConfigEntry) -> dict[str, Any] | None
     """
     data = loaded_data(config_entry)
     coordinator = data.prime_status_coordinator if data is not None else None
-    shadows = getattr(coordinator, "data", None)
+    shadows = coordinator.data if coordinator is not None else None
     if not isinstance(shadows, dict):
         roomba = data.roomba if data is not None else None
         state = roomba_reported_state(roomba) if roomba is not None else None

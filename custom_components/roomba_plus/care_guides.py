@@ -605,7 +605,7 @@ def context_for(data: RoombaData | None) -> RobotContext:
         except Exception:  # noqa: BLE001 -- no state yet: the general text
             sku = None
     tracker = data.maintenance
-    parts = {getattr(i, "part", None) for i in (tracker.items if tracker is not None else [])}
+    parts = {i.part for i in (tracker.items if tracker is not None else [])}
     if parts & {"dock_washing_system", "mop_washing_system", "wash_dock"}:
         dock = "wash_dock"
     elif parts & {"clean_base_bag", "bag"}:

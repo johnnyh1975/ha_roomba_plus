@@ -80,10 +80,9 @@ def _make_data(pmaps=None, favorites=None, history=None) -> dict:
 
 
 def _bare_coordinator() -> IrobotCloudCoordinator:
-    """Create a coordinator instance without HA setup."""
-    cc = object.__new__(IrobotCloudCoordinator)
+    """A coordinator that has read nothing yet."""
+    cc = _bare_coordinator_m()
     cc.data = None
-    cc.blid = "testblid"
     return cc
 
 
@@ -977,9 +976,7 @@ class TestCloudPmapvId:
 
     def test_active_user_pmapv_id_no_pmaps_returns_none(self):
         """No pmaps in cloud data → None."""
-        from custom_components.roomba_plus.cloud_coordinator import IrobotCloudCoordinator
-        cc = IrobotCloudCoordinator.__new__(IrobotCloudCoordinator)
-        cc.blid = "TEST"
+        cc = _bare_coordinator()
         cc.data = {"pmaps": []}
         assert cc.active_user_pmapv_id is None
 
@@ -1498,8 +1495,7 @@ class TestReviewRemainderErrorPaths:
 
 class TestActivePmapvDetailsNullRegression:
     def _coordinator_with_null_details(self, extra_pmap_fields: dict | None = None):
-        from custom_components.roomba_plus.cloud_coordinator import IrobotCloudCoordinator
-        cc = object.__new__(IrobotCloudCoordinator)
+        cc = _bare_coordinator()
         pmap = {"active_pmapv_details": None, "pmap_id": "p1"}
         if extra_pmap_fields:
             pmap.update(extra_pmap_fields)

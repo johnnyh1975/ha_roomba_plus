@@ -265,7 +265,7 @@ def smart_scrub(entry: RoombaConfigEntry) -> bool | None:
     """
     data = loaded_data(entry)
     if data is not None and data.connection_type is ConnectionType.CLOUD_ONLY:
-        shadows = getattr(data.prime_status_coordinator, "data", None) or {}
+        shadows = (data.prime_status_coordinator.data if data.prime_status_coordinator is not None else None) or {}
         cap = (shadows.get(_PRIME_THING_SHADOW) or {}).get("cap")
     else:
         cap = roomba_reported_state(data.roomba if data is not None else None).get("cap")
@@ -279,7 +279,7 @@ def _prime_pp_wet_lvl(entry: RoombaConfigEntry) -> int | None:
         return None
     if data.connection_type is not ConnectionType.CLOUD_ONLY:
         return None
-    shadows = getattr(data.prime_status_coordinator, "data", None) or {}
+    shadows = (data.prime_status_coordinator.data if data.prime_status_coordinator is not None else None) or {}
     cap = (shadows.get(_PRIME_THING_SHADOW) or {}).get("cap")
     level = cap.get("ppWetLvl") if isinstance(cap, dict) else None
     return level if isinstance(level, int) and not isinstance(level, bool) else None
@@ -578,7 +578,7 @@ async def _async_note(hass: HomeAssistant, entry_id: str) -> None:
 def note_prime(data: RoombaData) -> None:
     """Keep a Prime robot's capabilities current from its status shadow."""
     status = data.prime_status_coordinator
-    current = (getattr(status, "data", None) or {}).get("ro-currentstate")
+    current = ((status.data if status is not None else None) or {}).get("ro-currentstate")
     sku = getattr(data.prime_serial_info if data is not None else None, "sku", None)
     fresh = compute(ConnectionType.CLOUD_ONLY, current, cloud=True, sku=sku)
     if fresh != data.capabilities:

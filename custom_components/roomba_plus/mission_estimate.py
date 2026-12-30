@@ -96,7 +96,7 @@ def learned_overhead_sec(records: Iterable[MissionRecord]) -> float | None:
 def overhead_sec(data: RoombaData) -> float:
     """This robot's fixed time per mission, learned or the default."""
     profile = data.robot_profile_store
-    learned = _number(getattr(profile, "mission_overhead_sec", None))
+    learned = _number(profile.mission_overhead_sec if profile is not None else None)
     return learned if learned is not None else DEFAULT_OVERHEAD_SEC
 
 

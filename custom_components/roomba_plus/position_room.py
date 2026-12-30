@@ -34,6 +34,8 @@ from typing import TYPE_CHECKING, Any
 from .const import CONF_LIVE_PATH_TURN, DEFAULT_LIVE_PATH_TURN, LIVE_PATH_TURN_CHOICES
 
 if TYPE_CHECKING:
+    from .umf_aligner import UmfAligner
+    from .room_seg_store import RoomSegStore
     from .models import RoombaData
 
 #: Seconds in a room before it counts.
@@ -212,7 +214,7 @@ def in_room_by_turn(data: RoombaData | None, x_mm: float, y_mm: float) -> dict[s
     aligner = data.umf_aligner if data is not None else None
     if aligner is None or not (math.isfinite(x_mm) and math.isfinite(y_mm)):
         return None
-    if not getattr(aligner, "room_polygons_umf", None):
+    if not aligner.room_polygons_umf:
         return None
     result: dict[str, bool] = {}
     for angle in TURN_ANGLES:
@@ -425,7 +427,7 @@ def room_at_position(
         if aligner is None:
             return None
         return _place_at(aligner, x_mm, y_mm, zones)
-    if aligner is not None and getattr(aligner, "aligned", False):
+    if aligner is not None and aligner.aligned:
         point = aligner.pose_to_umf(x_mm, y_mm)
         if point is None:
             return None
@@ -434,7 +436,7 @@ def room_at_position(
 
 
 def _place_at(
-    aligner: Any, x_umf: float, y_umf: float, zones: Collection[str]
+    aligner: UmfAligner, x_umf: float, y_umf: float, zones: Collection[str]
 ) -> str | None:
     """The zone of the running clean at a UMF point, else the room."""
     if zones:
@@ -445,15 +447,15 @@ def _place_at(
     return str(name) if name else None
 
 
-def _seg_room_at(store: Any, x_mm: float, y_mm: float) -> str | None:
+def _seg_room_at(store: RoomSegStore | None, x_mm: float, y_mm: float) -> str | None:
     """The 900-series area at a position: its cell, or one next to it.
 
     The areas are cells the robot covered, so a position on an area's
     edge can fall just outside; one cell around is searched, nearest
     first. Hidden areas are not rooms anyone named or wants.
     """
-    rooms = getattr(store, "rooms", None)
-    if not isinstance(rooms, dict) or not rooms:
+    rooms = store.rooms if store is not None else None
+    if not rooms:
         return None
     gx = int(math.floor(x_mm / _SEG_CELL_MM))
     gy = int(math.floor(y_mm / _SEG_CELL_MM))

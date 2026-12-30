@@ -3332,6 +3332,7 @@ def _rooms_attrs(hass, *, aligned=True, rendered=True, polygons=None, aligner=Tr
         data.umf_aligner = None
     data.cloud_coordinator = SimpleNamespace(
         maps_read_at=maps_read_at,
+        regions_by_pmap={}, region_names_by_type={}, active_pmap_id=None,
         regions=regions if regions is not None else [{"id": "3", "region_type": "kitchen"}],
         zones=[],
         observed_zone_centroids=[{"x": 2.0, "y": 2.0}, {"x": -3.0, "y": 0.0}],
@@ -3924,6 +3925,7 @@ def _make_entity_m(
     entity.vacuum_state = vacuum_state
 
     renderer = MagicMock()
+    renderer._cfg = SimpleNamespace(quarter_turns=0, mirror_x=False)
     renderer.has_data = has_data
     renderer.render = MagicMock(return_value=b"local-render-bytes")
     entity._renderer = renderer
@@ -5883,7 +5885,7 @@ class TestARobotCarriedBackIsNotDrift:
         from custom_components.roomba_plus.image import _driven_door_ids, _missions_learned
 
         assert _driven_door_ids(MagicMock(driven_doors=[MagicMock(id="door_1")])) == {"door_1"}
-        assert _driven_door_ids(object()) == set()
+        assert _driven_door_ids(MagicMock(driven_doors=[])) == set()
         assert _missions_learned(MagicMock(missions_learned=True)) is None
         entry = self._ended([])
         entry.runtime_data.room_seg_store.note_paths.assert_called_once()

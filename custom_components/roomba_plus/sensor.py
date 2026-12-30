@@ -367,7 +367,7 @@ async def async_setup_entry(
         # dock.cap, and a sensor reading "unknown" forever is worse than
         # no sensor.
         coordinator = config_entry.runtime_data.prime_status_coordinator
-        raw_dock = ((getattr(coordinator, "data", None) or {})
+        raw_dock = (((coordinator.data if coordinator is not None else None) or {})
                     .get("ro-currentstate") or {}).get("dock") or {}
         if isinstance(raw_dock, dict) and raw_dock.get("tankLvl") is not None:
             entities.append(PrimeDockTankLevelSensor(data.blid, config_entry))

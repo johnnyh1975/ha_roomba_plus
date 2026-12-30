@@ -1174,7 +1174,7 @@ class PrimeCleaningModeSelect(IRobotEntity, RestoreEntity, SelectEntity):
                 return caps["oMode"]
 
         coordinator = self._config_entry.runtime_data.prime_status_coordinator
-        shadows = getattr(coordinator, "data", None)
+        shadows = coordinator.data if coordinator is not None else None
         if not isinstance(shadows, dict):
             return None
         for body in shadows.values():
@@ -1504,8 +1504,7 @@ def _robot_sku(config_entry: RoombaConfigEntry) -> str | None:
             reported = raw.get("state", {}).get("reported") if "state" in raw else raw
             if isinstance(reported, dict) and reported.get("sku"):
                 return str(reported["sku"])
-    profile = config_entry.runtime_data.robot_profile
-    return str(getattr(profile, "sku", "") or "") or None
+    return None
 
 
 def _settings_keys(config_entry: RoombaConfigEntry) -> set[str] | None:
@@ -1773,7 +1772,7 @@ class PrimeZoneSelect(IRobotEntity, SelectEntity):
         only the robot's floor is updated, from the status itself.
         """
         coordinator = self._config_entry.runtime_data.prime_status_coordinator
-        signature = _map_signature(getattr(coordinator, "data", None))
+        signature = _map_signature(coordinator.data if coordinator is not None else None)
         # A list not read yet, or whose last read failed, is due at once:
         # the signature and the time move only with a read that worked
         # (review before 4.8.0, F4), and one read at a time.

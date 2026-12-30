@@ -898,7 +898,7 @@ class MaintenanceTracker:
         catalogue = data.parts_catalogue or {}
         if self._prime:
             coordinator = data.prime_parts_coordinator
-            parts = getattr(coordinator, "data", None)
+            parts = coordinator.data if coordinator is not None else None
             return prime_items(
                 store,
                 parts if isinstance(parts, dict) else {},
@@ -914,7 +914,7 @@ class MaintenanceTracker:
             data.roomba_reported_state(),
             options,
             catalogue=catalogue,
-            wear_rate=getattr(mission_store, "wear_rate_since_reset", None),
+            wear_rate=mission_store.wear_rate_since_reset if mission_store is not None else None,
             has_cloud_parts=data.cloud_coordinator is not None,
             now=now,
         )
@@ -923,7 +923,7 @@ class MaintenanceTracker:
         """The error the robot reports now, on either generation."""
         if self._prime:
             coordinator = self._data.prime_status_coordinator
-            shadows = getattr(coordinator, "data", None)
+            shadows = coordinator.data if coordinator is not None else None
             current = shadows.get("ro-currentstate") if isinstance(shadows, dict) else None
             status = current.get("cleanMissionStatus") if isinstance(current, dict) else None
             return active_error(status)
@@ -1031,7 +1031,7 @@ class MaintenanceTracker:
         replaced in the iRobot app showed as worn until a restart."""
         store = self._store
         cloud = self._data.cloud_coordinator
-        parts = getattr(cloud, "parts", None)
+        parts = cloud.parts if cloud is not None else None
         if store is not None and parts:
             hr = lifetime_hours(self._data.roomba_reported_state())
             if store.hydrate_from_cloud_parts(parts, hr):

@@ -288,9 +288,7 @@ def _area_for_room(
                 area = _area_for_prime_region(hass, config_entry, rid)
     else:
         # Classic offers rooms as `<pmap id>_<region id>`.
-        regions = getattr(
-            data.cloud_coordinator, "regions", None
-        ) or []
+        regions = (data.cloud_coordinator.regions if data.cloud_coordinator is not None else None) or []
         for region in regions:
             pmap_id, region_id = region.get("pmap_id"), region.get("id")
             if str(region.get("name") or "") != room or not (pmap_id and region_id):

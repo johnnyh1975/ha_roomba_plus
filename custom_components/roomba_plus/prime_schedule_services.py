@@ -236,7 +236,7 @@ def _resolve_rooms(
     a room of the same name wins.
     """
     coordinator = config_entry.runtime_data.prime_schedule_coordinator
-    room_names: dict[str, str] = dict(getattr(coordinator, "room_names", None) or {})
+    room_names: dict[str, str] = dict((coordinator.room_names if coordinator is not None else None) or {})
     by_name = {name.strip().casefold(): rid for rid, name in room_names.items()}
     zone_by_name = {
         name.strip().casefold(): rid
@@ -266,7 +266,7 @@ def _resolve_rooms(
                 (str(region.get("type") or "rid"), str(region.get("region_id", ""))), region
             )
     own_map = next((m for m in map(command_map, own or []) if m), None)
-    names_by_map = getattr(coordinator, "room_names_by_map", None) or {}
+    names_by_map = (coordinator.room_names_by_map if coordinator is not None else None) or {}
     # A name only another floor has is that floor's room: refused as a
     # room of another map, not taken as the number on this one (fixes
     # review of 4.9.0b5, C3).
@@ -600,13 +600,13 @@ def _as_stored(
     back (`confirmed`) or is the one sent because the read failed."""
     data = config_entry.runtime_data
     coordinator = data.prime_schedule_coordinator
-    room_names = dict(getattr(coordinator, "room_names", None) or {})
+    room_names = dict((coordinator.room_names if coordinator is not None else None) or {})
     switch = er.async_get(hass).async_get_entity_id(
         "switch", DOMAIN, f"{data.blid}_schedule_{schedule.schedule_id}"
     )
     shown = prime_schedule(
         schedule, room_names, switch, prime_zone_names(data),
-        dict(getattr(coordinator, "room_names_by_map", None) or {}),
+        dict((coordinator.room_names_by_map if coordinator is not None else None) or {}),
     ) or {"id": str(schedule.schedule_id)}
     # `ids` as on Classic (review W3): a Prime write leaves one schedule.
     return {**shown, "confirmed": confirmed, "ids": [shown["id"]]}

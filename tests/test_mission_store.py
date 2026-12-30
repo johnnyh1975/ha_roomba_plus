@@ -4360,7 +4360,7 @@ class TestHistoryResolvesAgainstTheMissionsOwnMap:
     def _store(self):
         from custom_components.roomba_plus.mission_store import MissionStore
 
-        return MissionStore.__new__(MissionStore)
+        return MissionStore()
 
     def test_rooms_from_another_map_resolve(self):
         store = self._store()
@@ -4447,7 +4447,7 @@ class TestRegionLastCleaned:
     def _store(self, records):
         from custom_components.roomba_plus.mission_store import MissionStore
 
-        store = MissionStore.__new__(MissionStore)
+        store = MissionStore()
         store._records = records
         return store
 
@@ -4575,7 +4575,7 @@ class TestPrimeRecordsAreADifferentShape:
         """End to end: a Prime record produces a dated entry."""
         from custom_components.roomba_plus.mission_store import MissionStore
 
-        store = MissionStore.__new__(MissionStore)
+        store = MissionStore()
         store._records = [record_of({
             "id": "M1",
             "ended_at": "2026-08-21T10:00:00+00:00",
@@ -4617,7 +4617,7 @@ class TestOverdueAndCountsResolvePerMap:
     def _store(self, records):
         from custom_components.roomba_plus.mission_store import MissionStore
 
-        store = MissionStore.__new__(MissionStore)
+        store = MissionStore()
         store._records = records
         return store
 
@@ -5516,7 +5516,7 @@ class TestEachRegionIsDatedByItsOwnEnd:
         from custom_components.roomba_plus.mission_store import MissionStore
 
         start = 1790000000
-        store = MissionStore.__new__(MissionStore)
+        store = MissionStore()
         store._records = [self._classic("M1", start, [("2", 600), ("5", 300)], start + 1200)]
 
         details = store.region_last_cleaned_details()
@@ -5531,7 +5531,7 @@ class TestEachRegionIsDatedByItsOwnEnd:
     def test_a_record_without_times_falls_back_to_the_mission_end(self):
         from custom_components.roomba_plus.mission_store import MissionStore
 
-        store = MissionStore.__new__(MissionStore)
+        store = MissionStore()
         store._records = [record_of({
             "id": "M1", "ended_at": "2026-08-21T10:00:00+00:00",
             "timeline": {"finEvents": [{"type": "room", "room": {"rid": "2", "status": 0}}]},
@@ -5560,7 +5560,7 @@ class TestEachRegionIsDatedByItsOwnEnd:
         from custom_components.roomba_plus.mission_store import MissionStore
 
         start = 1790000000
-        store = MissionStore.__new__(MissionStore)
+        store = MissionStore()
         store._records = [self._classic("M1", start, [("2", 600), ("5", 300)], start + 1200)]
 
         history = store.room_cleaning_history({"2": "Kitchen", "5": "Hall"})
@@ -5573,7 +5573,7 @@ class TestEachRegionIsDatedByItsOwnEnd:
     def test_prime_cleaned_rooms_reach_the_room_history(self):
         from custom_components.roomba_plus.mission_store import MissionStore
 
-        store = MissionStore.__new__(MissionStore)
+        store = MissionStore()
         store._records = [record_of({
             "id": "p_M1", "ended_at": "2026-08-21T10:00:00+00:00",
             "rooms_cleaned": ["11"],
@@ -5590,7 +5590,7 @@ class TestEachRegionIsDatedByItsOwnEnd:
     def test_prime_none_cleaned_is_an_answer(self):
         from custom_components.roomba_plus.mission_store import MissionStore
 
-        store = MissionStore.__new__(MissionStore)
+        store = MissionStore()
         store._records = [record_of({"id": "p_M1", "ended_at": "2026-08-21T10:00:00+00:00",
                            "rooms_cleaned": []})]
 

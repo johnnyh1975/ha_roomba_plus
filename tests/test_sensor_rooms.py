@@ -1124,7 +1124,10 @@ class TestTheRegionMapCoversZonesAndPrime:
             _region_maps_for,
         )
 
-        coordinator = SimpleNamespace(regions=list(regions), zones=list(zones), data={})
+        coordinator = SimpleNamespace(
+            regions=list(regions), zones=list(zones), data={},
+            regions_by_pmap={}, active_pmap_id=None, region_names_by_type={},
+        )
         data = runtime_data(
             cloud_coordinator=coordinator if has_cloud else None,
             prime_room_names=prime or {},
@@ -1845,8 +1848,15 @@ def _mts_full(**kw):
     return m
 
 
+def _profile(mean_sec):
+    """A learned mean mission time, and nothing else learned."""
+    return SimpleNamespace(
+        mission_duration_mean_sec=mean_sec, mission_overhead_sec=None, whole_home_mean_sec=None,
+    )
+
+
 def _running(mts, estimates, rps_mean=0):
-    e = _entry(mts=mts, reported={}, rps=SimpleNamespace(mission_duration_mean_sec=rps_mean))
+    e = _entry(mts=mts, reported={}, rps=_profile(rps_mean))
     reported = {"cleanMissionStatus": {"phase": "run", "mssnM": 0}}
     e.runtime_data.roomba.master_state = {"state": {"reported": reported}}
     e.runtime_data.roomba_reported_state.return_value = reported
@@ -1903,8 +1913,7 @@ class TestARechargeIsNotProgress:
         timer.mission_id = "m1"
         timer.recharge_min = recharged
         entry.runtime_data.mission_timer_store = timer
-        entry.runtime_data.robot_profile_store = SimpleNamespace(
-            mission_duration_mean_sec=120 * 60)
+        entry.runtime_data.robot_profile_store = _profile(120 * 60)
         sensor = sr.RoombaMissionProgress(roomba, "0123456789ABCDEF", entry)
         sensor._last_mission_id = "m1"
         sensor._last_progress = last
@@ -2021,13 +2030,13 @@ class TestMissionProgress:
 
     def test_without_planned_rooms_the_mean_duration_carries_it(self):
         mts = _mts(run_sec=1800)
-        rps = SimpleNamespace(mission_duration_mean_sec=3600)
+        rps = _profile(3600)
         e = self._entry_for("run", reported={}, mts=mts, rps=rps)
         assert _progress(e).native_value == 50
 
     def test_without_rooms_or_a_mean_there_is_no_progress(self):
         mts = _mts(run_sec=600)
-        rps = SimpleNamespace(mission_duration_mean_sec=0)
+        rps = _profile(0)
         e = self._entry_for("run", reported={}, mts=mts, rps=rps)
         assert _progress(e).native_value is None
 
@@ -2559,7 +2568,7 @@ class TestAPrimeMissionHasItsRooms:
     minutes where the app said 11."""
 
     def _prime(self, monkeypatch, mts, estimates, mean_sec=6000):
-        e = _entry(cloud=False, mts=mts, rps=SimpleNamespace(mission_duration_mean_sec=mean_sec))
+        e = _entry(cloud=False, mts=mts, rps=_profile(mean_sec))
         e.runtime_data.roomba_reported_state.return_value = {
             "cleanMissionStatus": {"phase": "run"}
         }

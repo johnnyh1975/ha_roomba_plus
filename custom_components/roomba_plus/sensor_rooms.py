@@ -54,6 +54,8 @@ from .room_cleaning import CommandRegionNames, region_names_across_maps
 from .room_cleaning import region_maps_for, regions_by_pmap_for
 
 if TYPE_CHECKING:
+    from .mission_timer_store import MissionTimerStore
+    from .cloud_coordinator import IrobotCloudCoordinator
     from .mission_store import MissionStore
     from .models import RoombaData
 
@@ -184,9 +186,9 @@ def _get_planned_room_order(data: RoombaData) -> list[str]:
         # that is a record, not a forecast, and read as a plan it would
         # leave only the current room to count down.
         mts = data.mission_timer_store
-        if mts is None or getattr(mts, "rooms_from_positions", False) is True:
+        if mts is None or mts.rooms_from_positions is True:
             return []
-        planned = getattr(mts, "planned_rooms", None)
+        planned = mts.planned_rooms
         return [str(n) for n in planned] if isinstance(planned, list) else []
     reported = roomba_reported_state(data.roomba)
     last_cmd = reported.get("lastCommand", {})
@@ -207,7 +209,7 @@ def _get_planned_room_order(data: RoombaData) -> list[str]:
         _LOGGER.debug(
             "_get_planned_room_order: lastCommand.regions empty, "
             "falling back to mts.planned_rooms=%s",
-            getattr(mts, "planned_rooms", None) if mts else None,
+            mts.planned_rooms if mts else None,
         )
         if mts is not None and mts.planned_rooms:
             return list(mts.planned_rooms)
@@ -262,7 +264,7 @@ def _get_planned_room_order(data: RoombaData) -> list[str]:
             "region_ids=%s resolved=%s (cc.regions stale/mid-refresh?). "
             "mts.planned_rooms=%s",
             region_ids, result,
-            getattr(mts, "planned_rooms", None) if mts else None,
+            mts.planned_rooms if mts else None,
         )
         if mts is not None and mts.planned_rooms:
             return list(mts.planned_rooms)
@@ -321,7 +323,7 @@ def _prime_room_time_estimates(
     # metadata while the other three do, and one room without an
     # estimate discards the whole calculation, so a single nameless room
     # would have left mission progress permanently blank.
-    room_names = getattr(coordinator, "room_names", None) or {}
+    room_names = (coordinator.room_names if coordinator is not None else None) or {}
     by_name = {
         str(name).lower(): str(rid) for rid, name in room_names.items() if name
     }
@@ -356,7 +358,7 @@ def _prime_room_time_estimates(
 
 def _profile_cache(config_entry: RoombaConfigEntry) -> dict[str, float]:
     profile = config_entry.runtime_data.robot_profile_store
-    cache = getattr(profile, "room_estimate_cache", None)
+    cache = profile.room_estimate_cache if profile is not None else None
     return cache if isinstance(cache, dict) else {}
 
 
@@ -442,7 +444,7 @@ def remember_confident_estimates(config_entry: RoombaConfigEntry) -> int:
     if not isinstance(by_region, dict) or profile is None:
         return 0
 
-    cache = getattr(profile, "room_estimate_cache", None)
+    cache = profile.room_estimate_cache
     if cache is None:
         return 0
 
@@ -468,7 +470,7 @@ def cached_room_seconds(config_entry: RoombaConfigEntry, region_id: str) -> floa
     in Auto mode, so the shortest remembered one is the honest floor.
     """
     profile = config_entry.runtime_data.robot_profile_store
-    cache = getattr(profile, "room_estimate_cache", None) or {}
+    cache = (profile.room_estimate_cache if profile is not None else None) or {}
     prefix = f"{region_id}|"
     # COUNTS ARE NOT DURATIONS. A measured entry stores how many runs it
     # averages alongside the average itself, and both live under the
@@ -533,7 +535,7 @@ def shortest_plausible_room_seconds(
         ]
 
     coordinator = config_entry.runtime_data.prime_schedule_coordinator
-    room_names = getattr(coordinator, "room_names", None) or {}
+    room_names = (coordinator.room_names if coordinator is not None else None) or {}
     by_name = {
         str(name).lower(): str(rid)
         for rid, name in room_names.items()
@@ -728,7 +730,7 @@ def _compute_room_time_estimates(
 
     # Our own measurements, and the mode they are read in (4.2.15).
     _profile = config_entry.runtime_data.robot_profile_store
-    _cache = getattr(_profile, "room_estimate_cache", None) or {}
+    _cache = (_profile.room_estimate_cache if _profile is not None else None) or {}
     _mode = current_cleaning_mode(reported)
     # Docked, a robot reports no mode; its runs are kept under what it is
     # (a vacuum vacuums), as callbacks.py learns them.
@@ -808,11 +810,11 @@ def whole_home_rooms(config_entry: RoombaConfigEntry) -> list[str]:
     cc = data.cloud_coordinator
     if cc is not None:
         return [
-            str(region["name"]) for region in (getattr(cc, "regions", None) or [])
+            str(region["name"]) for region in (cc.regions or [])
             if isinstance(region, dict) and region.get("name")
         ]
     coordinator = data.prime_schedule_coordinator
-    names = getattr(coordinator, "room_names", None)
+    names = coordinator.room_names if coordinator is not None else None
     return [str(rid) for rid in names] if isinstance(names, dict) else []
 
 
@@ -832,10 +834,10 @@ def whole_home_estimate_sec(config_entry: RoombaConfigEntry) -> float | None:
         if estimates and all(e for e in estimates):
             return float(sum(estimates)) + overhead_sec(data)  # type: ignore[arg-type]
     profile = data.robot_profile_store
-    whole = getattr(profile, "whole_home_mean_sec", None)
+    whole = profile.whole_home_mean_sec if profile is not None else None
     if isinstance(whole, (int, float)) and not isinstance(whole, bool) and whole > 0:
         return float(whole)
-    mean = getattr(profile, "mission_duration_mean_sec", None)
+    mean = profile.mission_duration_mean_sec if profile is not None else None
     if isinstance(mean, (int, float)) and not isinstance(mean, bool) and mean > 0:
         return float(mean)
     return None
@@ -922,14 +924,14 @@ def shown_room_index(config_entry: RoombaConfigEntry) -> int | None:
     and not the index.
     """
     mts = config_entry.runtime_data.mission_timer_store
-    rooms = getattr(mts, "planned_rooms", None)
-    index = getattr(mts, "current_room_idx", None)
+    rooms = mts.planned_rooms if mts is not None else None
+    index = mts.current_room_idx if mts is not None else None
     if not isinstance(rooms, list) or not rooms:
         return None
     shown = _resolve_smart_tier_room_state(config_entry).get("current_room")
     if isinstance(index, int) and 0 <= index < len(rooms) and shown in (None, rooms[index]):
         return index
-    return rooms.index(shown) if rooms.count(shown) == 1 else None
+    return rooms.index(shown) if shown is not None and rooms.count(shown) == 1 else None
 
 
 def _resolve_smart_tier_room_state(config_entry: RoombaConfigEntry) -> dict[str, Any]:
@@ -1024,7 +1026,7 @@ def _resolve_smart_tier_room_state(config_entry: RoombaConfigEntry) -> dict[str,
             # countdown. The percentage learned it in 4.2.8; this is
             # its sibling.
             current_room = planned_order[-1]
-            _idx = int(getattr(mts, "current_room_idx", 0) or 0)
+            _idx = int(mts.current_room_idx or 0)
             if 0 <= _idx < len(planned_order):
                 current_room = planned_order[_idx]
                 next_room = (
@@ -1032,10 +1034,10 @@ def _resolve_smart_tier_room_state(config_entry: RoombaConfigEntry) -> dict[str,
                     if _idx + 1 < len(planned_order) else None
                 )
                 _in_room = float(
-                    getattr(mts, "time_in_current_room_sec", 0.0) or 0.0
+                    mts.time_in_current_room_sec or 0.0
                 )
                 _this_room = float(
-                    getattr(mts, "expected_room_sec", 0.0) or 0.0
+                    mts.expected_room_sec or 0.0
                 ) or (known[_idx] if _idx < len(known) else 0.0)
                 remaining_sec = max(0.0, _this_room - _in_room) + sum(
                     known[j] for j in range(_idx + 1, len(known))
@@ -1050,9 +1052,9 @@ def _resolve_smart_tier_room_state(config_entry: RoombaConfigEntry) -> dict[str,
     # entered.
     _by_position = False
     _follows = False
-    _visited = getattr(mts, "visited_rooms", None)
-    _rooms = getattr(mts, "planned_rooms", None)
-    _idx_now = getattr(mts, "current_room_idx", None)
+    _visited = mts.visited_rooms
+    _rooms = mts.planned_rooms
+    _idx_now = mts.current_room_idx
     if (
         isinstance(_visited, list) and _visited
         and isinstance(_rooms, list)
@@ -1064,14 +1066,14 @@ def _resolve_smart_tier_room_state(config_entry: RoombaConfigEntry) -> dict[str,
         # on from there, as it did before the skip: a robot that reports
         # neither positions nor drives would show the room after the
         # skipped one until the end.
-        _by_position = getattr(mts, "room_from_position", False) is True
+        _by_position = mts.room_from_position is True
         _by_name = dict(zip(planned_order, estimates or []))
         _left = [
             name for i, name in enumerate(_rooms)
             if i not in _visited and i != _idx_now
         ]
         current_room = _rooms[_idx_now]
-        _in_room = float(getattr(mts, "time_in_current_room_sec", 0.0) or 0.0)
+        _in_room = float(mts.time_in_current_room_sec or 0.0)
         while (
             not _by_position and _left
             and (_est := _by_name.get(current_room)) is not None and _in_room >= _est
@@ -1079,7 +1081,7 @@ def _resolve_smart_tier_room_state(config_entry: RoombaConfigEntry) -> dict[str,
             _in_room -= float(_est)
             current_room = _left.pop(0)
         next_room = (
-            None if getattr(mts, "rooms_from_positions", False) is True
+            None if mts.rooms_from_positions is True
             else (_left[0] if _left else None)
         )
         _rest = [_by_name.get(name) for name in _left]
@@ -1101,9 +1103,9 @@ def _resolve_smart_tier_room_state(config_entry: RoombaConfigEntry) -> dict[str,
     if (
         not _follows
         and current_room is not None
-        and getattr(mts, "room_progress_observed", False) is True
+        and mts.room_progress_observed is True
     ):
-        _seen = int(getattr(mts, "current_room_idx", 0) or 0)
+        _seen = int(mts.current_room_idx or 0)
         if current_room in planned_order and planned_order.index(current_room) < _seen < len(planned_order):
             current_room = planned_order[_seen]
             next_room = planned_order[_seen + 1] if _seen + 1 < len(planned_order) else None
@@ -1182,7 +1184,7 @@ def _resolve_smart_tier_room_state(config_entry: RoombaConfigEntry) -> dict[str,
         # out of travel, but a consumer still deserves to know which of
         # the two it is looking at.
         "room_progress_observed": bool(
-            getattr(mts, "room_progress_observed", False)
+            mts.room_progress_observed
         ),
         "elapsed_run_min": round(elapsed / 60, 1),
         "estimated_remaining_min": estimated_remaining_min,
@@ -1242,7 +1244,7 @@ class RoombaMissionProgress(IRobotEntity, SensorEntity):
     # ── Helpers ───────────────────────────────────────────────────────────────
 
     @staticmethod
-    def _elapsed_sec(mts: Any, phase: str) -> float:
+    def _elapsed_sec(mts: MissionTimerStore, phase: str) -> float:
         """Return elapsed run seconds including current in-progress live delta.
 
         v2.7.2 (MP-ELAPSED-FIX): previously only native_value added the live
@@ -1402,10 +1404,10 @@ class RoombaMissionProgress(IRobotEntity, SensorEntity):
             getattr(self, "clean_mission_status", None)
         )
         if _elapsed_wall is not None:
-            _recharged = getattr(mts, "recharge_min", 0) or 0
+            _recharged = mts.recharge_min or 0
             if isinstance(_recharged, (int, float)) and not isinstance(_recharged, bool):
                 _elapsed_wall = max(0.0, _elapsed_wall - float(_recharged) * 60)
-            _standing = getattr(mts, "standing_sec", 0)
+            _standing = mts.standing_sec
             if isinstance(_standing, (int, float)) and not isinstance(_standing, bool):
                 _elapsed_wall = max(0.0, _elapsed_wall - float(_standing))
 
@@ -1489,20 +1491,20 @@ class RoombaMissionProgress(IRobotEntity, SensorEntity):
             # and the time spent in the current one fills the step
             # above it, capped at one room's worth: a room running over
             # its estimate must not push the bar into the next room.
-            _idx = int(getattr(mts, "current_room_idx", 0) or 0)
+            _idx = int(mts.current_room_idx or 0)
             _observed_done = (
                 min(_idx, total_rooms - 1)
-                if getattr(mts, "room_progress_observed", False) else 0
+                if mts.room_progress_observed else 0
             )
             if avg_sec > 0:
                 _by_time = min(total_rooms - 1, int(elapsed / avg_sec))
                 completed_rooms = max(_observed_done, _by_time)
 
                 _in_room = float(
-                    getattr(mts, "time_in_current_room_sec", 0.0) or 0.0
+                    mts.time_in_current_room_sec or 0.0
                 )
                 _room_sec = float(
-                    getattr(mts, "expected_room_sec", 0.0) or 0.0
+                    mts.expected_room_sec or 0.0
                 ) or avg_sec
                 _part = min(1.0, _in_room / _room_sec) if _room_sec > 0 else 0.0
 
@@ -1566,14 +1568,14 @@ class RoombaMissionProgress(IRobotEntity, SensorEntity):
         # estimate went wrong two releases ago. Found by a tester again,
         # not by me.
         _rooms = len(planned_order)
-        _idx = int(getattr(mts, "current_room_idx", 0) or 0)
+        _idx = int(mts.current_room_idx or 0)
         _done = (
             min(_idx, _rooms - 1)
-            if getattr(mts, "room_progress_observed", False) else 0
+            if mts.room_progress_observed else 0
         )
-        _in_room = float(getattr(mts, "time_in_current_room_sec", 0.0) or 0.0)
+        _in_room = float(mts.time_in_current_room_sec or 0.0)
         _this_room = float(
-            getattr(mts, "expected_room_sec", 0.0) or 0.0
+            mts.expected_room_sec or 0.0
         ) or (estimates[_idx] if _idx < len(estimates) else 0.0)
         _part = (
             min(1.0, _in_room / _this_room) if _this_room else 0.0
@@ -1627,7 +1629,7 @@ def mission_room_states(config_entry: RoombaConfigEntry) -> list[dict[str, str]]
     if not rooms:
         return []
     mts = config_entry.runtime_data.mission_timer_store
-    skipped = {str(r) for r in getattr(mts, "skipped_rooms", None) or []}
+    skipped = {str(r) for r in (mts.skipped_rooms if mts is not None else None) or []}
     current = state.get("current_room")
     here = rooms.index(current) if current in rooms else -1
     out: list[dict[str, str]] = []
@@ -2290,7 +2292,7 @@ ROOMS_ATTRIBUTE = "rooms"
 
 
 
-def _id_to_display_name(cc: Any) -> dict[str, str]:
+def _id_to_display_name(cc: IrobotCloudCoordinator | None) -> dict[str, str]:
     """v3.2.0 ROOM-TYPE-SUGGEST — shared {rid: display_name} resolver for
     ROOM-SIZE and ROOM-ACCESS (the two sensors that fall back to a raw
     region ID when a room isn't named — RoombaRoomCleaningHistorySensor

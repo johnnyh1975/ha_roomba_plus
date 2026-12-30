@@ -60,7 +60,7 @@ def _robot_history(hass: HomeAssistant, entry: RoombaConfigEntry) -> dict[str, d
         return {}
     region_map, umf = region_maps_for(data)
     cloud = data.cloud_coordinator
-    by_pmap = getattr(cloud, "regions_by_pmap", None) if cloud is not None else None
+    by_pmap = cloud.regions_by_pmap if cloud is not None else None
     history = store.room_cleaning_history_by_mode(
         region_map, umf, by_pmap, robot_default_mode(reported_state(data)),
     )

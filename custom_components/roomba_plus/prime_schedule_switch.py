@@ -563,8 +563,8 @@ class PrimeScheduleSwitch(IRobotEntity, SwitchEntity):
         coordinator = self._config_entry.runtime_data.prime_schedule_coordinator
         label = _schedule_label(
             options,
-            getattr(coordinator, "room_names", None),
-            getattr(coordinator, "weekday_names", None),
+            coordinator.room_names if coordinator is not None else None,
+            coordinator.weekday_names if coordinator is not None else None,
         )
         if label and label != self._attr_translation_placeholders.get("schedule"):
             self._attr_translation_placeholders = {"schedule": label}
@@ -764,7 +764,7 @@ def prime_quiet_hours_windows(config_entry: RoombaConfigEntry) -> list[dict[str,
     coordinator = config_entry.runtime_data.prime_schedule_coordinator
     if coordinator is None:
         return []
-    dnd = getattr(coordinator, "quiet_hours", None)
+    dnd = coordinator.quiet_hours
     start = getattr(dnd, "daily_start", None)
     end = getattr(dnd, "daily_end", None)
     if start is not None and end is not None:

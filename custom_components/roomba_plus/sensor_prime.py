@@ -1019,7 +1019,7 @@ class PrimeRuntimeHoursSensor(_PrimeCurrentStateSensorBase):
         """The status coordinator's shadows. Why a runtime is not believed
         is const.prime_runtime_hours, shared with the reset service."""
         coordinator = self._config_entry.runtime_data.prime_status_coordinator
-        return getattr(coordinator, "data", None) if coordinator is not None else None
+        return coordinator.data if coordinator is not None else None
 
 
 class PrimeFirmwareVersionSensor(IRobotEntity, SensorEntity):

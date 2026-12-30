@@ -88,14 +88,14 @@ def _requested(entry: Any, data: RoombaData | None, live: LivePositionStream) ->
             coordinator = data.cloud_coordinator if data is not None else None
             turn = auto_position_turn(
                 (data.path_turn if data is not None else None),
-                getattr(coordinator, "umf_data", None),
+                coordinator.umf_data if coordinator is not None else None,
             )[0]
     x, y = requested_position_mm(position, turn)
     theta = _number(position.theta)
     heading = None if theta is None else theta + turn
     frame = FRAME_CLOUD_MAP
     aligner = data.umf_aligner if data is not None else None
-    if aligner is not None and getattr(aligner, "aligned", False) is True:
+    if aligner is not None and aligner.aligned is True:
         placed = aligner.umf_to_pose(x, y)
         if isinstance(placed, tuple) and len(placed) == 2:
             if heading is not None:
@@ -139,7 +139,7 @@ def vacuum_position(entry: RoombaConfigEntry, state: dict[str, Any], frame: Any)
     if robot.pmap_id is not None:
         data = loaded_data(entry)
         coordinator = data.cloud_coordinator if data is not None else None
-        shown = (getattr(coordinator, "umf_data", None) or {}).get("pmap_id")
+        shown = ((coordinator.umf_data if coordinator is not None else None) or {}).get("pmap_id")
         if shown is not None and shown != robot.pmap_id:
             return None
     position = {"x": float(round(robot.x_mm)), "y": float(round(robot.y_mm))}

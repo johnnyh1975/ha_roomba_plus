@@ -645,7 +645,7 @@ class MissionHistoryView(RoombaPlusView):
         # `{region_id: name}` of rooms and zones instead (I1).
         if not _names:
             _names = prime_names_for_history(data)
-        _by_pmap = (getattr(_cc, "regions_by_pmap", None) or {}) if _cc is not None else {}
+        _by_pmap = (_cc.regions_by_pmap or {}) if _cc is not None else {}
 
         if _cc is not None and _cc.data is not None and _cc.cloud_missions:
             unified = [

@@ -147,7 +147,8 @@ class MaintenanceWording:
     Needs `self.hass`; `_async_load_wording()` once when added."""
 
     hass: Any
-    _wording: dict[str, str]
+    #: Empty until loaded: the English words are shown. Replaced, never changed.
+    _wording: dict[str, str] = {}
     #: Our guide link as HTML (the to-do list renders Markdown) or as
     #: Markdown (the calendar).
     _LINKS_AS_HTML: bool = False
@@ -173,7 +174,7 @@ class MaintenanceWording:
         }
 
     def _text(self, key: str) -> str:
-        wording = getattr(self, "_wording", None) or {}
+        wording = self._wording
         return wording.get(key) or _ENGLISH[key]
 
     def _summary(self, item: MaintenanceItem) -> str:
@@ -312,7 +313,7 @@ class RoombaMaintenanceTodo(MaintenanceWording, IRobotEntity, TodoListEntity):
         options = self._config_entry.options
         data = loaded_data(self._config_entry)
         coordinator = data.cloud_coordinator if data is not None else None
-        if coordinator is not None and getattr(coordinator, "data", None) is not None:
+        if coordinator is not None and coordinator.data is not None:
             return bool(smart_rooms_to_name(data, options))
         return bool(unlabelled_zone_ids(self.vacuum_state, options))
 

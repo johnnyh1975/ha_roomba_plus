@@ -531,7 +531,7 @@ async def _room_cmd(
             "iRobot app, then schedule them.", translation_domain=DOMAIN,
             translation_key="schedule_no_rooms_configured",
         )
-    bare_map = getattr(backend, "bare_map", None)
+    bare_map = backend.bare_map
     bare_map = bare_map if isinstance(bare_map, str) else None
     names = [str(room) for room in rooms]
     # The name->id table the rooms resolved through; per-room options

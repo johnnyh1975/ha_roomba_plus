@@ -1444,7 +1444,7 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
         # The data was there the whole time: the floor-plan build parses
         # `cleanZones` into `zone_polygons`, and nothing collected it.
         self._zone_polygons = dict(
-            getattr(floor_plan, "zone_polygons", None) or {}
+            floor_plan.zone_polygons or {}
         )
         self._note_zone_rooms(p2map_id, polygons, names, floor_plan)
         self._names = names
@@ -2284,7 +2284,7 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
         ):
             return False
         coordinator = data.prime_status_coordinator
-        current = (getattr(coordinator, "data", None) or {}).get("ro-currentstate") or {}
+        current = ((coordinator.data if coordinator is not None else None) or {}).get("ro-currentstate") or {}
         return (current.get("cleanMissionStatus") or {}).get("cycle") == "none"
 
     def _bundle_just_became_preferred(self) -> bool:

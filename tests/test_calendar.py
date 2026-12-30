@@ -1550,7 +1550,7 @@ class TestZonesCanBeNamedInACalendarEvent:
         entry = MagicMock()
         entry.runtime_data = runtime_data(
             prime_schedule_coordinator=SimpleNamespace(
-                room_names=coordinator_rooms
+                room_names=coordinator_rooms, room_names_by_map={}, data=[],
             ),
             prime_room_names=runtime_names,
         )

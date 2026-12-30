@@ -463,7 +463,7 @@ class PrimeSkipRoomButton(SkipRoomButton):
         """`run` in a cleaning: a mapping run has the same phase and no
         room to skip."""
         coordinator = self._config_entry.runtime_data.prime_status_coordinator
-        state = (getattr(coordinator, "data", None) or {}).get("ro-currentstate") or {}
+        state = ((coordinator.data if coordinator is not None else None) or {}).get("ro-currentstate") or {}
         status = state.get("cleanMissionStatus") or {}
         return status.get("phase") == "run" and status.get("cycle") == "clean"
 

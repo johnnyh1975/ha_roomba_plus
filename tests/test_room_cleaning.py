@@ -2145,6 +2145,7 @@ class TestClassicMopParamsMatchTheCapture:
         backend._hass = hass_mock()
         backend._roomba = MagicMock()
         backend._pmap_by_region = {"2": "MAP-A"}
+        backend._type_by_region = {}
 
         captured = {}
 
@@ -2217,11 +2218,10 @@ class TestPrimeOffersZonesForAreaMapping:
 
         from custom_components.roomba_plus.room_cleaning import PrimeRoomCleaning
 
-        backend = PrimeRoomCleaning.__new__(PrimeRoomCleaning)
-        backend.available_rooms = AsyncMock(return_value=rooms)
         entry = entry_mock()
-        entry.runtime_data.prime_room_names = names
-        backend._config_entry = entry
+        entry.runtime_data = runtime_data(prime_robot=MagicMock(), prime_room_names=names)
+        backend = PrimeRoomCleaning(entry.runtime_data, entry)
+        backend.available_rooms = AsyncMock(return_value=rooms)
         return backend
 
     @pytest.mark.asyncio
@@ -2390,7 +2390,7 @@ class TestAZoneCarriesItsMap:
             PrimeRoomCleaning,
         )
 
-        backend = PrimeRoomCleaning.__new__(PrimeRoomCleaning)
+        backend = PrimeRoomCleaning(MagicMock())
         backend._data = MagicMock()
         backend._data.blid = "BLID1"
         return backend
@@ -2461,7 +2461,7 @@ class TestEveryRoomWasAlsoOfferedAsAZone:
             PrimeRoomCleaning,
         )
 
-        backend = PrimeRoomCleaning.__new__(PrimeRoomCleaning)
+        backend = PrimeRoomCleaning(MagicMock())
         backend._data = MagicMock()
         backend._data.blid = "BLID1"
         backend.available_rooms = AsyncMock(return_value=rooms)
@@ -2892,7 +2892,7 @@ class TestTheRobotSaysWhichRegionsAreZones:
             PrimeRoomCleaning,
         )
 
-        backend = PrimeRoomCleaning.__new__(PrimeRoomCleaning)
+        backend = PrimeRoomCleaning(MagicMock())
         backend._data = MagicMock()
         backend._data.blid = "BLID1"
         backend._config_entry = MagicMock()
@@ -2994,7 +2994,7 @@ class TestAZoneReachesTheRobotAsAZone:
             PrimeRoomCleaning,
         )
 
-        backend = PrimeRoomCleaning.__new__(PrimeRoomCleaning)
+        backend = PrimeRoomCleaning(MagicMock())
         backend._data = MagicMock()
         backend._data.blid = "BLID1"
         backend._raise_if_map_updating = MagicMock()
@@ -3049,7 +3049,7 @@ class TestAZoneKnowsItsMapEvenWhenTheRobotDoesNot:
             PrimeRoomCleaning,
         )
 
-        backend = PrimeRoomCleaning.__new__(PrimeRoomCleaning)
+        backend = PrimeRoomCleaning(MagicMock())
         backend._data = MagicMock()
         backend._data.blid = "BLID1"
         backend._raise_if_map_updating = MagicMock()
@@ -3131,7 +3131,7 @@ class TestTheServiceKnowsTheRoomsTheDisplayShows:
             PrimeRoomCleaning,
         )
 
-        backend = PrimeRoomCleaning.__new__(PrimeRoomCleaning)
+        backend = PrimeRoomCleaning(MagicMock())
         backend._data = MagicMock()
         backend._data.blid = "BLID1"
         entry = MagicMock()
@@ -3222,7 +3222,7 @@ class TestTheNameFallbackDoesNotUndoTheZoneFix:
             PrimeRoomCleaning,
         )
 
-        backend = PrimeRoomCleaning.__new__(PrimeRoomCleaning)
+        backend = PrimeRoomCleaning(MagicMock())
         backend._data = MagicMock()
         backend._data.blid = "BLID1"
         entry = MagicMock()
@@ -3475,7 +3475,7 @@ class TestTheServiceRemembersWhatTheButtonRemembers:
             PrimeRoomCleaning,
         )
 
-        backend = PrimeRoomCleaning.__new__(PrimeRoomCleaning)
+        backend = PrimeRoomCleaning(MagicMock())
         backend._data = MagicMock()
         backend._data.blid = "BLID1"
         entry = MagicMock()
@@ -3768,7 +3768,7 @@ class TestAZoneIsCleanableByName:
             PrimeRoomCleaning,
         )
 
-        backend = PrimeRoomCleaning.__new__(PrimeRoomCleaning)
+        backend = PrimeRoomCleaning(MagicMock())
         backend._data = MagicMock()
         backend._data.blid = "BLID1"
         entry = MagicMock()
@@ -4122,7 +4122,7 @@ class TestAParkedPrimeRobotStillSaysWhereItIs:
             PrimeRoomCleaning,
         )
 
-        backend = PrimeRoomCleaning.__new__(PrimeRoomCleaning)
+        backend = PrimeRoomCleaning(MagicMock())
         backend._data = runtime_data(
             prime_status_coordinator=SimpleNamespace(data=shadows)
         )

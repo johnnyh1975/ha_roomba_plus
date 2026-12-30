@@ -338,7 +338,7 @@ def async_start(
     recording = MissionRecording((blid,) if isinstance(blid, str) and blid else ())
     if capabilities.of(entry).is_prime:
         status = data.prime_status_coordinator
-        shadows = dict(getattr(status, "data", None) or {})
+        shadows = dict((status.data if status is not None else None) or {})
         current = shadows.get("ro-currentstate") or {}
         recording.start(
             hass, None, _header(entry, current, version), shadows, minutes,
@@ -346,7 +346,7 @@ def async_start(
     else:
         reported = roomba_reported_state(data.roomba)
         cloud = data.cloud_coordinator if data is not None else None
-        rooms = list(getattr(cloud, "regions", None) or [])
+        rooms = list((cloud.regions if cloud is not None else None) or [])
         recording.start(
             hass, data.roomba, _header(entry, reported, version), reported, minutes, rooms,
         )

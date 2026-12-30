@@ -95,7 +95,7 @@ def _prime_reports_tank(config_entry: RoombaConfigEntry) -> bool:
     then it is documented as unreliable rather than quietly trusted,
     which is the difference between a caveat and a lie."""
     coordinator = config_entry.runtime_data.prime_status_coordinator
-    data = getattr(coordinator, "data", None) or {}
+    data = (coordinator.data if coordinator is not None else None) or {}
     current = data.get("ro-currentstate") or {}
     return "tankPresent" in current
 
@@ -104,7 +104,7 @@ def _prime_current_state(config_entry: RoombaConfigEntry) -> dict[str, Any] | No
     """The robot's `ro-currentstate` as the status coordinator last read
     it, or None while it has none yet."""
     coordinator = config_entry.runtime_data.prime_status_coordinator
-    data = getattr(coordinator, "data", None) or {}
+    data = (coordinator.data if coordinator is not None else None) or {}
     current = data.get("ro-currentstate")
     return current if isinstance(current, dict) else None
 
