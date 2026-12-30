@@ -15,7 +15,7 @@ How Roomba+ makes a map for a robot that has none, and rooms with walls and door
 | know how walls and rooms are drawn | [The rooms map](#the-rooms-map) |
 
 How positions get here, and which of them are trusted, is in
-[Architecture](../ARCHITECTURE.md#the-pose-pipeline-900-series). What users can expect is explained in
+the page [Positions](positions.md). What users can expect is explained in
 [How a 900-series finds its rooms](../explanations/how-rooms-are-found.md).
 
 ## How it works
