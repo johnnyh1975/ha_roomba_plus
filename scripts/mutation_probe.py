@@ -4215,6 +4215,41 @@ MUTATIONS: tuple[Mutation, ...] = (
         "    if False:\n        return {\n",
         ("tests/test_diagnostics.py",),
     ),
+    Mutation(
+        "AA96", "a calendar edit without a title clears the schedule's name (4.9.3)",
+        "prime_schedule_services.py",
+        "    if name:\n        call_data[\"name\"] = name\n\n    # THE LOCK IS PER CONTAINER",
+        "    call_data[\"name\"] = name\n\n    # THE LOCK IS PER CONTAINER",
+        ("tests/test_prime_schedule_services.py",),
+    ),
+    Mutation(
+        "AA97", "a calendar edit fails when the schedule's frequency is unknown (4.9.3)",
+        "prime_schedule_services.py",
+        "    if frequency:\n        call_data[\"frequency\"] = frequency\n",
+        "    call_data[\"frequency\"] = frequency\n",
+        ("tests/test_prime_schedule_services.py",),
+    ),
+    Mutation(
+        "AA98", "a start ends a paused Prime mission and begins a new one (#379)",
+        "prime_commands.py",
+        "    return status if activity in at_rest else None\n",
+        "    return None\n",
+        ("tests/test_prime_commands.py", "tests/test_vacuum.py"),
+    ),
+    Mutation(
+        "AA99", "stop, then start at once resumes the Prime mission just stopped (4.9.3)",
+        "vacuum.py",
+        "            note_verb(self._config_entry, verb)\n",
+        "",
+        ("tests/test_vacuum.py",),
+    ),
+    Mutation(
+        "AB01", "a repair dialog closes as repaired when it opens (4.5.0)",
+        "repairs.py",
+        "        if user_input is not None and \"issue_id\" in user_input:\n",
+        "        if False:\n",
+        ("tests/test_repairs.py",),
+    ),
 )
 
 

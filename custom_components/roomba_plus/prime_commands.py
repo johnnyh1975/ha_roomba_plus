@@ -25,10 +25,13 @@ def paused_mission(entry: Any) -> dict[str, Any] | None:
     mid-mission (tests/fixtures/recordings: prime_combo_ha_padwash_evac,
     prime_mini_ha_room_stopped_sent_home). Read from the robot's own
     cycle and phase, not from the timeline: its `pause` event also
-    follows a stop, after which nothing is left to resume.
+    follows a stop, after which nothing is left to resume. A mission that
+    was just stopped from here counts as ended before the robot says so.
     """
     status = command_watch.mission_status(entry)
     if status is None or status.get("cycle") not in ("clean", "spot"):
+        return None
+    if entry.runtime_data.prime_stopped_mission == (status.get("nMssn"),):
         return None
     phase = status.get("phase")
     activity = PHASE_TO_ACTIVITY.get(phase) if isinstance(phase, str) else None
@@ -40,6 +43,16 @@ def start_verb(entry: Any) -> str:
     """What a whole-home start sends to a Prime robot: `resume` for a
     paused mission, else `start`."""
     return "start" if paused_mission(entry) is None else "resume"
+
+
+def note_verb(entry: Any, verb: str) -> None:
+    """Remember the mission a delivered `stop` ends; any other command
+    after it takes that back. By its number, so that a mission begun
+    since, in the app for example, is resumed again."""
+    status = command_watch.mission_status(entry) if verb == "stop" else None
+    entry.runtime_data.prime_stopped_mission = (
+        None if status is None else (status.get("nMssn"),)
+    )
 
 
 async def _send_confirmed(robot: Any, command: str) -> None:

@@ -3614,7 +3614,10 @@ class TestNewRoomsNotice:
         ):
             form = await flow.async_step_init()
         assert form["type"] == "form"
-        assert {str(k) for k in form["data_schema"].schema} == {"Area 1", "Area 4"}
+        # The number stands in the field: the dialog shows no label for it.
+        assert {
+            str(k): v.config["prefix"] for k, v in form["data_schema"].schema.items()
+        } == {"Area 1": "1:", "Area 4": "4:"}
         assert form["description_placeholders"] == {
             "map": "![map](/x)", "robot": "Upstairs", "zone_ids": "1, 4",
         }
@@ -4321,3 +4324,50 @@ class TestEventsStayFiredOverARestart:
         await self.repairs.async_check_stuck_pattern(hass, entry)
 
         assert hass.bus.async_fire.call_count == 1
+
+
+class TestADialogOpenedInHomeAssistantShowsItsForm:
+    """Home Assistant hands the notice's id to the first step. The forms
+    took it for their answer and closed the notice, "The issue is
+    repaired!", before anyone saw them (found in a running Home Assistant)."""
+
+    @pytest.mark.parametrize("prefix", [
+        "maintenance_overdue_", "maintenance_error_care_", "zones_need_naming_",
+        "smart_zones_need_naming_", "something_else_",
+    ])
+    async def test_it_opens(self, hass, hass_client, enable_custom_integrations, prefix):
+        from unittest.mock import AsyncMock
+
+        from homeassistant.setup import async_setup_component
+
+        from custom_components.roomba_plus.room_seg_store import RoomSegStore, SegRoom
+
+        store = RoomSegStore()
+        store.rooms = {"room_1": SegRoom(id="room_1")}
+        tracker = MagicMock(async_close_error_issue=AsyncMock())
+        tracker.item.return_value = SimpleNamespace(id="replace.filter")
+        entry = MockConfigEntry(
+            domain=DOMAIN, title="Upstairs", options={"discovered_zone_ids": ["3"]})
+        entry.add_to_hass(hass)
+        entry.runtime_data = SimpleNamespace(
+            room_seg_store=store, maintenance=tracker, roomba=None)
+        issue_id = f"{prefix}{entry.entry_id}"
+        ir.async_create_issue(
+            hass, DOMAIN, issue_id, is_fixable=True, severity=ir.IssueSeverity.WARNING,
+            translation_key="zones_need_naming",
+            data={"entry_id": entry.entry_id, "item_id": "replace.filter", "task": "wheels"},
+        )
+        hass.config.components.add(DOMAIN)
+        assert await async_setup_component(hass, "repairs", {})
+        await hass.async_block_till_done()
+        client = await hass_client()
+        with patch(
+            "custom_components.roomba_plus.naming_map.naming_map_markdown",
+            return_value="![map](/x)",
+        ):
+            answer = await client.post(
+                "/api/repairs/issues/fix", json={"handler": DOMAIN, "issue_id": issue_id})
+            form = await answer.json()
+        assert (form["type"], form["step_id"], form["errors"] or {}) == ("form", "init", {})
+        assert _issue(hass, issue_id) is not None
+        tracker.async_close_error_issue.assert_not_awaited()
