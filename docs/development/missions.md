@@ -50,7 +50,7 @@ stateDiagram-v2
 | Ask the cloud for its report, take in what it says | [`cloud_catch_up.py`](../../custom_components/roomba_plus/cloud_catch_up.py), [`cloud_refresh.py`](../../custom_components/roomba_plus/cloud_refresh.py) |
 | Read the history of a Prime robot | [`prime_mission_sync.py`](../../custom_components/roomba_plus/prime_mission_sync.py) |
 
-Which room the robot is in during a mission is decided in `callbacks.py` too, but is not on this page.
+Which room the robot is in during a mission is on its own page, [Rooms](rooms.md).
 
 ### One mission, message by message
 
@@ -132,7 +132,8 @@ the one before misses: the cycle was wrong in a single message, then in two mess
 once for 12 seconds. The 90 seconds are there because the count of rooms can be wrong as well: the
 robot may be done while Roomba+ still waits for a room. Condition 3 is left out when nothing could have
 moved the room on (no time estimate for any room), when the robot's position tells the room, and when
-the user sent the robot home.
+the user sent the robot home. It is met early when the cloud already
+lists every planned room as closed.
 
 **Tried before:** `nMssn` does not help, it changes only with the next mission. A longer wait instead of
 condition 3 fits one robot and not the next. Condition 3 without a limit left missions open for good.
