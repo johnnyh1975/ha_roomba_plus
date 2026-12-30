@@ -64,7 +64,6 @@ KNOWN: dict[str, Counts] = {
     "cloud_refresh.py": Counts(9, 9),
     "command_record.py": Counts(0, 2),
     "commands.py": Counts(0, 3),
-    "config_flow.py": Counts(37, 32),
     "correlation.py": Counts(0, 1),
     "debug_capture.py": Counts(0, 1),
     "device_tracker.py": Counts(23, 7),
