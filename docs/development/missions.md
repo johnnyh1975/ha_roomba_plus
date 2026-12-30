@@ -485,6 +485,9 @@ hours, and each answer holds the last missions again. A mission is stored when i
 All stored ids are compared, not only those of the last days: an old mission without a start time would
 otherwise count as new each time.
 
+An entry without an id gets one from its number and its start. A mission stored by an earlier version
+without its rooms, its command or a known result gets them from the same entry, read again.
+
 Reading and storing happen under a lock per robot. Home Assistant does not keep two refreshes of a
 coordinator apart, and two at once would store each mission twice.
 
@@ -496,9 +499,30 @@ coordinator apart, and two at once would store each mission twice.
 `unknown`, not a guess, and is filled in later when the table knows it. The codes are in mixed case
 (`returnHomeEnd`), so the exact form is looked up first.
 
+A mission ended by quiet hours or by a time window is `completed`. One that stopped for its battery is
+`cancelled`.
+
 A mission without an error code of its own gets the first error of its timeline.
 
 **Seen on:** one robot with 49 missions: no error code on any mission, 111 errors in their timelines.
+
+### The rooms of a Prime mission come from its timeline
+
+Prime's cloud gives no time estimates for a room, so the measured times are all there is. Three fields
+answer three questions, for rooms and zones:
+
+| Field | What it says |
+|---|---|
+| `rooms_cleaned` | the rooms that count as cleaned, by the rule of Classic. An empty list means none, a missing one means unknown |
+| `room_ended_at` | when the robot was done with each of them |
+| `room_durations_sec` | how long it was in each, all visits added up. The estimates learn from it, so rooms not cleaned and visits of a few seconds are not in it |
+
+A room the robot reports as skipped is not cleaned, even if some of its floor was.
+
+**Seen on:** Roomba Mini, status 7 for a skipped room.
+
+**Code:** `prime_entry_to_record`, `_skipped_rooms` in [`prime_mission_sync.py`](../../custom_components/roomba_plus/prime_mission_sync.py), `region_visits` in
+[`room_times.py`](../../custom_components/roomba_plus/room_times.py).
 
 ### Emptying the bin is not a mission
 

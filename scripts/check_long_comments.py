@@ -118,7 +118,6 @@ KNOWN: dict[str, Counts] = {
     "prime_dirt.py": Counts(2, 1),
     "prime_favorites.py": Counts(1, 1),
     "prime_finished_rooms.py": Counts(0, 1),
-    "prime_mission_sync.py": Counts(21, 1),
     "prime_parts.py": Counts(2, 1),
     "prime_room_map.py": Counts(18, 2),
     "prime_schedule_services.py": Counts(13, 2),
