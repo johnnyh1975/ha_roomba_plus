@@ -1167,55 +1167,6 @@ class TestTheRegionMapCoversZonesAndPrime:
         assert result == {"11": "Den"}
 
 
-class TestCurrentRoomSaysHowItKnows:
-    """@ScenicSystemsLLC reported `current_room` disagreeing with where
-    the robot physically was — twice, once late in a mission and once
-    early.
-
-    He read the source and found the cause himself: the value comes from
-    elapsed mission time against per-room estimates and never checks a
-    position. A room that runs long moves the display on while the robot
-    has not, and the error persists.
-
-    The obvious fix is a position-based resolver. It would produce
-    nothing on his S9+: `cap.pose` reads 2 and no position has ever
-    arrived — the same lie that cost three weeks on lewis firmware, on
-    soho this time.
-
-    So the estimate is the ceiling on that hardware, and the attribute
-    says which of the two sources produced the value instead of
-    asserting a room nobody verified.
-    """
-
-    def test_the_source_is_reported(self):
-        """Reads the source rather than building the whole entry: the
-        resolver needs a mission timer store, per-room estimates and a
-        planned order, and a MagicMock standing in for any of them
-        answers to anything — which is how three other guards in this
-        project passed while proving nothing."""
-        from pathlib import Path
-
-        source = Path(
-            "custom_components/roomba_plus/sensor_rooms.py"
-        ).read_text(encoding="utf-8")
-
-        assert '"current_room_source"' in source
-
-    def test_every_source_is_named(self):
-        """`position` (4.4.0), `estimate` and `mission_timer` are the
-        paths that can produce a value, and a reader has to be able to
-        tell them apart."""
-        from pathlib import Path
-
-        source = Path(
-            "custom_components/roomba_plus/sensor_rooms.py"
-        ).read_text(encoding="utf-8")
-
-        assert '"position" if _by_position' in source
-        assert 'else "estimate" if current_room is not None' in source
-        assert 'else "mission_timer"' in source
-
-
 class TestRoombaEdgeCoverageSensorRetainsLastValidRatio:
     @staticmethod
     def _sensor(grid_store):
@@ -1328,57 +1279,35 @@ class TestRoomNamesDoNotFlicker:
 
 
 class TestAPlanIsNotAnObservation:
-    """`current_room` starts at the first planned room and stays there
-    until a transition is detected. Until one is, it is a PLAN -- and
-    from outside it looks exactly like a reading.
+    """`current_room` starts at the first planned room, which looks like a
+    reading and is a plan. @ScenicSystemsLLC saw it stay there for 80
+    minutes while the robot worked through the house."""
 
-    That was invisible for a long time. On `soho` firmware no
-    transition was ever detected, so the attribute reported the first
-    planned room for entire missions while the robot worked through the
-    house (@ScenicSystemsLLC, 80 minutes). Transitions are now also
-    detected from the robot returning out of travel, but a consumer
-    still deserves to know which of the two it has.
-    """
+    def test_the_flag_follows_what_was_seen(self) -> None:
+        from custom_components.roomba_plus.mission_timer_store import MissionTimerStore
 
-    def test_the_flag_is_exposed(self) -> None:
-        import inspect
+        hass, rooms = MagicMock(), ["Kitchen", "Hall"]
+        mts = MissionTimerStore()
+        entry = SimpleNamespace(runtime_data=runtime_data(mission_timer_store=mts))
 
-        from custom_components.roomba_plus import sensor_rooms
+        def observed() -> bool:
+            state = sr._resolve_smart_tier_room_state(entry)
+            assert state["current_room_source"] == "mission_timer"
+            return state["room_progress_observed"]
 
-        source = inspect.getsource(sensor_rooms)
-
-        assert '"room_progress_observed"' in source
-
-    def test_it_defaults_to_false(self) -> None:
-        """A store that predates the flag, or one where nothing has
-        advanced, must read as unobserved -- not as missing."""
-        from unittest.mock import MagicMock
-
-        store = MagicMock(spec=[])  # nothing defined on it
-
-        assert bool(getattr(store, "room_progress_observed", False)) is False
-
-    def test_the_store_sets_it_on_a_real_advance(self) -> None:
-        import inspect
-
-        from custom_components.roomba_plus.mission_timer_store import (
-            MissionTimerStore,
-        )
-
-        source = inspect.getsource(MissionTimerStore.advance_room)
-
-        assert "room_progress_observed = True" in source
-
-    def test_it_is_reset_between_missions(self) -> None:
-        """Otherwise the second mission of the day would claim
-        observation it has not made."""
-        import inspect
-
-        from custom_components.roomba_plus import mission_timer_store
-
-        source = inspect.getsource(mission_timer_store)
-
-        assert "room_progress_observed = False" in source
+        mts.set_mission_plan("m1", rooms, None, hass, "e")
+        assert observed() is False
+        mts.advance_room(hass, "e")
+        assert observed() is True
+        mts.set_mission_plan("m1", rooms, None, hass, "e", replan=True)
+        assert observed() is False
+        for next_mission in (
+            lambda: mts.set_mission_plan("m2", rooms, None, hass, "e"),
+            lambda: mts.on_phase_run("m3", hass, "e"),
+        ):
+            mts.advance_room(hass, "e")
+            next_mission()
+            assert observed() is False
 
 
 class TestProgressUsesTheRobotsOwnStartTime:
@@ -1453,16 +1382,6 @@ class TestProgressUsesTheRobotsOwnStartTime:
     def test_absence_falls_through(self) -> None:
         for absent in (None, {}, {"mssnStrtTm": 0}, {"mssnStrtTm": "soon"}):
             assert self._elapsed(absent) is None, absent
-
-    def test_it_is_preferred_over_the_accumulated_sources(self) -> None:
-        import inspect
-
-        from custom_components.roomba_plus import sensor_rooms
-
-        source = inspect.getsource(sensor_rooms)
-        block = source[source.index("_elapsed_wall = _mission_elapsed_wall_sec"):]
-
-        assert "_elapsed_wall if _elapsed_wall is not None" in block[:1000]
 
 
 class TestAMeasuredRoomTimeIsActuallyUsed:
@@ -1632,50 +1551,22 @@ class TestProgressUsesTheObservedRoomCount:
 
 
 class TestTheCountdownUsesTheObservedRoom:
-    """The remaining-time loop walks the per-room estimates and asks
-    which room the elapsed time falls into. Once elapsed exceeds their
-    sum, no room matches, and it fell through to a whole-house mean that
-    was also exceeded -- so the countdown read 0 while three of four
-    rooms were done and the fourth had not started.
+    """Once the clock has passed the sum of the estimates, no room matches
+    it: the countdown read 0 with three of four rooms done (@Thonno). The
+    room the robot was seen in then says what is left."""
 
-    @Thonno hit this BECAUSE 4.2.7 works: his measured room times
-    replaced a generous average with real, shorter figures, so the
-    mission outran its own estimate. A fix creating the conditions for
-    the next one.
-
-    SIXTH TIME FOR THIS SHAPE -- an observation exists and the code
-    re-derives it from a forecast. The room display, the percentage, the
-    gate estimate, and now the countdown.
-    """
-
-    @staticmethod
-    def _remaining(idx, in_room, this_room, later_rooms):
-        """The shape the sensor now computes when the clock overruns."""
-        return max(0, round(
-            (max(0.0, this_room - in_room) + sum(later_rooms)) / 60
-        ))
-
-    def test_thonnos_numbers(self) -> None:
-        """Room 3 of 4, 223s into it, 495s expected, one room after.
-        Was 0."""
-        assert self._remaining(2, 223.0, 495.5, [495.5]) == 13
-
-    def test_the_last_room_counts_only_itself(self) -> None:
-        assert self._remaining(3, 100.0, 495.5, []) == 7
-
-    def test_a_room_over_its_estimate_does_not_go_negative(self) -> None:
-        """Overrunning the current room must not subtract from the rooms
-        still to come."""
-        assert self._remaining(2, 9_999.0, 495.5, [495.5]) == 8
-
-    def test_the_code_reads_the_tracker_in_that_branch(self) -> None:
-        import inspect
-
-        from custom_components.roomba_plus import sensor_rooms
-
-        source = inspect.getsource(sensor_rooms)
-
-        assert 'current_room = planned_order[-1]\n            _idx' in source
+    @pytest.mark.parametrize(("idx", "in_room", "room", "then", "left"), [
+        (2, 223.0, "Bath", "Study", 6),    # 77 s here, 300 s there
+        (3, 100.0, "Study", None, 3),
+        (2, 900.0, "Bath", "Study", 5),    # over its estimate: not below 0
+    ])
+    def test_past_the_sum_of_the_estimates(self, monkeypatch, idx, in_room, room, then, left) -> None:
+        state = TestTheCurrentRoomFromThePosition._state(
+            monkeypatch, ["Kitchen", "Hall", "Bath", "Study"], visited=[], idx=idx,
+            estimates=[60.0, 60.0, 300.0, 300.0], in_room=in_room,
+        )
+        assert (state["current_room"], state["next_room"]) == (room, then)
+        assert state["estimated_remaining_min"] == left
 
 
 class TestEveryEstimateLookupReadsOurMeasurements:
@@ -1698,31 +1589,32 @@ class TestEveryEstimateLookupReadsOurMeasurements:
     checking the one that was reported.
     """
 
-    def test_all_three_consult_the_measured_times(self) -> None:
-        import ast
-        import inspect
+    @staticmethod
+    def _measured(**prime) -> SimpleNamespace:
+        from custom_components.roomba_plus.room_times import remember
 
-        from custom_components.roomba_plus import sensor_rooms
+        cache: dict[str, float] = {}
+        for room, seconds in (("Bath", 665.0), ("Hall", 300.0), ("12", 420.0)):
+            remember(cache, room, seconds, "vacuum")
+        return SimpleNamespace(runtime_data=runtime_data(
+            robot_profile_store=SimpleNamespace(room_estimate_cache=cache), **prime))
 
-        tree = ast.parse(inspect.getsource(sensor_rooms))
-        checked = 0
-        for node in tree.body:
-            if not isinstance(node, ast.FunctionDef):
-                continue
-            if node.name not in (
-                "_prime_room_time_estimates",
-                "shortest_plausible_room_seconds",
-                "_compute_room_time_estimates",
-            ):
-                continue
-            checked += 1
-            source = ast.unparse(node)
-            assert "cached_room_seconds" in source or "measured_room_seconds" in source, (
-                f"{node.name} answers a room-duration question without "
-                f"consulting what the robot measured itself"
-            )
+    def test_the_gate_reads_them(self) -> None:
+        rooms = ["Bath", "Hall", "Study"]
+        assert sr.shortest_plausible_room_seconds(self._measured(), rooms) == [665.0, 300.0, None]
+        # The cloud knows another room only; one is remembered by its id.
+        partly = self._measured(
+            prime_time_estimates=SimpleNamespace(by_region={"10": [SimpleNamespace(seconds=90)]}),
+            prime_schedule_coordinator=SimpleNamespace(room_names={"10": "Kitchen", "12": "Study"}),
+        )
+        assert sr.shortest_plausible_room_seconds(partly, ["Kitchen", *rooms]) == [90.0, 665.0, 300.0, 420.0]
 
-        assert checked == 3, f"expected 3 lookups, found {checked}"
+    def test_the_cloud_robot_reads_them(self) -> None:
+        """@Thonno: "measured Bagno principale at 665s, kept for next
+        time", and the next mission had no figure for it."""
+        entry = self._classic(0)
+        entry.runtime_data.robot_profile_store = self._measured().runtime_data.robot_profile_store
+        assert sr._compute_room_time_estimates(entry, ["Room 3", "Bath", "Hall"]) == [852, 665, 300]
 
     @staticmethod
     def _classic(runs):

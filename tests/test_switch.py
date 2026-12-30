@@ -12,6 +12,9 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from roombapy_prime import ShadowConnectionError
+from tests.replay import FakePrimeRobot, PrimeReplay
+
 from tests.conftest import robot_mock
 
 from custom_components.roomba_plus.switch import (
@@ -26,8 +29,6 @@ from custom_components.roomba_plus.switch import (
 )
 from types import SimpleNamespace
 from custom_components.roomba_plus import switch as sw
-import datetime as _dt
-from custom_components.roomba_plus import sensor_helpers as sh
 
 
 def _make(cls, state):
@@ -624,22 +625,6 @@ class TestNoPadWetnessControlIsOffered:
 
         assert "padWetness" not in keys
 
-    def test_nothing_writes_the_field(self):
-        """Stronger than checking the entity lists: a service or a
-        coordinator could write it without an entity existing."""
-        import re
-        from pathlib import Path
-
-        root = Path(__file__).resolve().parent.parent / "custom_components" / "roomba_plus"
-        for source_file in root.glob("*.py"):
-            source = source_file.read_text(encoding="utf-8")
-            # The Classic select writes disposable/reusable through its
-            # own path and predates all of this; it is not the Prime
-            # set_setting route this guards.
-            assert not re.search(
-                r'set_setting\(\s*["\']padWetness', source
-            ), source_file.name
-
 
 class TestSettingSwitchesGateOnTheDockToo:
     """`padDryAllowed` had no capability gate at all, so a robot on a
@@ -714,84 +699,38 @@ class TestSettingSwitchesGateOnTheDockToo:
 
 
 class TestSettingSwitchesFollowKeyPresenceToo:
-    """`available` on a setting switch is `is_on is not None`, so a
-    switch whose key the robot does not report is created and then
-    permanently unavailable.
+    """A capability says what the hardware can do, the keys of the
+    settings what this robot lets you configure. @ratpic83's robot reports
+    a suction level and no `vacHigh`: its switch was unavailable for good."""
 
-    @ratpic83's `prime_vac_high` has been in that state since setup:
-    `cap.suctionLvl` is 4 so the capability gate passes, and `vacHigh`
-    is simply not among his rw-settings keys.
+    @pytest.mark.parametrize(("settings", "made"), [
+        ({"childLock": False}, {"prime_child_lock"}),
+        ({"childLock": False, "ecoCharge": True}, {"prime_child_lock", "prime_eco_charge"}),
+        # Not reported yet: offered, as the capabilities are.
+        (None, {"prime_child_lock", "prime_eco_charge"}),
+    ])
+    async def test_a_switch_for_each_setting_reported(
+        self, hass, monkeypatch, enable_custom_integrations, settings, made,
+    ):
+        from homeassistant.helpers import entity_registry as er
 
-    The selects have used key presence since the six #46 controls.
-    @utkjmitch's robot is why: `cap.autoevac` 1 with no `autoevacFreq`
-    key. A capability says what the hardware can do; the key set says
-    what this robot lets you configure.
-    """
+        replay = PrimeReplay(hass, monkeypatch)
+        answer = FakePrimeRobot.get_named_shadow
 
-    @staticmethod
-    def _created(keys):
-        import asyncio
-        from types import SimpleNamespace
-        from unittest.mock import MagicMock, patch
+        async def get_named_shadow(robot, name):
+            if name == "rw-settings" and settings is None:
+                raise ShadowConnectionError("no answer")
+            return await answer(robot, name)
 
-        from custom_components.roomba_plus import switch
-        from custom_components.roomba_plus.models import ConnectionType
-
-        entry = MagicMock()
-        entry.runtime_data.connection_type = ConnectionType.CLOUD_ONLY
-        entry.runtime_data.blid = "BLID123"
-        made: list = []
-
-        with patch.object(
-            switch, "_settings_keys", return_value=keys
-        ), patch.object(
-            switch, "get_prime_capability_flags",
-            return_value=(SimpleNamespace(suction_lvl=4, carpet_boost=3,
-                                          multi_pass=1), None),
-            create=True,
-        ):
-            try:
-                asyncio.run(
-                    switch.async_setup_entry(
-                        MagicMock(), entry, lambda e: made.extend(e)
-                    )
-                )
-            except Exception:  # noqa: BLE001
-                pass
-        return {type(e).__name__ for e in made}
-
-    def test_an_unreported_key_produces_no_switch(self):
-        import inspect
-
-        from custom_components.roomba_plus import switch
-
-        source = inspect.getsource(switch)
-
-        assert "description.wire_key in present" in source
-
-    def test_an_unknown_key_set_still_offers_everything(self):
-        """`None` means the shadow has not arrived. Fail open — the same
-        contract the capability gate uses."""
-        import inspect
-
-        from custom_components.roomba_plus import switch
-
-        source = inspect.getsource(switch)
-
-        assert "present is None or description.wire_key in present" in source
-
-    def test_quiet_hours_is_exempt(self):
-        """It is a household setting with no rw-settings key at all, so
-        a key-presence rule would withhold the one place a user can turn
-        DND off."""
-        import inspect
-
-        from custom_components.roomba_plus import switch
-
-        source = inspect.getsource(switch)
-        idx = source.find("PrimeQuietHoursSwitch(data.blid")
-        assert idx > 0
-        assert "NOT CAPABILITY-GATED" in source[max(0, idx - 400):idx]
+        monkeypatch.setattr(FakePrimeRobot, "get_named_shadow", get_named_shadow)
+        entry = await replay.setup({"rw-settings": settings or {}}, platforms=("switch",))
+        keys = {
+            e.translation_key for e in er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
+        }
+        assert keys & {"prime_child_lock", "prime_eco_charge"} == made
+        # A setting of the household, not of the robot.
+        assert "prime_quiet_hours_active" in keys
+        await replay.unload()
 
 
 class TestPrimePadDrySwitch:
@@ -951,29 +890,6 @@ class TestPadDrySwitchDoesNotAskAPushCoordinatorToRefresh:
 
         coordinator.async_request_refresh.assert_not_awaited()
 
-    def test_no_entity_asks_this_coordinator_to_refresh(self):
-        """A GUARD FOR THE CLASS. Any caller of
-        `prime_status_coordinator.async_request_refresh()` raises the
-        same way, and the failure surfaces as a broken action rather
-        than as anything pointing at the coordinator.
-        """
-        import pathlib
-        import re
-
-        offenders = []
-        for path in pathlib.Path("custom_components/roomba_plus").glob("*.py"):
-            text = path.read_text()
-            for match in re.finditer(
-                r"prime_status_coordinator[\s\S]{0,200}?async_request_refresh",
-                text,
-            ):
-                offenders.append(f"{path.name}: {match.group()[:40]}")
-
-        assert not offenders, (
-            f"PrimeStatusCoordinator is push-driven and has no "
-            f"_async_update_data -- refreshing it raises: {offenders}"
-        )
-
 
 class TestPadDrySwitchReadsTheRightDockField:
     """@chairstacker (#71): the switch behaved as a momentary one — on
@@ -1046,64 +962,6 @@ class TestPadDrySwitchReadsTheRightDockField:
         )
 
         assert sw.is_on is False, "pd_state decides, not state"
-
-
-class TestOnlyKeysTheRobotAcceptsAreWritten:
-    """Which preference keys land, measured on the wire.
-
-    @AlakazipLabs wrote each one alone on a docked i3 (daredevil 2.6.0)
-    and watched for the echo. Three are dropped in silence -- the write
-    returns, nothing comes back, the switch snaps to its old value and
-    no error appears anywhere:
-
-        vacHigh, carpetBoost   accepted only as a pair with their
-                               partner (fixed in 4.2)
-        noPP                   dropped alone; no partner known
-
-    `noPP` is not written anywhere in this integration, and this test
-    is what keeps it that way. A switch for it would look entirely
-    reasonable to write and would do nothing.
-
-    n=1 robot, one firmware line. If another robot accepts these, this
-    test is the place to record that -- with the capture that shows it.
-    """
-
-    #: Keys this robot ignored as single writes.
-    _DROPPED_ALONE = ("vacHigh", "carpetBoost", "noPP")
-
-    def test_none_of_them_is_written_as_a_single_key(self) -> None:
-        import pathlib
-        import re
-
-        component = (
-            pathlib.Path(__file__).parent.parent
-            / "custom_components"
-            / "roomba_plus"
-        )
-        offenders: list[str] = []
-        for path in sorted(component.glob("*.py")):
-            text = path.read_text(encoding="utf-8")
-            for key in self._DROPPED_ALONE:
-                if re.search(rf'set_preference\(\s*["\']{key}["\']', text):
-                    offenders.append(f"{path.name}: {key}")
-
-        assert not offenders, (
-            "this robot drops these when they arrive alone, without an "
-            f"error of any kind: {offenders}"
-        )
-
-    def test_every_switch_built_here_writes_an_accepted_key(self) -> None:
-        """The other direction: each switch below is one of the five
-        confirmed to echo on a single write."""
-        import inspect
-
-        from custom_components.roomba_plus import switch as switch_mod
-
-        source = inspect.getsource(switch_mod)
-        accepted = ("binPause", "openOnly", "ecoCharge", "schedHold", "childLock")
-
-        for key in accepted:
-            assert f'"{key}"' in source, f"{key} is no longer wired up"
 
 
 class TestGentleModeAnswersToTwoNames:

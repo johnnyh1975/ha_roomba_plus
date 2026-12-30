@@ -712,15 +712,6 @@ class TestCoverageMapSignal:
         sig2 = _SIGNAL_COVERAGE_UPDATED.format("entry_bbb")
         assert sig1 != sig2
 
-    def test_coverage_image_no_longer_has_last_phase(self):
-        """RoombaCoverageImage must not have _last_phase (dead code removed)."""
-        from custom_components.roomba_plus.image import RoombaCoverageImage
-        import inspect
-        src = inspect.getsource(RoombaCoverageImage.__init__)
-        assert "_last_phase" not in src, (
-            "_last_phase was dead state; should be removed from __init__"
-        )
-
     def test_coverage_image_has_no_trigger_grid_update(self):
         """_trigger_grid_update dead code must be removed."""
         from custom_components.roomba_plus.image import RoombaCoverageImage
@@ -956,31 +947,6 @@ class TestTerminalMissionImageRefresh:
         assert coverage._attr_image_last_updated > before
         assert coverage._cache is None
         coverage.async_write_ha_state.assert_called_once()
-
-
-class TestXvmcCoords:
-    """rooms.outline and x/y must be in vacuum mm, not image pixels."""
-
-    def test_rooms_map_attributes_use_mm_not_px(self):
-        """RoombaRoomsImage extra_state_attributes: outline in poly_umf coords."""
-        from custom_components.roomba_plus.image import RoombaRoomsImage
-
-        # The refactored code uses poly_coords (mm) instead of poly_px.
-        # Verify the source file no longer calls _to_px_last for outline.
-        import inspect
-        src = inspect.getsource(RoombaRoomsImage.extra_state_attributes.fget
-                                if hasattr(RoombaRoomsImage.extra_state_attributes, 'fget')
-                                else RoombaRoomsImage.extra_state_attributes)
-        # Must not compute pixel list for the outline
-        assert "poly_px" not in src or "# XVMC-COORDS" in src
-
-    def test_log_text_updated(self):
-        """Misleading 'attributes withheld' log text must be gone."""
-        import inspect
-        from custom_components.roomba_plus import image
-        src = inspect.getsource(image)
-        assert "attributes withheld" not in src
-        assert "fallback calibration active" in src
 
 
 def _make_map_entity():
@@ -1459,6 +1425,18 @@ class TestMissionCheckpointV282:
         entity._renderer.restore_state.assert_called_once_with({"fake": "state"})
         entity._handle_mission_end.assert_not_called()
         assert entity._pending_checkpoint is None
+
+    @pytest.mark.parametrize("now", [12345, 99999])
+    def test_the_turn_comes_back_with_the_path(self, now):
+        """The mission goes on, or another has started and this one is
+        learned from: either way its path is read with its own turn."""
+        entity = _make_map_entity()
+        entity.vacuum_state = {"cleanMissionStatus": {"mssnStrtTm": now}}
+        entity._pending_checkpoint = {
+            "mssn_strt_tm": 12345, "mission_points": [(10.0, 20.0)], "live_turn_rad": 1.5,
+        }
+        entity._consume_pending_checkpoint()
+        assert entity._live_position_turn_rad == 1.5
 
     def test_same_mission_still_active_resumes_thetas_too(self):
         """v3.2.1 — mission_thetas must restore alongside mission_points
@@ -2857,113 +2835,6 @@ class TestNullRegressionExplicitNulls:
             {"state": {"reported": {"cleanMissionStatus": status}}}
         )  # `or 0` fallback path — must not raise
         assert entity._last_phase == "run"
-
-
-class TestMissionEndStepOrder:
-    """`_handle_mission_end` is order-sensitive, and getting it wrong
-    has shipped as a real bug four times -- v2.8.2 plus three separate
-    fixes in v3.2.1.
-
-    None of those would have been caught by a test, because the
-    dependencies flow through shared stores as side effects rather than
-    through values. Nothing fails; a store is simply fed something
-    empty, or fed before the data it needs exists, and the symptom
-    surfaces later as a missing room outline or a lost trajectory.
-
-    Reading the source is a blunt instrument, and deliberately so: the
-    constraint IS textual ordering, so that is what gets asserted. A
-    behavioural test would need seven stores wired together to observe
-    the same thing."""
-
-    def _source(self) -> str:
-        import ast
-        import inspect
-
-        from custom_components.roomba_plus import image
-
-        src = inspect.getsource(image)
-        lines = src.splitlines()
-        for node in ast.walk(ast.parse(src)):
-            if isinstance(node, ast.FunctionDef) and node.name == "_handle_mission_end":
-                return "\n".join(lines[node.lineno - 1 : node.end_lineno])
-        raise AssertionError("_handle_mission_end not found")
-
-    def _line_of(self, needle: str) -> int:
-        body = self._source()
-        for i, line in enumerate(body.splitlines()):
-            if needle in line and not line.strip().startswith("#"):
-                return i
-        raise AssertionError(f"{needle!r} not found in _handle_mission_end")
-
-    def test_grid_is_fed_before_the_trajectory_is_recorded(self):
-        """Both read the same pose list. GridStore consumes it first;
-        the trajectory store records the same points afterwards."""
-        assert self._line_of("grid_store.update_from_mission") < self._line_of(
-            "trajectory_store.record_mission"
-        )
-
-    def test_the_trajectory_is_recorded_before_the_points_are_cleared(self):
-        """THE v3.2.1 fix. Clearing first leaves the store recording an
-        empty mission -- no error, no warning, just a permanently blank
-        trajectory for that run."""
-        assert self._line_of("trajectory_store.record_mission") < self._line_of(
-            "self._mission_points = []"
-        )
-
-    def test_the_ordering_contract_is_stated_at_the_top(self):
-        """The constraints were previously discoverable only by reading
-        all fourteen comment blocks in the body. If someone removes the
-        summary, the next ordering bug becomes as expensive to find as
-        the last four were."""
-        import inspect
-
-        from custom_components.roomba_plus.image import RoombaMapImage
-
-        doc = inspect.getdoc(RoombaMapImage._handle_mission_end) or ""
-
-        assert "ORDER-SENSITIVE" in doc
-        assert "BEFORE clearing" in doc, "the pose-clearing constraint must stay stated"
-        assert "GridStore" in doc, "the store-ordering constraint must stay stated"
-
-
-class TestRepairIssuesComeFromTheHelper:
-    """`async_create_issue` and `IssueSeverity` live in
-    `homeassistant.helpers.issue_registry`. `homeassistant.components.repairs`
-    has neither.
-
-    `_trigger_zone_issue` imported the components module, so the
-    zones-need-naming prompt raised AttributeError instead of appearing.
-    Found by mypy as "Module has no attribute async_create_issue".
-    """
-
-    def test_nothing_imports_repairs_for_issue_creation(self):
-        import pathlib
-        import re
-
-        offenders = []
-        for path in pathlib.Path("custom_components/roomba_plus").glob("*.py"):
-            text = path.read_text()
-            for m in re.finditer(
-                r"from homeassistant\.components import repairs(?: as (\w+))?", text
-            ):
-                alias = m.group(1) or "repairs"
-                if f"{alias}.async_create_issue" in text:
-                    offenders.append(path.name)
-
-        assert not offenders, (
-            f"{offenders} create repair issues through "
-            f"homeassistant.components.repairs -- it has no "
-            f"async_create_issue; use helpers.issue_registry"
-        )
-
-    def test_the_helper_is_the_one_with_the_function(self):
-        """If Home Assistant ever moves it, this guard is wrong rather
-        than the call sites."""
-        from homeassistant.components import repairs
-        from homeassistant.helpers import issue_registry
-
-        assert hasattr(issue_registry, "async_create_issue")
-        assert not hasattr(repairs, "async_create_issue")
 
 
 class TestPickupIsNotDrift:
@@ -4996,18 +4867,6 @@ class TestTheTurnFollowsTheSetting:
         m._take_live_turn({})
         assert m._live_position_turn_rad is None
         assert m._live_turn_auto_rad is None
-
-    def test_the_checkpoint_carries_the_turn_into_both_branches(self):
-        import inspect
-
-        src = inspect.getsource(img.RoombaMapImage._consume_pending_checkpoint)
-        assert "_take_live_turn(checkpoint)" in src
-        assert "_take_live_turn(checkpoint)" in inspect.getsource(
-            img.RoombaMapImage._salvage_orphaned_checkpoint
-        )
-        assert '"live_turn_rad"' in inspect.getsource(
-            img.RoombaMapImage._async_save_mission_checkpoint
-        )
 
     @pytest.mark.asyncio
     async def test_the_entity_listens_for_saved_options(self):

@@ -1200,6 +1200,13 @@ class TestTheRulesOfThePackage:
          "    def f(self):\n        return self._config_entry.title\n",
          "class A:\n    def __init__(self, config_entry):\n        self._config_entry = config_entry\n"
          "class B(A):\n    def f(self):\n        return self._config_entry.title\n"),
+        ("writes_that_do_something", "await robot.set_preference('noPP', True)\n",
+         "await robot.set_preference('ecoCharge', True)\n"),
+        ("writes_that_do_something", "await rest.set_dnd_settings(h, w)\n", "await rest.dnd_settings(h)\n"),
+        ("pushed_data_is_not_refreshed",
+         "async def f(data):\n    c = data.prime_status_coordinator\n    await c.async_request_refresh()\n",
+         "async def f(data):\n    c = data.prime_parts_coordinator\n    await c.async_request_refresh()\n"),
+        ("no_test_changes_a_class", "type(sensor).available = True\n", "sensor.available = True\n"),
         ("tests_set_what_exists", "entry.runtime_data.vacuum = 1\n",
          "entry.runtime_data.blid = 'a'\nentry.runtime_data.return_value\n"),
         ("runtime_checks_exist", "", "def test_the_stuck_end_recheck_runs_on_the_loop():\n    pass\n"),

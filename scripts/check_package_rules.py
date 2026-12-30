@@ -511,6 +511,52 @@ def calls_with_a_better_form(modules: Modules) -> list[str]:
             for name, node in _nodes(modules, ast.Call) if _called(node) in NOT_CALLED]
 
 
+#: (method, key): the robot takes the write and drops it, measured on an
+#: i3 (@AlakazipLabs) and a Combo. The first two go with their partner.
+DROPPED_WHEN_ALONE = {
+    ("set_preference", "vacHigh"), ("set_preference", "carpetBoost"),
+    ("set_preference", "noPP"), ("set_setting", "padWetness"),
+}
+
+#: Where quiet hours are written, and what carries the call.
+WRITE_QUIET_HOURS = {"services.py", "prime_rest.py"}
+
+
+def writes_that_do_something(modules: Modules) -> list[str]:
+    """No setting is written the way a robot ignores without an error, and
+    quiet hours only from the action that says what it does not promise: a
+    robot was seen cleaning inside hours it had accepted."""
+    found = []
+    for name, node in _nodes(modules, ast.Call):
+        key = node.args[0].value if node.args and isinstance(node.args[0], ast.Constant) else None
+        if (_called(node), key) in DROPPED_WHEN_ALONE:
+            found.append(f"{name}:{node.lineno}: the robot drops {key} when it comes alone")
+        if _called(node) == "set_dnd_settings" and name not in WRITE_QUIET_HOURS:
+            found.append(f"{name}:{node.lineno}: quiet hours are written by the action only")
+    return found
+
+
+def pushed_data_is_not_refreshed(modules: Modules) -> list[str]:
+    """The status of a Prime robot is pushed. Its coordinator has nothing
+    to fetch, and a refresh asked of it raises."""
+    asks = {"async_request_refresh", "async_refresh", "async_config_entry_first_refresh"}
+    found = []
+    for name, function in _nodes(modules, *_FUNCTIONS):
+        # The coordinator, or a name given to it in this function.
+        pushed = {"prime_status_coordinator"} | {
+            target.id for node in ast.walk(function) if isinstance(node, ast.Assign)
+            if ast.unparse(node.value).endswith("prime_status_coordinator")
+            for target in node.targets if isinstance(target, ast.Name)
+        }
+        found += [
+            f"{name}:{node.lineno}: the status coordinator is pushed to"
+            for node in ast.walk(function)
+            if isinstance(node, ast.Call) and _called(node) in asks and isinstance(node.func, ast.Attribute)
+            and ast.unparse(node.func.value).rsplit(".", 1)[-1] in pushed
+        ]
+    return found
+
+
 _STORED = re.compile(r"(roomba_plus_[a-z_]+?)_\{[a-z_.]*entry_id\}")
 
 
@@ -624,6 +670,16 @@ def no_import_through_init(modules: Modules) -> list[str]:
     return found
 
 
+def no_test_changes_a_class(modules: Modules) -> list[str]:
+    """`type(sensor).x = ...` changes the class for every later test."""
+    return [
+        f"{name}:{node.lineno}: use monkeypatch"
+        for name, node in _nodes(modules, ast.Attribute)
+        if isinstance(node.ctx, ast.Store) and _called(node.value) == "type"
+        and re.fullmatch(r"sensor|entity|e|s|b|button|switch", ast.unparse(cast(ast.Call, node.value).args[0]))
+    ]
+
+
 def runtime_checks_exist(modules: Modules) -> list[str]:
     """Each target in FOLLOWED_AT_RUNTIME has the test it names."""
     tests = {node.name for _, node in _nodes(modules, *_FUNCTIONS)}
@@ -643,10 +699,12 @@ PACKAGE_RULES: tuple[Rule, ...] = (
     runtime_data_has_the_name, runtime_data_is_used, battery_contact_in_one_place,
     phases_in_const, hours_through_the_helper, prime_platforms_are_listed,
     prime_ids_in_prime_classes, tasks_belong_to_the_entry, calls_with_a_better_form,
-    stored_files_are_removed, readers_have_an_entry,
+    stored_files_are_removed, readers_have_an_entry, writes_that_do_something,
+    pushed_data_is_not_refreshed,
 )
 TEST_RULES: tuple[Rule, ...] = (
     no_test_hides_another, no_import_through_init, runtime_checks_exist, tests_set_what_exists,
+    no_test_changes_a_class,
 )
 
 

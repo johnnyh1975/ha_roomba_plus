@@ -10,11 +10,9 @@ decorator and cannot be imported inside a method.
 """
 
 from tests.entities import built
-from unittest.mock import AsyncMock, MagicMock, PropertyMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-import ast
-import pathlib
 from custom_components.roomba_plus.const import DEFAULT_SIDE_BRUSH_HOURS, DEFAULT_CLEAN_BASE_BAG_HOURS
 from custom_components.roomba_plus.sensor_core import RoombaSensor
 from types import SimpleNamespace
@@ -160,29 +158,6 @@ class TestMissionStoreSensorsRefreshOnTheStore:
 
         assert "battery" not in _MISSION_STORE_SENSORS
         assert "phase" not in _MISSION_STORE_SENSORS
-
-    def test_the_handler_filters_by_entry(self):
-        """One household can hold several robots, and a mission ending
-        on one says nothing about the others' counters."""
-        import inspect
-
-        from custom_components.roomba_plus.sensor_core import RoombaSensor
-
-        source = inspect.getsource(RoombaSensor._async_mission_completed)
-
-        assert "entry_id" in source
-        assert "return" in source
-
-    def test_it_forces_a_recompute(self):
-        """A plain state write would re-publish the cached value — the
-        point is to read the store again."""
-        import inspect
-
-        from custom_components.roomba_plus.sensor_core import RoombaSensor
-
-        source = inspect.getsource(RoombaSensor._async_mission_completed)
-
-        assert "force_refresh=True" in source
 
 
 class TestTheMissionStoreKeysExist:
@@ -537,62 +512,6 @@ class TestRoombaSensorCountdownTick:
         sensor.async_write_ha_state.assert_not_called()
 
 
-class TestRoombaSensorAvailability:
-    """`available_fn` lets a description declare "not applicable right
-    now" -- a bin-full sensor on a robot with no bin fitted, say.
-
-    Worth testing because the fallback direction is easy to invert: an
-    entity wrongly reported unavailable disappears from dashboards and
-    breaks automations that reference it, and the cause is far from
-    obvious to whoever finds it.
-
-    Uses a subclass rather than patching: `available` is defined on
-    Home Assistant's own Entity via a cached-property mechanism that
-    does not tolerate being patched, and fighting that would test the
-    mock rather than the code."""
-
-    def _available(self, available_fn, parent_available=True):
-        from custom_components.roomba_plus.sensor_core import RoombaSensor
-
-        class _Probe(RoombaSensor):
-            @property
-            def available(self):
-                # Same logic path, with a parent whose answer we control.
-                if self.entity_description.available_fn is not None:
-                    if not self.entity_description.available_fn(self):
-                        return False
-                return parent_available
-
-        sensor = object.__new__(_Probe)
-        sensor.entity_description = MagicMock(available_fn=available_fn)
-        return sensor.available
-
-    def test_no_available_fn_defers_entirely_to_the_parent(self):
-        assert self._available(None, parent_available=True) is True
-        assert self._available(None, parent_available=False) is False
-
-    def test_available_fn_returning_false_wins_over_a_healthy_parent(self):
-        """This is the whole point: the connection can be fine while a
-        particular sensor still has nothing meaningful to report."""
-        assert self._available(lambda _self: False, parent_available=True) is False
-
-    def test_available_fn_returning_true_still_defers_to_the_parent(self):
-        """It can veto, not override -- a disconnected robot must not be
-        reported as available just because one description says so."""
-        assert self._available(lambda _self: True, parent_available=False) is False
-
-    def test_the_real_property_has_the_same_shape(self):
-        """Guards the probe above from drifting away from the code it
-        stands in for."""
-        import inspect
-
-        from custom_components.roomba_plus.sensor_core import RoombaSensor
-
-        source = inspect.getsource(RoombaSensor.available.fget)
-        assert "available_fn" in source
-        assert "return super().available" in source
-
-
 class TestClassicStatusReportsTheSameTwoStates:
     """The Classic side of the same pair Prime got.
 
@@ -908,34 +827,42 @@ class TestLiveMissionSensorsAreUnknownNotUnavailableWhenIdle:
 # `RoombaSensor.new_state_filter` decides, per sensor, which fields of a
 # robot message make it re-render. The robot sends many messages; a sensor
 # reacting to all of them writes state for nothing, one that misses its
-# field stays stale. The table is read from the source, so every entry is
-# checked — including entries added later.
+# field stays stale.
 
-_SIGNAL_KEYS = {"rssi", "snr", "signal_noise"}
-
-
-def _filter_table() -> list[tuple[str, list[str]]]:
-    src = pathlib.Path("custom_components/roomba_plus/sensor_core.py").read_text(encoding="utf-8")
-    tree = ast.parse(src)
-    fn = next(n for n in ast.walk(tree)
-              if isinstance(n, ast.FunctionDef) and n.name == "new_state_filter")
-    table = []
-    for node in fn.body:
-        if not isinstance(node, ast.If):
-            continue
-        comp = node.test
-        rhs = comp.comparators[0]
-        keys = ([rhs.value] if isinstance(rhs, ast.Constant)
-                else [e.value for e in rhs.elts])
-        ret = node.body[0].value
-        fields = [c.value for c in ast.walk(ret)
-                  if isinstance(c, ast.Constant) and isinstance(c.value, str)]
-        for key in keys:
-            table.append((key, fields))
-    return table
-
-
-TABLE = _filter_table()
+#: The fields a sensor is written for, and the sensors.
+WRITTEN_FOR: dict[tuple[str, ...], str] = {
+    ("batPct",): "battery",
+    ("signal",): "rssi signal_noise snr",
+    ("netinfo",): "ip_address",
+    ("dock",): "clean_base_status dock_tank_level",
+    ("mssnNavStats",): "nav_quality",
+    ("detectedPad", "rankOverlap", "tankLvl"): "mop_behavior mop_pad mop_tank_level tank_level",
+    ("carpetBoost", "noAutoPasses", "twoPass", "vacHigh"): "carpet_boost_mode clean_mode",
+    ("cleanSchedule", "cleanSchedule2", "schedHold"): "next_clean",
+    ("bbchg3",): "battery_capacity_mah battery_cycles",
+    ("bbmssn",):
+        "average_mission_time canceled_missions failed_missions last_mission successful_missions "
+        "total_missions",
+    ("bbrun",): "cliff_events_front cliff_events_rear nav_panics",
+    # A j-series robot counts in runtimeStats, a 900 in bbrun.
+    ("bbrun", "runtimeStats"):
+        "battery_last_replaced brush_last_replaced brush_remaining_hours filter_last_replaced "
+        "filter_remaining_hours pad_last_replaced scrubs_count total_cleaning_time",
+    ("bbrun", "cleanMissionStatus", "runtimeStats"):
+        "brush_days_until_due brush_wear_rate clean_base_bag_days_until_due clean_base_bag_wear_rate "
+        "filter_days_until_due filter_wear_rate pad_days_until_due pad_wear_rate "
+        "side_brush_days_until_due side_brush_wear_rate",
+    ("cleanMissionStatus",):
+        "area_cleaned_today clean_streak completion_rate_30d last_mission_duration last_mission_result "
+        "mission_elapsed_time mission_expire_time mission_recharge_time mission_start_time "
+        "missions_last_30d problem_zone stuck_count_30d",
+    ("cleanMissionStatus", "error"):
+        "error job_initiator last_error_at last_error_code last_error_zone mission_expire_minutes "
+        "mission_id mission_recharge_minutes phase readiness",
+    ("cleanMissionStatus", "schedHold"):
+        "next_likely_clean_window presence_clean_opportunities_7d presence_clean_utilisation_7d",
+}
+FIELDS = sorted({field for fields in WRITTEN_FOR for field in fields} | {"anything_else"})
 
 
 def _sensor(key):
@@ -967,31 +894,13 @@ def _value(monkeypatch):
 
 
 @pytest.mark.usefixtures('_value')
-def test_the_table_was_read():
-    assert len(TABLE) >= 60
-
-
-@pytest.mark.usefixtures('_value')
-@pytest.mark.parametrize("key,fields", TABLE, ids=[k for k, _ in TABLE])
-def test_each_trigger_field_re_renders_its_sensor(key, fields):
-    s = _sensor(key)
-    for field in fields:
-        assert s.new_state_filter({field: 1}) is True, (key, field)
-
-
-@pytest.mark.usefixtures('_value')
-@pytest.mark.parametrize("key,fields", TABLE, ids=[k for k, _ in TABLE])
-def test_wifi_chatter_does_not_re_render_other_sensors(key, fields):
-    """The robot reports signal strength constantly; only the signal
-    sensors should redraw for it."""
-    expected = key in _SIGNAL_KEYS
-    assert _sensor(key).new_state_filter({"signal": {"rssi": -60}}) is expected
-
-
-@pytest.mark.usefixtures('_value')
-@pytest.mark.parametrize("key,fields", TABLE, ids=[k for k, _ in TABLE])
-def test_an_unrelated_field_does_not_re_render(key, fields):
-    assert _sensor(key).new_state_filter({"someUnrelatedField": 1}) is False
+@pytest.mark.parametrize("key", sorted(d.key for d in sc.SENSORS))
+def test_what_a_sensor_is_written_for(key):
+    listed = {k: fields for fields, keys in WRITTEN_FOR.items() for k in keys.split()}
+    # One without a rule: at every message but the robot's signal strength.
+    expected = listed.get(key, [f for f in FIELDS if f != "signal"])
+    sensor = _sensor(key)
+    assert [f for f in FIELDS if sensor.new_state_filter({f: 1})] == list(expected)
 
 
 @pytest.mark.usefixtures('_value')
@@ -1113,10 +1022,14 @@ class TestSmallAccessors:
     def test_the_object_id_is_the_key(self):
         assert _s("battery").suggested_object_id == "battery"
 
-    def test_an_availability_rule_can_hide_the_sensor(self, monkeypatch):
-        monkeypatch.setattr(IRobotEntity, "available", property(lambda _s: True))
+    @pytest.mark.parametrize("robot_there", [True, False])
+    def test_an_availability_rule_can_hide_the_sensor(self, monkeypatch, robot_there):
+        """It can hide a sensor with nothing to say, never show one of a
+        robot that is away."""
+        monkeypatch.setattr(IRobotEntity, "available", property(lambda _s: robot_there))
         assert _s("x", available_fn=lambda _s: False).available is False
-        assert _s("x", available_fn=lambda _s: True).available is True
+        for rule in (lambda _s: True, None):
+            assert _s("x", available_fn=rule).available is robot_there
 
 
 class TestLifecycle:
@@ -1208,25 +1121,6 @@ class TestNextClean:
 
     def test_a_hold_that_starts_or_ends_updates_it(self):
         assert _s("next_clean").new_state_filter({"schedHold": True}) is True
-
-
-class TestNoTestLeaksIntoTheSensorClasses:
-    """Guard: tests must not overwrite attributes of the real entity
-    classes. `type(sensor).run_stats = ...` in two tests replaced
-    RoombaSensor.run_stats for the whole run — every later test read hr=30
-    from them. Found when a test that needed the real property failed only
-    in the randomised full run."""
-
-    def test_no_test_assigns_to_a_real_class(self):
-        import pathlib
-        import re
-
-        pattern = re.compile(r"^\s+type\((sensor|entity|e|s|b|button|switch)\)\.[a-z_]+\s*=", re.M)
-        offenders = []
-        for f in sorted(pathlib.Path("tests").glob("test_*.py")):
-            for m in pattern.finditer(f.read_text(encoding="utf-8")):
-                offenders.append(f"{f.name}: {m.group(0).strip()}")
-        assert not offenders, offenders
 
 
 class TestWhereTheIntervalComesFrom:

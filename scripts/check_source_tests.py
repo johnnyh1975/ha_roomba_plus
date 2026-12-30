@@ -35,7 +35,6 @@ EXEMPT = {"test_guards_can_fail.py"}
 KNOWN: dict[str, int] = {
     "test_area_resolver.py": 4,
     "test_availability.py": 2,
-    "test_binary_sensor.py": 7,
     "test_build_reference.py": 1,
     "test_button.py": 2,
     "test_button_prime.py": 1,
@@ -47,7 +46,6 @@ KNOWN: dict[str, int] = {
     "test_edge_cases.py": 1,
     "test_form_placeholders.py": 2,
     "test_geometry_utils.py": 1,
-    "test_image.py": 7,
     "test_inactive_map_targeting.py": 1,
     "test_migrations.py": 4,
     "test_mission_recorder.py": 1,
@@ -66,11 +64,8 @@ KNOWN: dict[str, int] = {
     "test_select.py": 6,
     "test_select_prime.py": 2,
     "test_sensor.py": 2,
-    "test_sensor_core.py": 8,
     "test_sensor_prime.py": 2,
-    "test_sensor_rooms.py": 8,
     "test_services.py": 2,
-    "test_switch.py": 7,
     "test_todo.py": 2,
     "test_withheld_features.py": 2,
 }
