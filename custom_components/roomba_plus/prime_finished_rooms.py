@@ -1,24 +1,12 @@
-"""Which rooms a Prime robot has finished, from its own list (4.9.1).
+"""Which rooms a Prime robot has finished, from the `finEvents` of its timeline.
 
-The mission timeline a Prime robot sends carries `finEvents`: every event
-of the mission that is over, repeated in full with each report. A room is
-in it once per pass the robot closed there, with how it closed:
+Every report repeats the whole list, one event per pass closed: status 0 the
+room is done, 1 a pass is done and the robot comes back, 5 closed by a stop,
+7 skipped.
 
-    0   the room is done
-    1   a pass is done, the robot will be back (a pad wash in between)
-    5   closed because the mission was stopped (@tmendo's Mini)
-    7   skipped (@tmendo's Mini)
-
-`roomba_plus_room_completed` announces a room that is done, once the robot
-is somewhere else. BOTH ARE NEEDED:
-
-- Leaving alone says nothing: a stopped, a skipped and a finished room are
-  all left. The event fired for each of them until 4.9.1.
-- Done alone comes twice for a room cleaned in two passes: each pass is an
-  event of its own with status 0 (@NHastings2's Combo, @tmendo's Mini).
-
-No Home Assistant in here: `update()` takes a report and says what to
-announce.
+`roomba_plus_room_completed` needs both, done and the robot somewhere else:
+stopped and skipped rooms are left as well, and a room cleaned in two passes
+can be done twice.
 """
 
 from __future__ import annotations
@@ -31,8 +19,7 @@ from .mission_timeline import ROOM, TimelineEvent, read_timeline
 #: A room event's `status`: the room is done, and a pass is done.
 _ROOM_DONE: Final = 0
 _PASS_DONE: Final = 1
-#: `reason` of the drive to the dock at the end of a mission that ran to
-#: its end (@tar-gezed, @NHastings2, @LasseBSJ).
+#: `reason` of the drive home after a mission that ran to its end.
 _DOCK_MISSION_DONE: Final = 1
 #: Longer than any pass in one room: no figure rather than a wrong one.
 _MAX_PASS_SEC: Final = 4 * 3600
@@ -53,9 +40,9 @@ class FinishedRooms:
     """The finished rooms of the running mission, each announced once."""
 
     def __init__(self, since: float) -> None:
-        """`since`: when this began to listen, as Unix time. The list
-        repeats the whole mission, so after a restart of Home Assistant it
-        starts with rooms finished before; those are not announced."""
+        """`since`: when this began to listen, as Unix time. Rooms finished before are
+        in the list too and are not announced.
+        """
         self._since = since
         self._mission_id: str | None = None
         #: Passes already read, by mission: a report may come late, after
@@ -92,9 +79,7 @@ class FinishedRooms:
             start, end = event.start, event.end
             closed_at = end
             if status is None and ended and _ran_to_its_end(events):
-                # LEFT OPEN: @LasseBSJ's robot cleaned room 12 for six
-                # minutes, went on to 14 and never closed 12. At the end
-                # of a mission it completed, that room is done too.
+                # A room the robot never closed is done when the mission ran to its end.
                 status, closed_at = _ROOM_DONE, getattr(newest, "start_time", None)
             if status not in (_ROOM_DONE, _PASS_DONE) or (region_id, start) in read:
                 continue

@@ -45,8 +45,9 @@ def _smoothed(old: float | None, new: float) -> float:
 
 
 def _passes_per_m2(record: MissionRecord) -> dict[str, float]:
-    """The passes per m² of each room the mission finished. Missions
-    archived before 4.9.3 have no timeline, but the same figures."""
+    """The passes per m² of each room the mission finished. Missions of older
+    versions have no timeline, but the same figures.
+    """
     rooms = {
         room.region_id: (room.passes, room.size)
         for room in reports(record.events, ROOM) if room.finished

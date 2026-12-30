@@ -1,36 +1,7 @@
-"""room_layout.py -- straight walls, doors and furniture for 900-series areas (4.5.0).
+"""Straight walls, doors and furniture for the rooms map, from the areas of a
+900-series or the room outlines of a Smart Map. Works on plain values.
 
-WHY. The areas RoomSegStore keeps are the cells the robot drove over. Drawn
-as they are, a room is a ragged blob: its edge stops wherever the robot
-stopped, every bed is a hole and every corner is rounded. Checked against
-the maintainer's flat, room by room, the walls behind those blobs are
-simple: every wall between two rooms and every outer wall is straight, and
-they run along the two axes the robot cleans in.
-
-HOW, in five steps:
-
-  1. THE AXES. A 900-series cleans in lanes along the walls. If a large
-     share of its travel runs along the dock's own two axes, the walls do
-     too (AXIS_TOLERANCE_DEG, MIN_AXIS_SHARE). The maintainer's 980: 42%
-     of its travel within 2 degrees. Without that, no layout is drawn: a
-     home with slanted walls gets the areas as before.
-  2. ONE RECTANGLE PER ROOM, at the outermost floor the robot drove
-     (TRIM leaves out single stray cells). Areas that share a name are one
-     room. Floor inside a room that nothing drove is furniture -- the
-     maintainer's beds, which the areas drew as holes.
-  3. ONE WALL BETWEEN TWO ROOMS. Coverage stops a few centimetres short of
-     a wall on both sides, so two rooms' facing sides lie a wall's
-     thickness plus that margin apart. Sides that close meet halfway.
-  4. WHO GETS AN OVERLAP. Rectangles of rooms that are not rectangles
-     (a hall around a staircase) overlap their neighbours'. The most
-     rectangular rooms are placed first; no room takes floor another room
-     drove; what is left of a rectangle is the room.
-  5. DOORS ARE GAPS, where the robot crossed between two rooms
-     (RoomSegStore.note_paths): across the direction it crossed in, as
-     wide as the configured door, or as wide as it measured when that is
-     clearly wider (an open passage).
-
-Pure and Home Assistant-free: areas and doors come in as plain values.
+Why: docs/development/maps.md#the-rooms-map
 """
 from __future__ import annotations
 
@@ -44,19 +15,14 @@ CELL_MM = 150.0
 
 #: Travel within this many degrees of the dock's axes counts as along them.
 AXIS_TOLERANCE_DEG = 2.0
-#: Share of travel along the axes from which walls are taken as straight
-#: and axis-parallel. The maintainer's 980: 0.42. Uniform headings would
-#: give 4 x 4 degrees / 90 = 0.18.
+#: Share of travel along the axes from which walls are taken as straight. By
+#: chance it would be 4 x 4 degrees / 90 = 0.18.
 MIN_AXIS_SHARE = 0.25
 #: Travel needed before the share means anything (mm).
 MIN_TRAVEL_MM = 20_000.0
-#: Steps that count for the heading: shorter ones are jitter, longer ones
-#: gaps in the recording. A 980 that reports its position every 4-6 s
-#: covers up to about 1.5 m between two reports on a straight lane
-#: (@bebo-creator, #290: at 450 mm half its travel, the straight lanes,
-#: was left out and the layout never drawn). A gap, such as the drive
-#: home without position reports (2.8 and 7.7 m on a recorded 980), is
-#: still longer.
+#: Steps that count for the heading: shorter ones are jitter, longer ones gaps
+#: in the recording.
+#: Why: docs/development/maps.md#walls-are-straight-where-the-robots-lanes-are
 MIN_STEP_MM, MAX_STEP_MM = 40.0, 1500.0
 
 #: Share of a room's cells left out at each end of each axis: a stray
@@ -69,9 +35,8 @@ CLEAN_MARGIN_MM = 150.0
 OPEN_EXTRA_MM = 300.0
 #: How far a door may lie from the wall it belongs in (cells).
 DOOR_SNAP_CELLS = 2
-#: Two rooms' rectangles overlapping in a strip at most this deep (cells)
-#: share a ragged boundary, not floor: one straight line is drawn through
-#: the strip, where it puts the fewest driven cells on the wrong side.
+#: Two rectangles overlapping in a strip up to this deep (cells) share a ragged
+#: edge: one straight line is drawn through it.
 MAX_SEAM_CELLS = 4
 
 DEFAULT_WALL_MM = 150.0
@@ -155,7 +120,6 @@ class RoomLayout:
         }
 
 
-# ── 1. The axes ────────────────────────────────────────────────────────────
 
 
 def axis_share(paths: Iterable[Sequence[Sequence[float]]]) -> float | None:
@@ -178,7 +142,6 @@ def axis_share(paths: Iterable[Sequence[Sequence[float]]]) -> float | None:
     return along / total
 
 
-# ── 2.-4. Rooms ──────────────────────────────────────────────────────────
 
 
 def _quantile(values: list[int], q: float) -> int:
@@ -215,12 +178,8 @@ def _meet_halfway(rects: dict[str, list[float]], max_gap_cells: float) -> None:
 def _straighten_seams(
     areas: dict[str, frozenset[Cell]], rects: dict[str, list[float]]
 ) -> None:
-    """One straight boundary where two rectangles overlap in a strip.
-
-    The areas meet along a ragged line: which room a cell on the boundary
-    went to was the segmentation's call, cell by cell. The two rooms'
-    rectangles then overlap by the depth of that raggedness. The wall is
-    put through the strip where it cuts the fewest of either room's cells.
+    """One straight boundary where two rectangles overlap in a strip, where it cuts
+    off the fewest of either room's cells.
     """
     keys = sorted(rects)
     for i, a in enumerate(keys):
@@ -259,22 +218,18 @@ def _cells_of(rect: list[float]) -> set[Cell]:
     }
 
 
-#: A room's rectangle may take over another room's floor where the two
-#: overlap -- a hall's tongue into a doorway, the segmentation's ragged
-#: boundary -- but not when it would take more than this share of it:
-#: then the two genuinely overlap and the other room keeps its floor.
+#: A rectangle takes no floor of a room that would lose more than this share.
+#: Why: docs/development/maps.md#a-room-is-a-rectangle-less-what-other-rooms-drove
 MAX_TAKEN_SHARE = 0.25
 
 
 def _place(
     areas: dict[str, frozenset[Cell]], rects: dict[str, list[float]]
 ) -> dict[str, frozenset[Cell]]:
-    """Each room its rectangle, the most rectangular first.
+    """Each room its rectangle, the most rectangular first. Floor a room drove that
+    no other rectangle holds stays its own.
 
-    A rectangle takes the floor of a less rectangular room inside it --
-    straight walls win over a ragged boundary -- unless it would take a
-    large part of that room (MAX_TAKEN_SHARE). Floor a room drove that
-    no other rectangle holds stays its own, whatever the shape.
+    Why: docs/development/maps.md#a-room-is-a-rectangle-less-what-other-rooms-drove
     """
     def fill(key: str) -> float:
         area = max(1.0, (rects[key][1] - rects[key][0]) * (rects[key][3] - rects[key][2]))
@@ -308,7 +263,6 @@ def _place(
     return placed
 
 
-# ── Walls and doors ──────────────────────────────────────────────────────
 
 #: A unit edge: ("h" or "v", line index, cell along the line).
 _Edge = tuple[str, int, int]
@@ -445,7 +399,6 @@ def _place_doors(
     return placed, gaps, unplaced
 
 
-# ── Entry point ──────────────────────────────────────────────────────────
 
 
 def build_layout(
@@ -487,14 +440,8 @@ def build_layout(
 
 
 def cells_outlines(cells: Iterable[Cell]) -> list[list[tuple[float, float]]]:
-    """The outer edge of each piece of a room, in mm, largest first (4.8).
-
-    For the rooms map of a 900-series (card I24): a room of the layout is
-    a set of cells, a card wants an outline. Each piece's edge runs along
-    the cell borders, with the corners only (straight runs merged), and
-    counter-clockwise. A room in two pieces (two areas with one name that
-    do not touch) gives two outlines. Edges round a hole inside a room
-    are left out: the room is filled over it.
+    """The outer edge of each piece of a room, in mm, largest first: corners only,
+    counter-clockwise. Holes are left out.
     """
     cell_set = set(cells)
     # Each cell's edges counter-clockwise; an edge two cells share runs
@@ -520,8 +467,8 @@ def cells_outlines(cells: Iterable[Cell]) -> list[list[tuple[float, float]]]:
             if came is None or len(options) == 1:
                 nxt = options[0]
             else:
-                # WHERE TWO PIECES TOUCH AT A CORNER, keep to this one:
-                # the sharpest left turn keeps the inside on the left.
+                # Where two pieces touch at a corner, the sharpest left turn stays with this
+                # one.
                 def turn(b: tuple[int, int], a: tuple[int, int] = here) -> int:
                     d = (a[0] - came[0], a[1] - came[1])  # type: ignore[index]
                     o = (b[0] - a[0], b[1] - a[1])
@@ -603,16 +550,7 @@ def layout_diagnostics(
     return {"drawn": True, **layout.diagnostics()}
 
 
-# ── Room polygons from a cloud map (Smart Map robots, 4.5.0) ─────────────
-#
-# A Classic robot with a Smart Map gets its rooms from iRobot's own map:
-# polygons that are already straight, edited in the app. What the map
-# does not draw is walls and doors. Two rooms' polygons touch along the
-# divider iRobot puts across the opening between them; everywhere else a
-# room's edge faces a wall. So: an edge two rooms share is an opening, a
-# door or (much wider than one) an open passage; every other edge is a
-# wall; and two wall edges of neighbouring rooms a wall's thickness apart
-# are one wall, drawn halfway between.
+# Why: docs/development/maps.md#a-smart-maps-walls-are-the-edges-nobody-shares
 
 #: Two edges lie on one line within this distance (mm) and angle (deg).
 COLLINEAR_MM = 30.0
