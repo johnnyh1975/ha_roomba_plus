@@ -4257,6 +4257,13 @@ MUTATIONS: tuple[Mutation, ...] = (
         "",
         ("tests/test_device_trigger.py",),
     ),
+    Mutation(
+        "D494-2", "the next likely clean window stays on a time that has passed",
+        "sensor_core.py",
+        '    _HOURLY_SENSORS = frozenset({"next_likely_clean_window"})\n',
+        "    _HOURLY_SENSORS: frozenset[str] = frozenset()\n",
+        ("tests/test_sensor.py",),
+    ),
 )
 
 
