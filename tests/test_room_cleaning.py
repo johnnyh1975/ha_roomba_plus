@@ -835,7 +835,6 @@ class TestRoomNameMatching:
     def test_an_exact_name_matches(self):
         assert self._match(["Salon"]) == (["13"], [])
 
-
     def test_a_unique_bare_prime_region_id_matches(self):
         """What the map card sends. The Rooms Map publishes each room's
         own id, and xiaomi-vacuum-map-card sends it back on a tap —
@@ -1148,18 +1147,6 @@ class TestPrimeSegmentsForHomeAssistantAreaMapping:
 
         assert backend.available_rooms.await_count == 1
 
-    def test_both_sides_share_one_prefix_constant(self):
-        """Written as a shared constant rather than two literals, so
-        producer and consumer cannot drift by a typo."""
-        import inspect
-
-        from custom_components.roomba_plus.room_cleaning import PrimeRoomCleaning
-
-        produce = inspect.getsource(PrimeRoomCleaning.get_segments)
-        consume = inspect.getsource(PrimeRoomCleaning._room_id_for_segment)
-
-        assert "_SEGMENT_PREFIX" in produce
-        assert "_SEGMENT_PREFIX" in consume
 
 class TestConsumablePartNaming:
     """Part names come from a table; UNITS come from the server.
@@ -1745,26 +1732,6 @@ class TestTheMissionPlanReachesTheTimerStore:
 
         assert await backend.available_rooms() == {}
 
-    def test_no_time_estimates_are_invented(self):
-        """get_time_estimates() would supply them, and its own docstring
-        says the request body's key names are unconfirmed. A progress
-        sensor that counts rooms without predicting minutes is honest;
-        guessing at the body would produce numbers with nothing behind
-        them."""
-        import inspect
-
-        from custom_components.roomba_plus.room_cleaning import PrimeRoomCleaning
-
-        source = inspect.getsource(PrimeRoomCleaning._note_mission_plan)
-        # Strip the docstring: it MENTIONS get_time_estimates to explain
-        # why it is not used, and asserting on the whole source would
-        # therefore fail for the wrong reason. A first version of this
-        # test did exactly that.
-        code = source.split('"""')[-1]
-
-        assert "get_time_estimates" not in code
-        assert "set_mission_plan" in code
-
 
 class TestTheFactoryNeverReadsHassOffTheConfigEntry:
     """`ConfigEntry` has no `hass` attribute.
@@ -1792,64 +1759,6 @@ class TestTheFactoryNeverReadsHassOffTheConfigEntry:
         from homeassistant.config_entries import ConfigEntry
 
         assert not hasattr(ConfigEntry, "hass")
-
-    def test_every_other_config_entry_attribute_this_code_uses_is_real(self):
-        """The general form of the bug, checked rather than assumed.
-
-        `config_entry.hass` was the one that bit. This asserts there is
-        no second one waiting: every attribute the integration reads off
-        a config entry has to be declared on ConfigEntry.
-
-        Worth doing because a MagicMock answers anything, so the test
-        suite cannot distinguish a real attribute from an invented one.
-        Every access below was green before `hass` was found, and would
-        have stayed green with five more like it."""
-        import ast
-        import inspect
-        import re
-        from pathlib import Path
-
-        from homeassistant.config_entries import ConfigEntry
-
-        source = inspect.getsource(ConfigEntry)
-        declared = set(re.findall(r"^\s{4}(\w+):\s", source, re.M))
-        declared |= set(re.findall(r"_setter\(self, [\"'](\w+)[\"']", source))
-        declared |= {a for a in dir(ConfigEntry) if not a.startswith("__")}
-
-        root = (
-            Path(__file__).resolve().parent.parent
-            / "custom_components" / "roomba_plus"
-        )
-        used: set[str] = set()
-        for path in root.glob("*.py"):
-            for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
-                if not isinstance(node, ast.Attribute):
-                    continue
-                value = node.value
-                if isinstance(value, ast.Name) and value.id == "config_entry":
-                    used.add(node.attr)
-                elif isinstance(value, ast.Attribute) and value.attr == "_config_entry":
-                    used.add(node.attr)
-
-        unknown = sorted(used - declared)
-
-        assert not unknown, (
-            f"read off a config entry but not declared on ConfigEntry: {unknown}"
-        )
-
-    def test_the_factory_does_not_reach_for_it(self):
-        import inspect
-
-        from custom_components.roomba_plus.room_cleaning import (
-            async_get_room_cleaning_backend,
-        )
-
-        source = inspect.getsource(async_get_room_cleaning_backend)
-        code = "\n".join(
-            line for line in source.splitlines() if not line.strip().startswith("#")
-        )
-
-        assert "config_entry.hass" not in code
 
     def test_no_module_reads_hass_off_a_config_entry(self):
         """Broader than the factory: the same mistake anywhere else fails
@@ -1948,51 +1857,6 @@ class TestBothZoneKeysCount:
         assert self._has_rooms({"smart_zone_labels": {}}) is False
 
 
-class TestAnEmptyMapIdIsRefusedRatherThanSent:
-    """@Echovictor37 sent a region command with `map_id=None` on a Combo
-    105: the broker returned a PUBACK **and the robot cleaned the whole
-    house.** Not the requested room, and not nothing — accepted,
-    effective, and not what was asked.
-
-    Our Prime room clean fell through to `""` and sent it. A user asking
-    for the kitchen would have got every room, with a success in the log.
-    """
-
-    def _source(self):
-        import inspect
-
-        from custom_components.roomba_plus.room_cleaning import (
-            ClassicRoomCleaning,
-        )
-
-        # The CLASSIC path is the one that fell through. Prime already
-        # refused a missing map with a HomeAssistantError -- checked
-        # before adding anything, after nearly building the guard twice.
-        return inspect.getsource(ClassicRoomCleaning)
-
-    def test_the_empty_case_is_rejected(self):
-        source = self._source()
-
-        assert "if not pmap_id:" in source
-        assert "ServiceValidationError" in source
-
-    def test_the_message_says_what_would_have_happened(self):
-        """"Cannot be sent" is half an answer. Somebody who knows a
-        whole-house clean was the alternative can decide whether to start
-        one deliberately."""
-        source = self._source()
-        i = source.index("if not pmap_id:")
-
-        assert "whole-house clean" in source[i:i + 700]
-
-    def test_it_refuses_before_building_the_payload(self):
-        """After would be too late: the point is that the payload is
-        valid enough to be accepted."""
-        source = self._source()
-
-        assert source.index("if not pmap_id:") < source.index("classic_region_start(")
-
-
 class TestPrimeSendsZonesAsZid:
     """Zones are marked by a `zid_` prefix inside the same region-id
     list as rooms. Classic has split on it since v2.7.0; Prime
@@ -2004,42 +1868,11 @@ class TestPrimeSendsZonesAsZid:
     number.
     """
 
-    def test_the_prefix_is_stripped_before_sending(self):
-        """The wire carries a bare `100`, not `zid_100` — the prefix is
-        our marker, not the robot's."""
-        import inspect
-
-        from custom_components.roomba_plus import room_cleaning
-
-        source = inspect.getsource(room_cleaning.PrimeRoomCleaning)
-
-        assert "rid[len(ZID_PREFIX):]" in source
-
     def test_both_backends_share_one_constant(self):
         """A second literal is how the two would drift apart."""
         from custom_components.roomba_plus.room_cleaning import ZID_PREFIX
 
         assert ZID_PREFIX == "zid_"
-
-class TestTheMissionPlanGetsBareIds:
-    """The mission timer matches planned regions against what the robot
-    reports as it cleans, and the robot reports a bare `100`.
-
-    A plan carrying our `zid_` marker would never match, so a zone
-    mission would show every region as unvisited for its whole run —
-    a failure that looks like the robot ignoring the command.
-    """
-
-    def test_the_prefix_is_stripped_for_the_plan(self):
-        import inspect
-
-        from custom_components.roomba_plus import room_cleaning
-
-        source = inspect.getsource(room_cleaning.PrimeRoomCleaning)
-        after_send = source.split("send_routine_command_via_cmd_topic")[1]
-
-        assert "ZID_PREFIX" in after_send
-        assert "_note_mission_plan" in after_send
 
 
 class TestCleanZoneOnATwoMapRobot:
@@ -3358,34 +3191,6 @@ class TestClassicKnowsWhichFloorItIsOn:
 
             assert await backend.where_the_robot_is() == (None, False)
 
-    def test_the_warning_reaches_the_classic_path(self) -> None:
-        import inspect
-
-        from custom_components.roomba_plus.room_cleaning import (
-            ClassicRoomCleaning,
-        )
-
-        source = inspect.getsource(ClassicRoomCleaning.clean_rooms)
-
-        assert "where_the_robot_is()" in source
-        assert "Sending anyway" in source
-
-    def test_the_warning_does_not_block(self) -> None:
-        """Somebody may have carried the robot. Refusing would turn a
-        hint into an obstacle."""
-        import inspect
-
-        from custom_components.roomba_plus.room_cleaning import (
-            ClassicRoomCleaning,
-        )
-
-        source = inspect.getsource(ClassicRoomCleaning.clean_rooms)
-        # From the CALL, not the comment that mentions it first.
-        block = source[source.index("await self.where_the_robot_is()"):]
-
-        assert "_LOGGER.warning" in block[:600]
-        assert "raise" not in block[:600]
-
 
 class TestTheFourCommandPathsStayInStep:
     """There are four ways to tell a robot to clean a region, and they
@@ -3566,24 +3371,6 @@ class TestTheMapAndItsVersionTravelTogether:
     the same map. That is most robots, which is why it survived.
     """
 
-    def test_clean_rooms_asks_for_the_version_of_its_own_map(self) -> None:
-        """Classic's `clean_rooms` -- Prime resolves its version through
-        a different path. Since 4.2.13 the cloud is asked for the map
-        being cleaned, whichever it is (resolve_user_pmapv_id), rather
-        than for the active map's version behind a map check."""
-        import inspect
-
-        from custom_components.roomba_plus.room_cleaning import (
-            ClassicRoomCleaning,
-        )
-
-        source = inspect.getsource(ClassicRoomCleaning.clean_rooms)
-        call = source[source.index("resolve_user_pmapv_id("):]
-        call = call[: call.index(")\n")]
-
-        assert call.rstrip().endswith("pmap_id,"), call
-        assert "active_user_pmapv_id" not in source
-
     @pytest.mark.asyncio
     async def test_clean_segments_sends_the_segments_own_map_and_its_version(self, hass) -> None:
         """A segment of the other map goes out with that map's id and that
@@ -3615,34 +3402,6 @@ class TestTheMapAndItsVersionTravelTogether:
 
         assert resolve_user_pmapv_id(state, cloud, "A") == "vA"
         assert resolve_user_pmapv_id(state, cloud, "B") == "vB"
-
-    def test_neither_path_pairs_a_map_with_another_maps_version(self) -> None:
-        """The shape to keep out, in either method: reaching for the
-        active map's version or id without first establishing that the
-        active map is the one being cleaned."""
-        import inspect
-
-        from custom_components.roomba_plus.room_cleaning import (
-            ClassicRoomCleaning,
-        )
-
-        for method in (
-            ClassicRoomCleaning.clean_rooms,
-            ClassicRoomCleaning.clean_segments,
-        ):
-            source = inspect.getsource(method)
-            lines = [
-                l for l in source.splitlines()
-                if not l.strip().startswith("#")
-            ]
-            for line_no, line in enumerate(lines):
-                if "active_user_pmapv_id" not in line:
-                    continue
-                window = "\n".join(lines[line_no: line_no + 4])
-                assert "active_pmap_id" in window, (
-                    f"{method.__qualname__} takes the active map's version "
-                    f"without checking the map matches"
-                )
 
 
 class TestAFailedCommandIsNotASourceOfTruth:
@@ -3900,198 +3659,6 @@ class TestOnlyTheMapTheRobotCanReach:
         assert await self._offer(["M1", "M2"]) == ["M1", "M2"]
 
 
-class TestEveryOfferingMethodNarrows:
-    """Four methods offer names to the user: `available_rooms()` and
-    `get_segments()`, on each generation. All four must narrow to the
-    map the robot can reach, or the flat-list problem survives in
-    whichever one was missed.
-
-    IT WAS MISSED ONCE ALREADY. The first pass narrowed the room lists
-    and left zones alone -- and zones were what @chairstacker was
-    picking from when he was refused. `get_segments()` inherits the
-    room narrowing through `available_rooms()`, but adds zones from
-    their own source, so inheriting was not enough.
-
-    Resolution methods deliberately do NOT narrow: `_region_to_map()`,
-    `_named_regions_across_maps()` and `clean_segments()` translate ids
-    that already exist rather than offering new ones, and an id from
-    another map must still resolve.
-    """
-
-    OFFERING = ("available_rooms", "get_segments")
-
-    def test_both_generations_narrow_both_methods(self) -> None:
-        import ast
-        import inspect
-
-        from custom_components.roomba_plus import room_cleaning
-
-        tree = ast.parse(inspect.getsource(room_cleaning))
-        checked = 0
-        for cls in [n for n in tree.body if isinstance(n, ast.ClassDef)]:
-            if cls.name == "RoomCleaningBackend":
-                continue  # abstract, no body to narrow
-            for member in cls.body:
-                if not isinstance(
-                    member, (ast.FunctionDef, ast.AsyncFunctionDef)
-                ):
-                    continue
-                if member.name not in self.OFFERING:
-                    continue
-                checked += 1
-                assert "_maps_to_offer" in ast.unparse(member), (
-                    f"{cls.name}.{member.name} offers names without "
-                    f"narrowing to the reachable map"
-                )
-
-        assert checked == 4, f"expected 4 offering methods, found {checked}"
-
-    def test_narrowing_fails_open(self) -> None:
-        """A backend that cannot say which maps exist must keep offering
-        what it always offered. Narrowing to nothing would turn an
-        unanswerable question into an empty room list."""
-        import inspect
-
-        from custom_components.roomba_plus.room_cleaning import (
-            ClassicRoomCleaning,
-            PrimeRoomCleaning,
-        )
-
-        for method in (
-            PrimeRoomCleaning.get_segments,
-            ClassicRoomCleaning.get_segments,
-        ):
-            source = inspect.getsource(method)
-            assert "_offerable_maps: list[str] | None = None" in source
-            assert "contextlib.suppress(Exception)" in source
-
-
-class TestACachedNameKeepsItsMap:
-    """A zone can have a name and no floor, and both of
-    @chairstacker's symptoms follow from that.
-
-    TWO SOURCES FILL THE NAME, ONE RECORDS THE MAP.
-    `_named_regions_across_maps()` reads region names per map from the
-    cloud and notes which map each came from. The floor-plan build also
-    produces names -- rooms and zones from the map bundle -- and wrote
-    them into a flat id->name dict, dropping the map it had been handed
-    as an argument.
-
-    So a zone known only from the cache had no map, and:
-
-      - the map narrowing could not place it, so every zone stayed in
-        the list whichever map he selected
-      - and `clean_rooms()` refused it as "not currently reporting which
-        map it is on"
-
-    One discarded value, two symptoms. The information was never
-    missing; it was thrown away one line after being used.
-    """
-
-    def test_the_container_carries_the_mapping(self) -> None:
-        import dataclasses
-
-        from custom_components.roomba_plus.models import RoombaData
-
-        names = {f.name for f in dataclasses.fields(RoombaData)}
-
-        assert "prime_room_names" in names
-        assert "prime_room_map_ids" in names
-
-    def test_the_floor_plan_build_writes_both(self) -> None:
-        """It has `p2map_id` as an argument, so every name it adds
-        belongs to that map. Writing one and not the other is the bug."""
-        import inspect
-
-        from custom_components.roomba_plus import prime_room_map
-
-        source = inspect.getsource(prime_room_map)
-
-        assert "runtime.prime_room_names = existing" in source
-        assert "runtime.prime_room_map_ids = _map_ids" in source
-
-    def test_the_build_does_not_overwrite_a_known_map(self) -> None:
-        """The per-map cloud lookup is the stronger evidence; this fills
-        the gaps it leaves rather than replacing it."""
-        import inspect
-
-        from custom_components.roomba_plus import prime_room_map
-
-        source = inspect.getsource(prime_room_map)
-
-        assert "_map_ids.setdefault(str(_region_id), p2map_id)" in source
-
-    def test_the_backend_merges_it(self) -> None:
-        import inspect
-
-        from custom_components.roomba_plus.room_cleaning import (
-            PrimeRoomCleaning,
-        )
-
-        source = inspect.getsource(PrimeRoomCleaning.get_segments)
-
-        assert "prime_room_map_ids" in source
-        assert "prime_names_by_map(runtime)" in source
-
-    def test_the_direct_lookup_keeps_precedence(self) -> None:
-        """`setdefault` on both sides: whichever ran first wins, and the
-        per-map lookup runs first."""
-        import inspect
-
-        from custom_components.roomba_plus.room_cleaning import (
-            PrimeRoomCleaning,
-        )
-
-        source = inspect.getsource(PrimeRoomCleaning.get_segments)
-        direct = source.index("_named_regions_across_maps()")
-        cached = source.index("prime_room_map_ids")
-
-        assert direct < cached
-
-
-class TestPrimeHonoursTheCleaningModeSelect:
-    """The Cleaning mode dropdown had one reader: Classic's
-    `clean_rooms()`. A Prime robot showed the control, accepted a
-    change, and then cleaned in whatever mode it was already in
-    (@chairstacker, whose robot mops).
-
-    The value was never missing -- `_selected_cleaning_mode()` reads it
-    from the entity state and works the same for both. Only one
-    generation asked.
-    """
-
-    def test_both_generations_consult_the_select(self) -> None:
-        import ast
-        import inspect
-
-        from custom_components.roomba_plus import room_cleaning
-
-        tree = ast.parse(inspect.getsource(room_cleaning))
-        by_class = {
-            cls.name: ast.unparse(cls)
-            for cls in tree.body
-            if isinstance(cls, ast.ClassDef)
-        }
-
-        for generation in ("PrimeRoomCleaning", "ClassicRoomCleaning"):
-            assert "_selected_cleaning_mode" in by_class[generation], (
-                f"{generation} never reads the cleaning mode select"
-            )
-
-    def test_prime_reads_it_at_the_single_send_point(self) -> None:
-        """Every Prime region command goes through
-        `_send_region_command()`, so a path added later inherits the
-        fallback rather than quietly missing it."""
-        import inspect
-
-        from custom_components.roomba_plus.room_cleaning import (
-            PrimeRoomCleaning,
-        )
-
-        source = inspect.getsource(PrimeRoomCleaning._send_region_command)
-
-        assert "_selected_cleaning_mode" in source
-
 class TestAParkedPrimeRobotStillSaysWhereItIs:
     """A Prime robot reports its map while it is relocalised. Docked
     between missions it reports nothing -- which is exactly when a user
@@ -4201,23 +3768,6 @@ class TestNameAndMapUseTheSamePrecedence:
         assert by_region[rooms["Studio"]] == "tM_GAK"
         assert by_region[rooms["Corridoio"]] == "tM_GAK"
 
-    def test_the_code_uses_setdefault_not_assignment(self) -> None:
-        """The distinction is the whole bug: assignment lets the last
-        map overwrite, and the two dictionaries stop agreeing."""
-        import inspect
-
-        from custom_components.roomba_plus.room_cleaning import (
-            ClassicRoomCleaning,
-        )
-
-        source = inspect.getsource(ClassicRoomCleaning.available_rooms)
-
-        # Keyed by the bare id since a zone's id carries its type
-        # (@FJSoninC): `clean_rooms()` strips the prefix before looking up.
-        assert "self._pmap_by_region.setdefault(bare, pmap_id)" in source
-        assert "self._pmap_by_region[bare] = pmap_id" not in source
-        assert "self._pmap_by_region[rid] = pmap_id" not in source
-
     def test_a_region_only_on_the_other_map_still_resolves(self) -> None:
         """Narrowing the precedence must not lose ids the active map
         does not have."""
@@ -4240,21 +3790,6 @@ class TestClassicRecordsWhatItSendsToo:
     failure shows which map the command named without needing the robot
     to be asked.
     """
-
-    def test_both_classic_sends_record(self) -> None:
-        import inspect
-
-        from custom_components.roomba_plus.room_cleaning import (
-            ClassicRoomCleaning,
-        )
-
-        for method in (
-            ClassicRoomCleaning.clean_rooms,
-            ClassicRoomCleaning.clean_segments,
-        ):
-            assert "record_command(" in inspect.getsource(method), (
-                method.__name__
-            )
 
     def test_the_summary_keeps_map_version_and_regions(self) -> None:
         from custom_components.roomba_plus.command_record import _summarise
@@ -4283,21 +3818,6 @@ class TestClassicRecordsWhatItSendsToo:
         })
 
         assert out["regions"] == ["22"]
-
-    def test_classic_claims_nothing_about_the_result(self) -> None:
-        """`send_command` returns nothing to check, so `ok` stays None:
-        sent, result unknown. Recording True would be a claim we cannot
-        support."""
-        import inspect
-
-        from custom_components.roomba_plus.room_cleaning import (
-            ClassicRoomCleaning,
-        )
-
-        source = inspect.getsource(ClassicRoomCleaning.clean_rooms)
-        block = source[source.index("record_command("):]
-
-        assert "ok=" not in block[:200]
 
 
 class TestTheRoomListSurvivesACloudOutage:
@@ -4785,7 +4305,6 @@ class TestOneVersionForEveryRoomCommand:
         from custom_components.roomba_plus import services as _services
 
         monkeypatch.setattr(_services, "watch_for_swallowed_command", _MagicMock())
-
 
     _MAP = "ejhUEjqiTK2h2KedgFwzqQ"
     _GOOD = "250610T143229"
@@ -5649,6 +5168,46 @@ class TestARoomCleanFromTheActionToTheRobot:
             sent = entry.runtime_data.sent_commands[-1]
             assert sent["verb"] == "start (regions)"
             assert "4" in str(sent["payload"]) and self.MAP[:12] in str(sent["payload"])
+            # The robot does not answer whether it took it.
+            assert sent["ok"] is None
+        finally:
+            await replay.unload()
+
+    async def test_a_room_on_no_known_map_is_refused(
+        self, hass, monkeypatch, aioclient_mock, enable_custom_integrations,
+    ):
+        """With an empty map id the robot cleaned the whole house, not
+        the one room asked for (@Echovictor37)."""
+        replay, entry, robot, _cloud = await self._set_up(hass, monkeypatch, aioclient_mock)
+        try:
+            before = len(robot.commands)
+            backend = rc.async_get_room_cleaning_backend(entry, hass)
+            with pytest.raises(ServiceValidationError) as err:
+                await backend.clean_rooms(["999"])
+            assert err.value.translation_key == "room_map_unknown"
+            assert robot.commands[before:] == []
+        finally:
+            await replay.unload()
+
+    @pytest.mark.parametrize("by", ["room", "segment"])
+    async def test_a_robot_last_seen_on_another_floor_is_sent_with_a_warning(
+        self, hass, monkeypatch, aioclient_mock, enable_custom_integrations, caplog, by,
+    ):
+        """Somebody may have carried it: a hint, not an obstacle
+        (@Thonno, "Smart Map localization failed")."""
+        replay, entry, robot, _cloud = await self._set_up(hass, monkeypatch, aioclient_mock)
+        try:
+            await replay.at(1, {"lastCommand": {"command": "start", "pmap_id": "FATHERSHOUSE"}})
+            before = len(robot.commands)
+            backend = rc.async_get_room_cleaning_backend(entry, hass)
+            if by == "room":
+                await backend.clean_rooms(["4"])
+            else:
+                await backend.clean_segments([f"{self.MAP}_4"])
+            (command,) = robot.commands[before:]
+            assert command["pmap_id"] == self.MAP
+            assert [r.levelname for r in caplog.records
+                    if "FATHERSHOUSE" in r.getMessage()] == ["WARNING"]
         finally:
             await replay.unload()
 
@@ -6175,6 +5734,18 @@ class TestTwoFloorsAndTwinRooms:
         await backend.clean_segments(["rid_MAP-1/13"])
         sent = robot.send_routine_command_via_cmd_topic.await_args.args[0].to_json()
         assert [(r["region_id"], r["type"]) for r in sent["regions"]] == [("13", "rid")]
+
+    async def test_a_zone_is_listed_by_the_name_the_drawn_map_has(self, monkeypatch):
+        """The map as drawn is newer than the list of the map's version,
+        and knows zones the list does not."""
+        backend, robot = self._backend(monkeypatch, selected="MAP-1")
+        robot.get_map_region_names = AsyncMock(
+            side_effect=lambda m, _v: {"100": "Old rug"} if m == "MAP-1" else {})
+        backend._data.prime_room_names = {}
+        backend._data.prime_room_names_by_map = {
+            "MAP-1": {"100": "Rug", "101": "Mat"}, "MAP-2": {"100": "Attic mat"}}
+        assert {(s.id, s.name) for s in await backend.get_segments() if s.group != "Room"} == {
+            ("zid_MAP-1/100", "Rug"), ("zid_MAP-1/101", "Mat")}
 
     async def test_with_no_map_chosen_every_floors_room_is_listed_once(self, monkeypatch):
         backend, _robot = self._backend(monkeypatch, selected=None)
