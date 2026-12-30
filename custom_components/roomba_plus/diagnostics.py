@@ -1896,538 +1896,332 @@ def _redact_secrets_everywhere(value: Any) -> Any:
     return value
 
 
-async def _build_diagnostics(
-    hass: HomeAssistant,
-    config_entry: RoombaConfigEntry,
-) -> dict[str, Any]:
-    """Return diagnostics for a config entry.
+def _prime_robot_state(data: RoombaData, _shadow_state: dict[str, Any]) -> dict[str, Any]:
+    """What the robot last said about itself, by its shadows."""
+    return {
+        "mission": {
+            k: v for k, v in (
+                (_shadow_state.get("cleanMissionStatus") or {})
+            ).items()
+            if k in ("phase", "cycle", "error", "notReady",
+                     "operatingMode", "nMssn", "mssnM", "mssnStrtTm",
+                     "initiator", "sqft")
+        },
+        "battery": {
+            k: _shadow_state.get(k)
+            for k in ("batPct", "bbchg", "bbchg3")
+        },
+        "lifetime_stats": _shadow_state.get("bbmssn") or {},
+        # THE DECODED ERROR. The local section reads it off the MQTT
+        # client; the same number is in `cleanMissionStatus.error`.
+        # The label is the robot's own app's (4.5.0). A raw code is a
+        # lookup the reporter should not have to do.
+        "error": _decoded_error(
+            (_shadow_state.get("cleanMissionStatus") or {}).get("error"),
+            prime=data.prime_robot is not None,
+        ),
+        "bin": _shadow_state.get("bin") or {},
+        "dock": _shadow_state.get("dock") or {},
+        "tank_present": _shadow_state.get("tankPresent"),
+        # THE DOCK IT IS SITTING ON. Same three fields the local
+        # dump reports, from the same `dock` document -- a Clean
+        # Base that reports a different hardware revision than
+        # expected has explained more than one evacuation fault.
+        "dock_identity": {
+            "hw_rev": (_shadow_state.get("dock") or {}).get("hwRev"),
+            "var_id": (_shadow_state.get("dock") or {}).get("varID"),
+            "part_number": (_shadow_state.get("dock") or {}).get("pn"),
+        },
+    }
 
-    Sensitive keys (BLID, password, credentials) are redacted.
-    The output is structured for easy triage of connectivity, map, and zone issues.
-    """
-    # Lazy import avoids circular dependency: diagnostics.py is imported by HA's
-    # platform loader while __init__.py is still initialising.  By the time this
-    # function is actually called, __init__.py is fully loaded.
 
-    # AN ENTRY THAT FAILED SETUP HAS NO runtime_data (#265): the download
-    # raised AttributeError exactly when it was wanted. What the entry
-    # itself holds still helps; the sweep below redacts it like the rest.
-    data = loaded_data(config_entry)
-    if data is None:
-        return {
-            "setup": "not set up",
-            "state": str(getattr(config_entry, "state", "")),
-            "reason": getattr(config_entry, "reason", None),
-            "entry": {
-                "version": config_entry.version,
-                "minor_version": config_entry.minor_version,
-                "data": async_redact_data(dict(config_entry.data), _CLOUD_REDACT),
-                "options": async_redact_data(dict(config_entry.options), _CLOUD_REDACT),
-            },
+def _learned_maintenance(data: RoombaData) -> dict[str, Any] | None:
+    """What the resets of the filter and the brushes taught."""
+    # L2 — self-calibrating maintenance lifespan (v2.5.0)
+    return (
+        {
+            "learned_filter_hours": data.maintenance_store.learned_filter_hours,
+            "learned_brush_hours":  data.maintenance_store.learned_brush_hours,
+            "filter_reset_history_len": len(data.maintenance_store.filter_reset_history),
+            "brush_reset_history_len":  len(data.maintenance_store.brush_reset_history),
         }
-
-    # REAL CRASH FOUND AND FIXED (architecture review, not a field
-    # report): this whole function unconditionally accessed
-    # data.roomba's own attributes (connected, current_state,
-    # etc.) further below -- data.roomba is None for every CLOUD_ONLY
-    # (V4/Prime) entry, so calling HA's own "Download diagnostics"
-    # button (Settings -> Devices -> a Prime robot) would have raised
-    # AttributeError immediately, every single time, for every real
-    # Prime user. Returns a separate, genuinely Prime-relevant
-    # diagnostics dict instead of reaching any of the Classic-only
-    # code below.
-    if data.connection_type is ConnectionType.CLOUD_ONLY:
-        status_coordinator = data.prime_status_coordinator
-        # Once, not once per section that needs it.
-        _shadow_state = _state_from_shadows(data)
-        mission_coordinator = data.prime_coordinator
-        return {
-            "integration": DOMAIN,
-            "version": config_entry.version,
-            "title": config_entry.title,
-            "connection_type": data.connection_type.value,
-            "config": async_redact_data(dict(config_entry.data), _CLOUD_REDACT),
-            "options": async_redact_data(dict(config_entry.options), _CLOUD_REDACT),
-            # The account login this entry shares (4.3).
-            "cloud_account": cloud_account_diagnostics(hass, config_entry.entry_id),
-            "prime": {
-                "household_id_resolved": data.prime_household_id is not None,
-                # WHETHER THE LOGIN TELLS US WHEN IT EXPIRES.
-                #
-                # The library can refresh a token before it dies, but
-                # only if the login response carries `expires`. That
-                # field is confirmed in Classic login captures and has
-                # NEVER been checked for Prime -- not because anyone
-                # missed it, but because nothing currently needs it, so
-                # it is parsed defensively and never shown.
-                #
-                # Which is the point: this value passes through on every
-                # single login, by every tester, and no tool, log line
-                # or diagnostic has ever displayed it. Same shape as the
-                # five capability flags and googleControl -- data we
-                # already hold and never look at.
-                #
-                # Reported as remaining seconds rather than a timestamp:
-                # the question is "does proactive refresh have anything
-                # to schedule against", and a raw epoch makes that a
-                # subtraction rather than an answer.
-                "token_expiry": _prime_token_expiry(data),
-                # WHERE EACH RECONNECT SPENT ITS TIME (roombapy-prime
-                # 0.8.2, @glowpartyy): the last 20 resumes after a drop,
-                # durations, counts and the broker's reason only.
-                "mqtt_reconnects": _prime_reconnect_log(data),
-                "serial_info_resolved": data.prime_serial_info is not None,
-                "model_sku": getattr(data.prime_serial_info, "sku", None),
-                "family": getattr(data.prime_serial_info, "family", None),
-                # serial_number itself is device-identifying -- deliberately
-                # omitted, same reasoning as BLID redaction above.
-            },
-            # THE SHADOW CONTENTS, not just their names.
-            #
-            # Until now this listed which shadows had been seeded and
-            # nothing about what was in them. That gap has cost real
-            # time: the `audio` block in rw-settings is still unknown
-            # months after a tester reported its key names by hand,
-            # because he had to type them out rather than send a file.
-            # And whether the settings shadow spells a field `padPlate`
-            # or `pad_plate` is currently blocking a pad-wetness control
-            # -- a question one download would answer.
-            #
-            # These are robot SETTINGS and STATE: child lock, eco
-            # charging, suction level, schedules, firmware version, dock
-            # status. Nothing here is a credential.
-            # THE ROOM PATH, which this branch said nothing about.
-            #
-            # `cloud` and `smart_map` below belong to the Classic branch
-            # and are absent here by design -- which reads like missing
-            # cloud data if you do not know that. It cost a wrong
-            # diagnosis on @mrsnyds' report: his `cloud: null` was
-            # normal and present in every file he ever sent, including
-            # ones from versions where room cleaning worked.
-            #
-            # What was actually needed was this: whether the map ids
-            # resolve, whether the room names are cached, and whether
-            # the two agree. `clean_room` fails when the first is empty
-            # and the second is not.
-            # OUR SIDE OF THE WIRE, and the robot's.
-            "sent_commands": _sent_commands(data),
-            "field_evidence": _field_evidence(data),
-            # WHICH VERSION OF WHICH MAP, as last read from the cloud.
-            #
-            # Read in two places and recorded in neither, so its
-            # absence from a download was taken four times over as the
-            # robot not reporting a map at all. It was only ever this
-            # file not being told.
-            "active_map_versions": _active_map_versions(data),
-            # THESE NEED NOTHING BUT RUNTIME DATA, so their absence here
-            # was an oversight rather than a limitation. Both were added
-            # to answer questions that came from cloud-only robots in
-            # the first place -- @Thonno's room tracking and
-            # @theChef613's zone names -- and neither could see them.
-            "position_chain": _position_chain(data, config_entry.options),
-            "missions_with_traversals": _missions_with_traversals(data),
-            # THE STATE-DERIVED SECTIONS, from the shadows. Same
-            # helpers the local dump uses, same shape of input --
-            # the only thing that was ever local-only is where the
-            # state came from.
-            "nav_telemetry": _nav_stats_with_provenance(
-                _shadow_state
-            ) or {},
-            "withheld_features": _withheld_features(
-                config_entry, _shadow_state
-            ),
-            "robot_capabilities": _capabilities(config_entry),
-            "mission": {
-                k: v for k, v in (
-                    (_shadow_state.get("cleanMissionStatus") or {})
-                ).items()
-                if k in ("phase", "cycle", "error", "notReady",
-                         "operatingMode", "nMssn", "mssnM", "mssnStrtTm",
-                         "initiator", "sqft")
-            },
-            "battery": {
-                k: _shadow_state.get(k)
-                for k in ("batPct", "bbchg", "bbchg3")
-            },
-            "lifetime_stats": _shadow_state.get("bbmssn") or {},
-            # THE DECODED ERROR. The local section reads it off the MQTT
-            # client; the same number is in `cleanMissionStatus.error`.
-            # The label is the robot's own app's (4.5.0). A raw code is a
-            # lookup the reporter should not have to do.
-            "error": _decoded_error(
-                (_shadow_state.get("cleanMissionStatus") or {}).get("error"),
-                prime=data.prime_robot is not None,
-            ),
-            "bin": _shadow_state.get("bin") or {},
-            "dock": _shadow_state.get("dock") or {},
-            "tank_present": _shadow_state.get("tankPresent"),
-            # THE DOCK IT IS SITTING ON. Same three fields the local
-            # dump reports, from the same `dock` document -- a Clean
-            # Base that reports a different hardware revision than
-            # expected has explained more than one evacuation fault.
-            "dock_identity": {
-                "hw_rev": (_shadow_state.get("dock") or {}).get("hwRev"),
-                "var_id": (_shadow_state.get("dock") or {}).get("varID"),
-                "part_number": (_shadow_state.get("dock") or {}).get("pn"),
-            },
-            # WHICH MAP TIER THIS ROBOT IS ON. Needs nothing but runtime
-            # data, and decides which half of this integration applies
-            # to a reader's question.
-            "capability": data.map_capability.value,
-            # PURE RUNTIME DATA, and missed because they are built
-            # inline rather than through a helper -- which is exactly
-            # what the both-dumps check looks for, so it did not catch
-            # them. A maintenance question from a cloud-connected robot
-            # had none of this to go on.
-            "learned_maintenance": (
-                {
-                    "learned_filter_hours":
-                        data.maintenance_store.learned_filter_hours,
-                    "learned_brush_hours":
-                        data.maintenance_store.learned_brush_hours,
-                    "filter_reset_history_len":
-                        len(data.maintenance_store.filter_reset_history),
-                    "brush_reset_history_len":
-                        len(data.maintenance_store.brush_reset_history),
-                }
-                if data.maintenance_store is not None else None
-            ),
-            "robot_profile": (
-                {
-                    "name": data.robot_profile.name,
-                    "battery_mah": data.robot_profile.battery_mah,
-                    "battery_chemistry": data.robot_profile.battery_chemistry,
-                    "battery_voltage": data.robot_profile.battery_voltage,
-                }
-                if data.robot_profile is not None else None
-            ),
-            "detected_pad": _shadow_state.get("detectedPad"),
-            "capabilities_raw": {
-                "cap": _shadow_state.get("cap"),
-                "sku": _shadow_state.get("sku"),
-            },
-            "room_tracking": _room_tracking_summary(data),
-            "battery_clock": _battery_clock_summary(data),
-            "mission_estimates": _mission_estimates_summary(data),
-            "cloud": _cloud_diag(data),
-            "map_picture": _shadow_map_picture(data),
-            "rooms": {
-                "cached_names": len(
-                    data.prime_room_names or {}
-                ),
-                "cached_name_ids": sorted(
-                    str(k) for k in (
-                        data.prime_room_names or {}
-                    )
-                ),
-                # WHICH REGIONS THE MAP ITSELF CALLS ZONES.
-                #
-                # `discovered_zone_ids` below is what the CONFIG ENTRY
-                # has recorded. The map's own `region_type` is a
-                # separate thing, and it is what `available_rooms()`
-                # filters on -- a region marked as a zone there is not
-                # offered as a room, correctly, but nothing said so.
-                #
-                # @mrsnyds has nine named regions and eight usable
-                # rooms; `clean_room` refuses "Guest Room" while
-                # accepting the other eight, and from the outside that
-                # reads as a bug rather than as a zone.
-                # NOT READABLE FROM HERE, and worth saying so rather
-                # than reading a phantom.
-                #
-                # The room-cleaning backend is built per call by
-                # `async_get_room_cleaning_backend()` and never stored
-                # on runtime data, so `_zone_region_ids` -- which is
-                # what would settle whether "Guest Room" is a zone --
-                # does not exist to be dumped. An earlier attempt to
-                # read it here would have returned None forever, which
-                # is exactly the shape the runtime-data guard catches.
-                "zones_per_map_metadata": "not stored on runtime data",
-                "discovered_zone_ids": sorted(
-                    str(z) for z in (
-                        (getattr(config_entry, "options", None) or {}).get(
-                            "discovered_zone_ids", ()
-                        )
-                    )
-                ),
-            },
-            "shadows": _prime_shadow_dump(data),
-            "status_coordinator": {
-                "started": status_coordinator is not None,
-                "last_update_success": (status_coordinator.last_update_success if status_coordinator is not None else None),
-                "named_shadows_seeded": (
-                    sorted((status_coordinator.data or {}).keys())
-                    if status_coordinator is not None and status_coordinator.data is not None
-                    else []
-                ),
-            },
-            # THE FIRST THING TO LOOK AT when Prime sensors appear frozen.
-            #
-            # last_update_success stays True forever if the push stream
-            # simply stops delivering, because nothing raises -- the
-            # generator just never yields again. So a coordinator can
-            # report itself perfectly healthy while showing hours-old
-            # data, which is exactly what a field report described.
-            #
-            # This is the only field that distinguishes "quiet because
-            # nothing is happening" from "quiet because the stream
-            # died". A large seconds_ago on a robot that has been
-            # active means the connection is gone, whatever else says.
-            "push_freshness": _push_freshness(data),
-            # WITHOUT THIS PREFIX, TWO SUBSCRIPTIONS DIE SILENTLY.
-            #
-            # watch_live_map() and watch_mission_timeline() both build
-            # their topic as "{irbt_topic_prefix}/things/{blid}/..." and
-            # both raise immediately when it is None. The outer retry
-            # loops catch that, wait, and double the backoff to five
-            # minutes -- so the symptom is a map that updates every few
-            # minutes instead of every few seconds, with nothing broken
-            # anywhere a user can see.
-            #
-            # Everything else keeps working, which is what makes it hard
-            # to spot: the shadow watcher uses shadow topics and needs no
-            # prefix, so nine shadows seed, push_freshness stays fresh
-            # and the robot reports as connected.
-            #
-            # It comes from `deployment["irbtTopics"]` in the login
-            # response via a plain .get() -- deliberately not a hard gate,
-            # because the key name was uncertain when that code was
-            # written. A missing key therefore costs two features and
-            # says nothing.
-            #
-            # @chairstacker's capture is what this is for: mid-mission,
-            # every live-map counter at zero, mission timeline empty, and
-            # no error anywhere.
-            "irbt_topic_prefix_present": bool(
-                getattr(data.prime_robot, "_irbt_topic_prefix", None)
-            ) if data.prime_robot is not None else None,
-            # THE PREFIX CAN BE THERE AND STILL BE WRONG (4.5.3,
-            # @ecovictor75). His robot was moved to deployment v011
-            # while every command went out under v007-irbthbu: broker
-            # acknowledged, robot ignored, nothing in any report. False
-            # here is that case. A yes/no rather than the two ids:
-            # `svcEndpoints` is withheld from the shadow dump above, and
-            # this does not undo that. None when the library does not
-            # carry the robot's deployment (roombapy-prime before 0.8.3)
-            # or the login answer has none.
-            "topic_prefix_matches_robot_deployment": _prefix_matches_deployment(
-                data.prime_robot
-            ),
-            # THE OTHER HALF of a silent stream. push_freshness says
-            # nothing is arriving; this says whether the ROBOT is even
-            # connected to the cloud to send anything.
-            #
-            # Without it the two cases look identical from here, and
-            # they need opposite responses: a robot off the network is
-            # the owner's Wi-Fi, while a connected robot whose messages
-            # never arrive is ours.
-            #
-            # Reading shadows keeps working either way -- the cloud
-            # returns the last reported state whether or not the robot
-            # is currently online -- which is exactly why an empty push
-            # stream is not evidence of a broken integration on its own.
-            "robot_cloud_connection": _robot_cloud_connection(data),
-            # THE STORES, because their sensors read from them and
-            # nothing else would show whether they are populated.
-            #
-            # Without this, "my mission sensors are empty" is
-            # undiagnosable: an empty store, a store that never loaded,
-            # and a store nothing writes to all look identical from
-            # outside. Prime had all three of those states at various
-            # points today.
-            "stores": _prime_store_summary(data),
-            "consumable_parts": _parts_report(data),
-            "maintenance": _maintenance_report(data),
-            "live_map": data.live_map_stats,
-
-            # WHICH REGION NAMES EXIST, AND FROM WHERE.
-            #
-            # @chairstacker: rooms picked up names after he renamed
-            # them; his eight zones stayed `None` in `--list-rooms`.
-            # That tool reads map metadata, which carries room names
-            # only -- so its output says nothing about zones either way.
-            #
-            # Three sources feed the name store: map metadata (rooms),
-            # the bundle's `cleanZones` layer (zones), and the last
-            # command's `region_name`. A download that shows the merged
-            # result answers in one look which of them produced
-            # anything, instead of prompting another round.
-            "region_names": {
-                "merged": dict(data.prime_room_names or {}),
-                # Each map's own (#321): region ids repeat across maps.
-                # Numbered, as a map id holds the robot's.
-                "by_map": dict(enumerate(prime_names_by_map(data).values(), 1)),
-                "from_last_command": _safe_region_names_from_command(data),
-                # Regions their map has lost (#300), kept for the history.
-                "former": dict(data.prime_former_room_names or {}),
-            },
-
-            # WHAT EACH ROOM WAS LAST CLEANED WITH, as the Rooms Map
-            # publishes it: a download answers what a tester would have
-            # to expand an attribute for.
-            "room_last_settings": _prime_room_last_settings(config_entry, hass),
-            # THE LIST THE ROBOT MARKER IS DRAWN FROM, and the one thing
-            # the counters above cannot tell you.
-            #
-            # live_map counts what ARRIVED. This counts what SURVIVED
-            # into the list the renderer reads -- and the marker is only
-            # drawn when it is non-empty. @DaRealGuGu reported 2267
-            # position messages and no marker on the map, which the
-            # counters alone cannot explain: either the list is empty
-            # when the render runs, or the marker is drawn and not seen.
-            #
-            # Two numbers separate those cases. The last point is
-            # included because a marker drawn far outside the map's own
-            # bounds would be invisible for a third reason again.
-            "trail_points": len(data.prime_positions),
-            "trail_last_point": (
-                data.prime_positions[-1] if data.prime_positions else None
-            ),
-            "capabilities": _prime_capability_report(config_entry),
-            "mission_status": _prime_mission_status(config_entry),
-            # SCHEDULES AS THE ROBOT REPORTS THEM, from the REST call
-            # the calendar actually uses.
-            #
-            # Neither shadow carries them: `rw-schedule.cleanSchedule2`
-            # is empty and the classic one holds a placeholder with no
-            # days and midnight as the time. So a tester saying "I have
-            # a weekly schedule and the calendar shows nothing" produced
-            # a diagnostics file with no way to tell whether the
-            # schedule arrives at all.
-            #
-            # Redacted down to the fields that decide whether the parser
-            # computes an occurrence: enabled, deleted, frequency, and
-            # the days and time. Names and commands are left out --
-            # room ids and schedule names are not needed to answer this
-            # and would widen what a public paste contains.
-            "prime_schedules": await _prime_schedule_summary(data),
-            "prime_time_estimates": _prime_time_estimates_summary(data),
-
-            # THREE BLOCKS THAT WERE ONLY EVER IN THE CLASSIC PATH, and
-            # none of them is Classic-specific.
-            #
-            # The early return exists because this function used to reach
-            # `data.roomba`'s attributes unconditionally and would raise
-            # on every Prime entry. Returning a separate dict fixed the
-            # crash and, quietly, decided that everything below was
-            # Classic -- which was never checked block by block.
-            #
-            # `vendor_capabilities` is the sharpest case: its own
-            # docstring says "Empty for a Classic robot and for a Prime
-            # one that has not reported them yet". It reads `digiCap`
-            # from the unnamed shadow. Written for Prime, placed where
-            # Prime cannot reach it.
-            #
-            # `never_succeeded` takes no arguments at all -- a global
-            # record of sites that have failed and never once worked,
-            # built precisely because "there is nothing here" is how
-            # these faults look. A Prime user reporting an empty list
-            # could not see whether the fetch behind it had ever
-            # succeeded.
-            #
-            # `warnings` asks whether HA's core roomba integration is
-            # also loaded. That conflict has nothing to do with which
-            # generation the robot is.
-            "vendor_capabilities": _vendor_capabilities(config_entry),
-            "never_succeeded": _structural_diagnostics(),
-            "warnings": {
-                "core_roomba_integration_also_active": any(
-                    entry.domain == "roomba"
-                    for entry in hass.config_entries.async_entries()
-                    if entry.state.value == "loaded"
-                ),
-            },
-
-            # THE THIRD INSTRUMENT THAT COULD NOT REACH THE QUESTION.
-            #
-            # A `favourites` block has existed since the favourites bug
-            # was first reported -- built specifically so a download
-            # could tell "the option is off" from "the list arrived
-            # empty". It sits in the Classic path below, which a Prime
-            # entry returns before ever reaching.
-            #
-            # So every diagnostics download taken to investigate missing
-            # favourites on a Prime robot omitted the favourites block
-            # entirely. @chairstacker sent one on a33 and it is not in
-            # there.
-            #
-            # That is the same shape twice over: `get_favorites_raw()`
-            # carried the unwrapping bug it was built to reveal, and this
-            # block was placed where the tier it describes cannot see it.
-            "favourites": await _favourites_diagnostics(data, config_entry),
-            "mission_coordinator": {
-                "started": mission_coordinator is not None,
-                "last_update_success": (mission_coordinator.last_update_success if mission_coordinator is not None else None),
-                "has_mission_data": (
-                    mission_coordinator is not None and mission_coordinator.data is not None
-                ),
-                # WHY IT CAN BE FALSE ON A WORKING SETUP.
-                #
-                # The timeline arrives by push and is held in memory
-                # only. After a restart it is empty until the robot
-                # runs a mission -- so False on a docked robot that has
-                # not cleaned since startup is expected, not a fault.
-                #
-                # A tester saw True in one capture and False in the
-                # next, from the same robot, with an update and restart
-                # in between. Without this note that reads like a
-                # regression.
-                # THE SHAPE, NOT JUST WHETHER THERE IS ONE.
-                #
-                # This reported a bare True/False and threw the rest
-                # away. One capture already came back True -- the
-                # timeline had arrived, and we recorded only that fact.
-                #
-                # It matters because the Prime mission history is
-                # modelled but has NEVER been seen on the wire. Four
-                # sensors (clean streak, last mission, last duration,
-                # area cleaned today) read a store that the Prime path
-                # does not fill, and the mapping to fill it is a small
-                # function -- once somebody knows what the wire actually
-                # looks like. Building it against a model instead cost
-                # four field rounds the last time (create_schedules).
-                #
-                # Keys and types only, values truncated: enough to write
-                # the mapping, not enough to carry a household around in
-                # a bug report.
-                "mission_data_shape": _shape_of(
-                    mission_coordinator.data if mission_coordinator is not None else None
-                ),
-                "mission_data_note": (
-                    "the timeline arrives by push and is not persisted; "
-                    "empty until the robot runs a mission after startup"
-                    if mission_coordinator is not None
-                    and mission_coordinator.data is None
-                    else None
-                ),
-            },
-        }
-
-    # NARROWED, NOT ASSERTED. Every CLOUD_ONLY entry returned above, so
-    # `data.roomba` is set from here down -- but that guard is thirty
-    # lines away and mypy cannot follow it, which produced nine
-    # `union-attr` errors in this function alone.
-    #
-    # The crash those errors describe is real and was already found once
-    # by hand: see the comment on the CLOUD_ONLY branch above. This
-    # states the invariant where the code relies on it, so the next
-    # person to add a Classic-only read here gets told rather than
-    # finding out from a Prime user's download.
-    roomba = data.roomba
-    if roomba is None:  # pragma: no cover - CLOUD_ONLY returned above
-        raise RuntimeError(
-            "Classic diagnostics reached with no local robot -- the "
-            "CLOUD_ONLY branch above should have returned"
-        )
-    state = roomba_reported_state(roomba)
-
-    # Check whether the Core roomba integration is also active (conflict warning)
-    core_roomba_active = any(
-        e.domain == "roomba"
-        for e in hass.config_entries.async_entries()
-        if e.state.value == "loaded"
+        if data.maintenance_store is not None else None
     )
 
+
+def _prime_robot_profile(data: RoombaData) -> dict[str, Any] | None:
+    """The battery this model has."""
+    return (
+        {
+            "name": data.robot_profile.name,
+            "battery_mah": data.robot_profile.battery_mah,
+            "battery_chemistry": data.robot_profile.battery_chemistry,
+            "battery_voltage": data.robot_profile.battery_voltage,
+        }
+        if data.robot_profile is not None else None
+    )
+
+
+def _prime_rooms(data: RoombaData, config_entry: RoombaConfigEntry) -> dict[str, Any]:
+    """The room names and zones known."""
+    return {
+        "cached_names": len(
+            data.prime_room_names or {}
+        ),
+        "cached_name_ids": sorted(
+            str(k) for k in (
+                data.prime_room_names or {}
+            )
+        ),
+        # WHICH REGIONS THE MAP ITSELF CALLS ZONES.
+        #
+        # `discovered_zone_ids` below is what the CONFIG ENTRY
+        # has recorded. The map's own `region_type` is a
+        # separate thing, and it is what `available_rooms()`
+        # filters on -- a region marked as a zone there is not
+        # offered as a room, correctly, but nothing said so.
+        #
+        # @mrsnyds has nine named regions and eight usable
+        # rooms; `clean_room` refuses "Guest Room" while
+        # accepting the other eight, and from the outside that
+        # reads as a bug rather than as a zone.
+        # NOT READABLE FROM HERE, and worth saying so rather
+        # than reading a phantom.
+        #
+        # The room-cleaning backend is built per call by
+        # `async_get_room_cleaning_backend()` and never stored
+        # on runtime data, so `_zone_region_ids` -- which is
+        # what would settle whether "Guest Room" is a zone --
+        # does not exist to be dumped. An earlier attempt to
+        # read it here would have returned None forever, which
+        # is exactly the shape the runtime-data guard catches.
+        "zones_per_map_metadata": "not stored on runtime data",
+        "discovered_zone_ids": sorted(
+            str(z) for z in (
+                (getattr(config_entry, "options", None) or {}).get(
+                    "discovered_zone_ids", ()
+                )
+            )
+        ),
+    }
+
+
+def _prime_status_coordinator(data: RoombaData) -> dict[str, Any]:
+    """Whether the robot's state arrives."""
+    status_coordinator = data.prime_status_coordinator
+    return {
+        "started": status_coordinator is not None,
+        "last_update_success": (status_coordinator.last_update_success if status_coordinator is not None else None),
+        "named_shadows_seeded": (
+            sorted((status_coordinator.data or {}).keys())
+            if status_coordinator is not None and status_coordinator.data is not None
+            else []
+        ),
+    }
+
+
+def _prime_region_names(data: RoombaData) -> dict[str, Any]:
+    """Every source of a room's name."""
+    # WHICH REGION NAMES EXIST, AND FROM WHERE.
+    #
+    # @chairstacker: rooms picked up names after he renamed
+    # them; his eight zones stayed `None` in `--list-rooms`.
+    # That tool reads map metadata, which carries room names
+    # only -- so its output says nothing about zones either way.
+    #
+    # Three sources feed the name store: map metadata (rooms),
+    # the bundle's `cleanZones` layer (zones), and the last
+    # command's `region_name`. A download that shows the merged
+    # result answers in one look which of them produced
+    # anything, instead of prompting another round.
+    return {
+        "merged": dict(data.prime_room_names or {}),
+        # Each map's own (#321): region ids repeat across maps.
+        # Numbered, as a map id holds the robot's.
+        "by_map": dict(enumerate(prime_names_by_map(data).values(), 1)),
+        "from_last_command": _safe_region_names_from_command(data),
+        # Regions their map has lost (#300), kept for the history.
+        "former": dict(data.prime_former_room_names or {}),
+    }
+
+
+def _prime_mission_coordinator(data: RoombaData) -> dict[str, Any]:
+    """Whether the mission's events arrive."""
+    mission_coordinator = data.prime_coordinator
+    return {
+        "started": mission_coordinator is not None,
+        "last_update_success": (mission_coordinator.last_update_success if mission_coordinator is not None else None),
+        "has_mission_data": (
+            mission_coordinator is not None and mission_coordinator.data is not None
+        ),
+        # WHY IT CAN BE FALSE ON A WORKING SETUP.
+        #
+        # The timeline arrives by push and is held in memory
+        # only. After a restart it is empty until the robot
+        # runs a mission -- so False on a docked robot that has
+        # not cleaned since startup is expected, not a fault.
+        #
+        # A tester saw True in one capture and False in the
+        # next, from the same robot, with an update and restart
+        # in between. Without this note that reads like a
+        # regression.
+        # THE SHAPE, NOT JUST WHETHER THERE IS ONE.
+        #
+        # This reported a bare True/False and threw the rest
+        # away. One capture already came back True -- the
+        # timeline had arrived, and we recorded only that fact.
+        #
+        # It matters because the Prime mission history is
+        # modelled but has NEVER been seen on the wire. Four
+        # sensors (clean streak, last mission, last duration,
+        # area cleaned today) read a store that the Prime path
+        # does not fill, and the mapping to fill it is a small
+        # function -- once somebody knows what the wire actually
+        # looks like. Building it against a model instead cost
+        # four field rounds the last time (create_schedules).
+        #
+        # Keys and types only, values truncated: enough to write
+        # the mapping, not enough to carry a household around in
+        # a bug report.
+        "mission_data_shape": _shape_of(
+            mission_coordinator.data if mission_coordinator is not None else None
+        ),
+        "mission_data_note": (
+            "the timeline arrives by push and is not persisted; "
+            "empty until the robot runs a mission after startup"
+            if mission_coordinator is not None
+            and mission_coordinator.data is None
+            else None
+        ),
+    }
+
+
+def _classic_smart_map(data: RoombaData, state: dict[str, Any]) -> dict[str, Any]:
+    """The Smart Map: ids, versions, and the commands sent to it."""
+    # Smart Map state — critical for diagnosing region-clean failures.
+    # pmap_ids shows which maps the robot has stored (pmapv values redacted
+    # as they are session tokens). lastCommand shows the most recent command
+    # type and region_id so pmap resolution can be verified without needing
+    # the full HA log.
+    return {
+        "map_upload_allowed": state.get("mapUploadAllowed"),
+        "pmap_learning_allowed": state.get("pmapLearningAllowed"),
+        "not_ready_raw": state.get("cleanMissionStatus", {}).get("notReady"),
+        # THE VALUE, not just the key name. `missionTelemetry` is in
+        # the state of every i/s robot and this integration reads it
+        # nowhere -- room progress is inferred from phase changes
+        # instead, which works on `lewis` and leaves `soho` frozen
+        # on the first planned room for a whole mission
+        # (@ScenicSystemsLLC, two S9+ robots).
+        #
+        # `master_state_keys` lists the key and stops there, so
+        # nobody could see what is inside it without being asked for
+        # a raw dump. If the robot reports its own progress, this is
+        # where it will show up.
+        "mission_telemetry": state.get("missionTelemetry"),
+        # "LIVE" ONLY WHEN IT IS. This handed `mssnNavStats` over
+        # under that name whatever it contained. @Thonno's dump
+        # showed nav stats from mission 1009 while mission 1010 was
+        # running -- read as live telemetry, it says the robot is
+        # idle mid-clean.
+        #
+        # The field is a delayed post-mission summary; the robot
+        # fills it when the previous run is written up. Same shape
+        # as the stale room list fixed in 4.1.7: correct data,
+        # wrong label.
+        "mssn_nav_stats": _nav_stats_with_provenance(state),
+        "pmap_ids": [
+            next(iter(p)) for p in state.get("pmaps", []) if p
+        ],
+        # THE VERSION EACH MAP CARRIES, not just which maps exist.
+        #
+        # A start command pairs a map id with THAT map's version id,
+        # and pairing one map with another's version makes the robot
+        # refuse to localise -- error 224, docked, no mission.
+        #
+        # `pmap_ids` showed which maps there are and nothing about
+        # their versions, so diagnosing that meant inferring the
+        # pairing from `lastCommand` rather than reading it. It took
+        # two wrong guesses on @Thonno's two-map i7+ before the real
+        # cause surfaced.
+        #
+        # Map ids and version stamps, no credentials.
+        "pmap_versions": {
+            str(next(iter(p))): str(p[next(iter(p))])
+            for p in state.get("pmaps", [])
+            if isinstance(p, dict) and p
+        },
+        # WHAT A ROOM COMMAND WOULD CARRY NOW, per map (4.2.13) --
+        # the one resolver every sender uses, run against the same
+        # state and cloud data. Next to `pmap_versions` in the cloud
+        # section and `clean_schedule2_pmaps` below, it shows which
+        # source won.
+        "version_for_room_commands": _room_command_versions(data, state),
+        "last_command_summary": {
+            "command": state.get("lastCommand", {}).get("command"),
+            "pmap_id": state.get("lastCommand", {}).get("pmap_id"),
+            "user_pmapv_id": state.get("lastCommand", {}).get("user_pmapv_id"),
+            "initiator": state.get("lastCommand", {}).get("initiator"),
+            "region_ids": [
+                r.get("region_id")
+                for r in (state.get("lastCommand", {}).get("regions") or [])
+            ],
+            "params": _mode_params(state.get("lastCommand", {}).get("params")),
+            "region_params": [
+                _mode_params(r.get("params"))
+                for r in (state.get("lastCommand", {}).get("regions") or [])
+                if isinstance(r, dict)
+            ],
+        },
+        # SCHEDULES WITHOUT ROOMS (4.4.2): how the app stores a
+        # whole-home run, settings only -- no days or times.
+        "clean_schedule2_whole_home": [
+            {
+                "command": cmd.get("command"),
+                "params": _mode_params(cmd.get("params")),
+            }
+            for entry in state.get("cleanSchedule2", [])
+            if (cmd := schedule2_command(entry)) is not None
+            and not cmd.get("regions")
+        ],
+        # cleanSchedule2 stores scheduled/recent app-initiated region cleans.
+        # Shows the exact pmap_id and user_pmapv_id the app used — useful for
+        # verifying that our resolved values match what works.
+        "clean_schedule2_pmaps": [
+            {
+                "pmap_id": cmd.get("pmap_id"),
+                "user_pmapv_id": cmd.get("user_pmapv_id"),
+                "region_ids": [
+                    r.get("region_id") if isinstance(r, dict) else r
+                    for r in (cmd.get("regions") or [])
+                ],
+            }
+            for entry in state.get("cleanSchedule2", [])
+            if (cmd := schedule2_command(entry)) is not None and cmd.get("pmap_id")
+        ],
+    }
+
+
+def _classic_robot_profile(data: RoombaData) -> dict[str, Any] | None:
+    """The battery this model has, and how it counts capacity."""
+    # RF0 — robot profile (confirms which profile was matched at startup)
+    return (
+        {
+            "name": data.robot_profile.name,
+            "battery_mah": data.robot_profile.battery_mah,
+            "battery_chemistry": data.robot_profile.battery_chemistry,
+            "battery_voltage": data.robot_profile.battery_voltage,
+            "estcap_scale_liion": data.robot_profile.estcap_scale_liion,
+            "estcap_scale_nimh": data.robot_profile.estcap_scale_nimh,
+        }
+        if data.robot_profile is not None else None
+    )
+
+
+def _classic_map(
+    data: RoombaData, config_entry: RoombaConfigEntry, state: dict[str, Any]
+) -> dict[str, Any]:
+    """The map: what draws it and what it was drawn from."""
     # ── Map subsystem ──────────────────────────────────────────────────────────
     map_diag: dict[str, Any] = {
         "capability": data.map_capability.value,
@@ -2485,7 +2279,11 @@ async def _build_diagnostics(
             "contour_point_count": _outline.contour_point_count,
             "ready": _outline.ready,
         }
+    return map_diag
 
+
+def _classic_rooms(data: RoombaData, config_entry: RoombaConfigEntry) -> dict[str, Any]:
+    """The rooms: tracked, divided, and laid out."""
     # ── Room subsystem (ROOM-SEG Stage 6 — RoomSegStore, not ZoneStore) ─────────
     room_diag: dict[str, Any] = {"available": data.room_seg_store is not None}
     # WHAT THE ROOM-ADVANCE LOGIC SEES, on both generations.
@@ -2514,6 +2312,337 @@ async def _build_diagnostics(
                 CONF_DOOR_WIDTH_CM, DEFAULT_DOOR_WIDTH_CM
             )),
         )
+    return room_diag
+
+
+async def _prime_diagnostics(
+    hass: HomeAssistant, config_entry: RoombaConfigEntry, data: RoombaData
+) -> dict[str, Any]:
+    """The diagnostics of a robot that is reached through the cloud."""
+    # Once, not once per section that needs it.
+    _shadow_state = _state_from_shadows(data)
+    return {
+        "integration": DOMAIN,
+        "version": config_entry.version,
+        "title": config_entry.title,
+        "connection_type": data.connection_type.value,
+        "config": async_redact_data(dict(config_entry.data), _CLOUD_REDACT),
+        "options": async_redact_data(dict(config_entry.options), _CLOUD_REDACT),
+        # The account login this entry shares (4.3).
+        "cloud_account": cloud_account_diagnostics(hass, config_entry.entry_id),
+        "prime": {
+            "household_id_resolved": data.prime_household_id is not None,
+            # WHETHER THE LOGIN TELLS US WHEN IT EXPIRES.
+            #
+            # The library can refresh a token before it dies, but
+            # only if the login response carries `expires`. That
+            # field is confirmed in Classic login captures and has
+            # NEVER been checked for Prime -- not because anyone
+            # missed it, but because nothing currently needs it, so
+            # it is parsed defensively and never shown.
+            #
+            # Which is the point: this value passes through on every
+            # single login, by every tester, and no tool, log line
+            # or diagnostic has ever displayed it. Same shape as the
+            # five capability flags and googleControl -- data we
+            # already hold and never look at.
+            #
+            # Reported as remaining seconds rather than a timestamp:
+            # the question is "does proactive refresh have anything
+            # to schedule against", and a raw epoch makes that a
+            # subtraction rather than an answer.
+            "token_expiry": _prime_token_expiry(data),
+            # WHERE EACH RECONNECT SPENT ITS TIME (roombapy-prime
+            # 0.8.2, @glowpartyy): the last 20 resumes after a drop,
+            # durations, counts and the broker's reason only.
+            "mqtt_reconnects": _prime_reconnect_log(data),
+            "serial_info_resolved": data.prime_serial_info is not None,
+            "model_sku": getattr(data.prime_serial_info, "sku", None),
+            "family": getattr(data.prime_serial_info, "family", None),
+            # serial_number itself is device-identifying -- deliberately
+            # omitted, same reasoning as BLID redaction above.
+        },
+        # THE SHADOW CONTENTS, not just their names.
+        #
+        # Until now this listed which shadows had been seeded and
+        # nothing about what was in them. That gap has cost real
+        # time: the `audio` block in rw-settings is still unknown
+        # months after a tester reported its key names by hand,
+        # because he had to type them out rather than send a file.
+        # And whether the settings shadow spells a field `padPlate`
+        # or `pad_plate` is currently blocking a pad-wetness control
+        # -- a question one download would answer.
+        #
+        # These are robot SETTINGS and STATE: child lock, eco
+        # charging, suction level, schedules, firmware version, dock
+        # status. Nothing here is a credential.
+        # THE ROOM PATH, which this branch said nothing about.
+        #
+        # `cloud` and `smart_map` below belong to the Classic branch
+        # and are absent here by design -- which reads like missing
+        # cloud data if you do not know that. It cost a wrong
+        # diagnosis on @mrsnyds' report: his `cloud: null` was
+        # normal and present in every file he ever sent, including
+        # ones from versions where room cleaning worked.
+        #
+        # What was actually needed was this: whether the map ids
+        # resolve, whether the room names are cached, and whether
+        # the two agree. `clean_room` fails when the first is empty
+        # and the second is not.
+        # OUR SIDE OF THE WIRE, and the robot's.
+        "sent_commands": _sent_commands(data),
+        "field_evidence": _field_evidence(data),
+        # WHICH VERSION OF WHICH MAP, as last read from the cloud.
+        #
+        # Read in two places and recorded in neither, so its
+        # absence from a download was taken four times over as the
+        # robot not reporting a map at all. It was only ever this
+        # file not being told.
+        "active_map_versions": _active_map_versions(data),
+        # THESE NEED NOTHING BUT RUNTIME DATA, so their absence here
+        # was an oversight rather than a limitation. Both were added
+        # to answer questions that came from cloud-only robots in
+        # the first place -- @Thonno's room tracking and
+        # @theChef613's zone names -- and neither could see them.
+        "position_chain": _position_chain(data, config_entry.options),
+        "missions_with_traversals": _missions_with_traversals(data),
+        # THE STATE-DERIVED SECTIONS, from the shadows. Same
+        # helpers the local dump uses, same shape of input --
+        # the only thing that was ever local-only is where the
+        # state came from.
+        "nav_telemetry": _nav_stats_with_provenance(
+            _shadow_state
+        ) or {},
+        "withheld_features": _withheld_features(
+            config_entry, _shadow_state
+        ),
+        "robot_capabilities": _capabilities(config_entry),
+        **_prime_robot_state(data, _shadow_state),
+        # WHICH MAP TIER THIS ROBOT IS ON. Needs nothing but runtime
+        # data, and decides which half of this integration applies
+        # to a reader's question.
+        "capability": data.map_capability.value,
+        "learned_maintenance": _learned_maintenance(data),
+        "robot_profile": _prime_robot_profile(data),
+        "detected_pad": _shadow_state.get("detectedPad"),
+        "capabilities_raw": {
+            "cap": _shadow_state.get("cap"),
+            "sku": _shadow_state.get("sku"),
+        },
+        "room_tracking": _room_tracking_summary(data),
+        "battery_clock": _battery_clock_summary(data),
+        "mission_estimates": _mission_estimates_summary(data),
+        "cloud": _cloud_diag(data),
+        "map_picture": _shadow_map_picture(data),
+        "rooms": _prime_rooms(data, config_entry),
+        "shadows": _prime_shadow_dump(data),
+        "status_coordinator": _prime_status_coordinator(data),
+        # THE FIRST THING TO LOOK AT when Prime sensors appear frozen.
+        #
+        # last_update_success stays True forever if the push stream
+        # simply stops delivering, because nothing raises -- the
+        # generator just never yields again. So a coordinator can
+        # report itself perfectly healthy while showing hours-old
+        # data, which is exactly what a field report described.
+        #
+        # This is the only field that distinguishes "quiet because
+        # nothing is happening" from "quiet because the stream
+        # died". A large seconds_ago on a robot that has been
+        # active means the connection is gone, whatever else says.
+        "push_freshness": _push_freshness(data),
+        # WITHOUT THIS PREFIX, TWO SUBSCRIPTIONS DIE SILENTLY.
+        #
+        # watch_live_map() and watch_mission_timeline() both build
+        # their topic as "{irbt_topic_prefix}/things/{blid}/..." and
+        # both raise immediately when it is None. The outer retry
+        # loops catch that, wait, and double the backoff to five
+        # minutes -- so the symptom is a map that updates every few
+        # minutes instead of every few seconds, with nothing broken
+        # anywhere a user can see.
+        #
+        # Everything else keeps working, which is what makes it hard
+        # to spot: the shadow watcher uses shadow topics and needs no
+        # prefix, so nine shadows seed, push_freshness stays fresh
+        # and the robot reports as connected.
+        #
+        # It comes from `deployment["irbtTopics"]` in the login
+        # response via a plain .get() -- deliberately not a hard gate,
+        # because the key name was uncertain when that code was
+        # written. A missing key therefore costs two features and
+        # says nothing.
+        #
+        # @chairstacker's capture is what this is for: mid-mission,
+        # every live-map counter at zero, mission timeline empty, and
+        # no error anywhere.
+        "irbt_topic_prefix_present": bool(
+            getattr(data.prime_robot, "_irbt_topic_prefix", None)
+        ) if data.prime_robot is not None else None,
+        # THE PREFIX CAN BE THERE AND STILL BE WRONG (4.5.3,
+        # @ecovictor75). His robot was moved to deployment v011
+        # while every command went out under v007-irbthbu: broker
+        # acknowledged, robot ignored, nothing in any report. False
+        # here is that case. A yes/no rather than the two ids:
+        # `svcEndpoints` is withheld from the shadow dump above, and
+        # this does not undo that. None when the library does not
+        # carry the robot's deployment (roombapy-prime before 0.8.3)
+        # or the login answer has none.
+        "topic_prefix_matches_robot_deployment": _prefix_matches_deployment(
+            data.prime_robot
+        ),
+        # THE OTHER HALF of a silent stream. push_freshness says
+        # nothing is arriving; this says whether the ROBOT is even
+        # connected to the cloud to send anything.
+        #
+        # Without it the two cases look identical from here, and
+        # they need opposite responses: a robot off the network is
+        # the owner's Wi-Fi, while a connected robot whose messages
+        # never arrive is ours.
+        #
+        # Reading shadows keeps working either way -- the cloud
+        # returns the last reported state whether or not the robot
+        # is currently online -- which is exactly why an empty push
+        # stream is not evidence of a broken integration on its own.
+        "robot_cloud_connection": _robot_cloud_connection(data),
+        # THE STORES, because their sensors read from them and
+        # nothing else would show whether they are populated.
+        #
+        # Without this, "my mission sensors are empty" is
+        # undiagnosable: an empty store, a store that never loaded,
+        # and a store nothing writes to all look identical from
+        # outside. Prime had all three of those states at various
+        # points today.
+        "stores": _prime_store_summary(data),
+        "consumable_parts": _parts_report(data),
+        "maintenance": _maintenance_report(data),
+        "live_map": data.live_map_stats,
+
+        "region_names": _prime_region_names(data),
+
+        # WHAT EACH ROOM WAS LAST CLEANED WITH, as the Rooms Map
+        # publishes it: a download answers what a tester would have
+        # to expand an attribute for.
+        "room_last_settings": _prime_room_last_settings(config_entry, hass),
+        # THE LIST THE ROBOT MARKER IS DRAWN FROM, and the one thing
+        # the counters above cannot tell you.
+        #
+        # live_map counts what ARRIVED. This counts what SURVIVED
+        # into the list the renderer reads -- and the marker is only
+        # drawn when it is non-empty. @DaRealGuGu reported 2267
+        # position messages and no marker on the map, which the
+        # counters alone cannot explain: either the list is empty
+        # when the render runs, or the marker is drawn and not seen.
+        #
+        # Two numbers separate those cases. The last point is
+        # included because a marker drawn far outside the map's own
+        # bounds would be invisible for a third reason again.
+        "trail_points": len(data.prime_positions),
+        "trail_last_point": (
+            data.prime_positions[-1] if data.prime_positions else None
+        ),
+        "capabilities": _prime_capability_report(config_entry),
+        "mission_status": _prime_mission_status(config_entry),
+        # SCHEDULES AS THE ROBOT REPORTS THEM, from the REST call
+        # the calendar actually uses.
+        #
+        # Neither shadow carries them: `rw-schedule.cleanSchedule2`
+        # is empty and the classic one holds a placeholder with no
+        # days and midnight as the time. So a tester saying "I have
+        # a weekly schedule and the calendar shows nothing" produced
+        # a diagnostics file with no way to tell whether the
+        # schedule arrives at all.
+        #
+        # Redacted down to the fields that decide whether the parser
+        # computes an occurrence: enabled, deleted, frequency, and
+        # the days and time. Names and commands are left out --
+        # room ids and schedule names are not needed to answer this
+        # and would widen what a public paste contains.
+        "prime_schedules": await _prime_schedule_summary(data),
+        "prime_time_estimates": _prime_time_estimates_summary(data),
+
+        # THREE BLOCKS THAT WERE ONLY EVER IN THE CLASSIC PATH, and
+        # none of them is Classic-specific.
+        #
+        # The early return exists because this function used to reach
+        # `data.roomba`'s attributes unconditionally and would raise
+        # on every Prime entry. Returning a separate dict fixed the
+        # crash and, quietly, decided that everything below was
+        # Classic -- which was never checked block by block.
+        #
+        # `vendor_capabilities` is the sharpest case: its own
+        # docstring says "Empty for a Classic robot and for a Prime
+        # one that has not reported them yet". It reads `digiCap`
+        # from the unnamed shadow. Written for Prime, placed where
+        # Prime cannot reach it.
+        #
+        # `never_succeeded` takes no arguments at all -- a global
+        # record of sites that have failed and never once worked,
+        # built precisely because "there is nothing here" is how
+        # these faults look. A Prime user reporting an empty list
+        # could not see whether the fetch behind it had ever
+        # succeeded.
+        #
+        # `warnings` asks whether HA's core roomba integration is
+        # also loaded. That conflict has nothing to do with which
+        # generation the robot is.
+        "vendor_capabilities": _vendor_capabilities(config_entry),
+        "never_succeeded": _structural_diagnostics(),
+        "warnings": {
+            "core_roomba_integration_also_active": any(
+                entry.domain == "roomba"
+                for entry in hass.config_entries.async_entries()
+                if entry.state.value == "loaded"
+            ),
+        },
+
+        # THE THIRD INSTRUMENT THAT COULD NOT REACH THE QUESTION.
+        #
+        # A `favourites` block has existed since the favourites bug
+        # was first reported -- built specifically so a download
+        # could tell "the option is off" from "the list arrived
+        # empty". It sits in the Classic path below, which a Prime
+        # entry returns before ever reaching.
+        #
+        # So every diagnostics download taken to investigate missing
+        # favourites on a Prime robot omitted the favourites block
+        # entirely. @chairstacker sent one on a33 and it is not in
+        # there.
+        #
+        # That is the same shape twice over: `get_favorites_raw()`
+        # carried the unwrapping bug it was built to reveal, and this
+        # block was placed where the tier it describes cannot see it.
+        "favourites": await _favourites_diagnostics(data, config_entry),
+        "mission_coordinator": _prime_mission_coordinator(data),
+    }
+
+
+async def _classic_diagnostics(
+    hass: HomeAssistant, config_entry: RoombaConfigEntry, data: RoombaData
+) -> dict[str, Any]:
+    """The diagnostics of a robot that is reached on the local network."""
+    # NARROWED, NOT ASSERTED. Every CLOUD_ONLY entry returned above, so
+    # `data.roomba` is set from here down -- but that guard is thirty
+    # lines away and mypy cannot follow it, which produced nine
+    # `union-attr` errors in this function alone.
+    #
+    # The crash those errors describe is real and was already found once
+    # by hand: see the comment on the CLOUD_ONLY branch above. This
+    # states the invariant where the code relies on it, so the next
+    # person to add a Classic-only read here gets told rather than
+    # finding out from a Prime user's download.
+    roomba = data.roomba
+    if roomba is None:  # pragma: no cover - CLOUD_ONLY returned above
+        raise RuntimeError(
+            "Classic diagnostics reached with no local robot -- the "
+            "CLOUD_ONLY branch in _build_diagnostics should have returned"
+        )
+    state = roomba_reported_state(roomba)
+
+    # Check whether the Core roomba integration is also active (conflict warning)
+    core_roomba_active = any(
+        e.domain == "roomba"
+        for e in hass.config_entries.async_entries()
+        if e.state.value == "loaded"
+    )
 
     diag: dict[str, Any] = {
         "integration": DOMAIN,
@@ -2579,108 +2708,7 @@ async def _build_diagnostics(
         # Current mission status
         "mission": state.get("cleanMissionStatus", {}),
 
-        # Smart Map state — critical for diagnosing region-clean failures.
-        # pmap_ids shows which maps the robot has stored (pmapv values redacted
-        # as they are session tokens). lastCommand shows the most recent command
-        # type and region_id so pmap resolution can be verified without needing
-        # the full HA log.
-        "smart_map": {
-            "map_upload_allowed": state.get("mapUploadAllowed"),
-            "pmap_learning_allowed": state.get("pmapLearningAllowed"),
-            "not_ready_raw": state.get("cleanMissionStatus", {}).get("notReady"),
-            # THE VALUE, not just the key name. `missionTelemetry` is in
-            # the state of every i/s robot and this integration reads it
-            # nowhere -- room progress is inferred from phase changes
-            # instead, which works on `lewis` and leaves `soho` frozen
-            # on the first planned room for a whole mission
-            # (@ScenicSystemsLLC, two S9+ robots).
-            #
-            # `master_state_keys` lists the key and stops there, so
-            # nobody could see what is inside it without being asked for
-            # a raw dump. If the robot reports its own progress, this is
-            # where it will show up.
-            "mission_telemetry": state.get("missionTelemetry"),
-            # "LIVE" ONLY WHEN IT IS. This handed `mssnNavStats` over
-            # under that name whatever it contained. @Thonno's dump
-            # showed nav stats from mission 1009 while mission 1010 was
-            # running -- read as live telemetry, it says the robot is
-            # idle mid-clean.
-            #
-            # The field is a delayed post-mission summary; the robot
-            # fills it when the previous run is written up. Same shape
-            # as the stale room list fixed in 4.1.7: correct data,
-            # wrong label.
-            "mssn_nav_stats": _nav_stats_with_provenance(state),
-            "pmap_ids": [
-                next(iter(p)) for p in state.get("pmaps", []) if p
-            ],
-            # THE VERSION EACH MAP CARRIES, not just which maps exist.
-            #
-            # A start command pairs a map id with THAT map's version id,
-            # and pairing one map with another's version makes the robot
-            # refuse to localise -- error 224, docked, no mission.
-            #
-            # `pmap_ids` showed which maps there are and nothing about
-            # their versions, so diagnosing that meant inferring the
-            # pairing from `lastCommand` rather than reading it. It took
-            # two wrong guesses on @Thonno's two-map i7+ before the real
-            # cause surfaced.
-            #
-            # Map ids and version stamps, no credentials.
-            "pmap_versions": {
-                str(next(iter(p))): str(p[next(iter(p))])
-                for p in state.get("pmaps", [])
-                if isinstance(p, dict) and p
-            },
-            # WHAT A ROOM COMMAND WOULD CARRY NOW, per map (4.2.13) --
-            # the one resolver every sender uses, run against the same
-            # state and cloud data. Next to `pmap_versions` in the cloud
-            # section and `clean_schedule2_pmaps` below, it shows which
-            # source won.
-            "version_for_room_commands": _room_command_versions(data, state),
-            "last_command_summary": {
-                "command": state.get("lastCommand", {}).get("command"),
-                "pmap_id": state.get("lastCommand", {}).get("pmap_id"),
-                "user_pmapv_id": state.get("lastCommand", {}).get("user_pmapv_id"),
-                "initiator": state.get("lastCommand", {}).get("initiator"),
-                "region_ids": [
-                    r.get("region_id")
-                    for r in (state.get("lastCommand", {}).get("regions") or [])
-                ],
-                "params": _mode_params(state.get("lastCommand", {}).get("params")),
-                "region_params": [
-                    _mode_params(r.get("params"))
-                    for r in (state.get("lastCommand", {}).get("regions") or [])
-                    if isinstance(r, dict)
-                ],
-            },
-            # SCHEDULES WITHOUT ROOMS (4.4.2): how the app stores a
-            # whole-home run, settings only -- no days or times.
-            "clean_schedule2_whole_home": [
-                {
-                    "command": cmd.get("command"),
-                    "params": _mode_params(cmd.get("params")),
-                }
-                for entry in state.get("cleanSchedule2", [])
-                if (cmd := schedule2_command(entry)) is not None
-                and not cmd.get("regions")
-            ],
-            # cleanSchedule2 stores scheduled/recent app-initiated region cleans.
-            # Shows the exact pmap_id and user_pmapv_id the app used — useful for
-            # verifying that our resolved values match what works.
-            "clean_schedule2_pmaps": [
-                {
-                    "pmap_id": cmd.get("pmap_id"),
-                    "user_pmapv_id": cmd.get("user_pmapv_id"),
-                    "region_ids": [
-                        r.get("region_id") if isinstance(r, dict) else r
-                        for r in (cmd.get("regions") or [])
-                    ],
-                }
-                for entry in state.get("cleanSchedule2", [])
-                if (cmd := schedule2_command(entry)) is not None and cmd.get("pmap_id")
-            ],
-        },
+        "smart_map": _classic_smart_map(data, state),
 
         # Lifetime statistics (useful for maintenance sensor debugging)
         "lifetime_stats": {
@@ -2738,29 +2766,9 @@ async def _build_diagnostics(
             "fw_version": (state.get("dock") or {}).get("fwVer"),
         },
 
-        # RF0 — robot profile (confirms which profile was matched at startup)
-        "robot_profile": (
-            {
-                "name": data.robot_profile.name,
-                "battery_mah": data.robot_profile.battery_mah,
-                "battery_chemistry": data.robot_profile.battery_chemistry,
-                "battery_voltage": data.robot_profile.battery_voltage,
-                "estcap_scale_liion": data.robot_profile.estcap_scale_liion,
-                "estcap_scale_nimh": data.robot_profile.estcap_scale_nimh,
-            }
-            if data.robot_profile is not None else None
-        ),
+        "robot_profile": _classic_robot_profile(data),
 
-        # L2 — self-calibrating maintenance lifespan (v2.5.0)
-        "learned_maintenance": (
-            {
-                "learned_filter_hours": data.maintenance_store.learned_filter_hours,
-                "learned_brush_hours":  data.maintenance_store.learned_brush_hours,
-                "filter_reset_history_len": len(data.maintenance_store.filter_reset_history),
-                "brush_reset_history_len":  len(data.maintenance_store.brush_reset_history),
-            }
-            if data.maintenance_store is not None else None
-        ),
+        "learned_maintenance": _learned_maintenance(data),
 
         # 4.5.0 -- the maintenance entries, their parts and the catalogue
         "maintenance": _maintenance_report(data),
@@ -2776,8 +2784,8 @@ async def _build_diagnostics(
         "dock": state.get("dock"),
 
         # Map and zone subsystem
-        "map": map_diag,
-        "rooms": room_diag,
+        "map": _classic_map(data, config_entry, state),
+        "rooms": _classic_rooms(data, config_entry),
         # THE BATTERY BETWEEN REPORTS AND WHAT THE ESTIMATES ADD (4.9.0,
         # #286). Classic only: the battery clock is fed by Classic's
         # reports. In rc3 both went into the Prime download alone, and
@@ -2845,3 +2853,48 @@ async def _build_diagnostics(
     }
 
     return diag
+
+
+async def _build_diagnostics(
+    hass: HomeAssistant,
+    config_entry: RoombaConfigEntry,
+) -> dict[str, Any]:
+    """Return diagnostics for a config entry.
+
+    Sensitive keys (BLID, password, credentials) are redacted.
+    The output is structured for easy triage of connectivity, map, and zone issues.
+    """
+    # Lazy import avoids circular dependency: diagnostics.py is imported by HA's
+    # platform loader while __init__.py is still initialising.  By the time this
+    # function is actually called, __init__.py is fully loaded.
+
+    # AN ENTRY THAT FAILED SETUP HAS NO runtime_data (#265): the download
+    # raised AttributeError exactly when it was wanted. What the entry
+    # itself holds still helps; the sweep below redacts it like the rest.
+    data = loaded_data(config_entry)
+    if data is None:
+        return {
+            "setup": "not set up",
+            "state": str(getattr(config_entry, "state", "")),
+            "reason": getattr(config_entry, "reason", None),
+            "entry": {
+                "version": config_entry.version,
+                "minor_version": config_entry.minor_version,
+                "data": async_redact_data(dict(config_entry.data), _CLOUD_REDACT),
+                "options": async_redact_data(dict(config_entry.options), _CLOUD_REDACT),
+            },
+        }
+
+    # REAL CRASH FOUND AND FIXED (architecture review, not a field
+    # report): this whole function unconditionally accessed
+    # data.roomba's own attributes (connected, current_state,
+    # etc.) further below -- data.roomba is None for every CLOUD_ONLY
+    # (V4/Prime) entry, so calling HA's own "Download diagnostics"
+    # button (Settings -> Devices -> a Prime robot) would have raised
+    # AttributeError immediately, every single time, for every real
+    # Prime user. Returns a separate, genuinely Prime-relevant
+    # diagnostics dict instead of reaching any of the Classic-only
+    # code below.
+    if data.connection_type is ConnectionType.CLOUD_ONLY:
+        return await _prime_diagnostics(hass, config_entry, data)
+    return await _classic_diagnostics(hass, config_entry, data)
