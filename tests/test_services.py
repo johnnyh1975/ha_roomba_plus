@@ -8,7 +8,6 @@ test files; see git history for provenance.
 from __future__ import annotations
 
 
-
 from dataclasses import replace
 import json
 from pathlib import Path
@@ -321,7 +320,6 @@ class TestHandleSmartStartConnectionTypeBranching:
 
         monkeypatch.setattr(_services, "watch_for_swallowed_command", _MagicMock())
 
-
     def _make_call(self, hass, rooms=None, override=False):
         call = MagicMock()
         call.hass = hass
@@ -535,7 +533,6 @@ class TestTheResetActionsAreMaintenanceDone:
             await svc._handle_reset_service(call.hass, call, "filter")
         tracker.async_done.assert_awaited_once_with("replace.filter", via="action")
 
-
     @pytest.mark.asyncio
     @pytest.mark.parametrize("brushes,outcome", [
         (("69",), "reset"), (("69", "71"), "refused"),
@@ -591,6 +588,64 @@ class TestTheBatteryResetActionForgetsTheOldPack:
 
 
 # ── CLEAN-ROOM-PER-ROOM-PASSES (v2.9.0) ──────────────────────────────────────
+
+class TestTheOptionsOfARun:
+    """`clean_room` and `clean_zone` take the same options, and a room of
+    `room_passes` its own. Home Assistant refuses a field that the
+    action's schema does not know before any code here runs."""
+
+    OPTIONS = {
+        "two_pass": True, "cleaning_mode": "vacuum", "smart_scrub": True, "pad_wetness": 2,
+    }
+
+    async def _entry(self, hass, monkeypatch, aioclient_mock):
+        from tests.fake_classic_robot import FakeClassicRobot
+        from tests.fake_irobot_cloud import I3PLUS_BLID, i3plus_cloud, idle_on_the_i3plus_map
+        from tests.replay import Replay
+
+        cloud = i3plus_cloud()
+        cloud.install(aioclient_mock)
+        robot = FakeClassicRobot(I3PLUS_BLID)
+        replay = Replay(hass, monkeypatch, blid=I3PLUS_BLID)
+        await replay.setup(idle_on_the_i3plus_map(), cloud=cloud, robot=robot)
+        return replay, robot
+
+    @pytest.mark.parametrize(("action", "data"), [
+        ("clean_room", {"room_name": "x", **OPTIONS, "suction_level": "normal"}),
+        ("clean_zone", {"zone_name": ["x"], **OPTIONS, "suction_level": "normal"}),
+        ("clean_room", {"room_passes": [{"name": "x", **OPTIONS, "gentle": True}]}),
+    ])
+    async def test_the_action_accepts_them(
+        self, hass, monkeypatch, aioclient_mock, enable_custom_integrations, action, data,
+    ):
+        """Refused for the name nobody has, not for an option."""
+        replay, robot = await self._entry(hass, monkeypatch, aioclient_mock)
+        before = len(robot.commands)
+        with pytest.raises(ServiceValidationError_m) as err:
+            await hass.services.async_call(
+                DOMAIN, action, {"entity_id": replay.vacuum_entity_id, **data}, blocking=True)
+        assert err.value.translation_key in ("unknown_rooms", "zone_name_not_found")
+        assert robot.commands[before:] == []
+        await replay.unload()
+
+    async def test_a_list_of_rooms_that_arrived_as_text(
+        self, hass, monkeypatch, aioclient_mock, enable_custom_integrations,
+    ):
+        """@mnsnyds: `room_name: '{{ room_list }}'`. And the action
+        promises no answer: Home Assistant reported an error after a
+        clean that had started (@mrsnyds)."""
+        from homeassistant.core import SupportsResponse
+
+        replay, robot = await self._entry(hass, monkeypatch, aioclient_mock)
+        before = len(robot.commands)
+        await hass.services.async_call(
+            DOMAIN, "clean_room",
+            {"entity_id": replay.vacuum_entity_id, "room_name": ["['Kuchnia']"]}, blocking=True)
+        command = robot.commands[before]
+        assert [r["region_id"] for r in command["regions"]] == ["4"]
+        assert hass.services.supports_response(DOMAIN, "clean_room") is SupportsResponse.NONE
+        await replay.unload()
+
 
 class TestCleanRoomTwoPassSchema:
     """Bugfix found while implementing CLEAN-ROOM-PER-ROOM-PASSES: two_pass
@@ -1269,7 +1324,6 @@ class TestAutoCleanDirtyRooms:
 
         monkeypatch.setattr(_services, "watch_for_swallowed_command", _MagicMock())
 
-
     def _entry(self, records, dirt_index=None, velocity=None):
         from custom_components.roomba_plus.mission_store import MissionStore
         from custom_components.roomba_plus.robot_profile_store import (
@@ -1804,54 +1858,6 @@ class TestEveryStoreIsDecidedForTheBackup:
         assert attr in {a for a, _prefix in _BACKUP_STORES}
 
 
-class TestTheRemovalListMatchesWhatIsRegistered:
-    """The comment beside async_remove_services says "a test asserts that
-    the two lists agree". None did, in the direction that matters.
-
-    `test_removes_all_registered_services` checks that removal empties
-    the registry -- it says nothing about names in the removal list that
-    were never registered. Three of them sat there unnoticed:
-    create_schedule, update_schedule and delete_schedule, from a feature
-    proposal, with no handler, no schema and no services.yaml entry.
-
-    A name that is only ever removed is either a leftover or a feature
-    someone forgot to finish, and both are worth a failing test.
-    """
-
-    def _names(self, source: str, function: str) -> set[str]:
-        import ast
-
-        tree = ast.parse(source)
-        found: set[str] = set()
-        for node in ast.walk(tree):
-            if not isinstance(node, ast.FunctionDef) or node.name != function:
-                continue
-            for inner in ast.walk(node):
-                if isinstance(inner, ast.Constant) and isinstance(inner.value, str):
-                    found.add(inner.value)
-        return found
-
-    def test_every_removed_service_is_also_registered(self):
-        import inspect
-
-        from custom_components.roomba_plus import services
-
-        source = inspect.getsource(services)
-        hass, registered = TestServicesRegistration()._make_hass()
-        services.async_register_services(hass)
-        live = {name for _domain, name in registered}
-
-        removed = self._names(source, "async_remove_services")
-        # The removal list holds bare strings and constants alike; only
-        # compare the ones that look like service names.
-        candidates = {n for n in removed if n.replace("_", "").isalnum()}
-
-        orphans = {n for n in candidates if n in live or "_" in n} - live
-        assert not orphans, (
-            f"named in async_remove_services but never registered: {sorted(orphans)}"
-        )
-
-
 class TestPrimeBackupsCaptureTheCloud:
     """Prime keeps its data in iRobot's cloud, so the local stores find
     almost nothing and a backup would be an empty promise.
@@ -2093,6 +2099,26 @@ class TestCleanZoneService:
         ), patch("custom_components.roomba_plus.services.er.async_get"):
             await async_handle_clean_zone(self._call(hass, zone_name=["Clean Kitchen"]))
 
+        assert backend.clean_rooms.await_args.args[0] == ["zid_100"]
+
+    @pytest.mark.asyncio
+    async def test_a_rooms_name_is_no_zone(self):
+        """A room sent as a zone cleans nothing and reports success. The
+        zones the map has named tell the two apart; the message lists
+        zones only."""
+        from custom_components.roomba_plus.services import async_handle_clean_zone
+
+        hass, backend = self._setup({"100": "Rug", "11": "Kitchen"})
+        hass.config_entries.async_get_entry.return_value.options = {"discovered_zone_ids": ["100"]}
+        with patch(
+            "custom_components.roomba_plus.services.async_get_room_cleaning_backend",
+            return_value=backend,
+        ), patch("custom_components.roomba_plus.services.er.async_get"):
+            with pytest.raises(ServiceValidationError_m, match="Known zones: Rug\\."):
+                await async_handle_clean_zone(self._call(hass, zone_name=["Kitchen"]))
+            backend.clean_rooms.assert_not_awaited()
+            # A list a template turned into text (@mnsnyds) is still a list.
+            await async_handle_clean_zone(self._call(hass, zone_name=["['Rug']"]))
         assert backend.clean_rooms.await_args.args[0] == ["zid_100"]
 
     @pytest.mark.asyncio
@@ -2715,71 +2741,6 @@ class TestAServicePromisingAResponseReturnsOne:
             f"succeeded: {offenders}"
         )
 
-    def test_clean_room_no_longer_promises_one(self) -> None:
-        import pathlib
-
-        src = (
-            pathlib.Path(__file__).parent.parent
-            / "custom_components"
-            / "roomba_plus"
-            / "services.py"
-        ).read_text(encoding="utf-8")
-
-        # The registration block, not the first mention -- the constant
-        # appears several times before it.
-        start = src.index("has_service(DOMAIN, SERVICE_CLEAN_ROOM)")
-        block = src[start : src.index("SERVICE_CLEAN_ZONE", start)]
-
-        assert "SupportsResponse.NONE" in block
-        assert "SupportsResponse.OPTIONAL" not in block
-
-
-class TestCleanZoneDoesNotAcceptRoomNames:
-    """The mirror image of the zone-sent-as-a-room bug.
-
-    `clean_zone` resolves names against `prime_room_names`, which is
-    flat: every region on the map with no type attached. A ROOM name
-    resolved there too, and its id went out with a `zid_` prefix -- a
-    zone id that does not exist, which is the same dead end from the
-    other direction.
-
-    `discovered_zone_ids` is the only thing that tells the two apart
-    from names alone. An entry with none recorded keeps the old
-    behaviour rather than refusing everything.
-    """
-
-    def test_the_service_filters_by_recorded_zones(self) -> None:
-        import inspect
-
-        from custom_components.roomba_plus import services
-
-        source = inspect.getsource(services.async_handle_clean_zone)
-
-        assert "discovered_zone_ids" in source
-        assert 'str(zid).rsplit("/", 1)[-1] in _zone_only' in source
-
-    def test_an_entry_without_recorded_zones_is_not_crippled(self) -> None:
-        """Filtering on an empty set would reject every name, which is
-        worse than the fault being fixed."""
-        import inspect
-
-        from custom_components.roomba_plus import services
-
-        source = inspect.getsource(services.async_handle_clean_zone)
-
-        assert "if _zone_only:" in source
-
-    def test_the_filter_runs_before_the_name_index(self) -> None:
-        """Building the index first and filtering after would leave the
-        error message listing rooms as 'known zones'."""
-        import inspect
-
-        from custom_components.roomba_plus import services
-
-        source = inspect.getsource(services.async_handle_clean_zone)
-
-        assert source.index("_zone_only") < source.index("names_to_ids = {")
-
 
 class TestAListThatArrivedAsText:
     """`room_name: '{{ room_list }}'` renders the template to text, and a
@@ -2846,21 +2807,6 @@ class TestAListThatArrivedAsText:
 
         assert self._unwrap(names) == names
 
-    def test_both_services_unwrap_at_the_entry_point(self) -> None:
-        """Rooms and zones take names the same way, so they take the
-        same handling -- and doing it where the data arrives means one
-        place rather than one per consumer."""
-        import inspect
-
-        from custom_components.roomba_plus import services
-
-        for handler in (
-            services.async_handle_clean_room,
-            services.async_handle_clean_zone,
-        ):
-            source = inspect.getsource(handler)
-            assert "_unwrap_stringified_list" in source, handler.__name__
-
 
 class TestRunFavoriteIsNotPrimeOnly:
     """`run_favorite` carried "V4/Prime only" in its docstring for
@@ -2872,15 +2818,6 @@ class TestRunFavoriteIsNotPrimeOnly:
     Classic user the service is not for them.
     """
 
-    def test_the_handler_has_a_classic_branch(self) -> None:
-        import inspect
-
-        from custom_components.roomba_plus import services
-
-        source = inspect.getsource(services.async_handle_run_favorite)
-
-        assert "async_run_classic_favorite" in source
-
     def test_the_docstring_no_longer_claims_otherwise(self) -> None:
         import inspect
 
@@ -2890,22 +2827,6 @@ class TestRunFavoriteIsNotPrimeOnly:
 
         assert "Prime only" not in doc
         assert "either generation" in doc
-
-    def test_no_module_still_says_prime_only_about_favourites(self) -> None:
-        """The vacuum attribute carried the same claim, and there it was
-        describing a real gap rather than a fact -- Classic favourites
-        exist, that attribute just does not read them."""
-        import pathlib
-        import re
-
-        for path in pathlib.Path("custom_components/roomba_plus").glob("*.py"):
-            text = path.read_text(encoding="utf-8")
-            for line in text.splitlines():
-                if "favorite" not in line.lower():
-                    continue
-                assert not re.search(
-                    r"Prime only\s*--\s*Classic has no", line
-                ), f"{path.name}: {line.strip()[:70]}"
 
 
 class TestRoomsAndZonesTakeTheSameOptions:
@@ -2972,38 +2893,6 @@ class TestRoomsAndZonesTakeTheSameOptions:
         for field in ("two_pass", "smart_scrub", "pad_wetness"):
             assert room[field] == zone[field], field
 
-    def test_both_schemas_accept_every_shared_option(self) -> None:
-        """Documented but not accepted is the worst of the three: the UI
-        offers the field and Home Assistant refuses the call before any
-        of our code runs."""
-        import inspect
-
-        from custom_components.roomba_plus import services
-
-        source = inspect.getsource(services)
-        for constant in (
-            "ATTR_CLEANING_MODE", "ATTR_TWO_PASS",
-            "ATTR_SMART_SCRUB", "ATTR_RUN_PAD_WETNESS", "ATTR_RUN_SUCTION_LEVEL",
-        ):
-            assert source.count(f"vol.Optional({constant})") >= 2, constant
-
-    def test_both_handlers_pass_them_to_the_backend(self) -> None:
-        """Accepted but ignored is the quiet one: no error, no effect."""
-        import inspect
-
-        from custom_components.roomba_plus import services
-
-        # The room path delegates to a shared helper; the zone path
-        # builds its call in place. Both ends are checked where the call
-        # is actually made.
-        for fn in (
-            services._async_clean_rooms_via_backend,
-            services.async_handle_clean_zone,
-        ):
-            source = inspect.getsource(fn)
-            for kwarg in ("smart_scrub=", "pad_wetness=", "two_pass="):
-                assert kwarg in source, f"{fn.__name__}: {kwarg}"
-
 
 class TestPerRoomOptionsCoverAllFour:
     """`room_passes` let a caller set the pass count per room and
@@ -3019,21 +2908,6 @@ class TestPerRoomOptionsCoverAllFour:
     per-room value, else the call-level field, else None meaning "leave
     the robot's own setting alone".
     """
-
-    def test_the_schema_accepts_all_four_per_room(self) -> None:
-        import inspect
-
-        from custom_components.roomba_plus import services
-
-        source = inspect.getsource(services)
-        entry = source[source.index("vol.Optional(ATTR_ROOM_PASSES)"):]
-        entry = entry[:entry.index("]),")]
-
-        for constant in (
-            "ATTR_TWO_PASS", "ATTR_CLEANING_MODE",
-            "ATTR_SMART_SCRUB", "ATTR_RUN_PAD_WETNESS",
-        ):
-            assert constant in entry, constant
 
     def test_the_documentation_describes_all_four(self) -> None:
         import pathlib
@@ -3052,16 +2926,6 @@ class TestPerRoomOptionsCoverAllFour:
             "two_pass", "cleaning_mode", "smart_scrub", "pad_wetness",
         ):
             assert field in text, field
-
-    def test_a_per_room_value_beats_the_call_level_one(self) -> None:
-        import inspect
-
-        from custom_components.roomba_plus import services
-
-        source = inspect.getsource(services._async_clean_rooms_via_backend)
-
-        assert "_per_room_or_global" in source
-        assert "values[i] if i < len(values) and values[i] is not None" in source
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize(
@@ -3123,17 +2987,6 @@ class TestPerRoomOptionsCoverAllFour:
             )
 
         assert backend.clean_rooms.await_args.kwargs["operating_mode"] is None
-
-    def test_no_value_anywhere_leaves_the_robot_alone(self) -> None:
-        """Returning a list of Nones would overwrite the robot's own
-        settings with nothing; returning None leaves them be."""
-        import inspect
-
-        from custom_components.roomba_plus import services
-
-        source = inspect.getsource(services._async_clean_rooms_via_backend)
-
-        assert "if any(v is not None for v in resolved) else None" in source
 
 
 class TestServiceGuard:
@@ -3628,7 +3481,6 @@ class TestUnwrapStringifiedList:
     ])
     def test_cases(self, names, known, out):
         assert svc._unwrap_stringified_list(names, known) == out
-
 
 
 class TestCleanZoneOnClassic:

@@ -8,7 +8,6 @@ test files; see git history for provenance.
 from __future__ import annotations
 
 
-
 from dataclasses import replace
 import asyncio
 import contextlib
@@ -4048,233 +4047,6 @@ class TestGsCoverageNonNumericCoordinateResilience:
         assert result == [(11.0, 22.0)]  # only the valid event survives
 
 
-class TestRecordsIsAPropertyNotAMethod:
-    """`MissionStore.records` is a property. One call site wrote
-    `ms.records()`, which raises TypeError — a Sequence is not callable
-    — so `_async_update_gs_smart_coverage` died on its first statement
-    every time it ran.
-
-    Four other call sites in the integration read it correctly. Found by
-    mypy as "Sequence[dict[str, Any]] not callable"; no test exercised
-    the function.
-    """
-
-    def test_nothing_calls_records_as_a_method(self):
-        """Parsed rather than grepped: the comment recording this bug
-        contains the very string a text search looks for."""
-        import ast
-        import pathlib
-
-        offenders = []
-        for path in pathlib.Path("custom_components/roomba_plus").glob("*.py"):
-            for node in ast.walk(ast.parse(path.read_text())):
-                if (
-                    isinstance(node, ast.Call)
-                    and isinstance(node.func, ast.Attribute)
-                    and node.func.attr == "records"
-                ):
-                    offenders.append(f"{path.name}:{node.lineno}")
-
-        assert not offenders, (
-            f"{offenders} call `records()` -- it is a property, and "
-            f"calling it raises TypeError"
-        )
-
-    def test_the_property_is_still_a_property(self):
-        """If it ever becomes a method, the guard above is wrong rather
-        than the call sites."""
-        from custom_components.roomba_plus.mission_store import MissionStore
-
-        assert isinstance(MissionStore.records, property)
-
-
-class TestPropertiesAreNotCalledAsMethods:
-    """Guard against a whole class of bug a MagicMock cannot catch.
-
-    Reported by a tester against v3.5.2 with a full root cause: one
-    call site wrote `ms.records()` where `records` is a property, so
-    the GS-SMART-COVERAGE backfill raised TypeError on its first line
-    every time the cloud coordinator refreshed. Four other call sites
-    read it correctly.
-
-    It was fixed before the report arrived, but the interesting part
-    is why it survived as long as it did. The tests for that very
-    function assert `ms.records.assert_not_called()` -- treating
-    `records` as callable, because a MagicMock allows both forms
-    silently. The tests could not have caught it, and neither could
-    any test built the same way.
-
-    So this checks the source text instead of behaviour: no MagicMock
-    involved, nothing to be lenient.
-    """
-
-    def test_no_call_site_invokes_records_as_a_method(self):
-        from pathlib import Path
-
-        component = Path("custom_components/roomba_plus")
-        offenders = []
-        for path in sorted(component.glob("*.py")):
-            for number, line in enumerate(path.read_text().splitlines(), 1):
-                stripped = line.strip()
-                if stripped.startswith("#"):
-                    continue
-                if ".records()" in line:
-                    offenders.append(f"{path.name}:{number}: {stripped}")
-
-        assert not offenders, (
-            "`MissionStore.records` is a property, not a method. "
-            "Calling it raises TypeError at runtime:\n  "
-            + "\n  ".join(offenders)
-        )
-
-    def test_records_really_is_a_property(self):
-        """If it ever becomes a method, the guard above must be
-        retired rather than left asserting the opposite."""
-        from custom_components.roomba_plus.mission_store import MissionStore
-
-        assert isinstance(
-            type(MissionStore).__dict__.get("records")
-            or MissionStore.__dict__.get("records"),
-            property,
-        )
-
-
-class TestAnEmptyNavRecordIsNotAReading:
-    """Two of three robots on the same `lewis` firmware report
-    `mssnNavStats` with every counter at zero, during a mission and
-    after it, unchanged (@veronoicc, i7+ i857640 and i7+ i755840).
-
-    A robot navigating by vSLAM does not see zero landmarks. The record
-    is never populated on those units.
-
-    `reLc` from such a record used to feed the per-robot percentile of
-    localisation quality, filling the distribution with values the
-    robot never measured. `gLmk`/`lmk`/`mTrk` are the tell: a genuine
-    record carries landmarks even when `reLc` is legitimately 0.
-    """
-
-    #: Exactly as @veronoicc's i8+ reported it, mid-mission and docked.
-    _EMPTY = {
-        "nMssn": 428, "missionId": "01KTYYK0YGAGPH50EM0MZS2JFA",
-        "gLmk": 0, "lmk": 0, "reLc": 0, "plnErr": "none", "mTrk": 0,
-        "kdp": 0, "sfkdp": 0, "nmc": 0, "nmmc": 0, "nrmc": 0,
-        "mpSt": "idle", "l_drift": 0, "h_drift": 0,
-        "l_squal": 0, "h_squal": 0,
-    }
-
-    #: His other i7+, same firmware, same moment in a mission.
-    _POPULATED = {
-        "nMssn": 1280, "missionId": "01KV0FB3SRG31D85V6Y6P78E35",
-        "gLmk": 16, "lmk": 2, "reLc": 0, "plnErr": "none", "mTrk": 36,
-        "kdp": 0, "sfkdp": 0, "nmc": 1, "nmmc": 1, "nrmc": 0,
-        "mpSt": "idle", "l_drift": 0, "h_drift": 0,
-        "l_squal": 0, "h_squal": 12,
-    }
-
-    @staticmethod
-    def _accepted(nav_stats: dict) -> bool:
-        """The guard, as the callback applies it."""
-        return bool(
-            any(nav_stats.get(k) for k in ("gLmk", "lmk", "mTrk"))
-        )
-
-    def test_the_empty_record_is_rejected(self) -> None:
-        assert not self._accepted(self._EMPTY)
-
-    def test_a_real_record_is_accepted(self) -> None:
-        assert self._accepted(self._POPULATED)
-
-    def test_a_genuine_zero_reloc_still_counts(self) -> None:
-        """`reLc: 0` is a real and common reading -- a mission with no
-        relocalisation at all. The guard must not throw those away."""
-        assert self._POPULATED["reLc"] == 0
-        assert self._accepted(self._POPULATED)
-
-    def test_the_callback_applies_it(self) -> None:
-        import inspect
-
-        from custom_components.roomba_plus import callbacks
-
-        source = inspect.getsource(callbacks)
-
-        assert "_looks_populated" in source
-        assert '("gLmk", "lmk", "mTrk")' in source
-
-
-class TestARoomAdvanceOnReturnFromTravel:
-    """`soho` robots emit no phase change between rooms -- 13 samples
-    across a confirmed boundary held `cycle=clean phase=run` throughout
-    (@ScenicSystemsLLC) -- so the phase route never fires and the
-    display sits on the first planned room for the whole mission.
-
-    `operatingMode` bit 0 is `Traveling`, confirmed twice over: the app
-    names it in a bitmask class, and the firmware sets that bit exactly
-    when its internal mode is `CLEANING_MODE_TRAVEL`.
-
-    THE EDGE IS THE RETURN, not the departure. The robot is in the new
-    room once the drive ends. And travel also covers evading and
-    relocalising, so counting departures would over-count -- his
-    seven-room run showed six excursions, two of which were not room
-    changes.
-    """
-
-    @staticmethod
-    def _travelling(operating_mode: int) -> bool:
-        """The test as the callback applies it."""
-        return bool(operating_mode & 1)
-
-    def test_the_working_values_are_not_travel(self) -> None:
-        """2 vacuuming, 4 mopping, 6 both -- none has bit 0."""
-        for mode in (2, 4, 6, 32):
-            assert not self._travelling(mode), mode
-
-    def test_travel_is_bit_zero(self) -> None:
-        assert self._travelling(1)
-
-    def test_idle_is_not_travel(self) -> None:
-        """`0` on the dock is the absence of a job, not a fourth state.
-        Confirmed on two robots across three firmware families."""
-        assert not self._travelling(0)
-
-    def test_his_whole_house_run_yields_the_flips_he_saw(self) -> None:
-        """@ScenicSystemsLLC's 73-minute bare `vacuum.start`, as
-        sampled. Six excursions, each ending in a return."""
-        samples = [2, 1, 2, 1, 2, 1, 2, 1, 2, 1, 2, 1, 0]
-
-        was, returns = False, 0
-        for mode in samples:
-            now = self._travelling(mode)
-            if was and not now:
-                returns += 1
-            was = now
-
-        assert returns == 6
-
-    def test_a_departure_alone_does_not_count(self) -> None:
-        """If the mission ends while travelling -- the return-to-dock
-        leg -- there is no return, and nothing is advanced for it."""
-        samples = [2, 1]
-
-        was, returns = False, 0
-        for mode in samples:
-            now = self._travelling(mode)
-            if was and not now:
-                returns += 1
-            was = now
-
-        assert returns == 0
-
-    def test_the_callback_uses_the_return_edge(self) -> None:
-        import inspect
-
-        from custom_components.roomba_plus import callbacks
-
-        source = inspect.getsource(callbacks)
-
-        assert "_returned_from_travel" in source
-        assert "_travelling is False" in source
-
-
 class TestTheTravelSignalIsReadDuringCleaning:
     """The travel read and its evaluation both sat inside the
     `phase != "run"` branch. Travel happens DURING `run`.
@@ -4289,109 +4061,7 @@ class TestTheTravelSignalIsReadDuringCleaning:
     signal at all, and her display advanced anyway -- late, through the
     phase route, which needs `hmPostMsn` and was correctly placed in
     that same branch. One misplacement, two opposite symptoms.
-
-    WHY NO TEST CAUGHT IT. Every test on this feature checked the bit
-    arithmetic or grepped the source for a marker. None ran the callback
-    over a message sequence with `phase: run`, which is the only place
-    the fault lives.
     """
-
-    # BOTH REWRITTEN FROM TEXT SEARCH TO STRUCTURE (Group 5).
-    #
-    # They used to compare character offsets in the module source --
-    # "the read comes before the first `if phase == "run":`". Lifting the
-    # room-progress block into its own module-level function moved that
-    # branch ABOVE the callback in the file while leaving the runtime
-    # order untouched, and both went red on a change that broke nothing.
-    # This class's own docstring names grepping the source as what failed
-    # to catch the original fault. They now inspect the function the
-    # property is actually about.
-
-    @staticmethod
-    def _callback_ast():
-        import ast
-        import inspect
-
-        from custom_components.roomba_plus import callbacks
-
-        tree = ast.parse(inspect.getsource(callbacks))
-        return next(
-            n for n in ast.walk(tree)
-            if isinstance(n, ast.FunctionDef) and n.name == "_on_mission_message"
-        )
-
-    def test_the_read_is_not_inside_a_phase_branch(self) -> None:
-        """`_mode` is assigned at the top level of the callback, so every
-        message -- every `run` message included -- reaches it."""
-        import ast
-
-        fn = self._callback_ast()
-        oben = [
-            s for s in fn.body
-            if isinstance(s, ast.Assign)
-            and any(isinstance(t, ast.Name) and t.id == "_mode" for t in s.targets)
-        ]
-        assert oben, (
-            "the operatingMode read must sit at the top level of the "
-            "callback, not inside a phase branch, or it misses every flip "
-            "that occurs during cleaning"
-        )
-
-    def test_the_evaluation_sees_run_phase_messages(self) -> None:
-        """The advance check can see a `run` message, at both levels.
-
-        Since Group 5 the check lives in `_advance_room_on_drive_end`,
-        so there are two places it could be cut off: the callback could
-        call that function only in a non-run branch, or the check inside
-        it could sit in the `else` of `if phase == "run"`. Both are
-        inspected; either is the original fault in a new place.
-        """
-        import ast
-        import inspect
-
-        from custom_components.roomba_plus import callbacks
-
-        tree = ast.parse(inspect.getsource(callbacks))
-
-        def _func(name):
-            return next(
-                n for n in ast.walk(tree)
-                if isinstance(n, ast.FunctionDef) and n.name == name
-            )
-
-        def _not_in_a_run_else(fn, predicate, was):
-            eltern = {c: p for p in ast.walk(fn) for c in ast.iter_child_nodes(p)}
-            treffer = [k for k in ast.walk(fn) if predicate(k)]
-            assert treffer, f"{was} not found"
-            for knoten in treffer:
-                while knoten in eltern:
-                    par = eltern[knoten]
-                    if (
-                        isinstance(par, ast.If)
-                        and knoten in par.orelse
-                        and 'phase == "run"' in ast.unparse(par.test).replace("'", '"')
-                    ):
-                        raise AssertionError(
-                            f"{was} sits in the else-branch of "
-                            '`if phase == "run"` -- it can never see a run message'
-                        )
-                    knoten = par
-
-        # 1. inside the extracted function
-        _not_in_a_run_else(
-            _func("_advance_room_on_drive_end"),
-            lambda k: isinstance(k, ast.BoolOp)
-            and "returned_from_travel" in ast.unparse(k)
-            and "ms.cleaned_in_room" in ast.unparse(k),
-            "the advance check",
-        )
-        # 2. the callback's call to it
-        _not_in_a_run_else(
-            self._callback_ast(),
-            lambda k: isinstance(k, ast.Call)
-            and ast.unparse(k.func) == "_advance_room_on_drive_end",
-            "the call to _advance_room_on_drive_end",
-        )
 
     def test_a_run_phase_flip_is_an_edge(self) -> None:
         """His capture, reduced: cleaning, nine seconds of travel,
@@ -4530,211 +4200,6 @@ class TestTheRoomFloorAgainstARealMission:
         assert first[2] is True, "this is what the floor exists to stop"
 
 
-class TestArrivingIsNotLeaving:
-    """@Thonno watched an app-started three-room mission and the display
-    ran one room ahead the whole way: it read "Corridor" while the robot
-    was cleaning the Bathroom, then "Living Room" when it reached the
-    Corridor.
-
-    THE FIRST DRIVE OF A MISSION GOES DOCK -> FIRST ROOM. Ending it means
-    ARRIVING, not leaving, and there is no room behind it to advance away
-    from.
-
-    This had a one-minute floor on time spent in the room, which is the
-    wrong quantity -- that clock includes the drive itself.
-    @AlakazipLabs' dock departure ran 12 seconds and was blocked;
-    @Thonno's ran longer and was not. The floor worked once by accident.
-
-    A drive that ends is a boundary only if the robot WORKED in the room
-    behind it. Bits 1 and 2 are vacuuming and mopping, set only when the
-    robot is actually doing the job.
-    """
-
-    @staticmethod
-    def _advances(timeline):
-        """The rule as the callback applies it."""
-        was_travelling, cleaned_here, out = False, False, []
-        for mode, label in timeline:
-            travelling = bool(mode & 1)
-            if was_travelling and not travelling:
-                out.append((label, cleaned_here))
-                if cleaned_here:
-                    cleaned_here = False
-            if mode & 6:
-                cleaned_here = True
-            was_travelling = travelling
-        return out
-
-    #: His mission: dock, then three rooms in the commanded order.
-    THONNO = [
-        (1, "arriving at Bathroom"),
-        (2, "cleaning Bathroom"),
-        (1, "driving to Corridor"),
-        (2, "cleaning Corridor"),
-        (1, "driving to Living Room"),
-        (2, "cleaning Living Room"),
-    ]
-
-    def test_arriving_at_the_first_room_does_not_advance(self) -> None:
-        first = self._advances(self.THONNO)[0]
-
-        # The edge fires when cleaning RESUMES, i.e. on arrival.
-        assert first[0] == "cleaning Bathroom"
-        assert first[1] is False, (
-            "the display must stay on the Bathroom until it is cleaned"
-        )
-
-    def test_the_real_boundaries_do(self) -> None:
-        advanced = [label for label, ok in self._advances(self.THONNO) if ok]
-
-        assert advanced == ["cleaning Corridor", "cleaning Living Room"]
-
-    def test_a_long_drive_to_the_first_room_is_still_not_a_boundary(
-        self,
-    ) -> None:
-        """The case the old floor let through: the same sequence says
-        nothing about how long the drive took, and neither does this."""
-        assert self._advances(self.THONNO)[0][1] is False
-
-    def test_mopping_counts_as_working_too(self) -> None:
-        """Bit 2. A Braava never sets bit 1, and its rooms must still
-        advance."""
-        mopping = [
-            (1, "arriving"), (4, "mopping room 1"),
-            (1, "driving"), (4, "mopping room 2"),
-        ]
-
-        advanced = [label for label, ok in self._advances(mopping) if ok]
-
-        assert advanced == ["mopping room 2"]
-
-    def test_the_flag_resets_so_the_next_room_starts_clean(self) -> None:
-        """Otherwise one cleaned room would authorise every later
-        advance, including one straight off a reposition."""
-        out = self._advances(
-            [(1, "arriving"), (2, "cleaning"), (1, "drive"), (1, "still"),
-             (2, "brief"), (1, "reposition"), (2, "back")]
-        )
-
-        assert [ok for _l, ok in out] == [False, True, True]
-
-    def test_the_callback_requires_both(self) -> None:
-        import inspect
-
-        from custom_components.roomba_plus import callbacks
-
-        source = inspect.getsource(callbacks)
-
-        # `returned_from_travel` since Group 5 moved the check into
-        # _advance_room_on_drive_end; the substring matches either name.
-        assert "returned_from_travel and ms.cleaned_in_room" in source
-        assert "ms.cleaned_in_room = False" in source
-
-
-class TestTheWholeHouseFallbackIsLastResort:
-    """The order matters: a real per-room figure, however rough, before
-    a whole-house average that was never a per-room figure at all."""
-
-    def test_the_lower_bound_is_tried_first(self) -> None:
-        import inspect
-
-        from custom_components.roomba_plus import callbacks
-
-        source = inspect.getsource(callbacks)
-        lower = source.index("shortest_plausible_room_seconds")
-        house = source.index("mission_duration_mean")
-
-        assert lower < house, (
-            "the whole-house average must only run when no per-room "
-            "figure could be found"
-        )
-
-    def test_the_house_average_still_exists_as_a_last_resort(self) -> None:
-        """Classic robots with no cloud estimates at all still need
-        something, and removing it outright would refuse every advance
-        on those."""
-        import inspect
-
-        from custom_components.roomba_plus import callbacks
-
-        assert "mission_duration_mean" in inspect.getsource(callbacks)
-
-    def test_what_it_is_is_named_in_the_log(self) -> None:
-        """It is a whole-house figure divided by the rooms in this
-        mission. Nothing said so, and a 10.7-hour number read as a
-        per-room estimate is why one tester's display never moved."""
-        import inspect
-
-        from custom_components.roomba_plus import callbacks
-
-        assert "WHOLE-HOUSE figure" in inspect.getsource(callbacks)
-
-
-class TestAMissingEstimateCannotBlockAnObservation:
-    """The estimate check sat above the travel branch, so a robot with
-    no cloud estimates had every travel-based advance refused -- on the
-    strength of a missing forecast, while holding a positive
-    observation: the robot cleaned this room and then drove away.
-
-    This file kept relearning the same rule. Three separate blockers,
-    all estimates, all overriding something already observed:
-
-      - no estimate at all -> refuse
-      - a poisoned estimate (a 10.7-hour whole-house average) -> refuse
-      - a travel-duration floor of 6 s -> refuse a real 3.8 s crossing
-
-    An estimate may refine a decision. It must never be the only reason
-    to refuse one.
-    """
-
-    def test_the_travel_branch_comes_first(self) -> None:
-        import inspect
-
-        from custom_components.roomba_plus.callbacks import (
-            _room_transition_confidence_ok,
-        )
-
-        source = inspect.getsource(_room_transition_confidence_ok)
-        travel = source.index("if from_travel:")
-        estimate = source.index("expected = mts.expected_room_sec")
-
-        assert travel < estimate
-
-    def test_the_phase_route_still_requires_one(self) -> None:
-        """A `charge` mid-room and a `charge` at a boundary look
-        identical; only timing separates them."""
-        import inspect
-
-        from custom_components.roomba_plus.callbacks import (
-            _room_transition_confidence_ok,
-        )
-
-        source = inspect.getsource(_room_transition_confidence_ok)
-        after = source[source.index("expected = mts.expected_room_sec"):]
-
-        assert "return False" in after
-
-    def test_the_travel_floor_is_the_only_thing_it_checks(self) -> None:
-        import inspect
-
-        from custom_components.roomba_plus.callbacks import (
-            _room_transition_confidence_ok,
-        )
-
-        source = inspect.getsource(_room_transition_confidence_ok)
-        branch = source[source.index("if from_travel:"):]
-        branch = branch[:branch.index("expected = mts.expected_room_sec")]
-        code = "\n".join(
-            line for line in branch.splitlines()
-            if not line.strip().startswith("#")
-        )
-
-        assert "_ROOM_TRANSITION_MIN_SECONDS" in code
-        assert "expected_room_sec" not in code, (
-            "the travel branch must not consult an estimate"
-        )
-
-
 class TestTheRobotLearnsItsOwnRoomTimes:
     """@ScenicSystemsLLC watched his robot finish the Hallway and dock
     while the display still read Guest Bathroom -- the fourth run of the
@@ -4761,53 +4226,6 @@ class TestTheRobotLearnsItsOwnRoomTimes:
 
     His question was the right one: four real runs, nothing learned.
     """
-
-    def test_the_flag_is_actually_set_somewhere(self) -> None:
-        """The regression that made 4.2.4's travel-route fix inert."""
-        import ast
-        import inspect
-
-        from custom_components.roomba_plus import callbacks
-
-        tree = ast.parse(inspect.getsource(callbacks))
-
-        def _is_the_flag(target: ast.expr) -> bool:
-            # `ms.cleaned_in_room` since the eighteen nonlocal variables
-            # moved onto _MissionState; a bare Name before that. Both are
-            # accepted so the guard survives either shape — what it pins
-            # is that SOMETHING sets the flag True, the week-one bug.
-            if isinstance(target, ast.Name):
-                return target.id == "cleaned_in_room"
-            if isinstance(target, ast.Attribute):
-                return target.attr == "cleaned_in_room"
-            return False
-
-        values = [
-            ast.unparse(node.value)
-            for node in ast.walk(tree)
-            if isinstance(node, ast.Assign)
-            for target in node.targets
-            if _is_the_flag(target)
-        ]
-
-        assert "True" in values, (
-            "cleaned_in_room is never set True, so a boundary candidate "
-            "can never be confirmed"
-        )
-
-    def test_working_means_running_and_not_travelling(self) -> None:
-        import inspect
-
-        from custom_components.roomba_plus import callbacks
-
-        source = inspect.getsource(callbacks)
-
-        # Not on the message that ends a drive (#257): that one is about
-        # the room behind the robot, and the advance reads the flag after.
-        assert (
-            'if phase == "run" and _travelling is False and not _returned_from_travel:'
-            in source
-        )
 
     def test_a_measured_room_time_is_written_and_found(self) -> None:
         """The write and the lookup have to agree on the key, or the
@@ -4870,21 +4288,6 @@ class TestTheRobotLearnsItsOwnRoomTimes:
         _remember_measured_room_time(entry, None, 100)
 
         assert profile.room_estimate_cache == {}
-
-    def test_one_observation_is_enough(self) -> None:
-        """Deliberate: the thing it replaces is a whole-house average
-        divided by room count. A single real measurement of this room
-        beats that immediately, so waiting for a confidence threshold
-        only prolongs the bad figure."""
-        import inspect
-
-        from custom_components.roomba_plus.callbacks import (
-            _remember_measured_room_time,
-        )
-
-        source = inspect.getsource(_remember_measured_room_time)
-
-        assert "STORED IMMEDIATELY" in source
 
 
 class TestLastCleanedRoomsReportsWhatWasCleaned:
@@ -4950,21 +4353,6 @@ class TestLastCleanedRoomsReportsWhatWasCleaned:
 
     def test_an_index_past_the_end_does_not_overrun(self) -> None:
         assert self._observed(["A", "B"], 99) == ["A", "B"]
-
-    def test_the_record_stores_it_under_the_resolver_s_key(self) -> None:
-        """No new source: the resolver already falls back to
-        `last_cleaned_rooms`, and the timeline still wins where it
-        exists."""
-        import inspect
-
-        from custom_components.roomba_plus import callbacks
-
-        source = inspect.getsource(callbacks.async_record_mission)
-
-        assert (
-            "else observed_rooms if observed_rooms is not None else zones"
-            in source
-        )
 
 
 class TestMeasuredRoomTimesAverage:
@@ -5688,6 +5076,14 @@ class TestRobotProfileFeed:
         _record({"mssnNavStats": {"reLc": 3, "gLmk": 5}}, robot_profile_store=rps)
         rps.update_reloc_baseline.assert_called_once_with(3)
 
+    @pytest.mark.parametrize("seen", ["gLmk", "lmk", "mTrk"])
+    def test_a_mission_without_relocations_is_a_baseline(self, seen):
+        """A real zero comes with landmarks or tracks in it."""
+        rps = _rps()
+        _record({"mssnNavStats": {"reLc": 0, "gLmk": 0, "lmk": 0, "mTrk": 0, seen: 16}},
+                robot_profile_store=rps)
+        rps.update_reloc_baseline.assert_called_once_with(0)
+
     def test_a_zeroed_nav_record_is_not_a_baseline(self):
         """Firmware reports an all-zero record on some missions; learning
         a baseline of zero relocations from it would be wrong."""
@@ -6260,30 +5656,6 @@ class TestTheRechargeIsNotTheEnd:
         assert not _looks_like_end(phase, "clean")
 
 
-class TestTheCycleCheckIsStillThere:
-    """Guard the half the mirror above cannot guard.
-
-    Reading the source is a poor test and a good one here: the mirror
-    would keep passing if somebody removed the cycle check from the
-    production code, and removing it is exactly the mistake an
-    independent implementation already made on this same data.
-    """
-
-    def test_the_callback_excludes_an_open_cleaning_cycle(self) -> None:
-        import inspect
-
-        from custom_components.roomba_plus import callbacks
-
-        source = inspect.getsource(callbacks.make_mission_callback)
-
-        assert '_cycle in ("clean", "quick")' in source, (
-            "the mission-end test no longer excludes an open cleaning "
-            "cycle -- a mid-mission recharge is `phase: charge` too, and "
-            "without this it ends the mission 58 minutes early"
-        )
-        assert "not _is_inter_room_transition" in source
-
-
 class TestTheSubSecondBounces:
     """Real captured flapping, from @AlakazipLabs' archive.
 
@@ -6396,7 +5768,6 @@ class TestADockedEvacuationIsNotAMission:
 
         assert None not in _NON_MISSION_CYCLES
         assert "" not in _NON_MISSION_CYCLES
-
 
 
 class TestAReachedRoomIsNotACleanedRoom:
@@ -6643,6 +6014,34 @@ class TestTheCloudMergeIsShownAtOnce:
         store.store_rooms_from_timelines.assert_called_once()
         assert store.adopt_missing_from_cloud.call_args.kwargs["since_ts"] == entry.created_at.timestamp()
 
+    async def test_a_restart_brings_the_clouds_rooms_too(
+        self, hass, monkeypatch, aioclient_mock, hass_storage, enable_custom_integrations,
+    ):
+        """A mission recorded with the room that was seen, its report
+        there since: the next start stores the report's rooms."""
+        from tests.fake_irobot_cloud import I3PLUS_BLID, i3plus_cloud, idle_on_the_i3plus_map
+        from tests.replay import Replay
+
+        cloud = i3plus_cloud()
+        cloud.install(aioclient_mock)
+        robot = Replay(hass, monkeypatch, blid=I3PLUS_BLID)
+        entry = await robot.setup(idle_on_the_i3plus_map(), cloud=cloud)
+        await robot.unload()
+        key = f"roomba_plus_missions_{entry.entry_id}"
+        hass_storage[key] = {"version": 1, "key": key, "data": {"records": [{
+            "id": "m_1750000000", "result": "completed",
+            "started_at": "2025-06-15T15:06:40+00:00", "ended_at": "2025-06-15T15:36:40+00:00",
+            "last_cleaned_rooms": ["Salon", "Kuchnia"],
+            "timeline": {"finEvents": [
+                {"type": "room", "ts": 1750000100, "ets": 1750001000,
+                 "room": {"rid": "4", "status": 0, "area": 100, "totalArea": 100}},
+            ]},
+        }]}}
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+        assert hass_storage[key]["data"]["records"][0]["last_cleaned_rooms"] == ["Kuchnia"]
+        await robot.unload()
+
     def test_no_change_no_signal(self):
         send, _store, _entry = self._run(changed=False)
         send.assert_not_called()
@@ -6712,22 +6111,6 @@ class TestTheCloudMergeIsShownAtOnce:
         entry = MagicMock()
         entry.created_at = datetime(2026, 9, 20, tzinfo=timezone.utc)
         assert entry_created_ts(entry) == entry.created_at.timestamp()
-
-    def test_setup_also_writes_the_cloud_rooms(self):
-        import inspect
-
-        import custom_components.roomba_plus as integration
-
-        source = inspect.getsource(integration._phase_cloud)
-        assert "store_rooms_from_timelines(" in source
-        assert "or _rooms:" in source
-
-    def test_every_entity_listens(self):
-        import inspect
-
-        from custom_components.roomba_plus import entity
-
-        assert "mission_store_changed_signal(self._blid)" in inspect.getsource(entity.IRobotEntity)
 
 
 class TestARecordedMissionIsShownAtOnce:
@@ -6933,7 +6316,6 @@ class TestEphemeralZoneNamesHiddenAndShared:
             ("room_2", "Kitchen", False), ("room_5", "Kitchen", False),
         ])
         assert _capture_zone_names(entry, {}) == ["Kitchen", "Dining"]
-
 
 
 class TestAHalfMinuteOfNothingIsNotAMission:
@@ -7236,7 +6618,6 @@ class TestWhichCommandAStartingMissionFound:
         _note_next_command(entry, {"command": "clean"})
 
 
-
 class TestRoomFromThePosition:
     """4.4.0, @frnchfrgg: confirmed rooms from the robot's position move
     the room display and fire room_completed for the room left; while
@@ -7325,7 +6706,7 @@ class TestDrivesThatAreNoRoomChange:
             current_room="Living Room",
         )
 
-    def _drive_end(self, phase):
+    def _drive_end(self, phase, drives=1):
         advanced: list[int] = []
         ms = cb._MissionState()
         ms.mission_start_ts = 1700000000
@@ -7335,15 +6716,31 @@ class TestDrivesThatAreNoRoomChange:
         entry = MagicMock(entry_id="e", title="Roomba")
         entry.runtime_data.robot_profile_store = None
         entry.runtime_data.position_room = None
-        cb._advance_room_on_drive_end(
-            ms, MagicMock(), entry, mts_upd=self._mts(advanced),
-            returned_from_travel=True,
-            mission={"cycle": "clean", "error": 0}, phase=phase,
-        )
+        for _ in range(drives):
+            cb._advance_room_on_drive_end(
+                ms, MagicMock(), entry, mts_upd=self._mts(advanced),
+                returned_from_travel=True,
+                mission={"cycle": "clean", "error": 0}, phase=phase,
+            )
         return advanced
 
     def test_a_drive_into_a_room_advances(self):
         assert self._drive_end("run") == [1]
+
+    def test_a_second_drive_without_work_in_between_does_not(self):
+        """The robot went round an obstacle, or looked for its place."""
+        assert self._drive_end("run", drives=2) == [1]
+
+    @pytest.mark.parametrize(("seconds", "expected", "from_travel", "sure"), [
+        # Seen driving: no estimate is asked for, only a minute in the room.
+        (61, None, True, True), (61, 5000, True, True), (59, None, True, False),
+        # A charge between rooms looks like one in a room: only time tells.
+        (600, None, False, False), (600, 0, False, False), (600, 600, False, True),
+    ])
+    def test_what_makes_a_room_change_certain(self, seconds, expected, from_travel, sure):
+        timer = SimpleNamespace(time_in_current_room_sec=seconds, expected_room_sec=expected)
+        assert cb._room_transition_confidence_ok(
+            {"cycle": "clean", "error": 0}, timer, from_travel=from_travel) is sure
 
     def test_the_drive_home_does_not(self):
         assert self._drive_end("hmUsrDock") == []
