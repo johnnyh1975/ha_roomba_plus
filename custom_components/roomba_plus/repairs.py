@@ -202,11 +202,34 @@ async def async_create_fix_flow(
 _AREA_NAMING_PREFIX = "zones_need_naming_"
 
 
+class _FixFlow(RepairsFlow):
+    """A repair dialog of one form.
+
+    Home Assistant opens it with the notice's id as the input, which each
+    form took for its answer: the maintenance and the area dialog closed
+    as "repaired" before anyone saw them.
+    """
+
+    async def async_step_init(
+        self, user_input: dict[str, Any] | None = None
+    ) -> data_entry_flow.FlowResult:
+        """The form, empty when it opens."""
+        if user_input is not None and "issue_id" in user_input:
+            user_input = None
+        return await self._async_form(user_input)
+
+    async def _async_form(
+        self, user_input: dict[str, Any] | None = None
+    ) -> data_entry_flow.FlowResult:
+        """Show the form, or act on what was entered."""
+        raise NotImplementedError
+
+
 #: Above this many zones, a field each is a worse form than one box.
 _MAX_ZONE_FIELDS = 15
 
 
-class SmartZoneNamingRepairFlow(RepairsFlow):
+class SmartZoneNamingRepairFlow(_FixFlow):
     """Fix flow for naming newly discovered Smart Map zones.
 
     step_id is always "init" — HA repair frontend requirement.
@@ -215,7 +238,7 @@ class SmartZoneNamingRepairFlow(RepairsFlow):
     def __init__(self, config_entry: Any) -> None:
         self._config_entry = config_entry
 
-    async def async_step_init(
+    async def _async_form(
         self, user_input: dict[str, Any] | None = None
     ) -> data_entry_flow.FlowResult:
         """Show zone naming form or process submitted names."""
@@ -480,7 +503,7 @@ class SmartZoneNamingRepairFlow(RepairsFlow):
         ir.async_delete_issue(self.hass, DOMAIN, "smart_zones_need_naming")
 
 
-class AreaNamingRepairFlow(RepairsFlow):
+class AreaNamingRepairFlow(_FixFlow):
     """Name the new rooms of a robot without a map of its own.
 
     The same form as Configure -> Rooms & zones: the map with the numbers
@@ -491,7 +514,7 @@ class AreaNamingRepairFlow(RepairsFlow):
     def __init__(self, config_entry: Any) -> None:
         self._config_entry = config_entry
 
-    async def async_step_init(
+    async def _async_form(
         self, user_input: dict[str, Any] | None = None
     ) -> data_entry_flow.FlowResult:
         """Show the map and the fields, or save the names."""
@@ -542,10 +565,10 @@ class AreaNamingRepairFlow(RepairsFlow):
         )
 
 
-class ConfirmRepairFlow(RepairsFlow):
+class ConfirmRepairFlow(_FixFlow):
     """Generic confirm-only fix flow for issues with no form."""
 
-    async def async_step_init(
+    async def _async_form(
         self, user_input: dict[str, Any] | None = None
     ) -> data_entry_flow.FlowResult:
         if user_input is not None:
@@ -1824,7 +1847,7 @@ def async_sync_maintenance_issues(
         ir.async_delete_issue(hass, DOMAIN, issue_id)
 
 
-class MaintenanceRepairFlow(RepairsFlow):
+class MaintenanceRepairFlow(_FixFlow):
     """Fix flow for both maintenance issues: one choice, then done.
 
     Overdue part: replaced, only cleaned (and asked again in a week),
@@ -1885,7 +1908,7 @@ class MaintenanceRepairFlow(RepairsFlow):
         can_clean = item is not None and tracker.can_mark_cleaned(item)
         return [c for c in OVERDUE_CHOICES if c != "cleaned" or can_clean]
 
-    async def async_step_init(
+    async def _async_form(
         self, user_input: dict[str, Any] | None = None
     ) -> data_entry_flow.FlowResult:
         tracker = self._tracker()

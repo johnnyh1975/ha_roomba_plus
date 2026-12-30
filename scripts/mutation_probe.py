@@ -4243,6 +4243,13 @@ MUTATIONS: tuple[Mutation, ...] = (
         "",
         ("tests/test_vacuum.py",),
     ),
+    Mutation(
+        "AB01", "a repair dialog closes as repaired when it opens (4.5.0)",
+        "repairs.py",
+        "        if user_input is not None and \"issue_id\" in user_input:\n",
+        "        if False:\n",
+        ("tests/test_repairs.py",),
+    ),
 )
 
 
