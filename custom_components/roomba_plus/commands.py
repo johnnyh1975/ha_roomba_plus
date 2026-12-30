@@ -1,33 +1,10 @@
-"""Every start and region command, built in one place (4.7-5).
+"""Every start and region command is built here, for both generations, so that
+each path has every rule (`scripts/check_command_path_parity.py`).
 
-A region start was built in nine places, each with its own rule for the
-map version, the cleaning mode, zones and the robot's own settings, and
-each field fix reached some of them (4.5.4, 4.6.1, 4.6.5, #254, and a
-per-room mode sent as its name). The paths now keep what is theirs --
-resolving names, segment ids, the zone picker, a saved favourite -- and
-hand the rest to the builders here. A path added later inherits every
-rule. `scripts/check_command_path_parity.py` keeps the building here.
+Without Home Assistant or a robot: the caller resolves the map version and the
+select's choice, and sends. A pure zone command has no map version.
 
-Pure: no Home Assistant, no robot. The caller resolves the map version
-(`room_cleaning.resolve_user_pmapv_id`) and the select's mode, and sends.
-
-THE RULES, ONE PLACE EACH:
-
-  map version   the fresh version of the map being cleaned. A pure zone
-                command carries none: with one the robot answers error
-                224 (field logs, 2.7.0). No version found means no key,
-                never an empty one. A saved command (favourite, last
-                mission) keeps its own when no fresh one is known.
-  mode          the caller's per region, a single value for every
-                region, then the select, then none (the robot's own).
-  zones         an id with the `zid_` prefix is a zone, everywhere.
-  pass settings the caller's, else the robot's own `twoPass` and
-                `noAutoPasses` (Classic).
-  suction       the caller's per region, else the select's level for
-                every region that vacuums (Prime, 4.8-13); none on a
-                region that only mops, as the app sends it.
-
-Decisions behind the rules: claude/KONZEPT_4_7_BEFEHLSBAU.md (E1-E7).
+Why: docs/development/room-commands.md#before-you-change-something
 """
 
 from __future__ import annotations
@@ -47,11 +24,8 @@ def split_region_id(region_id: str) -> tuple[str, bool]:
 
 
 def per_region(values: Sequence[Any] | None, index: int) -> Any:
-    """One per-region setting, or None when the caller said nothing.
-
-    Positional and possibly short: a missing entry means "leave the
-    robot's own setting", not False, which would switch two-pass off
-    for someone who had turned it on.
+    """One region's setting; None where the caller said nothing, which leaves the
+    robot's own.
     """
     if not values or index >= len(values):
         return None
@@ -68,14 +42,10 @@ def region_suction(
     modes: Sequence[int | None],
     chosen: int | None,
 ) -> list[int | None] | None:
-    """The suction level of each of `count` regions, or None for none.
+    """The suction level of each of `count` regions, or None for none: the caller's,
+    else `chosen`. None for a region that only mops, as the app sends it.
 
-    The caller's level per region wins; a region without one gets
-    `chosen`, the select's. A region that only mops gets none: the app
-    leaves the level out there (buildByValues, APK_SAUGSTUFE_RECHERCHE
-    F4), also when the caller gave one for the whole run (review of
-    4.9.0b5, C3), as the pad wetness is left out of a room that does not
-    mop.
+    Why: docs/development/room-commands.md#the-callers-choice-wins-then-the-select-then-the-robots-own
     """
     levels = [
         None if per_region(modes, index) == _MOP_ONLY
@@ -86,10 +56,9 @@ def region_suction(
 
 
 def top_suction(modes: Sequence[int | None], chosen: int | None) -> int | None:
-    """The suction level at the top of a start's `params` (4.9.0, F12):
-    the one picked in Home Assistant, as the app puts its global level
-    there beside each region's. None without a pick, and when every
-    region only mops (buildByValues, APK_SAUGSTUFE_RECHERCHE F4)."""
+    """The level at the top of a start's `params`: the one picked in Home Assistant.
+    None without one, and when every region only mops.
+    """
     if chosen is None or (modes and all(mode == _MOP_ONLY for mode in modes)):
         return None
     return chosen
@@ -98,13 +67,10 @@ def top_suction(modes: Sequence[int | None], chosen: int | None) -> int | None:
 def region_modes(
     count: int, operating_mode: Sequence[int | None] | None, selected: int | None
 ) -> list[int | None]:
-    """The cleaning mode of each of `count` regions.
+    """The cleaning mode of each of `count` regions: the caller's, one value for all,
+    the select's, or None for the robot's own.
 
-    The caller's value for the region; a one-element list for every
-    region (the service passes `[mode]` for one choice, and reading it
-    positionally mopped the first room only, #254); then the select;
-    then None, the robot's own setting. The same on both generations:
-    Prime used to drop the select for a region the caller left open.
+    Why: docs/development/room-commands.md#the-callers-choice-wins-then-the-select-then-the-robots-own
     """
     modes: list[int | None] = []
     for index in range(count):
@@ -115,13 +81,10 @@ def region_modes(
     return modes
 
 
-# ── Classic ──────────────────────────────────────────────────────────────
 
 
-#: The region param for gentle mode in one room, "Careful Drive" in the
-#: iRobot app: 1 on, 0 off, like `swScrub`. Read from a schedule of a j7+
-#: that has it on, and accepted there in a start. The whole robot has a
-#: setting of its own (GentleModeSwitch); this one leaves it alone.
+#: Gentle mode in one room: 1 on, 0 off, from a j7+'s schedule. The setting for
+#: the whole robot is GentleModeSwitch.
 GENTLE_PARAM_KEY = "gentleMode"
 
 
@@ -143,20 +106,10 @@ def classic_region_start(
 ) -> dict[str, Any]:
     """The Classic `start` payload for `regions`, each `(id, "rid"|"zid")`.
 
-    `send_version=False` is the Smart Map zone button: it has sent no
-    version since 1.4.4.8, when a stale one caused error 224 and its
-    absence caused nothing (KONZEPT_4_7_BEFEHLSBAU, E3).
-
-    A region's `type` is the caller's; an id of unknown source is a
-    room ("rid"), the common case. Optional fields go only when named,
-    so a robot keeps what the user set on it:
-      - `operatingMode`: see region_modes().
-      - `swScrub`: 1 for "strength 3 with smart scrub", else 0, from a
-        capture of the Classic app (posted on roomba_rest980's tracker).
-      - `padWetness`: Classic `{"disposable": N, "reusable": N}`
-        (1 light, 2 standard, 3 hard); Prime sends `{"padPlate": N}`,
-        the same name with another shape.
-      - `gentleMode`: see GENTLE_PARAM_KEY.
+    `send_version=False` is for zones: a stale version is refused with error 224, and
+    none is needed. Optional fields go only when given:
+    `operatingMode`, `swScrub` (1 for the strongest level with smart scrub),
+    `padWetness` (`{"disposable", "reusable"}`, 1 to 3) and `gentleMode`.
     """
     modes = region_modes(len(regions), operating_mode, selected_mode)
     payload: dict[str, Any] = {
@@ -165,13 +118,8 @@ def classic_region_start(
         "regions": [],
     }
     for index, (region_id, kind) in enumerate(regions):
-        # A per-region pass count only bites with `noAutoPasses` on: off
-        # (the robot's "clean by room size") the robot picks the passes
-        # itself and ignores `twoPass`. So an explicit pass turns
-        # `noAutoPasses` on for that region -- otherwise a chosen "one pass"
-        # or "two passes" silently stays automatic when the robot's own
-        # passes setting is automatic. Without an explicit pass the region
-        # keeps the robot's setting.
+        # The robot ignores `twoPass` unless `noAutoPasses` is on, so a chosen number of
+        # passes turns it on for the region.
         passes = per_region(two_pass, index)
         params: dict[str, Any] = {
             "noAutoPasses": True if passes is not None else robot_no_auto_passes
@@ -202,15 +150,12 @@ def classic_mode_start(mode: int | None) -> dict[str, Any] | None:
 
 
 def with_fresh_version(params: dict[str, Any], fresh: str | None) -> bool:
-    """Give a saved command the version its map has now.
+    """Give a saved command the version its map has now; the rest stays as saved.
 
-    A favourite, the robot's last command or a caller's own payload
-    carries the version it was made with; after a map edit the robot
-    takes the start and runs nothing (error 224). `fresh` wins; without
-    one the saved version stays, and an empty one goes (E2). The saved
-    command is otherwise sent as it was made: a favourite is the app's.
-    Returns False when the command names a map and keeps a saved version
-    no fresh one confirmed, for the caller to warn about.
+    Without a fresh one the saved version stays, and an empty one goes. False when
+    an unconfirmed version stays, for the caller to warn about.
+
+    Why: docs/development/room-commands.md#the-map-and-its-version
     """
     if fresh:
         params["user_pmapv_id"] = fresh
@@ -221,12 +166,9 @@ def with_fresh_version(params: dict[str, Any], fresh: str | None) -> bool:
     return not params.get("pmap_id")
 
 
-# ── Prime ────────────────────────────────────────────────────────────────
 
 
-#: The Prime mode that only vacuums. The app sends `padWetness` with
-#: every other mode -- both, mop only, vacuum then mop -- and never with
-#: this one (APK_WISCHNAESSE_RECHERCHE F4).
+#: The mode that only vacuums; the app sends `padWetness` with all others.
 VACUUM_ONLY_MODE = 2
 
 
@@ -248,10 +190,9 @@ def region_wetness(
     modes: Sequence[int | None],
     chosen: int | None,
 ) -> list[int | None] | None:
-    """The pad wetness of each of `count` regions, or None for none
-    (4.9.0b3). The caller's per region wins; a region without one gets
-    `chosen`, the select's pick, unless it only vacuums: the app sends
-    none there (buildByValues, APK_WISCHNAESSE_RECHERCHE)."""
+    """The pad wetness of each of `count` regions, or None for none: the caller's,
+    else `chosen`. None for a region that only vacuums.
+    """
     levels = [per_region(given, index) for index in range(count)]
     if chosen is not None:
         levels = [
@@ -265,10 +206,9 @@ def region_wetness(
 def top_pad_wetness(
     modes: Sequence[int | None], levels: Sequence[int | None] | None
 ) -> int | None:
-    """The wetness at the top of a start's `params`, as the app puts its
-    global one there beside each region's: the one level every region
-    that may mop shares, else None. A mopping region without a level
-    shares none: the top one would reach it (independent review 8.12.)."""
+    """The wetness at the top of a start's `params`: the one all regions that may mop
+    share, else None, since it would reach one without a level.
+    """
     wet = {
         per_region(levels, index) for index, mode in enumerate(modes)
         if mode != VACUUM_ONLY_MODE
@@ -286,11 +226,7 @@ def prime_region_params(
     pad_wetness: Sequence[int | None] | None = None,
     wetness_key: str | None = None,
 ) -> Any:
-    """A region's `CommandParams`, or None when nothing is set.
-
-    None rather than an empty object: the confirmed field payload only
-    ever carried params the app itself set.
-    """
+    """A region's `CommandParams`, or None when nothing is set."""
     from roombapy_prime.models.mission_control import CommandParams  # noqa: PLC0415
 
     fields: dict[str, Any] = {}
@@ -305,7 +241,7 @@ def prime_region_params(
     suction = per_region(suction_level, index)
     if suction is not None:
         fields["suction_level"] = suction
-    # NOT FOR A REGION THAT ONLY VACUUMS (Card I32): the app leaves it out.
+    # Not for a region that only vacuums.
     wetness = per_region(pad_wetness, index) if mode != VACUUM_ONLY_MODE else None
     if (param := prime_pad_wetness(wetness_key, wetness)) is not None:
         fields["pad_wetness"] = param
@@ -326,18 +262,11 @@ def prime_region_start(
     pad_wetness: Sequence[int | None] | None = None,
     wetness_key: str | None = None,
 ) -> Any:
-    """The Prime region `start` as a `RoutineCommand`.
+    """The Prime region `start` as a `RoutineCommand`; `operating_mode` is each
+    region's, the select's choice already in it.
 
-    `top_suction_level` goes into the command's own `params` (top_suction).
-    `operating_mode` is each region's mode as the caller resolved it, the
-    select's pick included: unlike classic_region_start(), this builder
-    takes no pick of its own (the only caller resolves it first, so one
-    here was never used; mutmut, commands).
-
-    `initiator` is `rmtApp`: without it the robot acknowledges the
-    command and ignores it. The dataclass field `map_id` goes out as
-    `p2map_id`. A `zid_` id is a zone (RegionType.ZID); Prime hardcoded
-    RID once, and a zone was then cleaned as the room of that number.
+    `initiator` must be `rmtApp`: the robot acknowledges anything else and ignores
+    it. An id with `zid_` is a zone.
     """
     from roombapy_prime.models.mission_control import (  # noqa: PLC0415
         CommandParams,

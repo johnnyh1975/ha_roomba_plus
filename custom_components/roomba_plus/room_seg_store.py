@@ -1,28 +1,9 @@
-"""RoomSegStore — persisted room/door segmentation results for EPHEMERAL
-robots, computed from GridStore's visited-cell grid via room_segmentation.py
-(dependency-free distance-transform + watershed pipeline).
+"""The areas and doors of a 900-series floor, with the names the user gave, kept
+over every new division of the floor.
 
-Only used for EPHEMERAL map capability (900-series robots like the Roomba 980).
+Stored in `roomba_plus_roomseg_{entry_id}`.
 
-This is a COMPLEMENT to ZoneStore, not a replacement. ZoneStore's per-mission
-gap-split zones remain the live system that the room-naming UI, select
-entities, etc. read from. RoomSegStore is the new watershed-based
-segmentation engine, exposed for now via diagnostics only, while the two
-approaches are compared in the field on real installations before any
-decision to replace ZoneStore's room detection.
-
-Identity stability: every recompute can shift cell-set boundaries slightly
-as more missions accumulate. A new room candidate is matched against
-EXISTING persisted rooms by Jaccard overlap (intersection / union of cell
-sets) so that a user-assigned name or confirmation survives across
-recomputations rather than being silently discarded and recreated as a
-fresh, unnamed room each time. Existing rooms with no good match in a new
-recompute are KEPT as-is, never auto-deleted — removal is left as an
-explicit future user action, not something a noisy single mission should
-trigger on its own.
-
-Storage key: roomba_plus_roomseg_{entry_id}
-Storage version: 1
+Why: docs/development/maps.md#the-areas
 """
 from __future__ import annotations
 
@@ -45,106 +26,45 @@ STORAGE_KEY_PREFIX = "roomba_plus_roomseg"
 _HA_STORE_VERSION = 1
 PAYLOAD_VERSION = 1
 
-# Must match GridStore's CELL_MM — kept as a separate constant rather than
-# importing grid_store.py, since this module takes the cell dict as a
-# plain argument (caller already has it) and shouldn't need to know
-# GridStore's internal layout to do so.
+# As in GridStore, which this module does not need to know.
 CELL_MM = 150.0
 
-# Recompute gating: the pipeline is CPU-bound (~100ms-1.5s depending on
-# home size, see ROOM_SEGMENTATION_NOTES.md) — skip recomputation if the
-# grid has barely grown since last time, rather than re-running on every
-# single mission end.
-#: How many COMPLETED missions before rooms are derived at all.
-#:
-#: Three is a compromise, not a measurement. On this project's own data
-#: the room count was still moving at four missions and settled later,
-#: so three is early rather than safe -- but waiting longer means a new
-#: install shows no rooms for over a week, and a user who sees nothing
-#: assumes the feature is broken. Refining this needs more archives than
-#: one robot's.
+# Missions the grid must have learned from before areas are made.
+# Why: docs/development/maps.md#three-missions-come-first
 MIN_MISSIONS_BEFORE_SEGMENTING = 3
 
 MIN_NEW_CELLS_TO_RECOMPUTE = 30
 
-# A new room candidate is "the same" as an existing persisted room if
-# their cell sets overlap by at least this Jaccard ratio. Below this,
-# it's treated as a newly-discovered room.
+# Shared cells, of those of both, from which two areas are the same.
 ROOM_MATCH_JACCARD = 0.30
 
-# ZoneStore migration (Stage 2): a SegRoom is considered "the same room"
-# as a ZoneStore zone if at least this fraction of the SegRoom's actual
-# cells fall within the zone's (EMA-approximated, less precise) bounding
-# box. Deliberately stricter than ROOM_MATCH_JACCARD above — ZoneStore's
-# bboxes are known to be imprecise (containment-trap merging, see
-# project history), so a generous-but-not-trivial threshold avoids
-# migrating a name onto the wrong room.
+# Share of an area's cells inside an old zone's box from which it takes the
+# zone's name; those boxes are not exact.
 MIGRATION_MATCH_THRESHOLD = 0.5
 
-# v3.2.1 STALE-ROOM CLEANUP — field-confirmed bug: a persisted room that
-# lost every match this round (see ROOM_MATCH_JACCARD above) is normally
-# kept forever, by design — GridStore cells can drop out of a recompute's
-# clusters from ordinary grid churn without the room having genuinely
-# disappeared. But when an unmatched room's ENTIRE former territory has
-# been reclaimed by a DIFFERENT room that WAS matched this round, that is
-# a different situation: the old room's cells now overlap a currently-
-# live room, not merely "absent this round". On a real OG this produced
-# a 122-cell phantom room 100% contained inside a 521-cell live room,
-# complete with 3 doors connecting the phantom to rooms it no longer
-# bordered anywhere. STALE_ABSORPTION_RATIO is the fraction of an
-# unmatched room's cells that must now belong to one single currently-
-# matched room before it's deleted as absorbed, rather than kept as
-# possibly-just-decayed. Conservative (0.8, not the whole cell set) so a
-# room that merely SHARES a large fringe with its neighbour after a
-# recompute boundary wobble isn't deleted — only near-total absorption is.
+# Share of an old area's cells in other areas from which it goes. Not all: a
+# boundary moves a little each time.
+# Why: docs/development/maps.md#an-area-is-recognised-by-its-cells
 STALE_ABSORPTION_RATIO = 0.8
 
-# v3.2.1 DOOR-DISTANCE-GATE — _match_doors previously kept exactly ONE
-# SegDoor per unordered room-pair, matched purely on which two rooms it
-# connects. In an open-plan layout, two rooms can share more than one
-# real doorway/opening; on a real OG two door observations for the same
-# pair measured 2.35 m and 1.96 m apart — almost certainly two distinct
-# physical openings, not sensor noise around one. A newly-detected
-# crossing only merges into an existing door of that pair if it falls
-# within this radius of it; otherwise it becomes a new, additional door
-# for the same pair. 800mm is comfortably larger than the largest
-# genuine single-doorway measurement jitter seen in the field data
-# (max spread among doors NOT suspected of being two openings: 765mm)
-# while remaining well under the two suspect pairs' 1956mm/2348mm gaps.
+# A crossing this close to a door is that door's, else a second door.
+# Why: docs/development/maps.md#two-rooms-can-have-more-than-one-door
 DOOR_MERGE_DISTANCE_MM = 800.0
 
-# v3.2.1 BOUNDARY-HISTORY — rolling window of room-pair adjacency sets
-# across recomputes, for a future temporal-stability confidence signal.
-# Simulated (BFS-growth-approximated) end-to-end testing against real
-# field data showed NO effect versus the current single-snapshot
-# behaviour — every room-pair boundary was already 60-100% stable once
-# aggregated per pair, not per individual cell edge. Kept as cheap
-# scaffolding for re-evaluation once genuine multi-week recompute
-# history exists (the simulation could only approximate growth, not
-# replace real time), not because a benefit is expected here.
+# Which areas met at each of the last recomputes: kept, not used yet. In a
+# simulation it told nothing about how sure a boundary is.
 MAX_BOUNDARY_HISTORY = 15
 
-#: TWO NAMED ROOMS ARE NEVER ONE AREA (4.5.0). When a recompute puts at
-#: least this share of each of two differently named rooms' cells into
-#: one area, the area is divided between them again. On the maintainer's
-#: 980 a mission carried back to the dock smeared the grid, the hall's
-#: area took in the next room, and that room's name was gone: the name
-#: only ever moves to an area that has none (_carry_name_on_absorption).
+#: Share of each of two named rooms in one area from which it is divided.
+#: Why: docs/development/maps.md#a-name-is-never-lost-to-the-arithmetic
 NAMED_SPLIT_SHARE = 0.5
 
-#: A DOOR IS WHERE A PATH WENT THROUGH (4.5.0). Two areas touching is
-#: not enough: either side of a wall the robot cleans up to the wall,
-#: and its footprint marks cells a wall's width apart as neighbours. On
-#: the maintainer's 980 four of ten doors found that way were walls --
-#: and not one mission's path crossed any of the four, while each real
-#: door was crossed in at least one. A crossing counts once the robot
-#: was this many cells deep in the area it left and in the one it
-#: entered, so that a path along a boundary does not count.
+#: How many cells deep a path must be in both areas, so that one along the
+#: boundary does not count.
+#: Why: docs/development/maps.md#a-door-is-where-a-path-went-through
 PASSAGE_DEPTH_CELLS = 3
-#: How far from a door a crossing of the same two areas may lie and still
-#: be that door's. The crossing is where the path entered the other area;
-#: the door is where the boundary is narrowest, which on a wide opening
-#: or a slanted boundary is a step or two away.
+#: How far from a door a crossing may lie and be that door's: where the path
+#: entered is a step or two from where the boundary is narrowest.
 PASSAGE_TO_DOOR_MM = 1200.0
 #: Mission keys kept per door as evidence it is driven.
 MAX_DRIVEN_BY = 20
@@ -153,21 +73,13 @@ MAX_CROSSINGS = 40
 #: Points over which the direction of a crossing is taken.
 DIRECTION_POINTS = 6
 
-#: An unmatched door is kept only while it still lies on the boundary of
-#: the two areas it connects (4.5.0), within this many cells of both. The
-#: areas move with every recompute; a door left where they used to touch
-#: is a door into a wall (the maintainer's 980: door_3).
+#: An unmatched door stays only within this many cells of both its areas.
 STALE_DOOR_REACH_CELLS = 2
 
 
 def area_number(room_id: str) -> str:
-    """The number an area is shown with: `room_3` -> `3`.
-
-    The Cleaning path map draws it on an area that has no name yet, and
-    the naming form labels that area's field with it, so the two can be
-    read side by side. The ids are this store's own; a robot without a
-    Smart Map keeps no map, so the iRobot app has nothing to match them
-    against.
+    """The number an area is shown with: `room_3` is `3`, on the map and in the
+    naming form alike.
     """
     return room_id.removeprefix("room_")
 
@@ -203,17 +115,12 @@ class SegRoom:
 
     @property
     def confidence(self) -> float:
-        """0.0-1.0, grows with the number of recomputes this room has
-        survived a match through — same role and same /10 scaling as
-        ZoneStore.Zone.confidence (min(1.0, observations/10))."""
+        """0.0 to 1.0, full after ten recomputes that found the area again."""
         return min(1.0, self.recompute_count / 10.0)
 
     @property
     def bbox(self) -> tuple[float, float, float, float]:
-        """(x_min, x_max, y_min, y_max) in mm, dock-relative — computed
-        directly from the actual occupied cells, not an EMA approximation
-        like ZoneStore.Zone.bbox. Always exact for whatever cells this
-        room currently has, even though it isn't a rectangle."""
+        """(x_min, x_max, y_min, y_max) in mm from the dock, of the cells it has."""
         if not self.cells:
             return (0.0, 0.0, 0.0, 0.0)
         xs = [c[0] for c in self.cells]
@@ -245,9 +152,7 @@ class SegRoom:
         )
 
 
-# Mirrors GeometryStore.DoorMarker's MAX_MARKER_OBSERVATIONS exactly —
-# same cap, same reasoning (bounded memory, recent-biased without a full
-# decay scheme).
+# The newest measurements of a door's place that are kept.
 MAX_DOOR_OBSERVATIONS = 20
 
 
@@ -261,17 +166,14 @@ class SegDoor:
     cx: float = 0.0
     cy: float = 0.0
     observations: list[list[float]] = field(default_factory=list)
-    # observations stored as [[x_mm, y_mm], ...] — plain lists for JSON round-trip.
-    #: Diagnostics only (4.3.1): the opening at its widest and how much it
-    #: narrows the floor -- see room_segmentation.segment_rooms.
+    # `observations` are lists `[x_mm, y_mm]`, as JSON gives them back.
+    # The next two are for the diagnostics (room_segmentation.find_doors).
     opening_mm: float = 0.0
     constriction: float = 0.0
-    #: Keys of the missions whose path went through this door (4.5.0,
-    #: PASSAGE_DEPTH_CELLS). Empty: never driven, possibly a wall.
+    #: The missions whose path went through; empty means possibly a wall.
     driven_by: list[str] = field(default_factory=list)
-    #: The crossings through it, [x_mm, y_mm, dx, dy] each (4.5.0): which
-    #: way the robot went through says which way the door runs, their
-    #: spread how wide it is (room_layout).
+    #: Crossings, [x_mm, y_mm, dx, dy] each: their direction says which way the
+    #: door runs, their spread how wide it is.
     crossings: list[list[float]] = field(default_factory=list)
 
     def note_crossings(self, crossings: list[list[float]]) -> None:
@@ -293,15 +195,8 @@ class SegDoor:
         return True
 
     def update_position(self, cell: tuple[int, int]) -> None:
-        """Record this recompute's door-crossing cell and recompute the
-        median (cx, cy) in mm across recent observations.
-
-        Mirrors DoorMarker.update() exactly — the same median-of-recent-
-        observations approach that makes the position robust to a door
-        being at a different swing angle (and therefore a slightly
-        different measured crossing point) from one mission to the next,
-        rather than jumping to whatever the single latest recompute
-        happened to measure.
+        """Add a measurement of the door's place; the place is the median of the newest,
+        since a door is not always equally far open.
         """
         self.cell = cell
         x_mm, y_mm = cell[0] * CELL_MM, cell[1] * CELL_MM
@@ -361,21 +256,13 @@ class RoomSegStore:
     ) -> None:
         self._min_distance_cells = min_distance_cells
         self._merge_ratio = merge_ratio
-        #: A segmentation is running in the executor (4.5.0).
+        #: A segmentation is running in the executor.
         self._segmenting = False
         self._reset()
 
     def _reset(self) -> None:
-        """Back to an empty store, keeping the tuning parameters.
-
-        Called from `__init__` and from the load path when a stored
-        payload will not parse -- a half-loaded store is worse than an
-        empty one.
-
-        This used to be `self.__init__()`, which **discarded
-        min_distance_cells and merge_ratio** and put them back to their
-        defaults. A store built with non-default tuning silently lost it
-        the first time a load failed.
+        """Back to an empty store, for a stored one that cannot be read. The tuning
+        parameters stay.
         """
         self.rooms: dict[str, SegRoom] = {}
         self.doors: list[SegDoor] = []
@@ -383,20 +270,13 @@ class RoomSegStore:
         self._next_room_n: int = 1
         self._next_door_n: int = 1
         self.migrated_from_zonestore: bool = False
-        #: Whether any mission's path has been checked for door passages
-        #: (4.5.0). Until one has, nothing says which doors are walls, and
-        #: every door counts as driven (driven_doors).
+        #: Whether any path was checked; until then every door counts.
         self.path_evidence: bool = False
-        #: Counts every change to areas, names or doors (4.5.0), so that
-        #: what is derived from them (the room layout) is rebuilt only
-        #: then. Not stored.
+        #: Counts every change to areas, names or doors: what is made from them is
+        #: built anew only then. Not stored.
         self.revision: int = 0
-        # v3.2.1 BOUNDARY-HISTORY — see MAX_BOUNDARY_HISTORY docstring.
-        # Each entry: sorted list of [room_a, room_b] pairs adjacent
-        # (connected by a door) at that recompute.
         self._boundary_history: deque[list[list[str]]] = deque(maxlen=MAX_BOUNDARY_HISTORY)
 
-    # ── Recompute ────────────────────────────────────────────────────────────
 
     def maybe_recompute(
         self,
@@ -404,44 +284,12 @@ class RoomSegStore:
         missions_seen: int | None = None,
         paths: list[tuple[str, list[list[tuple[float, float]]]]] | None = None,
     ) -> bool:
-        """Re-run segmentation if there is enough coverage to justify it.
+        """Divide the floor anew if there is reason to; whether it did.
 
-        TWO GATES, and only one of them existed.
+        `missions_seen` are the missions the grid learned from, not the robot's; None
+        does not wait. `paths` are checked for doors (note_paths()).
 
-        The growth gate below stops needless recomputation once rooms
-        are known. It does nothing on the FIRST run, because `self.rooms`
-        is empty and the condition short-circuits -- so segmentation ran
-        after a single mission, on the sparsest map the robot will ever
-        produce.
-
-        That is the worst possible moment for this algorithm family.
-        Distance-transform-plus-watershed is measurably unstable on
-        incomplete coverage: an unvisited threshold is indistinguishable
-        from a wall, so it splits a room that is not split. More
-        missions cross the threshold and the false split disappears.
-
-        Observed on a real 980's own archives: 7 rooms after one
-        mission, 6 after four, 5 once coverage settled. A user saw seven
-        rooms appear as entities and two of them later vanish.
-
-        COMPLETED missions, not all of them. A run that ended early has
-        no perimeter pass -- the second phase of the coverage strategy,
-        where the robot traces obstacle outlines -- so its mask edge is
-        rougher and further from the real walls. Counting it towards
-        readiness would defeat the point of waiting.
-
-        `missions_seen=None` keeps the old behaviour for callers that
-        cannot count, rather than silently blocking them forever.
-
-        MISSIONS THE GRID LEARNED FROM, not the robot's lifetime (4.5.0).
-        The caller passes GridStore.missions_learned. The mission store's
-        count of completed runs never starts again: after the grid was
-        emptied the maintainer's 980 had hundreds, and its areas were cut
-        from the first mission -- one carried back to the dock.
-
-        `paths`: the recent learned missions' paths, (key, runs of
-        points), checked for door passages against the new areas -- see
-        note_paths().
+        Why: docs/development/maps.md#three-missions-come-first
         """
         if not self._should_recompute(cells, missions_seen):
             return False
@@ -458,18 +306,11 @@ class RoomSegStore:
         missions_seen: int | None = None,
         paths: list[tuple[str, list[list[tuple[float, float]]]]] | None = None,
     ) -> bool:
-        """maybe_recompute() with the segmentation in the executor (4.5.0).
+        """maybe_recompute() with the segmentation in the executor, on a copy of the
+        cells; everything that touches the store stays on the loop.
 
-        The watershed pipeline is pure and CPU-bound -- about 0.1 s on a
-        real 980 grid, about 1.5 s on a large home -- and ran on the
-        event loop. Everything that touches this store stays on the
-        loop: the gates, matching the new areas to the known rooms, the
-        doors and the path evidence. The executor gets a copy of the
-        cells, so the grid can change meanwhile without the segmentation
-        reading a dict being written.
-
-        One at a time: a second call while one runs returns False, and
-        the next mission end tries again.
+        One at a time: a call while one runs returns False, and the next mission end
+        tries again.
         """
         if self._segmenting or not self._should_recompute(cells, missions_seen):
             return False
@@ -500,19 +341,9 @@ class RoomSegStore:
         return bool(cells)
 
     def _grid_changed(self, cells: dict[tuple[int, int], float]) -> bool:
-        """Whether the grid moved far enough from the areas to recompute.
+        """Whether the grid moved far enough from the areas to divide it anew.
 
-        GROWTH WAS THE ONLY MEASURE, and the grid also shrinks: cells
-        nothing visits again decay and are pruned. A grid that had once
-        been larger never grew past its old count again, and the areas
-        stayed as drawn from it. On the maintainer's own 980 they held
-        5817 cells over a grid of 3056: half the map on screen was floor
-        the grid no longer had, and nothing recomputed for weeks (4.3.2).
-
-        So: the count moved by the threshold either way, or the grid
-        holds that many cells no area has (new floor, or cells that
-        replaced pruned ones at an unchanged count). Right after a
-        recompute both are zero: the areas cover the grid exactly.
+        Why: docs/development/maps.md#the-areas-follow-the-grid-up-and-down
         """
         if abs(len(cells) - self.last_cell_count) >= MIN_NEW_CELLS_TO_RECOMPUTE:
             return True
@@ -525,8 +356,7 @@ class RoomSegStore:
         self._apply_segmentation(self._segment(cells))
 
     def _segment(self, cells: dict[tuple[int, int], float]) -> RoomSegmentationResult:
-        """The pure, CPU-bound part; safe in the executor. Reads only the
-        two tuning values, which nothing changes after construction."""
+        """The slow part, safe in the executor: it reads only the tuning values."""
         return segment_rooms(
             cells,
             cell_mm=CELL_MM,
@@ -540,21 +370,16 @@ class RoomSegStore:
         result = self._keep_named_apart(result)
         label_to_id = self._match_rooms(result)
         self._match_doors(result, label_to_id)
-        # v3.2.1 BOUNDARY-HISTORY — snapshot this recompute's room-pair
-        # adjacency (from the just-updated door list) into the rolling
-        # window. See MAX_BOUNDARY_HISTORY docstring for status.
         pairs = sorted({_unordered_key(d.room_a, d.room_b) for d in self.doors})
         self._boundary_history.append([[a, b] for a, b in pairs])
 
     def _keep_named_apart(
         self, result: RoomSegmentationResult
     ) -> RoomSegmentationResult:
-        """Divide an area that took in two differently named rooms.
+        """Divide an area that took in two differently named rooms: each keeps its own
+        cells, the others go to the nearest.
 
-        See NAMED_SPLIT_SHARE. The named rooms' own cells in the area
-        stay theirs; every other cell of it goes to the nearest of them,
-        stepping through the area itself. Several areas with ONE name are
-        one room by the user's choice and are not divided.
+        Why: docs/development/maps.md#a-name-is-never-lost-to-the-arithmetic
         """
         named: dict[str, set[tuple[int, int]]] = {}
         for room in self.rooms.values():
@@ -596,15 +421,10 @@ class RoomSegStore:
             dist_smooth=result.dist_smooth,
         )
 
-    # ── Door passages ────────────────────────────────────────────────────────
 
     @property
     def driven_doors(self) -> list[SegDoor]:
-        """The doors a mission's path went through (4.5.0).
-
-        Every door until any path has been checked: without evidence, a
-        door is not taken for a wall.
-        """
+        """The doors a path went through; all of them until a path was checked."""
         if not self.path_evidence:
             return list(self.doors)
         return [d for d in self.doors if d.driven]
@@ -612,12 +432,12 @@ class RoomSegStore:
     def note_paths(
         self, paths: list[tuple[str, list[list[tuple[float, float]]]]]
     ) -> int:
-        """Mark the doors these missions' paths went through.
+        """Mark the doors these missions' paths went through, and return how many
+        door and mission pairs were new.
 
-        `paths`: (mission key, runs of (x_mm, y_mm) points). Each run is
-        one stretch whose positions hang together; nothing is counted
-        across the gap between two. Returns how many door/mission pairs
-        were new.
+        `paths` are (mission key, runs of (x_mm, y_mm)); a run has no break in it.
+
+        Why: docs/development/maps.md#a-door-is-where-a-path-went-through
         """
         if not paths:
             return 0
@@ -654,10 +474,8 @@ class RoomSegStore:
         return added
 
     def layout_inputs(self) -> tuple[list[AreaInput], list[DoorInput]]:
-        """The areas and driven doors as room_layout takes them (4.5.0).
-
-        An area is its room by name once it has one: several areas under
-        one name are one room. Hidden areas are no room anyone wants.
+        """The areas and driven doors as room_layout takes them. Areas with one name are
+        one room, hidden ones are left out.
         """
         key_of: dict[str, str] = {}
         areas: list[AreaInput] = []
@@ -681,11 +499,8 @@ class RoomSegStore:
         return areas, doors
 
     def layout_area_ids(self) -> dict[str, list[str]]:
-        """{layout room key: the ids of its areas, smallest number first}.
-
-        The rooms map names a room of the layout by its areas (4.8, card
-        I24): several areas under one name are one room, and its id is
-        the smallest of theirs.
+        """{layout room key: the ids of its areas, smallest number first}; the first is
+        the id of the room.
         """
         out: dict[str, list[str]] = {}
         for room in self.rooms.values():
@@ -713,18 +528,18 @@ class RoomSegStore:
         return bool(near & a.cells) and bool(near & b.cells)
 
     def _match_rooms(self, result: RoomSegmentationResult) -> dict[int, str]:
-        """Match each new cluster (keyed by its segment_rooms() integer
-        label) to an existing persisted room id, or assign a fresh one.
-        Returns the label -> persisted-id mapping (used by _match_doors)."""
+        """Give each new cluster the id of the area it continues, or a new one, and
+        return which. Settles the areas left over.
+
+        Why: docs/development/maps.md#an-area-is-recognised-by-its-cells
+        """
         matched_existing: set[str] = set()
-        #: Rooms this round created. They are 100% inside one of this
-        #: round's clusters by construction, so the staleness check
-        #: below would delete every one of them immediately.
+        #: Made in this round: all their cells are in new clusters, so the check below
+        #: would remove them at once.
         created_this_round: set[str] = set()
         label_to_id: dict[int, str] = {}
 
-        # Match in descending cluster-size order: bigger, more confident
-        # clusters claim their best-matching existing room first.
+        # The largest first.
         labels_by_size = sorted(result.rooms.keys(), key=lambda lbl: -len(result.rooms[lbl]))
 
         for label in labels_by_size:
@@ -752,28 +567,8 @@ class RoomSegStore:
                 created_this_round.add(rid)
                 label_to_id[label] = rid
 
-        # v3.2.1 STALE-ROOM CLEANUP — see STALE_ABSORPTION_RATIO docstring
-        # above. Runs AFTER matching so `self.rooms[mid].cells` already
-        # reflects THIS round's freshly-matched cell sets, not last
-        # round's. Deletion happens before _match_doors runs (called
-        # right after this method in _recompute()), so the existing
-        # "both connected rooms still exist" door-preservation guard in
-        # _match_doors automatically drops any door that pointed at a
-        # room deleted here — no separate cascade-delete needed.
-        #
-        # v3.2.1 FIELD FIX — generalised from "one single absorber
-        # reaches the ratio" to "the UNION of everything absorbed by
-        # matched rooms reaches the ratio". Field-confirmed gap in the
-        # original single-absorber version: a real post-3.2.1 recompute
-        # produced a room 100% claimed elsewhere but split across THREE
-        # different matched rooms (72.7% / 10.0% / 17.2%) — no single
-        # absorber crossed 80%, so the original `any(...)` check missed
-        # a case that was, in aggregate, exactly as stale as the
-        # original single-absorber room_7 case this cleanup was built
-        # for. Union (not sum) of the per-absorber overlaps, in case a
-        # cell were ever double-claimed by two matched rooms at once
-        # (shouldn't happen post-recompute, but a union costs nothing
-        # extra and is correct either way).
+        # Before _match_doors, which drops the doors of areas that are gone.
+        # Why: docs/development/maps.md#an-area-is-recognised-by-its-cells
         stale_ids = []
         for rid, room in self.rooms.items():
             if (
@@ -782,27 +577,7 @@ class RoomSegStore:
                 or not room.cells
             ):
                 continue
-            # EVERY NEW CLUSTER, not only the matched ones.
-            #
-            # `maybe_recompute()` is handed `grid_store.cells` -- the
-            # whole cumulative visited grid, not one mission's slice. So
-            # a room that fails to match was NOT unobserved: its cells
-            # were in the input and the segmentation chose to divide
-            # them differently. It is refuted, not merely unseen.
-            #
-            # Checking only matched rooms missed the case where those
-            # cells are now spread across clusters that are themselves
-            # new -- none of them absorbs 80%, so nothing absorbs 80%,
-            # and the old room survives forever.
-            #
-            # Field evidence (R980040, 445 missions): four rooms with
-            # `recompute_count == 0` and 931 cells between them, never
-            # once re-recognised. Total room cells 8814 against a grid
-            # of 6614 -- a third of the room list was stale.
-            #
-            # This is the same widening as the v3.2.1 fix below, one
-            # step further: from "one absorber" to "all matched rooms"
-            # to "all of this round's output".
+            # All of this round's clusters, not only the matched ones.
             absorbed = set()
             for mid in matched_existing:
                 absorbed |= (room.cells & self.rooms[mid].cells)
@@ -824,22 +599,10 @@ class RoomSegStore:
         return label_to_id
 
     def _settle_unmatched(self, live_ids: set[str]) -> None:
-        """What happens to an area this round neither matched nor absorbed.
+        """An area neither found again nor taken in: it loses the cells another area
+        has now, and stays only when it is named or hidden.
 
-        It is one the grid has largely lost. Until 4.3.2 it was kept
-        whole: its old cells, drawn over the areas that now cover the
-        same floor, and over floor the grid no longer has at all. On the
-        maintainer's 980 a recompute kept all eleven old areas and added
-        four new ones on top.
-
-        - CELLS ANOTHER AREA NOW COVERS are that area's. An area is
-          never drawn twice.
-        - AN UNNAMED AREA GOES. Nothing is lost: if its floor comes back
-          it comes back as an area, as it first did.
-        - A NAMED OR HIDDEN AREA STAYS with what is left: the floor
-          behind a door kept shut for two weeks decays like any other,
-          and the room keeps its name and its place until the robot is
-          back. The user named or hid it; only the user removes it.
+        Why: docs/development/maps.md#an-area-is-recognised-by-its-cells
         """
         claimed: set[tuple[int, int]] = set()
         for lid in live_ids:
@@ -859,17 +622,10 @@ class RoomSegStore:
             del self.rooms[rid]
 
     def _carry_name_on_absorption(self, gone: SegRoom, live_ids: set[str]) -> None:
-        """A name the user gave is not deleted with the area that held it.
+        """The name goes to the live area that took most of the old one's cells, unless
+        that has its own; then the old one is logged.
 
-        When a recompute divides the floor differently, an area can be
-        absorbed by another -- most often an unnamed one this round
-        created, which then asked to be named again (a tester's 980, where
-        his kitchen and dining room are several areas each). The name
-        goes to whichever live area took most of the old one's cells, if
-        that area has none of its own. An area with its own name keeps
-        it; the old name is logged, not lost silently. Hidden is not
-        carried: hiding a real room because a phantom overlapped it would
-        be worse than showing the phantom's replacement.
+        Why: docs/development/maps.md#a-name-is-never-lost-to-the-arithmetic
         """
         if not (gone.confirmed and gone.name):
             return
@@ -897,20 +653,14 @@ class RoomSegStore:
     def _match_doors(
         self, result: RoomSegmentationResult, label_to_id: dict[int, str]
     ) -> None:
-        # v3.2.1 DOOR-DISTANCE-GATE — see DOOR_MERGE_DISTANCE_MM docstring.
-        # Was dict[pair, SegDoor] (exactly one door per pair); now
-        # dict[pair, list[SegDoor]] so genuinely distinct openings between
-        # the same two rooms (open-plan layouts) can coexist.
+        # Why: docs/development/maps.md#two-rooms-can-have-more-than-one-door
         existing_by_pair: dict[tuple[str, str], list[SegDoor]] = {}
         for d in self.doors:
             existing_by_pair.setdefault(_unordered_key(d.room_a, d.room_b), []).append(d)
 
         matched_door_ids: set[str] = set()
         new_doors: list[SegDoor] = []
-        # `raw`, NOT `d`: the loop above binds `d` to a SegDoor and
-        # this one to a raw dict from the segmenter. One name for
-        # two shapes made every subscript below look like an error
-        # on the dataclass.
+        # `raw` is a dict of the segmenter, `d` above a SegDoor.
         for raw in result.doors:
             room_a = label_to_id.get(raw["a"])
             room_b = label_to_id.get(raw["b"])
@@ -919,10 +669,7 @@ class RoomSegStore:
             key = _unordered_key(room_a, room_b)
             new_x_mm, new_y_mm = raw["cell"][0] * CELL_MM, raw["cell"][1] * CELL_MM
 
-            # Find the CLOSEST existing door of this pair, if any is
-            # within DOOR_MERGE_DISTANCE_MM — closest, not first, so a
-            # pair with two existing doors merges into whichever one this
-            # detection actually belongs to.
+            # The closest door of this pair, not the first.
             best_existing, best_dist = None, None
             for existing in existing_by_pair.get(key, []):
                 dist = ((existing.cx - new_x_mm) ** 2 + (existing.cy - new_y_mm) ** 2) ** 0.5
@@ -953,25 +700,8 @@ class RoomSegStore:
                 matched_door_ids.add(door.id)
                 new_doors.append(door)
 
-        # Mirror the room-preservation policy (module docstring + see
-        # test_unmatched_existing_room_is_kept_not_deleted): a door whose
-        # room pair wasn't re-detected this round is NOT auto-deleted.
-        # GridStore decays/prunes low-traffic cells every mission (see
-        # grid_store.py) — a narrow, infrequently-crossed doorway can
-        # drop out of the visited-cell set for one recompute without
-        # having genuinely stopped existing. Wiping the door in that
-        # case loses its entire `observations` history and stable `id`,
-        # defeating the point of update_position()'s median smoothing.
-        # Kept only while both connected rooms still exist — rooms ARE
-        # now auto-deleted on absorption (v3.2.1 STALE-ROOM CLEANUP,
-        # _match_rooms above), which is exactly the case this guard
-        # exists to cascade into: a door pointing at a just-deleted
-        # phantom room is dropped here, no separate cleanup needed.
-        #
-        # AND ONLY WHERE THE TWO AREAS STILL MEET (4.5.0). Both areas
-        # existing was the whole test, so a door stayed where the areas
-        # once touched after the boundary had moved: on the maintainer's
-        # 980, door_3 into what had become a wall.
+        # A door not found this time stays while its areas are there and still meet.
+        # Why: docs/development/maps.md#two-rooms-can-have-more-than-one-door
         for door in self.doors:
             if (
                 door.id not in matched_door_ids
@@ -982,29 +712,11 @@ class RoomSegStore:
         self.doors = new_doors
 
     def migrate_from_zone_store(self, zones: list[Any]) -> int:
-        """One-time migration of names/confirmed/hidden from ZoneStore's
-        zones into matching SegRooms, by bounding-box overlap.
+        """Take the names of an old version's zones, once per store, and return how many
+        areas got one.
 
-        Takes a plain list of zone-like objects (duck-typed: needs
-        .x_min/.x_max/.y_min/.y_max/.name/.confirmed/.hidden) rather than
-        importing ZoneStore directly, keeping the two stores decoupled —
-        the caller (typically __init__.py's setup flow) already has both.
-
-        Guarded by self.migrated_from_zonestore so this only ever runs
-        once per store: re-running on every load would silently overwrite
-        a user's RoomSegStore-side renames with stale ZoneStore data after
-        the fact, which is exactly the kind of silent-overwrite this
-        module's docstring already promises never happens for room
-        identity in general.
-
-        Only migrates zones the user actually confirmed/named in
-        ZoneStore — there is nothing useful to carry over from an
-        unconfirmed, auto-generated zone name. Each zone is matched to
-        whichever SegRoom has the highest fraction of its OWN cells
-        falling inside that zone's bounding box; below
-        MIGRATION_MATCH_THRESHOLD, no migration happens for that zone.
-
-        Returns the number of rooms that received migrated data.
+        Only confirmed zones, each to the area with the largest share of its cells in
+        the zone's box. A second run would overwrite newer names.
         """
         if self.migrated_from_zonestore:
             return 0
@@ -1039,11 +751,6 @@ class RoomSegStore:
 
         return migrated
 
-    # ── User edits ───────────────────────────────────────────────────────────
-    # Method names/behaviour mirror ZoneStore's rename_zone/hide_zone/
-    # unhide_zone exactly (same "rename also confirms" semantics) so a
-    # later consumer swap (select.py, config_flow.py) is a mechanical
-    # rename of the call site, not a behaviour change.
 
     def rename_room(self, room_id: str, name: str) -> bool:
         """Rename a room and mark it confirmed. Returns True if found."""
@@ -1056,7 +763,7 @@ class RoomSegStore:
         return True
 
     def hide_room(self, room_id: str) -> bool:
-        """Set room.hidden = True. Removes from selectors and repair issues."""
+        """Hide an area from selectors and repair issues; True if found."""
         room = self.rooms.get(room_id)
         if room is None:
             return False
@@ -1065,7 +772,7 @@ class RoomSegStore:
         return True
 
     def unhide_room(self, room_id: str) -> bool:
-        """Set room.hidden = False, restoring it to selectors."""
+        """Show a hidden area again."""
         room = self.rooms.get(room_id)
         if room is None:
             return False
@@ -1081,15 +788,10 @@ class RoomSegStore:
         room.confirmed = True
         return True
 
-    # ── Diagnostics ──────────────────────────────────────────────────────────
 
     @property
     def unconfirmed_rooms(self) -> list[SegRoom]:
-        """Rooms detected but not yet named by the user.
-
-        Hidden rooms are excluded — no repair issue fires for hidden rooms.
-        Mirrors ZoneStore.unconfirmed_zones exactly.
-        """
+        """Areas without a name from the user; hidden ones raise no repair issue."""
         return [r for r in self.rooms.values() if not r.confirmed and not r.hidden]
 
     @property
@@ -1128,7 +830,6 @@ class RoomSegStore:
             ],
         }
 
-    # ── Persistence ──────────────────────────────────────────────────────────
 
     async def async_load(self, hass: HomeAssistant, entry_id: str) -> None:
         store: Store[dict[str, Any]] = Store(hass, _HA_STORE_VERSION, f"{STORAGE_KEY_PREFIX}_{entry_id}")
@@ -1152,11 +853,6 @@ class RoomSegStore:
             self._next_door_n = int(data.get("next_door_n", 1))
             self.migrated_from_zonestore = bool(data.get("migrated_from_zonestore", False))
             self.path_evidence = bool(data.get("path_evidence", False))
-            # v3.2.1 BOUNDARY-HISTORY — additive field, same no-version-
-            # bump precedent as GridStore's FURNITURE/DUAL-GRID fields: a
-            # payload saved before this existed simply has no key, which
-            # is indistinguishable from a fresh cold start for this
-            # tracker specifically.
             raw_history = data.get("boundary_history") or []
             self._boundary_history = deque(
                 (
@@ -1266,8 +962,7 @@ def _passages(
     for run in runs:
         room: str | None = None
         entered: tuple[tuple[int, int], str, list[float]] | None = None
-        # The way it went, over the last few points: a single step of a
-        # few centimetres says little about the direction.
+        # Over the last few points: a single step says little about the direction.
         recent: deque[tuple[float, float]] = deque(maxlen=DIRECTION_POINTS)
         for x, y in run:
             recent.append((x, y))
