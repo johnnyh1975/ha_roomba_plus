@@ -3858,7 +3858,7 @@ class TestTheRoomListSurvivesACloudOutage:
         })
 
         assert sorted(s.name for s in out) == ["Guest Bath", "Hallway"]
-        assert all(s.id.startswith("MAP-A/") for s in out)
+        assert {s.id for s in out} == {"MAP-A_14", "MAP-A_15"}
 
     def test_an_entry_without_a_map_is_skipped(self) -> None:
         """Offering it would put the user back in front of the refusal
@@ -5119,6 +5119,35 @@ class TestARoomCleanFromTheActionToTheRobot:
         replay = Replay(hass, monkeypatch, blid=self.BLID)
         entry = await replay.setup(state, cloud=cloud, robot=robot)
         return replay, entry, robot, cloud
+
+    @pytest.mark.parametrize("saved_id", [None, "{map}/12"])
+    async def test_areas_are_cleaned_without_an_account(
+        self, hass, monkeypatch, enable_custom_integrations, saved_id,
+    ):
+        """The rooms named by hand are offered for the areas, and what was
+        offered reaches the robot, also from a mapping with the old ids."""
+        from tests.fake_classic_robot import FakeClassicRobot
+        from tests.fake_irobot_cloud import idle_on_the_i3plus_map
+        from tests.replay import Replay
+
+        robot = FakeClassicRobot(self.BLID)
+        replay = Replay(hass, monkeypatch, blid=self.BLID)
+        entry = await replay.setup(
+            idle_on_the_i3plus_map(), robot=robot,
+            options={"smart_zone_data": {"12": {"name": "Kitchen", "pmap_id": self.MAP}}},
+        )
+        try:
+            backend = rc.async_get_room_cleaning_backend(entry, hass)
+            offered = [segment.id for segment in await backend.get_segments()]
+            assert offered == [f"{self.MAP}_12"]
+            await backend.clean_segments(
+                [saved_id.format(map=self.MAP)] if saved_id else offered
+            )
+            command = robot.commands[-1]
+        finally:
+            await replay.unload()
+        assert (command["command"], command["pmap_id"]) == ("start", self.MAP)
+        assert [(r["region_id"], r["type"]) for r in command["regions"]] == [("12", "rid")]
 
     @pytest.mark.asyncio
     async def test_the_robot_s_own_pass_settings_reach_the_room_command(
