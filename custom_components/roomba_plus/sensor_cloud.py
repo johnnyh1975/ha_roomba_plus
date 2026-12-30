@@ -174,6 +174,11 @@ def error_attributes(error: MissionRecord | None, *, prime: bool) -> dict[str, A
     return {name: value for name, value in attrs.items() if value}
 
 
+def known_counts(**counts: int | None) -> dict[str, Any]:
+    """The counts the missions gave: one they did not is left out, not 0."""
+    return {name: count for name, count in counts.items() if count is not None}
+
+
 def per_charge_attributes(records: list[MissionRecord]) -> dict[str, Any]:
     """What "Missions – Per charge" shows beside its state."""
     figures = mission_statistics.per_charge(records)
@@ -472,9 +477,11 @@ class RoombaEventCounts30dSensor(_ConsolidatedCloudSensor):
         if not records:
             return {}
         return {
-            "recharges": mission_statistics.recharges(records),
-            "evacuations": mission_statistics.evacuations(records),
-            "dirt_events": mission_statistics.dirt_events(records),
+            **known_counts(
+                recharges=mission_statistics.recharges(records),
+                evacuations=mission_statistics.evacuations(records),
+                dirt_events=mission_statistics.dirt_events(records),
+            ),
             **error_attributes(mission_statistics.last_error(records), prime=False),
         }
 
