@@ -4084,9 +4084,9 @@ MUTATIONS: tuple[Mutation, ...] = (
     ),
     Mutation(
         "AA77", "one pass for a scheduled room is stored as automatic (4.9.3)",
-        "classic_schedule_actions.py",
-        'region["params"]["noAutoPasses"] = True',
-        'pass',
+        "commands.py",
+        '"noAutoPasses": True if passes is not None else robot_no_auto_passes',
+        '"noAutoPasses": robot_no_auto_passes',
         ("tests/test_classic_schedule_rooms_replay.py",),
     ),
     Mutation(
