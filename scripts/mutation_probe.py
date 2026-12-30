@@ -1623,8 +1623,8 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X182', 'the record takes the initiator from the end message (@tankdeer, #286)',
         'callbacks.py',
-        '        if ms.start_initiator:\n            # WHO STARTED IT',
-        '        if False:\n            # WHO STARTED IT',
+        '        if ms.start_initiator:\n',
+        '        if False:\n',
         ('tests/test_recorded_missions.py', 'tests/test_callbacks.py'),
     ),
     Mutation(
@@ -1644,9 +1644,8 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X185', 'a robot that gave its own minutes once is never timed again (review of S3, C2)',
         'callbacks.py',
-        "        # it is its own question (review of S3, C2).\n"
+        "        # Whether the robot counts the minutes is open again for each recharge.\n"
         "        ms.recharge_counted_by_robot = False\n",
-        "        # it is its own question (review of S3, C2).\n"
         "        pass\n",
         ('tests/test_callbacks.py',),
     ),
@@ -1765,10 +1764,8 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X202', 'a robot without a dock never finishes its last room (review of 0800efd, C5)',
         'callbacks.py',
-        "        # closes it is how a robot without a dock ends (review, C5).\n"
-        "        phase == \"stop\" and cycle_open\n",
-        "        # closes it is how a robot without a dock ends (review, C5).\n"
-        "        phase == \"stop\"\n",
+        "        phase == \"stop\" and cycle_open\n    ):\n        ms.finished_by_robot = False\n",
+        "        phase == \"stop\"\n    ):\n        ms.finished_by_robot = False\n",
         ('tests/test_callbacks.py',),
     ),
     Mutation(
@@ -1963,10 +1960,8 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X230', 'cleaning again after a long absence keeps the mission ended at its last keep (review of 4.9.0b5, C1)',
         'callbacks.py',
-        "        # absence was not (review of 4.9.0b5, C1).\n"
-        "        ms.ended_while_away_at = 0.0\n",
-        "        # absence was not (review of 4.9.0b5, C1).\n"
-        "        pass\n",
+        "        ms.ended_while_away_at = 0.0\n    if phase == \"hmPostMsn\"",
+        "        pass\n    if phase == \"hmPostMsn\"",
         ('tests/test_callbacks.py',),
     ),
     Mutation(
@@ -3098,8 +3093,8 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X391', 'an empty battery after a stuck is no error',
         "callbacks.py",
-        '            # because anything trapped the robot.\n            result_override = "error"\n',
-        '            # because anything trapped the robot.\n            result_override = None\n',
+        '            result_override = "error"\n',
+        '            result_override = None\n',
         ("tests/test_callbacks.py",),
     ),
     Mutation(

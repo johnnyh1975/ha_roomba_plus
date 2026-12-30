@@ -55,7 +55,6 @@ KNOWN: dict[str, Counts] = {
     "calendar.py": Counts(29, 7),
     "calendar_modes.py": Counts(1, 1),
     "calendar_rooms.py": Counts(1, 1),
-    "callbacks.py": Counts(60, 4),
     "capabilities.py": Counts(3, 1),
     "care_guides.py": Counts(2, 1),
     "classic_schedule_actions.py": Counts(7, 1),

@@ -9,8 +9,9 @@ here go into detail.
 | Page | Holds |
 |---|---|
 | [Missions](missions.md) | when a mission starts and ends, how it ended, what is stored, what the cloud adds |
+| [Rooms](rooms.md) | which room the robot is in, which rooms count as cleaned, how long a room takes |
 
-More topics follow, one at a time: rooms, maps, schedules, maintenance, what Classic robots report,
+More topics follow, one at a time: maps, schedules, maintenance, what Classic robots report,
 and what the code does because of Home Assistant. Until a topic has its page, its reasons are in the
 comments of its modules.
 
