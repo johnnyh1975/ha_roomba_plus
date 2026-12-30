@@ -1,30 +1,7 @@
-"""Prime room maps, built the way Classic builds them.
+"""The parts of a Prime map from the cloud, in millimetres: rooms, names, walls,
+carpets, zones and the dock. The map images draw them.
 
-WHAT CLASSIC DOES, AND WHY IT MATTERS HERE.
-
-`RoombaRoomsImage` draws room polygons onto a dark canvas with rotating
-per-room fill colours, and does **not** draw the room names into the
-image. That is deliberate: since v2.7.3 the names are exposed as entity
-ATTRIBUTES instead, because the xiaomi-vacuum-map-card renders its own
-name overlay from them. Drawing them into the PNG as well would double
-them up.
-
-That is worth stating plainly, because "add a room map with names"
-sounds like it means labels in the image, and for Classic it means the
-opposite: coloured polygons in the image, names in the attributes.
-
-So this file produces exactly the two things the Classic path consumes:
-
-  - `{room_id: [(x_mm, y_mm), ...]}` -- polygons, for rendering
-  - `{room_id: name}` -- for the attribute payload
-
-Everything downstream (canvas, fill palette, outline colour, auto-fit,
-the attribute shape the card expects) is the existing Classic code.
-
-UNITS. Prime reports metres; the renderer works in millimetres. Getting
-that wrong collapses every room into a few pixels and produces a map
-that looks broken rather than empty, so the conversion is a named
-constant rather than an inline 1000.
+Why: docs/development/map-pictures.md#what-a-prime-map-is-made-of
 """
 
 from __future__ import annotations
@@ -50,15 +27,14 @@ _LOGGER = logging.getLogger(__name__)
 #: Fired when `runtime_data.prime_room_names` gains entries.
 SIGNAL_PRIME_ROOM_NAMES = "roomba_plus_prime_room_names_{}"
 
-#: Sent when the map select chose another map; the rooms map draws it.
+#: Sent when another map was chosen; the rooms map draws it.
 SIGNAL_PRIME_MAP_CHOSEN = "roomba_plus_prime_map_chosen_{}"
 
-#: Where the room names are kept between restarts (4.2.22). Listed in
-#: `_STORAGE_KEYS_TO_REMOVE`, so deleting the entry deletes them.
+#: Names over a restart. In `_STORAGE_KEYS_TO_REMOVE`, so they go with the entry.
 PRIME_ROOM_NAMES_STORAGE_KEY = "roomba_plus_prime_room_names_{entry_id}"
 _ROOM_NAMES_STORAGE_VERSION = 1
 
-#: Prime coordinates are metres, the renderer works in millimetres.
+#: The cloud gives metres.
 
 METRES_TO_MM = 1000.0
 
@@ -74,17 +50,10 @@ def _room_names_store(hass: Any, entry_id: str) -> Any:
 
 
 async def async_restore_prime_room_names(hass: Any, config_entry: RoombaConfigEntry) -> None:
-    """Put the room names from the last run back before anything reads them.
+    """Take back the names of the last run before anything reads them. Names already there
+    are newer and stay; a failed read is only logged.
 
-    THEY WERE KEPT IN MEMORY ONLY. Every start-up began without names
-    until the map had been read, and everything set up before that saw
-    region numbers: the history (`10`, `11`, ...) and, until 4.2.22, no
-    per-room sensors at all (@mrsnyds). Reading the map is a cloud call
-    that can fail or be slow, and it runs in the map entity, which a user
-    can disable.
-
-    Names already in memory win: they are this run's. A failed read is
-    logged and ignored -- the map still supplies them as before.
+    Why: docs/development/map-pictures.md#names-belong-to-a-map
     """
     runtime = loaded_data(config_entry)
     if runtime is None:
@@ -141,11 +110,8 @@ async def _async_save_prime_room_names(hass: Any, config_entry: RoombaConfigEntr
 def regions_gone_from_map(
     map_ids: dict[str, str], p2map_id: str, current: set[str]
 ) -> set[str]:
-    """The kept regions of this map that it no longer has (#300).
-
-    Only regions recorded as THIS map's: one without a map (named by a
-    command alone) or of another map is not judged by it. No current
-    region at all is an answer that says nothing, not an empty map.
+    """The kept regions of this map that it no longer has. Only those known to be of this map;
+    an answer without any region says nothing.
     """
     if not current:
         return set()
@@ -153,8 +119,9 @@ def regions_gone_from_map(
 
 
 async def _async_current_regions(rest: Any, p2map_id: str, p2mapv_id: str) -> set[str]:
-    """Every region id of the map version, rooms and zones, named or not;
-    empty where its document cannot be read."""
+    """Ids of all rooms and zones of this version, named or not; empty if it cannot be
+    read.
+    """
     try:
         return {str(rid) for rid in await rest.get_map_region_ids(p2map_id, p2mapv_id) or []}
     except Exception:  # noqa: BLE001 -- then nothing is dropped
@@ -170,25 +137,15 @@ async def _async_note_map_names(
     current: dict[str, set[str]],
     listed: set[str] | None = None,
 ) -> None:
-    """Take the names read from one or more maps into the runtime data.
-
-    EACH MAP'S NAMES BY THEMSELVES (#321, @arielgr). One name per region
-    id let the map read last rename the rooms of every other map that uses
-    the same numbers, while the id kept the map it was first seen on.
-
-    `current` holds every region id a map has, named or not. Names kept
-    from before 4.9.1 may already be mixed: on a robot with several maps
-    they are dropped for a map once that map has been read.
-
-    `listed`: the maps the account has, where the caller just asked. A MAP
-    DELETED IN THE APP GOES WITH ITS NAMES (review of 4.9.1b8). A home
-    mapped again numbers its rooms from the start, and the old map's
-    "Kitchen" stayed the name of the new map's bedroom.
+    """Take over the names read from maps, each for its own map. `current` has all region
+    ids of a map, `listed` the maps the account has, if just asked. Older files may
+    hold names of several maps mixed: those of a map go once it was read.
+    Why: docs/development/map-pictures.md#names-belong-to-a-map
     """
     runtime = config_entry.runtime_data
     by_map = prime_names_by_map(runtime)
     known = listed | set(read) if listed else None
-    # Not evidence that a map is gone: setup keeps none without a version.
+    # A missing version does not mean that a map is gone.
     versioned = set(runtime.prime_map_versions or {})
     _names_before = dict(runtime.prime_room_names or {})
     _map_ids_before = dict(runtime.prime_room_map_ids or {})
@@ -216,8 +173,7 @@ async def _async_note_map_names(
     for p2map_id, names in read.items():
         unproven = p2map_id not in by_map
         if several and unproven and not names:
-            # Nothing to replace the kept names with: they stay, in the
-            # flat view, until a reading names this map's regions.
+            # Nothing better known: the kept names stay until this map's regions are named.
             continue
         own = {
             rid: _names_before[rid]
@@ -230,16 +186,8 @@ async def _async_note_map_names(
             lost.append((p2map_id, rid, own.pop(rid)))
         updated[p2map_id] = {**({} if several and unproven else own), **names}
 
-    # COMMAND NAMES FILL WHAT THE MAP LEAVES BLANK.
-    #
-    # Zone names live in `lastCommand.regions[].region_name`, not in
-    # the bundle -- APK 3.0.0's own resolver reads them from there.
-    # @chairstacker has eight zones with no map name and an app
-    # timeline that labels them anyway.
-    #
-    # Below the map names rather than above: a name someone typed
-    # into the map editor beats one carried along by whichever
-    # command last cleaned the region.
+    # Names from the last command fill gaps: some zones have their name only there. The
+    # map's own names count more, since the user typed them.
     from_command: dict[str, str] = {}
     with contextlib.suppress(Exception):
         from_command = prime_region_names_from_command(runtime)
@@ -258,9 +206,7 @@ async def _async_note_map_names(
         if several and on_map in updated:
             updated[on_map] = {**from_command, **updated[on_map]}
 
-    # THE FLAT VIEW: one map per id, and the name that map gives it. An
-    # id keeps its map as long as the map has it, so a name and its map
-    # always belong together.
+    # One name per id, with its map. An id keeps its map as long as that has it.
     _map_ids = {
         rid: mid for rid, mid in _map_ids_before.items()
         if mid not in updated or rid in updated[mid]
@@ -279,12 +225,11 @@ async def _async_note_map_names(
 
     former = dict(_former_before)
     for p2map_id, rid, name in lost:
-        # A deleted map's under its map only: the new map has the number.
+        # With its map, since a new map uses the number too.
         deleted = known is not None and p2map_id not in known
         former[f"{p2map_id}/{rid}" if deleted or rid in _map_ids else rid] = name
         if rid not in _map_ids:
             existing.pop(rid, None)
-    # A region that is back is not a former one.
     back = {key for m, names in read.items() for rid in names for key in (rid, f"{m}/{rid}")}
     former = {key: name for key, name in former.items() if key not in back}
 
@@ -293,16 +238,8 @@ async def _async_note_map_names(
     runtime.prime_room_map_ids = _map_ids
     runtime.prime_former_room_names = former
 
-    # TELL ANYONE WAITING. Region names are filled HERE, during a map
-    # build -- not by the status coordinator. Entities built from them had
-    # no way to learn they had arrived, so the per-region sensors were
-    # created only if a map happened to be built before the sensor
-    # platform set up, and vanished on reload when it was not
-    # (@chairstacker, #84).
-    #
-    # The hass is FROM RUNTIME DATA: `config_entry.hass` does not exist,
-    # so reading it gave None and this signal was never sent (@mrsnyds,
-    # Roomba 105).
+    # Sensors for rooms are made when their names arrive. The hass comes from the
+    # runtime data: a config entry has none.
     _hass = runtime.hass_ref
     if _hass is None:
         return
@@ -312,19 +249,14 @@ async def _async_note_map_names(
         async_dispatcher_send(
             _hass, SIGNAL_PRIME_ROOM_NAMES.format(config_entry.entry_id)
         )
-    # AND KEEP THEM for the next start-up (4.2.22), only when something
-    # changed: this runs on every map refresh.
+    # Only after a change: this runs with every refresh.
     if (existing, _map_ids, updated, former) != _kept:
         await _async_save_prime_room_names(_hass, config_entry)
 
 
 async def async_read_prime_map_names(config_entry: RoombaConfigEntry, versions: Any) -> None:
-    """The names of EVERY map, on a robot with several (#321).
-
-    Only the map on screen is built, so the other one was named by
-    whatever had been kept -- or by the map on screen, where the two
-    share a region id. Read from each map's version document, once per
-    version; a robot with one map asks only when another one was deleted.
+    """The names of every map of a robot with several, since only the chosen one is drawn.
+    Read once per version. With one map only if another was deleted.
     """
     runtime = config_entry.runtime_data
     rest = prime_rest(runtime)
@@ -362,12 +294,7 @@ async def async_read_prime_map_names(config_entry: RoombaConfigEntry, versions: 
 
 
 def _ring_mm(geometry: Any) -> list[tuple[float, float]]:
-    """A room's outer ring, converted to millimetres.
-
-    Only `coordinates[0]`: interior rings are ignored, which matches
-    what the app does elsewhere. A room with a hole would render filled,
-    and for a floor plan that is the right answer.
-    """
+    """The outer edge of a room in mm. Holes are left out: the app fills them too."""
     coords = getattr(geometry, "coordinates", None)
     if not coords:
         return []
@@ -377,19 +304,13 @@ def _ring_mm(geometry: Any) -> list[tuple[float, float]]:
             for x, y in coords[0]
         ]
     except (TypeError, ValueError, IndexError):
-        # Present but not a coordinate ring. Returning [] lets the next
-        # geometry candidate be tried instead of masking it.
+        # Empty, so that the next source is tried.
         return []
     return ring if len(ring) >= 3 else []
 
 
 def _geometry_candidates(room: Any) -> list[Any]:
-    """Geometry sources for one room, in order of preference.
-
-    `simplified_geometry` first when the cloud supplies one: it is the
-    app's own reduced outline, so using it keeps our rendering closer to
-    what the user sees in the iRobot app, with fewer points to draw.
-    """
+    """Where a room's outline may be, best first: the app's own simplified one."""
     props = getattr(room, "properties", None)
     return [
         getattr(props, "simplified_geometry", None) if props else None,
@@ -406,15 +327,8 @@ async def async_build_prime_room_polygons(
     dict[str, str],
     dict[str, dict[str, Any]],
 ]:
-    """Room polygons in millimetres, and their names.
-
-    Returns the two structures the Classic rooms-map path already
-    consumes, so nothing about rendering or the attribute payload needs
-    a Prime variant.
-
-    A room whose geometry cannot be read is omitted rather than kept:
-    keeping it would put an entry in the card's room list that has no
-    outline to highlight.
+    """Outlines and names of the rooms, from the map's metadata. A room without an outline
+    is left out: a card could not show it.
     """
     data = config_entry.runtime_data
     rest = prime_rest(data)
@@ -424,13 +338,7 @@ async def async_build_prime_room_polygons(
     preferences: dict[str, dict[str, Any]] = {}
     try:
         map_data = await rest.get_map_metadata(p2map_id)
-        # PREFERENCES COME FROM THIS SAME RESPONSE. Reading them in a
-        # separate function meant a second get_map_metadata() per map
-        # refresh -- for identical data, while the comment beside it
-        # claimed "so no extra request".
-        #
-        # Returned alongside rather than fetched again, because the
-        # caller wants both every time.
+        # From the same answer, which saves a call.
         preferences.update(
             room_last_settings(getattr(map_data, "rooms_metadata", None))
         )
@@ -458,15 +366,7 @@ async def async_build_prime_room_polygons(
             continue
 
         polygons[str(room_id)] = ring
-        # A NAME IS NOT GUARANTEED. Two real captures differ: one
-        # account's rooms_metadata carries `name` for every room
-        # ("Salon", "Bureau", "Couloir"), another's carries none at all
-        # -- same firmware family, same endpoint.
-        #
-        # Stored as an empty string rather than skipped: the room still
-        # has an outline worth drawing, and the caller supplies its own
-        # "Room <id>" fallback for the label. Dropping unnamed rooms
-        # would leave holes in the floor plan.
+        # Not every account has names here. A room without one is still drawn.
         names[str(room_id)] = getattr(room, "name", "") or f"Room {room_id}"
 
     _LOGGER.debug(
@@ -480,28 +380,8 @@ def prime_calibration_points(
     polygons_mm: dict[str, list[tuple[float, float]]],
     mm_to_px_fn: Any,
 ) -> list[dict[str, dict[str, float]]] | None:
-    """Three anchor pairs for xiaomi-vacuum-map-card.
-
-    WHY PRIME NEEDS ITS OWN, AND WHY IT IS SHORTER.
-
-    UmfAligner.calibration_points() does the same job for Classic, but
-    it is gated on `self._aligned` -- the state reached once the cloud's
-    UMF map has been fitted onto the robot's pose coordinate space. That
-    fitting is the hard part of the Classic path, and Prime does not
-    have it: the cloud hands over polygons already in the robot's own
-    coordinates. There is nothing to align, so the gate would simply
-    never open.
-
-    ANCHOR CHOICE IS COPIED DELIBERATELY, including the reasoning.
-    Classic used the dock origin (0, 0) as its first anchor until
-    v2.7.2, and for a robot docked in a corner -- against a wall, which
-    is where people put them -- that point maps OUTSIDE the rendered
-    image and corrupts the card's affine transform. Three bounding-box
-    corners are always inside it.
-
-    That bug would have reproduced here exactly: Prime map origins are
-    wherever the robot first docked, so (0, 0) is a corner far more
-    often than not.
+    """Three points for the map card. Corners of the rooms and not the dock, which can lie
+    outside the picture. Nothing has to be matched as for a Classic map.
     """
     all_points = [pt for ring in polygons_mm.values() for pt in ring]
     if not all_points:
@@ -527,91 +407,36 @@ def prime_calibration_points(
 
 @dataclass(frozen=True)
 class PrimeFloorPlan:
-    """The parts of a Prime map bundle worth drawing.
+    """The parts of a map's bundle that are drawn, in mm. Checked on two accounts."""
 
-    All three came from the same tester capture and are field-confirmed
-    on two accounts, which matters: they were modelled from decompiled
-    serializer classes and never checked against real data until 30 July
-    2026 -- the same position `set_virtual_wall` was in while it looked
-    complete and failed for months.
-
-    Everything is millimetres by the time it lands here.
-    """
-
-    #: {room_id: name} from rooms.geojson, where the app appears to read
-    #: them. Empty when the bundle has no rooms layer.
-    #: The raw `cleanZones`, `adHocCleanZones` and `policyZones` files,
-    #: unparsed. The renderer knows their shape; this only has to keep
-    #: them so they are available when no mission is running.
     room_names: dict[str, str]
-    #: {room_id: ring_mm} from rooms.geojson. On several robots this is
-    #: the ONLY place outlines exist -- get_map_metadata() returns names
-    #: and cleaning defaults but no geometry.
+    #: Outline of each room; on some robots only here.
     room_polygons: dict[str, list[tuple[float, float]]]
-    #: Fine-grained floor-plan outlines, including interior walls and
-    #: doorway cut-outs.  These are separate from cleanable room polygons.
+    #: Lines of the walls inside, with gaps at the doors.
     floor_plan: list[list[tuple[float, float]]]
-    #: Wall and boundary areas. MultiPolygon on the wire, so these are
-    #: AREAS rather than lines -- confirmed, and worth stating because
-    #: guessing lines would draw thin strokes where solid regions belong.
-    #: Stored as separate exterior and interior outline paths.
+    #: Areas, not lines. Outer and inner edges, each on its own.
     borders: list[list[tuple[float, float]]]
-    #: Carpeted areas. The only observed floor_type value is "carpet",
-    #: which suggests the file lists carpet rather than classifying every
-    #: surface -- anything uncovered is hard floor by omission. Not
-    #: confirmed: a robot with no carpet would settle it.
+    #: Only "carpet" was ever seen here, so the rest is taken as hard floor.
     carpet: list[list[tuple[float, float]]]
-    #: Detected furniture outlines from the saved map.
     furniture: list[list[tuple[float, float]]]
-    #: Dock position and which way it faces, or None.
+    #: (x, y, heading), or None.
     dock: tuple[float, float, float] | None
-    #: The raw `cleanZones`, `adHocCleanZones` and `policyZones` files,
-    #: unparsed. The renderer knows their shape; this only has to keep
-    #: them so they are available when no mission is running.
+    #: The zone files as they came, for when no mission is running.
     zone_layers: dict[str, Any] = dataclasses.field(default_factory=dict)
-    #: Saved clean zones, same shape as `room_polygons`.
-    #:
-    #: Separate from rooms because a zone sits INSIDE one -- drawing
-    #: them together would put a filled shape on top of the room it
-    #: belongs to. They are outlined instead.
+    #: Zones lie inside rooms, so they are kept apart and only outlined.
     zone_polygons: dict[str, list[tuple[float, float]]] = dataclasses.field(
         default_factory=dict
     )
 
-    #: Which map this plan describes.
-    #:
-    #: NEEDED FOR THE MULTI-MAP CASE. The renderer prefers the LIVE
-    #: bundle's zone layers over the saved ones, and the live bundle
-    #: belongs to whichever map the robot is currently DRIVING -- not
-    #: necessarily the one the dropdown selected.
-    #:
-    #: @chairstacker selected Master_Bathroom while a Whole_House
-    #: mission ran and saw Whole_House's clean and keep-out boundaries
-    #: drawn over the bathroom. Two sets of maps switching correctly,
-    #: one set of zones that was simply on or off.
-    #:
-    #: Without an id on both sides there is nothing to compare, so the
-    #: renderer had no way to notice.
+    #: Its map: the live zones may be of another one.
+    #: Why: docs/development/map-pictures.md#the-robot-is-drawn-only-on-its-own-map
     p2map_id: str | None = None
 
 
 def _room_names_from_bundle(features: Any) -> dict[str, str]:
-    """{room_id: name} from the bundle's rooms layer.
+    """Names of the rooms from the bundle, as the app shows them.
 
-    A SECOND SOURCE, and on at least one account the more complete one.
-    @DaRealGuGu's N185240 returns four rooms from get_map_metadata();
-    three carry a name and the fourth carries none -- yet his iRobot app
-    shows all four, the fourth being "Cuisine". The app is reading a name
-    this endpoint does not return, and rooms.geojson carries `name` per
-    feature.
-
-    @jouwdan reached the same conclusion from a Roomba Max 705 by a
-    different route (PR #63).
-
-    Used as the PREFERRED source where present, because it is the one
-    that matches what the user sees in the app. Metadata names remain the
-    fallback: they are field-confirmed on three accounts and this layer
-    is not guaranteed to exist.
+    Why: docs/development/map-pictures.md#no-file-of-the-map-is-certain
     """
     if isinstance(features, dict) and features.get("type") == "Feature":
         features = {"features": [features]}
@@ -631,24 +456,7 @@ def _room_names_from_bundle(features: Any) -> dict[str, str]:
 
 
 def _zone_names_from_bundle(zone_layers: Any) -> dict[str, str]:
-    """{zone_id: name} from the bundle's `cleanZones` layer.
-
-    ZONES HAVE NAMES AND NOBODY READ THEM. `_room_names_from_bundle`
-    above reads the `rooms` layer only, so a zone fell through to the
-    `Zone {id}` fallback everywhere -- calendar summaries, room lists,
-    the map.
-
-    Two testers reported it independently and neither was answered:
-    @connormxy ("the zones seem to lack a name but have a number") and
-    @chairstacker ("zone names are missing, though -- just as they are
-    in the Whole_House map", i.e. on both of his maps and therefore not
-    a multi-map problem).
-
-    `CleanZoneFeatureProperties` carries `name`, and it is the one field
-    distinguishing a saved clean zone from an ad-hoc one -- which is why
-    only `cleanZones` is read here. An ad-hoc zone is a rectangle
-    somebody drew for one run and has no name to find.
-    """
+    """Names of the saved zones. Zones drawn for one mission have none."""
     names: dict[str, str] = {}
     layer = (zone_layers or {}).get("cleanZones")
     features = (layer or {}).get("features") if isinstance(layer, dict) else None
@@ -666,17 +474,9 @@ def _zone_names_from_bundle(zone_layers: Any) -> dict[str, str]:
 def _room_polygons_from_bundle(
     features: Any,
 ) -> dict[str, list[tuple[float, float]]]:
-    """{room_id: ring in mm} from the bundle's rooms layer.
+    """Outline of each room, or zone, in mm.
 
-    ON SEVERAL ROBOTS THIS IS THE ONLY SOURCE. get_map_metadata()
-    returns names, types and cleaning defaults per room, but no
-    geometry -- confirmed on a G185020 (@chairstacker, rooms map
-    permanently unavailable) and an N185240 (@DaRealGuGu, metadata with
-    no geometry field). @jouwdan reported the same from a Roomba Max 705
-    and said outright that outlines live in rooms.geojson (PR #63).
-
-    Three robots, three routes, one answer -- and the rooms map was
-    unavailable on all of them because it looked in the metadata only.
+    Why: docs/development/map-pictures.md#no-file-of-the-map-is-certain
     """
     if isinstance(features, dict) and features.get("type") == "Feature":
         features = {"features": [features]}
@@ -700,22 +500,12 @@ def _room_polygons_from_bundle(
 def rings_mm(
     features: Any, *, include_holes: bool = False
 ) -> list[list[tuple[float, float]]]:
-    """GeoJSON polygon rings in millimetres.
-
-    By default, return only each polygon's exterior ring. With
-    ``include_holes=True``, also return its interior rings as separate
-    paths, suitable for outlining rather than filling polygon areas.
+    """Outer edges of the areas in mm; with `include_holes` the inner ones too, each as a path
+    of its own.
     """
     rings: list[list[tuple[float, float]]] = []
 
-    # A BARE FEATURE IS ALSO VALID GeoJSON, and at least one robot sends
-    # one: the Roomba Max 705 returns its border layer as a single
-    # Feature rather than a FeatureCollection (reported by @jouwdan,
-    # PR #63).
-    #
-    # Reading only `features` silently yielded nothing on that robot --
-    # no error, just a map without walls. Normalised here so every
-    # caller gets the same shape.
+    # One robot (Max 705) sends its borders as a single feature.
     if isinstance(features, dict) and features.get("type") == "Feature":
         features = {"features": [features]}
 
@@ -723,7 +513,6 @@ def rings_mm(
         geometry = feature.get("geometry") or {}
         coords = geometry.get("coordinates") or []
         kind = geometry.get("type")
-        # MultiPolygon nests one level deeper than Polygon.
         polygons = coords if kind == "MultiPolygon" else [coords]
         for polygon in polygons:
             for coordinates in (polygon if include_holes else polygon[:1]):
@@ -740,7 +529,7 @@ def rings_mm(
 
 
 def lines_mm(features: Any) -> list[list[tuple[float, float]]]:
-    """GeoJSON line paths in millimetres, retaining wall openings."""
+    """Lines in mm, with the gaps at the doors."""
     lines: list[list[tuple[float, float]]] = []
     if isinstance(features, dict) and features.get("type") == "Feature":
         features = {"features": [features]}
@@ -775,17 +564,8 @@ def lines_mm(features: Any) -> list[list[tuple[float, float]]]:
 
 
 def _carpet_rings_mm(features: Any) -> list[list[tuple[float, float]]]:
-    """Rings whose properties say "carpet".
-
-    Filtered rather than taking everything: the file may one day list
-    other surfaces, and colouring hard floor as carpet is worse than
-    drawing nothing.
-
-    THE WIRE KEY IS `type`, not `floor_type`. A GeoJSON feature already
-    has three other `type` keys around it -- the collection's, the
-    feature's and the geometry's -- which is why the library names the
-    attribute differently, and why a tester asked to grep for
-    "floor_type" found nothing.
+    """Areas that say "carpet"; other floors may be listed one day. The key is `type`, which
+    the library calls floor_type.
     """
     carpet: list[list[tuple[float, float]]] = []
     for feature in (features or {}).get("features") or []:
@@ -796,7 +576,7 @@ def _carpet_rings_mm(features: Any) -> list[list[tuple[float, float]]]:
 
 
 def _dock_from(features: Any) -> tuple[float, float, float] | None:
-    """Dock position and orientation, in millimetres and radians."""
+    """Place in mm and heading in radians."""
     for feature in (features or {}).get("features") or []:
         coords = (feature.get("geometry") or {}).get("coordinates")
         if not coords or len(coords) < 2:
@@ -817,12 +597,8 @@ def _dock_from(features: Any) -> tuple[float, float, float] | None:
 async def async_build_prime_floor_plan(
     config_entry: RoombaConfigEntry, p2map_id: str, p2mapv_id: str
 ) -> PrimeFloorPlan:
-    """Walls, carpet and the dock, from the map bundle.
-
-    A SEPARATE CLOUD CALL from the room polygons: rooms come from
-    get_map_metadata(), this needs the bundle downloaded and unpacked.
-    Kept separate rather than merged so a bundle failure costs the floor
-    plan and not the rooms -- the rooms are what the map is for.
+    """Walls, carpets, zones and dock, from the bundle. A cloud call of its own: when it
+    fails, the rooms are still there.
     """
     data = config_entry.runtime_data
     rest = prime_rest(data)
@@ -852,47 +628,18 @@ async def async_build_prime_floor_plan(
         )
         return empty
 
-    # EVERY FILE IS OPTIONAL, and that is confirmed rather than
-    # defensive. APK analysis: P2MapBundleContentHolder carries
-    # `Map<String, byte[]> featureData` whose keys come from manifest.json
-    # at runtime, and FeatureType is a Java generic parameter rather than
-    # an enumeration -- there is no fixed set of files a bundle can hold.
-    # The server decides per map which features it generates.
-    #
-    # Confirmed in the field too: one account's bundle has five files
-    # (borders, dockPose, manifest, metadata, rooms) and another's has
-    # eight, and the five-file set INCLUDES two that were previously
-    # taken for extras of the eight-file set. It is not a per-SKU split.
-    #
-    # So: .get() throughout, absent means empty, and nobody should ever
-    # add a required-file list here.
-    # KEPT WHERE OTHER READERS CAN SEE THEM.
-    #
-    # The calendar builds its summaries from the schedule coordinator's
-    # names and showed `Zone 10` for rooms this bundle names correctly
-    # (@utkjmitch, a four-map account). One fetch, two consumers.
+    # Any file may be missing. The names also go to the runtime data, for the calendar.
+    # Why: docs/development/map-pictures.md#no-file-of-the-map-is-certain
     names_for_others = _room_names_from_bundle(parsed.get("rooms"))
-    # ZONES TOO, AND THEY WERE MISSING FROM THIS EXACT LINE.
-    #
-    # The `Zone 10` fix above read the rooms layer and stopped there, so
-    # a saved clean zone still fell through to `Zone {id}` in every
-    # consumer -- which is what @connormxy and @chairstacker each
-    # reported without either being answered.
-    #
-    # Rooms win a collision: a region id appearing in both layers is a
-    # room the user also drew a zone over, and the room name is the one
-    # they set deliberately.
+    # A number that is a room and a zone gets the name of the room.
     zone_names = _zone_names_from_bundle(
         {"cleanZones": parsed.get("cleanZones")}
     )
     names_for_others = {**zone_names, **names_for_others}
     runtime = loaded_data(config_entry)
     if runtime is not None and names_for_others:
-        # WHAT THE MAP HAS LOST GOES (#300). Names were only ever added,
-        # so a room merged away in the app stayed in every list, as a
-        # zone, across restarts. The version document lists rooms and
-        # zones; the bundle's own are added because not every account's
-        # document has been seen.
+        # From the version document, plus the bundle's own: not every account's document
+        # was seen.
         listed = await _async_current_regions(rest, p2map_id, p2mapv_id)
         await _async_note_map_names(
             config_entry, {p2map_id: names_for_others},
@@ -901,58 +648,22 @@ async def async_build_prime_floor_plan(
 
     plan = PrimeFloorPlan(
         p2map_id=p2map_id,
-        # THE ZONE LAYERS, KEPT RATHER THAN DROPPED.
-        #
-        # The renderer read them from the LIVE bundle, which arrives on
-        # a map-update message -- that is, only while a mission runs.
-        # @chairstacker ticked the three zone boxes, reloaded twice, and
-        # saw nothing: correct, because a reload does not produce a live
-        # bundle. Only driving does.
-        #
-        # Zones barely ever change, and nobody checks their keep-out
-        # areas while the robot is mid-clean. This bundle is fetched
-        # whenever the room map is built and carries the same three
-        # files, so it is the right fallback.
+        # The live bundle comes only during a mission; zones hardly change.
         zone_layers={
             name: parsed.get(name)
             for name in ("cleanZones", "adHocCleanZones", "policyZones")
             if parsed.get(name)
         },
-        # THE MERGED NAMES, NOT JUST THE ROOMS LAYER.
-        #
-        # @chairstacker (#64): zone names appeared in his calendar
-        # entries and not on the map. Everything above merges three
-        # sources -- the bundle's rooms layer, its `cleanZones` layer,
-        # and `lastCommand.regions[].region_name` -- and writes the
-        # result to `runtime.prime_room_names`. The renderer was then
-        # handed `_room_names_from_bundle(parsed["rooms"])`, the rooms
-        # layer ALONE, so every zone name the merge had just resolved
-        # was dropped on the way to the picture.
-        #
-        # The calendar reads the merged store, which is why the same
-        # names showed up there. Nothing was missing from the data; it
-        # was not being passed on.
-        #
-        # Rooms-layer names still win: they are what the merge already
-        # ranks highest, and re-applying them here keeps this call
-        # independent of whether the merge above ran at all.
+        # All names known for this map, so that the picture and the calendar agree. Those of
+        # the rooms file count most.
         room_names={
             **prime_names_on_map(runtime, p2map_id),
             **_room_names_from_bundle(parsed.get("rooms")),
         },
         room_polygons=_room_polygons_from_bundle(parsed.get("rooms")),
-        # ZONES HAVE GEOMETRY TOO. `CleanZoneFeature` carries a Polygon
-        # beside its name, and nothing read it -- so a zone had a name
-        # in `prime_room_names` and no shape to attach it to, which is
-        # why @chairstacker's map showed zone names nowhere while his
-        # diagnostics carried all of them (#84).
-        #
-        # `_room_polygons_from_bundle` is already generic: it keys on
-        # `feature.id`, which a zone has.
         zone_polygons=_room_polygons_from_bundle(parsed.get("cleanZones")),
         floor_plan=lines_mm(parsed.get("floorPlan")),
-        # Unlike filled regions, borders are outlined ring by ring: retain
-        # interior rings without inferring walls or changing room membership.
+        # With the inner edges: borders are drawn as lines.
         borders=rings_mm(parsed.get("borders"), include_holes=True),
         carpet=_carpet_rings_mm(parsed.get("floorTypes")),
         furniture=rings_mm(parsed.get("furniture")),
@@ -966,38 +677,16 @@ async def async_build_prime_floor_plan(
     return plan
 
 
-#: NO MAPPING FROM OPERATING MODE TO PROFILE NAME. Removed 31 July 2026.
-#:
-#: There was one here, built from a single account:
-#:
-#:     2 -> normal   4 -> normal   32 -> light   512 -> deep
-#:
-#: A second account disproved it. @DaRealGuGu's N185240 reports
-#: operatingMode 2 with profile "smart" where @chairstacker's G185020
-#: reports the same mode as "normal". The number does not determine the
-#: name, and "smart" was not in the table at all.
-#:
-#: The profile string is read straight from the robot's own
-#: operating_mode_defaults instead. When it is absent, no profile is
-#: reported -- guessing one from the mode number is precisely what turned
-#: out to be wrong.
+#: The mode's number does not give the name of its profile: 2 is "normal" on one
+#: robot and "smart" on another.
 
 
 def room_last_settings(rooms: Any) -> dict[str, dict[str, Any]]:
-    """The settings each room was last cleaned with.
+    """The settings each room was last cleaned with. Not those set in the app: compared
+    on one robot, they differed in all 11 rooms.
 
-    NOT WHAT IS SET IN THE iROBOT APP, which this was built for and named
-    after. @tmendo compared the two on his Mini (4.9.1b5): the app said
-    *Normal*, suction 2, one pass; the map's `operating_mode_defaults` had
-    the values of the last command that cleaned the room, on all 11 rooms.
-    The app's code does not know the field either. Where the app keeps a
-    room's own settings is not known.
-
-    Returns {room_id: {suction_level, two_pass, carpet_boost, scrub,
-    operating_mode}}, omitting whatever a given room does not carry. An
-    absent key means the robot did not report it, which is different from
-    a zero. `profile` is left out: it said `light` for every room of his,
-    beside suction 4 and two passes.
+    {room_id: {suction_level, two_pass, carpet_boost, scrub, operating_mode}}; what
+    a room did not report is missing. `profile` is left out, it was wrong.
     """
     preferences: dict[str, dict[str, Any]] = {}
     for room in rooms or []:
@@ -1006,14 +695,8 @@ def room_last_settings(rooms: Any) -> dict[str, dict[str, Any]]:
             continue
         mode = getattr(room, "last_operating_mode", None)
         defaults = getattr(room, "operating_mode_defaults", None) or {}
-        # The defaults are keyed by mode, and last_operating_mode says
-        # which one was actually used. Reading any other key would
-        # report a setting for a mode the room is not in.
-        #
-        # THE LIBRARY'S OBJECT, NOT THE WIRE'S DICT (4.9.1, @tmendo).
-        # roombapy-prime hands each mode's settings over as a
-        # `CommandParams`. This asked for a dict, so it skipped every
-        # room of every robot, and the tests fed it dicts.
+        # `last_operating_mode` says which entry was used. The library gives an object
+        # (`CommandParams`), not a dict.
         settings = defaults.get(str(mode)) if mode is not None else None
         if settings is None:
             continue
