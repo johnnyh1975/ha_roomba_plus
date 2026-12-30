@@ -1990,6 +1990,10 @@ class RoombaSensor(IRobotEntity, RestoreSensor):
         "battery_age_days",
     })
 
+    #: Shows a moment to come and moves on once that has passed, always at
+    #: a full hour: nothing the robot reports marks it.
+    _HOURLY_SENSORS = frozenset({"next_likely_clean_window"})
+
     async def async_added_to_hass(self) -> None:
         """Register MQTT callback and start the 60-second countdown tick."""
         await super().async_added_to_hass()
@@ -2036,6 +2040,13 @@ class RoombaSensor(IRobotEntity, RestoreSensor):
                 dt_stdlib.timedelta(seconds=60),
             )
 
+        if self.entity_description.key in self._HOURLY_SENSORS:
+            self.async_on_remove(
+                async_track_time_change(
+                    self.hass, self._async_time_moved_on, minute=0, second=0,
+                )
+            )
+
         if self.entity_description.key in self._MIDNIGHT_SENSORS:
             # LOCAL midnight, which is what `dt_util.now().date()` in the
             # value function rolls over on. Tracking UTC would fire at
@@ -2044,7 +2055,7 @@ class RoombaSensor(IRobotEntity, RestoreSensor):
             self.async_on_remove(
                 async_track_time_change(
                     self.hass,
-                    self._async_day_rolled_over,
+                    self._async_time_moved_on,
                     hour=0,
                     minute=0,
                     second=0,
@@ -2071,8 +2082,8 @@ class RoombaSensor(IRobotEntity, RestoreSensor):
             self._unsub_tick = None
 
     @callback
-    def _async_day_rolled_over(self, _now: dt_stdlib.datetime) -> None:
-        """Recompute a day-scoped sensor when the date changes."""
+    def _async_time_moved_on(self, _now: dt_stdlib.datetime) -> None:
+        """Show the value of the new day or hour."""
         self.async_write_ha_state()
 
     @callback

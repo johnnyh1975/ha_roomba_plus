@@ -2307,10 +2307,9 @@ class TestDayScopedSensorsRollOver:
         # Yesterday's 999 must not appear in today's figure.
         assert _area_cleaned_today(store) == round(100.0 * 0.092903, 1)
 
-    #: Faults this test found: "no contact" comes after hours without a
-    #: message, and the next window once this one is over. Nothing writes
-    #: either at that moment.
-    NOT_WRITTEN_IN_TIME = {"phase", "prime_phase", "next_likely_clean_window"}
+    #: A fault this test found: "no contact" comes after an hour without a
+    #: message, and nothing writes it then.
+    NOT_WRITTEN_IN_TIME = {"phase", "prime_phase"}
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize("name", [

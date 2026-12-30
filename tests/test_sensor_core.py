@@ -1060,7 +1060,7 @@ class TestLifecycle:
     def test_midnight_rewrites_the_state(self):
         s = _s("area_cleaned_today")
         s.async_write_ha_state = MagicMock()
-        s._async_day_rolled_over(None)
+        s._async_time_moved_on(None)
         s.async_write_ha_state.assert_called_once()
 
 
