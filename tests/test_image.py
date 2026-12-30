@@ -929,6 +929,9 @@ class TestTerminalMissionImageRefresh:
             route._handle_mission_end()
 
         assert gs.last_processed_nmssn == 77
+        # Nothing of this mission is left for the next one.
+        assert route._mission_points == []
+        assert route._mission_start_ts is None
 
         refresh_coroutines = [
             coro for coro in scheduled
