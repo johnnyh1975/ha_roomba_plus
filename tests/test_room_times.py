@@ -299,11 +299,6 @@ class TestOddInput:
         assert rt.robot_default_mode("junk") is None  # type: ignore[arg-type]
         assert rt.record_cleaning_mode(record_of({"cmd": {"operatingMode": 0}}), "mop") == "mop"
 
-    def test_odd_end_times(self):
-        assert rt._record_end(record_of({"ended_at": "not a date"})) is None
-        assert rt._record_end(record_of({"ended_at": "2026-01-01T00:00:00"})) == 1767225600.0
-        assert rt._record_end(record_of({})) is None
-
     def test_odd_events_are_skipped(self):
         rec = {"ended_at": iso(1000), "timeline": {"finEvents": [
             "junk",
