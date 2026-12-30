@@ -1,30 +1,7 @@
-"""Image platform for Roomba+ — live cleaning map as ImageEntity.
+"""The Classic maps as image entities: cleaning map, coverage map, rooms map and
+the floor plan of each map. The cleaning map also feeds what is learned from a mission.
 
-ImageEntity is the correct HA platform for periodically-updated still images.
-Unlike Camera, it renders inline in the frontend popup without streaming.
-
-Key behaviour per HA ImageEntity docs:
-  - async_image() returns bytes on demand (called by frontend)
-  - image_last_updated must be bumped when new image data is available
-  - Frontend re-fetches async_image() whenever state changes
-  - access_tokens deque must be initialized and async_update_token() called
-    once hass is available (in async_added_to_hass)
-
-Mission lifecycle:
-  Phase 'run'         -> MapRenderer.reset(), accumulate pose points
-  Pose updates        -> MapRenderer.add_pose(), bump image_last_updated
-  bbrun.nStuck rises  -> MapRenderer.mark_stuck()
-  Phase 'charge' etc  -> ZoneStore.process_mission() (EPHEMERAL only)
-                      -> renderer.dump_state() saved to hass.storage
-
-Persistence:
-  After every mission end the renderer state (pose points, stuck positions,
-  heading) is written to hass.storage under the key
-  'roomba_plus_map_{entry_id}'. On async_added_to_hass the stored state
-  is restored so the last mission's map survives an HA restart.
-
-  The cached PNG is not stored — it is re-rendered from the persisted points
-  on the first async_image() call, which takes <5 ms.
+Why: docs/development/map-pictures.md
 """
 from __future__ import annotations
 
@@ -160,31 +137,21 @@ _LOGGER = logging.getLogger(__name__)
 PARALLEL_UPDATES = 0
 
 
-
-
-
-
-
-
-
-#: The rooms map's `layout_source` (4.8, card I24).
+#: The rooms map's `layout_source`.
 LAYOUT_SOURCE_CLOUD = "cloud"
 LAYOUT_SOURCE_LOCAL = "local"
 
 
 def _local_room_name(key: str, area_ids: list[str]) -> str:
-    """A room of the local layout by its name, or by its area's number
-    while it has none, as the naming form and the cleaning path show it."""
+    """A room by its name, else by the number of its area, as the naming form shows it."""
     return area_number(key) if key in area_ids else key
 
 
 def _local_room_layout(holder: Any, config_entry: RoombaConfigEntry, robot_mm: float) -> RoomLayout | None:
-    """A 900-series' layout from its areas, rebuilt only on a change.
+    """A 900-series' rooms from its areas, worked out only on a change and kept on
+    `holder`. None without areas, or without lanes along two axes.
 
-    Shared by the cleaning path and the rooms map (4.8), which keep a
-    cache each on `holder`. None where there are no areas, or where the
-    robot's travel does not run along two axes
-    (room_layout.MIN_AXIS_SHARE).
+    Why: docs/development/maps.md#walls-are-straight-where-the-robots-lanes-are
     """
     data = loaded_data(config_entry) if config_entry is not None else None
     seg = data.room_seg_store if data is not None else None
@@ -212,16 +179,8 @@ def _local_room_layout(holder: Any, config_entry: RoombaConfigEntry, robot_mm: f
     return layout
 
 
-# CLEANING_PHASES and MISSION_END_PHASES moved to const.py (v2.3.0 Step 1)
-
-
-# v2.8.2 — mission-in-progress checkpoint. Separate storage key/version from
-# _MAP_STORAGE_VERSION (the renderer's "last completed mission" snapshot)
-# because this one represents a possibly-incomplete, still-in-flight mission
-# and has a different lifecycle: written on every stuck event, consumed
-# (resumed or salvaged) exactly once on the first MQTT message after
-# startup, and deleted once a mission reaches a normal end. See
-# RoombaMapImage._consume_pending_checkpoint() / _salvage_orphaned_checkpoint().
+# The running mission, apart from the last finished map: another lifetime.
+# Why: docs/development/maps.md#a-restart-does-not-lose-the-running-mission
 _MISSION_CHECKPOINT_STORAGE_VERSION = 1
 
 
@@ -229,25 +188,19 @@ def _mission_checkpoint_storage_key(entry_id: str) -> str:
     return f"roomba_plus_map_checkpoint_{entry_id}"
 
 
-# Fired by RoombaMapImage._refresh_terminal_mission_images() at every
-# terminal mission, including pose-less ones GridStore never sees — the
-# only way RoombaRoomsImage (new_state_filter always False) ever learns a
-# mission ended.
+# Sent at the end of every mission, also one without positions: the rooms map has
+# no other way to know.
 _SIGNAL_COVERAGE_UPDATED = SIGNAL_MAP_IMAGES_UPDATED
 
 
 async def _async_send_coverage_signal(hass: HomeAssistant, entry_id: str) -> None:
-    """Fire the coverage-updated dispatcher signal on the HA event loop."""
+    """Tell the other maps that a mission has ended."""
     async_dispatcher_send(hass, _SIGNAL_COVERAGE_UPDATED.format(entry_id))
 
 
-
-
-
-#: Where the cleaning map's path came from: the robot's own `pose` in its
-#: shadow, or positions requested from a robot that publishes none (4.3).
-#: Saved with the path, because the two are not known to share a frame
-#: with the room data, and what is drawn over the path depends on it.
+#: Where the path came from: sent by the robot, or an answer to a request. Saved
+#: with it, since the two are in different coordinates.
+#: Why: docs/development/positions.md#three-sources
 POSITION_SOURCE_POSE = "pose"
 POSITION_SOURCE_REQUEST = "request"
 
@@ -256,38 +209,19 @@ def _map_storage_key(entry_id: str) -> str:
     return f"roomba_plus_map_{entry_id}"
 
 
-
-
 async def async_setup_entry(
     hass: HomeAssistant,
     config_entry: RoombaConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    """Set up map image entities — only if robot reports pose data."""
+    """Set up the map images."""
     data = config_entry.runtime_data
 
-    # NEW (V4/Prime): entirely separate path -- CLOUD_ONLY entries have no
-    # roombapy Roomba object, no MapCapability tier, and their live map
-    # comes from a completely different source (watch_live_map()'s
-    # MapUpdateMessage, downloaded + decoded via decode_rawmap_to_png()),
-    # not local MQTT pose data. Deliberately its own class rather than
-    # threading CLOUD_ONLY branches through the Classic-oriented
-    # RoombaMapImage below, which is built around pose points, mission
-    # tracking, and dock-anchor correction that don't apply here at all.
+    # Prime has its own classes: other sources, other coordinates.
     if data.connection_type is ConnectionType.CLOUD_ONLY:
         if data.prime_robot is not None:
-            # TWO ENTITIES, not one replacing the other.
-            #
-            # PrimeMapImage shows iRobot's own rendered PNG -- where the
-            # robot ACTUALLY CLEANED. PrimeRoomsImage shows the floor
-            # plan with room outlines and, via attributes, room names.
-            # Different information, and Classic carries three map
-            # entities for the same reason.
-            #
-            # Replacing the PNG would also lose it before the trajectory
-            # half exists: the live-map stream carries position samples
-            # too, but nobody has yet counted how many arrive, and the
-            # Classic renderer rejects poses more than 500 mm apart.
+            # Two pictures: iRobot's own, which shows what was cleaned, and ours with the
+            # rooms.
             async_add_entities([
                 PrimeMapImage(
                     prime_robot=data.prime_robot,
@@ -303,8 +237,6 @@ async def async_setup_entry(
                     hass=hass,
                     include_live=True,
                 ),
-                # THE FLOOR PLAN OF EACH STORED MAP (4.6.0), as Classic
-                # has since 4.5.4. Disabled until the user enables one.
                 *await _async_prime_floor_plans(hass, config_entry),
             ])
         return
@@ -322,15 +254,13 @@ async def async_setup_entry(
     )
     entities: list[Any] = []
     if _is_disabled(hass, cleaning_path.unique_id):
-        # The coverage map, the rooms map and the area naming learn from
-        # its missions; see async_learn_without_entity.
+        # Why: docs/development/maps.md#it-is-learned-even-with-the-picture-switched-off
         config_entry.async_on_unload(
             await cleaning_path.async_learn_without_entity(hass)
         )
     else:
         entities.append(cleaning_path)
 
-    # F9 — coverage heatmap entity (all pose-capable robots with GridStore)
     if data.grid_store is not None:
         entities.append(
             RoombaCoverageImage(
@@ -341,12 +271,8 @@ async def async_setup_entry(
             )
         )
 
-    # v2.3.2 — room layout entity for xiaomi-vacuum-map-card.
-    # Extended from SMART-only to include EPHEMERAL when UmfAligner is present:
-    # 900-series robots (e.g. 980) have cloud UMF geometry and a functioning
-    # aligner but were excluded by the SMART gate despite having all required data.
-    # AND A 900-SERIES THAT LEARNS ITS ROOMS ITSELF (4.8, card I24): the
-    # areas give it a layout without any cloud map.
+    # A 900-series has rooms from its account's map or from its own areas; one of the
+    # two is enough.
     if data.map_capability == MapCapability.SMART or (
         data.map_capability == MapCapability.EPHEMERAL
         and (data.umf_aligner is not None or data.room_seg_store is not None)
@@ -359,9 +285,8 @@ async def async_setup_entry(
             )
         )
 
-    # THE FLOOR PLAN OF EACH STORED MAP (4.5.4, @molnarpeterhu). Disabled
-    # until the user enables one: nothing new on a dashboard, and no
-    # cloud call for a picture nobody shows.
+    # Switched off until the user wants one: no cloud call for a picture nobody
+    # looks at.
     cloud = data.cloud_coordinator if data.has_cloud else None
     cloud_data = cloud.data if cloud is not None else None
     if data.map_capability == MapCapability.SMART and isinstance(cloud_data, dict):
@@ -381,7 +306,7 @@ async def async_setup_entry(
 
 
 def _is_disabled(hass: HomeAssistant, unique_id: str | None) -> bool:
-    """Whether the user disabled this robot's image entity of that id."""
+    """Whether the user switched off this image entity."""
     registry = er.async_get(hass)
     entity_id = registry.async_get_entity_id("image", DOMAIN, unique_id or "")
     entry = registry.async_get(entity_id) if entity_id else None
@@ -393,25 +318,17 @@ def _compute_dock_correction(
     measured_final_theta: float,
     dock_theta_baseline: float | None,
 ) -> tuple[float, float, float]:
-    """v3.2.1 DOCK-ANCHOR — compute the (dx, dy, rotation_rad) correction
-    that maps measured_final_pos/theta onto the known-true dock state
-    (position always (0,0); heading dock_theta_baseline if available).
+    """(dx, dy, turn) that brings the measured last position to the dock at (0, 0).
+    Without a known heading in the dock it only moves.
 
-    Automatic v1→v2 upgrade, no manual switch: dock_theta_baseline is
-    None until RobotProfileStore.dock_theta_baseline_ready — until then
-    this returns rotation_rad=0.0 (pure translation, without the
-    rotation component). See Dock_Anchor_Korrektur_Plan.md
-    for why rotation cannot safely start from an unvalidated first
-    theta observation.
+    Why: docs/development/positions.md#drift-grows-a-lift-happens-at-once
     """
     dx, dy = -measured_final_pos[0], -measured_final_pos[1]
     if dock_theta_baseline is None:
         return (dx, dy, 0.0)
     rotation_rad = math.radians(dock_theta_baseline - measured_final_theta)
-    # Rotation is applied to segment points *before* translation elsewhere
-    # (see _apply_dock_correction) — the translation component here must
-    # be computed against the ALREADY-ROTATED final position, not the raw
-    # measured one, or the two corrections would fight each other.
+    # Points are turned first, then moved, so the move is measured on the turned
+    # position.
     cos_r, sin_r = math.cos(rotation_rad), math.sin(rotation_rad)
     mx, my = measured_final_pos
     rotated_x = mx * cos_r - my * sin_r
@@ -419,23 +336,15 @@ def _compute_dock_correction(
     return (-rotated_x, -rotated_y, rotation_rad)
 
 
-
-
-
-
-
-
 def _driven_door_ids(room_seg_store: RoomSegStore) -> set[str]:
-    """Ids of the doors a path went through (4.5.0)."""
+    """Doors a path went through."""
     return {str(d.id) for d in room_seg_store.driven_doors}
 
 
 def _carried_back(dx: float, dy: float, picked_up: bool) -> bool:
-    """Whether a dock correction is too large to be drift (4.5.0).
+    """Whether a correction is too large for drift, without a counted lift.
 
-    A counted pickup has its own handling (_interpolate_and_correct_segment).
-    Anything else beyond MAX_DOCK_CORRECTION_MM is a robot moved by hand
-    without the robot counting it.
+    Why: docs/development/positions.md#drift-grows-a-lift-happens-at-once
     """
     return not picked_up and math.hypot(dx, dy) > MAX_DOCK_CORRECTION_MM
 
@@ -443,9 +352,7 @@ def _carried_back(dx: float, dy: float, picked_up: bool) -> bool:
 def _apply_dock_correction(
     point: tuple[float, float], dx: float, dy: float, rotation_rad: float,
 ) -> tuple[float, float]:
-    """Apply one (dx, dy, rotation_rad) correction to a single point —
-    rotate around the origin first, then translate. Order matters: see
-    _compute_dock_correction's docstring."""
+    """Turn a point about the origin, then move it."""
     x, y = point
     if rotation_rad:
         cos_r, sin_r = math.cos(rotation_rad), math.sin(rotation_rad)
@@ -453,19 +360,11 @@ def _apply_dock_correction(
     return (x + dx, y + dy)
 
 
-
-
 def _mission_start_on_dock(phase_before: str) -> bool | None:
-    """Whether a mission began on the dock, from the phase before it.
+    """Whether a mission began on the dock; None when nothing was seen before it.
+    iRobot's own `dockedAtStart` agreed in all recorded missions.
 
-    THE ROBOT SAYS IT, nothing needs learning. Charging means it sat on
-    the dock; any other phase it was seen in (stopped, stuck, sent home
-    halfway) means it started where it stood. Nothing seen before the
-    start -- Home Assistant started mid-mission -- is unknown, None.
-
-    iRobot's own mission record agrees where it exists: `dockedAtStart`
-    was 0 for exactly the one mission of a tester's four that started off
-    the dock, and 1 for the rest.
+    Why: docs/development/positions.md#a-mission-that-began-elsewhere-is-not-learned
     """
     if not phase_before:
         return None
@@ -473,8 +372,7 @@ def _mission_start_on_dock(phase_before: str) -> bool | None:
 
 
 def _checkpoint_ranges(checkpoint: Mapping[str, Any]) -> list[list[int]]:
-    """The unverified ranges a checkpoint carries (4.5.0); none from one
-    saved before it did."""
+    """The ranges no dock could verify; none in a state saved without them."""
     raw = checkpoint.get("unverified_ranges")
     if not isinstance(raw, list):
         return []
@@ -487,36 +385,22 @@ def _checkpoint_ranges(checkpoint: Mapping[str, Any]) -> list[list[int]]:
 
 
 def _checkpoint_on_dock(checkpoint: Mapping[str, Any]) -> bool | None:
-    """The start flag a mission checkpoint carries; None from one saved
-    before it did."""
+    """Whether the mission began on the dock; None in a state saved without it."""
     value = checkpoint.get("started_on_dock")
     return value if isinstance(value, bool) else None
 
 
-#: The largest dock correction taken for drift (4.5.0). Odometry and
-#: vSLAM drift on the maintainer's 980 measured 0.2 and 0.5 m; the one
-#: correction of 6.2 m was taken for a robot carried back to its dock
-#: after it got stuck, with no pickup counted. It may as well have been
-#: the gap DOCK_POSE_WAIT_SECONDS closes: no positions on the way home. Spread over the path as drift, it bent the whole stretch
-#: after the stuck and the areas cut from it.
+#: The largest correction taken for drift: 0.2 and 0.5 m were measured.
+#: Why: docs/development/positions.md#drift-grows-a-lift-happens-at-once
 MAX_DOCK_CORRECTION_MM = 1500.0
 
-#: How long a confirmed dock contact waits for the robot's first position
-#: AT the dock (4.5.0). The maintainer's 980 publishes no position on
-#: its way home: on 22 October its last positions before two mid-mission
-#: recharges lay 3.0 and 7.6 m from the dock, the contact was confirmed
-#: before the next one arrived, and both stretches were taken as carried
-#: (5383 of 6292 points). The positions it reported once docked were 0.17
-#: and 0.10 m from the dock -- the real drift. Without such a position in
-#: this time there is no measurement, and the stretch stays as measured.
+#: How long a contact waits for a position sent at the dock.
+#: Why: docs/development/positions.md#the-contact-is-measured-at-the-dock
 DOCK_POSE_WAIT_SECONDS = 300.0
-#: How long after the map closed a mission a cleaning phase under that
-#: mission's own start time counts as the robot repeating its last state
-#: rather than a new mission (4.5.2). The window the mission records use
-#: for the same replay (callbacks._mission_already_terminal).
+#: How long the robot may repeat the state of an ended mission.
+#: Why: docs/development/missions.md#the-same-start-time-within-two-minutes-is-not-a-new-mission
 MISSION_REPLAY_WINDOW_SECONDS = 120.0
-#: A last position this close to the dock already measures the contact:
-#: a robot that reports its way home needs no wait.
+#: A last position this close to the dock already measures the contact.
 DOCK_POSE_NEAR_MM = 500.0
 
 
@@ -525,31 +409,18 @@ def _anchored_runs(
     breaks: set[int],
     grid_store: GridStore,
 ) -> list[LearnedRun]:
-    """Mission points with pre-break segments placed against known coverage.
+    """The parts of the mission with their place. The last one was corrected at the
+    dock and helps to match the earlier ones; a part without a place is left out.
 
-    THE LAST SEGMENT IS ALREADY RIGHT. It ends at the dock and the
-    dock-anchor correction verified it, so it is both kept as-is and
-    used as part of the reference an earlier segment is matched against.
-
-    A REFUSED SEGMENT IS DROPPED, and that is the deliberate half of
-    this. Its coverage is real but its position is not established;
-    stamping it anyway is what the accumulated grid has been doing all
-    along, invisibly, and is how a grid smears. Losing one segment's
-    cells costs a little coverage that the next mission re-drives.
-    Writing it at the wrong offset costs data no later mission repairs.
-
-    The live view is unaffected either way -- it draws from the
-    renderer, where an unanchored segment still shows with its line
-    broken, which is the honest picture of "here, position uncertain".
+    Why: docs/development/positions.md#the-dock-proves-only-the-last-part
     """
     segments = split_into_segments(points, breaks)
     if len(segments) < 2:
         return [LearnedRun(0, len(points))] if points else []
 
     known: set[tuple[int, int]] = set(grid_store.cells or {})
-    # The final segment is dock-verified, so it joins the reference
-    # before anything is matched against it -- an earlier segment
-    # adjoining it can then anchor even on a grid that is still sparse.
+    # The last part first: an earlier one next to it can be matched even when the
+    # grid knows little yet.
     known |= _cells_of_points(segments[-1].points)
 
     out: list[LearnedRun] = []
@@ -578,9 +449,7 @@ def _anchored_runs(
 
 
 def _mission_was_whole_home(data: RoombaData) -> bool:
-    """False for a mission sent to rooms or zones (4.5.4): read at its
-    end from the robot's state, the way the mission record reads it at
-    its start (mission_rules.mission_scope)."""
+    """False for a mission sent to rooms or zones."""
     reported = data.roomba_reported_state() if hasattr(data, "roomba_reported_state") else {}
     reported = reported if isinstance(reported, dict) else {}
     return mission_scope(
@@ -594,7 +463,7 @@ def _mission_was_whole_home(data: RoombaData) -> bool:
 def _without_ranges(
     runs: list[LearnedRun], excluded: list[list[int]] | list[tuple[int, int]]
 ) -> list[LearnedRun]:
-    """`runs` with the index ranges [start, end) of `excluded` cut out."""
+    """`runs` without the index ranges [start, end) of `excluded`."""
     out = list(runs)
     for ex_start, ex_end in excluded:
         cut: list[LearnedRun] = []
@@ -613,8 +482,9 @@ def _without_ranges(
 def _run_points(
     points: list[tuple[float, float]], runs: list[LearnedRun]
 ) -> tuple[list[tuple[float, float]], set[int]]:
-    """The runs' points joined, and the indices where one run starts:
-    the grid does not join two runs with a line."""
+    """The points of all runs, and the indices where one begins: the grid draws no line
+    between two runs.
+    """
     joined: list[tuple[float, float]] = []
     starts: set[int] = set()
     for run in runs:
@@ -638,24 +508,10 @@ def _interpolate_and_correct_segment(
     picked_up: bool = False,
     breaks: set[int] | None = None,
 ) -> list[tuple[float, float]]:
-    """v3.2.1 DOCK-ANCHOR (4c) — distribute a dock-verified correction
-    proportionally across a buffered segment instead of applying it
-    uniformly or only to the last point.
+    """Spread the correction over the points: growing from none to all of it, or after a
+    lift the same for every point since the last jump.
 
-    Rationale: drift accumulated since a stuck event is assumed to grow
-    gradually (odometry/vSLAM error compounding over time), not appear
-    in one jump right before the dock — so weight 0 at the FIRST
-    buffered point (still anchored to the last trusted pre-stuck
-    position) growing linearly to weight 1 (the full measured
-    correction) at the LAST buffered point (right before dock contact).
-
-    Internal accepted jumps within the segment (see MapRenderer.add_pose
-    return value) are intentionally NOT treated as separate interpolation
-    breakpoints in this first version — see Dock_Anchor_Korrektur_Plan.md
-    4c: confidence-weighting for jump-adjacent sub-segments was
-    deliberately deferred pending real field validation, not implemented
-    speculatively ahead of evidence that simple linear interpolation
-    isn't good enough.
+    Why: docs/development/positions.md#drift-grows-a-lift-happens-at-once
     """
     n = len(points)
     if n == 0:
@@ -663,37 +519,8 @@ def _interpolate_and_correct_segment(
     if n == 1:
         return [_apply_dock_correction(points[0], dx, dy, rotation_rad)]
     out = []
-    # A PICKUP IS NOT DRIFT, and spreading it like drift damages points
-    # that were right.
-    #
-    # The ramp above assumes error compounds gradually -- true for
-    # odometry and vSLAM error, false for a robot that was carried. Set
-    # a robot down two metres away and EVERY pose afterwards is off by
-    # the same two metres; the first one as much as the last. A linear
-    # ramp then under-corrects the start of the segment and drags points
-    # near the beginning, which were still accurate, away from where the
-    # robot actually was.
-    #
-    # `bbrun.nPicks` says which case this is. It is already read, stored
-    # per mission and documented in callbacks.py as "the robot was
-    # physically picked up during this mission" -- the map simply never
-    # asked. The code comment here used to defer this "pending real
-    # field validation that simple linear interpolation isn't enough";
-    # that validation is the whole reason this branch exists.
     if picked_up:
-        # ONE OFFSET PER SEGMENT, and a mission can have several.
-        #
-        # An earlier version shifted the whole buffered stretch by a
-        # single amount, which is right for one lift and wrong for two:
-        # the second stretch has its own independent offset, and one
-        # shift is as wrong for it as the ramp was for the first.
-        #
-        # What the dock actually verifies is the position of the LAST
-        # segment, the one that ends at the dock. Everything before a
-        # break is unverified by this measurement, so applying the
-        # correction there would be spreading evidence across data it
-        # does not cover. Earlier segments keep their positions and are
-        # left for anchoring that has its own evidence.
+        # The dock proves only the part that ends there.
         if breaks:
             last_break = max(i for i in breaks if 0 < i < len(points))
             return [
@@ -713,22 +540,11 @@ def _interpolate_and_correct_segment(
     return out
 
 
-
-
-
-
 class RoombaMapImage(IRobotEntity, ImageEntity):
-    """Live cleaning map as an ImageEntity.
+    """The cleaning map. It keeps the positions of the running mission, corrects them
+    at the dock and hands them to the stores when the mission ends.
 
-    The image updates on every MQTT pose message. image_last_updated is
-    bumped after each new pose point so the frontend re-fetches the PNG.
-
-    access_tokens is initialized manually here because ImageEntity.__init__
-    requires hass which is not yet available at entity creation time.
-    async_update_token() is called in async_added_to_hass once hass is set.
-
-    Map state (pose points, stuck markers, heading) is persisted to
-    hass.storage after each mission end and restored after HA restarts.
+    Why: docs/development/positions.md#what-reaches-the-stored-map
     """
 
     _unrecorded_attributes = MAP_ATTRIBUTES_NOT_RECORDED
@@ -736,10 +552,9 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
     _attr_translation_key = "map"
     _attr_entity_category = None
     _attr_content_type = "image/png"
-    #: Class-level default as well as set in __init__: tests build this
-    #: entity with __new__, and a shadow path predates the attribute.
+    #: Tests build this entity without its constructor.
     _position_source: str | None = None
-    #: Set when the learning runs without the entity.
+    #: Set when only the learning runs.
     _without_entity = False
 
     def __init__(
@@ -752,8 +567,7 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
     ) -> None:
         IRobotEntity.__init__(self, roomba, blid)
 
-        # Manually initialize ImageEntity internals that require hass.
-        # async_update_token() is called in async_added_to_hass.
+        # What ImageEntity.__init__ sets, which needs a `hass` that is not there yet.
         self._cache = None
         self.access_tokens: collections.deque[str] = collections.deque([], 2)
 
@@ -762,161 +576,87 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
         self._config_entry = config_entry
         self._attr_unique_id = f"{self.robot_unique_id}_map"
 
-        # Rendered cloud-coverage fallback, and the mission id it was
-        # rendered from. Only populated for pose-less robots — see
-        # _async_cloud_coverage_png().
+        # The picture from the cloud and the mission it shows.
         self._cloud_coverage_png: bytes | None = None
         self._cloud_coverage_png_for: str | None = None
-        #: POSITION_SOURCE_POSE or _REQUEST once a path exists, else None.
+        #: Set once there is a path.
         self._position_source: str | None = None
-        #: The turn requested positions get, and the turn the path drawn
-        #: from them HAS (4.4.1): set at the mission's first position,
-        #: changed with the path when the setting changes
-        #: (_sync_live_turn). None until then, and for a path restored
-        #: from before 4.4.1, whose turn was not kept.
+        #: The turn the path from answers is drawn with. None before the first position,
+        #: and for a path stored without it.
+        #: Why: docs/development/map-pictures.md#answers-are-drawn-in-the-maps-coordinates
         self._live_position_turn_rad: float | None = None
-        #: What "auto" read for this mission, at its first position: a map
-        #: turned in the app during the mission reaches the robot at its
-        #: next one, so switching back to auto returns to this, not to
-        #: whatever the header says by then.
+        #: What "Automatic" read at the first position: a map turned in the app reaches the
+        #: robot only with its next mission.
         self._live_turn_auto_rad: float | None = None
 
-        # Mission tracking
         self._last_phase: str = ""
-        #: Whether the robot is on its way to the dock (Jamd-pt).
         self._driving_home: bool = False
-        #: Whether this mission began on the dock: True, False, or None
-        #: when not known (the phase before it was not seen). See
-        #: _mission_start_on_dock().
+        #: True, False, or None when not known.
+        #: Why: docs/development/positions.md#a-mission-that-began-elsewhere-is-not-learned
         self._mission_started_on_dock: bool | None = None
         self._last_stuck_count: int = 0
-        #: Lifetime `bbrun.nPicks` at mission start, and whether it has
-        #: risen since. The DELTA is what matters -- the lifetime counter
-        #: is non-zero on any robot that has ever been moved, so reading
-        #: it directly would mark every mission as a pickup. Same
-        #: reasoning callbacks.py already applies to nStuck.
+        #: The robot counts lifts over its whole life, so only a rise during the mission
+        #: says that it was lifted.
         self._npicks_at_start: int | None = None
         self._picked_up_this_mission: bool = False
-        #: [start, end) ranges of _mission_points whose position no dock
-        #: contact could verify -- a robot carried back (4.5.0,
-        #: MAX_DOCK_CORRECTION_MM). Kept for the live picture and the
-        #: trajectory, left out of what Roomba+ learns from.
+        #: Ranges [start, end) of positions no dock could verify: shown and recorded, but
+        #: not learned from.
         self._unverified_ranges: list[list[int]] = []
         self._mission_points: list[tuple[float, float]] = []
-        # v3.2.1 — parallel theta list, same index alignment as
-        # self._mission_points (mission_thetas[i] is the heading for
-        # mission_points[i]). Kept SEPARATE rather than widening
-        # _mission_points itself to (x,y,theta): that list is consumed
-        # in many places as strict (x,y) pairs (GridStore.
-        # update_from_mission, the dock correction, etc.) — changing its
-        # shape would ripple through all of them.
-        # Additive, no behaviour change: existing consumers are
-        # untouched, new consumers (MissionTrajectoryStore, future
-        # Dock-Anchor-Korrektur rotation math) read this list alongside.
+        # The headings, beside the points: many readers take plain (x, y) pairs.
         self._mission_thetas: list[float] = []
         self._stuck_mission_points: list[tuple[float, float]] = []
-        # v3.2.1 DOCK-ANCHOR — replaces the old binary
-        # _room_data_frozen_after_stuck with a proper buffer + state flag.
-        # Field-confirmed rationale: a stuck event is exactly the moment a
-        # human is most likely to have physically lifted and repositioned
-        # the robot to free it — vSLAM's continuous camera-landmark
-        # tracking breaks the instant the robot leaves the floor, and
-        # after being set back down (possibly at a slightly different
-        # heading than before), the pose stream may resume reporting
-        # self-consistent-looking but subtly MISALIGNED positions relative
-        # to everything recorded before the stuck event. A robot's own
-        # motor-driven self-recovery (backing out, trying another angle)
-        # does NOT necessarily break this — but we can't reliably tell the
-        # two apart from the data alone, so the conservative rule applies
-        # to every stuck event: only the DOCK gives a precise, independent
-        # re-anchor (IR/contact-based, not vSLAM-dependent).
-        #
-        # While _dock_anchor_buffering is True, new pose points go into
-        # _pending_segment_points/_thetas instead of _mission_points/
-        # _mission_thetas. On a confirmed dock contact (see
-        # _dock_contact_streak below), the buffered segment is corrected
-        # (see _compute_dock_correction/_interpolate_and_correct_segment)
-        # and merged INTO _mission_points/_mission_thetas — replacing the
-        # old "freeze then discard at next mission start" behaviour with
-        # "freeze then retroactively correct and keep, where possible".
-        # Never touches self._renderer.add_pose() — the live-map visual
-        # still shows the full path live (useful for troubleshooting);
-        # only the GridStore/RoomSegStore/OutlineStore-feeding
-        # _mission_points is affected, corrected in place once resolved.
-        # See Dock_Anchor_Korrektur_Plan.md for the full design.
+        # Positions since the robot was stuck, held back until the dock.
+        # Why: docs/development/positions.md#after-being-stuck-positions-wait-for-the-dock
         self._dock_anchor_buffering: bool = False
         self._pending_segment_points: list[tuple[float, float]] = []
         self._pending_segment_thetas: list[float] = []
-        # 4.5.0 -- the dock contact measures against the robot's own
-        # position AT the dock, not the last one before it went home
-        # (DOCK_POSE_WAIT_SECONDS). True once a position arrived while
-        # docked in this contact episode; the confirmed contact waits for
-        # one otherwise, and a mission end confirmed meanwhile waits with
-        # it.
+        # A contact without a position from the dock waits for one, and the end of the
+        # mission waits with it.
+        # Why: docs/development/positions.md#the-contact-is-measured-at-the-dock
         self._pose_seen_docked: bool = False
         self._awaiting_dock_pose: bool = False
         self._dock_pose_timer: Any = None
         self._mission_end_waiting: str | None = None
-        # v3.2.1 DOCK-ANCHOR — index into _mission_points/_mission_thetas
-        # marking the start of the segment since the LAST confirmed dock
-        # contact (or mission start, index 0, if none yet this mission).
-        # Used by Fall B (a clean recharge-and-resume, no buffering) to
-        # know how much of _mission_points to correct — everything since
-        # this index, not the whole mission.
+        # Where the way since the last contact with the dock begins.
         self._last_dock_anchor_index: int = 0
-        # v3.2.1 DOCK-ANCHOR — "confirmed at the dock" fires on ANY
-        # sustained charge/hmPostMsn phase, whether the mission is ending
-        # or just recharging mid-mission (Fall B, mission continues).
+        # A contact counts whether the mission ends or only recharges, and after a time
+        # as well as a count.
+        # Why: docs/development/positions.md#the-contact-is-measured-at-the-dock
         self._dock_contact_streak: int = 0
-        # v3.2.1 DOCK-ANCHOR — a hold time as well as a count: a ~21 ms
-        # firmware burst of charge/hmPostMsn between rooms satisfies a
-        # count as easily as a genuine dock contact.
         self._dock_contact_first_ts: float = 0.0
-        # True from the mission's start to its end, as MissionFlow
-        # announces them (_on_mission_event), or from a checkpoint that
-        # resumed a mission after a restart.
+        # True from the start to the end of a mission, as MissionFlow says.
         self._had_cleaning_phase: bool = False
-        # v2.8.2 — mission-in-progress checkpoint state. mssn_strt_tm
-        # identifies "is this still the same mission" across an HA restart
-        # (same field callbacks.py already uses for this purpose — robust
-        # because 980/900-series firmware does NOT reset it mid-mission,
-        # unlike at mission end). _pending_checkpoint holds whatever was
-        # loaded from storage at startup until the first MQTT message
-        # resolves it (resume or salvage) — see _consume_pending_checkpoint().
+        # The start time tells after a restart whether it is still the same mission; the
+        # stored state waits for the first message.
+        # Why: docs/development/maps.md#a-restart-does-not-lose-the-running-mission
         self._mission_checkpoint_mssn_strt_tm: int = 0
-        # The mission the map closed last, to tell a replay of its state
-        # from a new mission (_replays_ended_mission, 4.5.2).
+        # The mission ended last, to know its repeated state.
+        # Why: docs/development/missions.md#the-same-start-time-within-two-minutes-is-not-a-new-mission
         self._ended_mission_mssn_strt_tm: int = 0
         self._ended_mission_at: datetime.datetime | None = None
         self._pending_checkpoint: dict[str, Any] | None = None
         self._mission_start_ts: str | None = None
-        #: A checkpoint was resumed while the mission flow had no mission,
-        #: and how many end signals in a row followed.
+        #: A mission resumed here that MissionFlow does not know, and how many messages in
+        #: a row said it is over.
         self._resumed_outside_flow: bool = False
         self._resumed_end_streak: int = 0
         self._last_terminal_mission_key: str | None = None
 
-        # Initial timestamp so frontend knows an image exists from the start
+        # So that the picture is asked for from the start.
         self._attr_image_last_updated: dt_datetime = dt_util.now(datetime.timezone.utc)
 
-    # ── HA lifecycle ──────────────────────────────────────────────────────────
 
     async def async_added_to_hass(self) -> None:
-        """Register MQTT callback, restore persisted map state, generate token."""
+        """Restore the last path and start to listen."""
         await IRobotEntity.async_added_to_hass(self)
         self.async_update_token()
         await self._async_start_learning(self.async_on_remove)
 
     async def async_learn_without_entity(self, hass: HomeAssistant) -> Callable[[], None]:
-        """Run the map's learning with the entity disabled. Returns the stop.
+        """Run the learning while the entity is switched off. Returns what stops it.
 
-        THE LEARNING LIVES IN THIS ENTITY: the mission end feeds the
-        coverage grid, the doorways, the outline, the room areas and the
-        mission checkpoint. Home Assistant does not add a disabled
-        entity, so with "Cleaning path" disabled none of that happened,
-        and the coverage map, the rooms map and the area naming went
-        without data. Setup starts it here instead: the same
-        listeners and stores, no state written.
+        Why: docs/development/maps.md#it-is-learned-even-with-the-picture-switched-off
         """
         self.hass = hass
         self._without_entity = True
@@ -933,13 +673,13 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
         return _stop
 
     def async_write_ha_state(self) -> None:
-        """No state without an entity (async_learn_without_entity)."""
+        """No state without an entity."""
         if self._without_entity:
             return
         super().async_write_ha_state()
 
     def schedule_update_ha_state(self, force_refresh: bool = False) -> None:
-        """No state without an entity (async_learn_without_entity)."""
+        """No state without an entity."""
         if self._without_entity:
             return
         super().schedule_update_ha_state(force_refresh)
@@ -947,22 +687,17 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
     async def _async_start_learning(
         self, on_remove: Callable[[Callable[[], None]], Any]
     ) -> None:
-        """Listeners and stored state of the learning, entity or not."""
-        # Positions requested from a robot that publishes none (4.3).
-        # Type-checked, not None-checked: runtime_data is a MagicMock in
-        # much of the test suite, and a mock would accept the listener.
+        """Listeners and stored state, with or without the entity."""
         data = loaded_data(self._config_entry)
         live = data.live_position if data is not None else None
         if live is not None:
             on_remove(live.add_listener(self._handle_live_position))
         on_remove(self._cancel_dock_pose_timer)
-        # THE MISSION'S START AND END FROM MISSIONFLOW (4.9-1, S2): the
-        # rule the mission records use, not one of the map's own.
+        # A mission starts and ends when MissionFlow says so, as for its record.
         data = loaded_data(self._config_entry)
         flow = data.mission_flow if data is not None else None
         if flow is not None:
             on_remove(flow.add_listener(self._on_mission_event))
-        # Options saved without a reload (4.4.1).
         data = loaded_data(self._config_entry)
         blid = data.blid if data is not None else None
         if blid is not None:
@@ -972,23 +707,17 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
                     self._handle_map_options_changed,
                 )
             )
-            # "Record dock here" (@jamd-pt).
             on_remove(
                 async_dispatcher_connect(
                     self.hass, dock_recorded_signal(blid),
                     self._handle_dock_recorded,
                 )
             )
-        # Restore last mission's map from hass.storage (if any)
         await self._async_restore_map_state()
-        # v2.8.2 — load (but do not yet apply) a mission-in-progress
-        # checkpoint, if one exists. The first live MQTT message decides
-        # whether to resume it or salvage it — see _consume_pending_checkpoint().
+        # Only loaded: the first message decides what becomes of it.
         await self._async_load_pending_checkpoint()
-        # A START MISSIONFLOW DECIDED BEFORE THIS MAP SUBSCRIBED: the
-        # mission callback hears messages from before the platforms are
-        # set up, so a restart in the middle of a mission can open it
-        # while the map is still loading (review of 4.9-1).
+        # MissionFlow hears messages before this map exists, so a mission can already
+        # be running.
         if flow is not None and flow.in_mission and not self._had_cleaning_phase:
             if self.vacuum is not None:
                 self.vacuum_state = roomba_reported_state(self.vacuum)
@@ -1002,19 +731,10 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
                 mission_number=None,
             ))
 
-    # ── ImageEntity interface ─────────────────────────────────────────────────
 
     async def async_naming_image(self) -> bytes | None:
-        """The detected areas for the naming form (4.2.20, a tester).
-
-        Each area as the cells it consists of, coloured and labelled --
-        its number, or its name once it has one -- with the dock. The
-        live map below drew areas as overlapping bounding boxes among
-        the path, door markers and coverage outline, which is a lot to
-        decode for a form that only asks "which area is which".
-
-        Hidden areas are left out, as they are of the form. Without any
-        area, the live map is shown instead.
+        """The areas for the naming form: their cells in colour, each with its number or
+        name, and the dock. Hidden areas are left out. Without areas, the map itself.
         """
         data = self._config_entry.runtime_data if self._config_entry else None
         store = data.room_seg_store if data is not None else None
@@ -1032,53 +752,25 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
         )
 
     async def async_image(self) -> bytes | None:
-        """Return current map as PNG bytes. Always returns a valid image."""
+        """The map as PNG. There is always a picture."""
         if self._renderer is None:
             return self._blank_image()
 
-        # A ROBOT THAT NEVER SENDS POSE CAN NEVER FILL THIS RENDERER.
-        #
-        # MapCapability is SMART whenever the robot has persistent maps,
-        # independently of whether it reports pose (see __init__.py's
-        # has_pose() or has_smart_map() test), so an i-series robot on
-        # lewis/daredevil firmware gets a renderer built and then renders
-        # an empty canvas forever: pose is the only thing that ever calls
-        # add_pose(), and that message never arrives. The user sees a
-        # blank white square with no error anywhere.
-        #
-        # The cloud already has the answer for exactly these robots —
-        # iRobot's own app draws their "last clean" from it — and this
-        # integration already fetches and renders it for the REST
-        # /mission-map endpoint. So when the local renderer has nothing,
-        # fall back to that instead of serving blank.
-        #
-        # Robots that DO report pose are untouched: has_data is true for
-        # them as soon as the first pose lands, and before that they are
-        # genuinely mid-first-mission with nothing to show yet.
+        # A robot without positions never fills this map: take the cloud's.
+        # Why: docs/development/map-pictures.md#the-way-comes-from-the-robot-else-from-the-cloud
         if not self._renderer.has_data:
             cloud_png = await self._async_cloud_coverage_png()
             if cloud_png is not None:
-                # Returned directly, skipping the overlays below: those
-                # project pose-space millimetres through the renderer's
-                # own transform, which does not apply to a canvas the
-                # cloud compositor scaled to its own extent. Drawing them
-                # here would put keepout boxes in the wrong place.
+                # Without zones: this picture has its own scale.
                 return cloud_png
 
-        # SHARED FRAME, when the option is on and the room map has
-        # rendered at least once. Both images then fit to the same
-        # extent, so their calibration_points agree and one can be
-        # overlaid on the other (@Thonno).
+        # The extent of the rooms map, so that both can lie over each other.
+        # Why: docs/development/map-pictures.md#two-pictures-can-share-one-zoom
         _rt = loaded_data(self._config_entry)
         _extent = _rt.room_map_extent_mm if _rt is not None else None
-        # The room map's extent is in the aligner's frame; a requested
-        # path is not known to be (see _handle_live_position).
+        # A path from answers is in other coordinates.
         if self._position_source == POSITION_SOURCE_REQUEST:
             _extent = None
-        # Length-checked, not just None-checked: runtime_data is a
-        # MagicMock in much of the test suite and returns one for any
-        # attribute, so `is not None` is true for a value that cannot be
-        # unpacked. A guard that a mock satisfies guards nothing.
         if isinstance(_extent, (tuple, list)) and len(_extent) == 4:
             _x0, _x1, _y0, _y1 = _extent
             self._renderer._fit_bounds_px = [
@@ -1088,18 +780,12 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
         else:
             self._renderer._fit_bounds_px = None
 
-        # THE FLOOR PLAN UNDER THE PATH (4.4.0, @frnchfrgg).
         self._renderer.set_floor_plan(self._floor_plan())
-        # A 900-SERIES' STRAIGHT WALLS, DOORS AND FURNITURE (4.5.0).
         self._renderer.set_room_layout(self._room_layout())
 
         png = await self.hass.async_add_executor_job(self._renderer.render)
 
-        # v2.3.0 Step 6 — keepout zone overlay (Amendment 4), and the
-        # observed obstacles. Both are cloud-map geometry, placed in this
-        # path's frame the way its floor plan is (`_cloud_map_placement`),
-        # so also over a requested path, which is drawn in the cloud map's
-        # own frame and needs no alignment (@jamd-pt).
+        # Zones are placed like the rooms under them, also below a path from answers.
         if self._config_entry is not None:
             _data = self._config_entry.runtime_data
             aligner = _data.umf_aligner
@@ -1116,12 +802,7 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
                         poly_umf = aligner.keepout_polygon_umf(zone)
                         if not poly_umf:
                             continue
-                        # FILTERED, NOT CHECKED. A placement returns
-                        # `tuple | None` for a point outside the map, and
-                        # `all(p is not None ...)` proves nothing to a
-                        # reader or a type checker about the list itself.
-                        # Building the narrowed list and comparing lengths
-                        # says the same thing and carries the type.
+                        # A zone with a point outside the map is left out.
                         raw_pose = [place(x, y) for x, y in poly_umf]
                         poly_pose = [p for p in raw_pose if p is not None]
                         if len(poly_pose) != len(raw_pose):
@@ -1136,10 +817,7 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
                         if overlay_png is not None:
                             png = overlay_png
 
-                # ZONE-OVERLAY (v3.0.0) — robot-observed obstacle zones as orange circles.
-                # observed_zone_centroids are in UMF space, placed like the zones.
-                # Available: any robot with active cloud coordinator (SMART + EPHEMERAL
-                # with cloud credentials) — not limited to has_pmaps.
+                # Obstacles the robot reported, in the coordinates of the iRobot map.
                 centroids = _data.cloud_coordinator.observed_zone_centroids if _data.cloud_coordinator else []
                 if centroids:
                     _OBSERVED_RADIUS_MM = 200  # approx obstacle circle radius in mm
@@ -1158,7 +836,6 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
                         if overlay_png is not None:
                             png = overlay_png
 
-        # F-EPHEMERAL — Room outline overlay (EPHEMERAL, mission_count >= 2)
         if self._config_entry is not None:
             _edata = self._config_entry.runtime_data
             _outline_store = _edata.outline_store
@@ -1178,18 +855,10 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
         return png
 
     async def _async_cloud_coverage_png(self) -> bytes | None:
-        """Render the newest cloud mission's coverage, or None if unavailable.
+        """The floor cleaned in the newest cloud mission, or None. Fetched as for
+        `/mission-map`, with its cache and its check that the map belongs to the mission.
 
-        Only ever used as the fallback for a robot that reports no pose.
-        Returns None — never a blank canvas — so the caller keeps its own
-        blank-image behaviour and this path stays additive.
-
-        The fetch half is shared with the REST /mission-map endpoint
-        (mission_map.async_fetch_mission_map), including its 24 h cache and
-        its nMssn verification gate, so this cannot serve a map belonging
-        to a different mission. The rendered PNG is cached separately here,
-        keyed on the mission it came from: async_image() is called on every
-        frontend fetch, and the compositor is real CPU work.
+        Why: docs/development/map-pictures.md#the-way-comes-from-the-robot-else-from-the-cloud
         """
         if self._config_entry is None:
             return None
@@ -1198,30 +867,11 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
         if cc is None:
             return None
 
-        # FEATURE GATE. A pose-reporting robot must never land here: its
-        # empty renderer means "mission hasn't started yet", not "this
-        # robot cannot draw itself".
-        #
-        # Defensive because this runs in the render path: has_pose()
-        # compares cap.pose numerically, so a malformed or non-numeric
-        # capability payload would otherwise raise straight out of
-        # async_image() and break the entity. "Cannot tell" is treated as
-        # "do not take over" — the local render stays in charge rather
-        # than this path hijacking it on a guess.
         state = roomba_reported_state(self.vacuum)
         if not isinstance(state, dict):
             return None
-        # THE FLAG SAYS "CAN", NOT "DOES", and on lewis firmware those
-        # differ. @pk-1966's i7 declares `cap.pose: 2` and then never
-        # sends a `pose` key -- established on three robots (@veronoicc
-        # in June, @Thonno's field dump, his). Gating on the capability
-        # blocked this fallback for exactly the robots needing it most:
-        # the ones that promise pose and do not deliver.
-        #
-        # What matters is whether a pose has ACTUALLY ARRIVED, which is
-        # also what the renderer is waiting for. A robot mid-first-
-        # mission still falls through to the local render, because this
-        # only runs when the renderer is empty AND no pose has landed.
+        # Whether a position has come counts, not whether the robot says it can. An
+        # unreadable state leaves it to the local picture.
         try:
             if state.get("pose") is not None:
                 return None
@@ -1235,10 +885,8 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
             return None
 
         record_id = record.id       # the REST layer's, so both share one cache entry
-        # Turned like every other picture of this map (4.3.2). Not
-        # mirrored: the cloud's coverage is drawn in the Smart Map's own
-        # frame, which is not the pose frame and shows the right way
-        # round (@frnchfrgg).
+        # Turned as the user chose, but not mirrored: it is in the iRobot map's
+        # coordinates.
         raw_turns = self._renderer._cfg.quarter_turns if self._renderer is not None else 0
         turns = raw_turns % 4
         cache_key = f"{record_id}@{turns}"
@@ -1249,16 +897,13 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
         try:
             payload = await async_fetch_mission_map(data, record)
         except (MissionMapUnavailable, MissionMapMismatch) as exc:
-            # Both are ordinary states for this path: a mission with no
-            # coverage layer, or cloud data that failed verification.
+            # Both are ordinary: no coverage, or a map of another mission.
             _LOGGER.debug(
                 "Roomba+ map: no cloud coverage for %s (%s)", record_id, exc
             )
             return None
         except Exception:  # noqa: BLE001
-            # Cloud transport failure must not break the image entity —
-            # the caller falls back to the local (blank) render, which is
-            # what it did before this path existed.
+            # A cloud that does not answer leaves the local picture.
             _LOGGER.debug(
                 "Roomba+ map: cloud coverage fetch failed for %s",
                 record_id, exc_info=True,
@@ -1274,8 +919,6 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
             coverage_mm,
             payload.get("point_area_m") or [],
             [],
-            # The map rotation option (4.3.2); the REST endpoint still
-            # takes its own ?rotate= per request.
             turns * 90,
         )
         self._cloud_coverage_png_for = cache_key
@@ -1286,26 +929,16 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
         )
         return png
 
-    # v2.3.0 Step 5 — calibration + rooms for xiaomi-vacuum-map-card
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        """Expose calibration and room polygon data for xiaomi-vacuum-map-card.
-
-        Both attributes require UmfAligner confidence >= 0.70 and a renderer
-        that has completed at least one render() call (so _mm_to_px() is valid).
-        Returns empty dict when no aligner, not aligned, or no renderer.
+        """Calibration, rooms, zones, doors and furniture for a map card. Empty until the
+        rooms can be laid over the robot's coordinates.
         """
         attrs: dict[str, Any] = {}
         if self._config_entry is None or self._renderer is None:
             return attrs
-        # A REQUESTED PATH GETS NO CALIBRATION (4.3). Every attribute
-        # below places room data on this image through the aligner, in
-        # the frame the robot's shadow pose or the cloud's coverage
-        # defines. roombapy documents the requested frame as the same;
-        # nobody has compared the two yet, and calibration points that
-        # are wrong put every room in the wrong place on a card without
-        # any sign of it. Saying where the path came from lets a card
-        # tell this apart from "not aligned yet".
+        # No points for a path from answers: with wrong ones a card would place every room
+        # wrongly, and nobody could see why.
         if self._position_source == POSITION_SOURCE_REQUEST:
             return {"position_source": POSITION_SOURCE_REQUEST}
         data    = self._config_entry.runtime_data
@@ -1313,37 +946,24 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
         if aligner is None or not aligner.aligned:
             return attrs
 
-        # calibration — three anchor point pairs for xiaomi-vacuum-map-card
-        # v2.6.3 B1: _mm_to_px_fit gives fit-adjusted pixels matching displayed image
-        # XVMC (v2.7.0): calibration_points key enables calibration_source: { camera: true }
+        # `calibration_points` is the name Xiaomi Vacuum Map Card reads.
         cal = aligner.calibration_points(self._renderer._mm_to_px_fit)
         if cal:
             attrs["calibration_points"] = cal
 
-        # rooms — dict {name: {outline:[[x,y],...], name, icon, x, y}}
-        # XVMC (v2.7.0): dict keyed by display name; outline uses [x,y] arrays.
         cc = data.cloud_coordinator
         rid_to_type = (
             {r["id"]: r.get("region_type", "default") for r in cc.regions}
             if cc is not None else {}
         )
-        # THE ACCOUNT'S NAME FROM WHERE THE SELECT READS IT (4.2.20). The
-        # aligner is built from the map's own UMF regions, whose name can
-        # be empty where the map details carry one ("Salon" in the i3+
-        # fixture); the room select reads the details. Details first --
-        # active map winning, through the one shared lookup -- and the
-        # aligner's name only where they have none.
+        # The name the room list shows; the map's own outline can come without one.
         rid_to_name = {
             **aligner.rid_to_name(),
             **region_names_across_maps(cc),
         }
         rooms: dict[str, dict[str, Any]] = {}
         for rid, poly_umf in aligner.room_polygons_umf.items():
-            # Filtered rather than checked, same as the keep-out path
-            # above: `umf_to_pose` returns None outside the map, and a
-            # length comparison narrows the list where `all(...)` does
-            # not. The empty-polygon guard stays -- `all([])` is True,
-            # which is the bug this line was added for.
+            # A room with a point outside the map is left out, and so is one without points.
             raw_pose = [aligner.umf_to_pose(x, y) for x, y in poly_umf]
             poly_pose = [p for p in raw_pose if p is not None]
             if not poly_pose or len(poly_pose) != len(raw_pose):
@@ -1351,8 +971,7 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
             room_name = room_display_name(
                 str(rid), rid_to_name.get(rid), self._config_entry.options
             )
-            # XVMC-COORDS: outline and centroid in pose-space mm (not pixels).
-            # XVMC applies calibration (pose mm → display px) itself.
+            # Millimetres: the card makes pixels of them.
             cx = sum(x for x, _ in poly_pose) / len(poly_pose)
             cy = sum(y for _, y in poly_pose) / len(poly_pose)
             icon = REGION_TYPE_ICONS.get(
@@ -1361,9 +980,8 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
             rooms[room_name] = {
                 "outline": [[x, y] for x, y in poly_pose],
                 "name":    room_name,
-                "room_id": room_slug(room_name),  # v2.7.3: ASCII slug for XVMC id
-                # The robot's own id, which `clean_room` takes as well
-                # and which survives a rename (4.2.20, I12).
+                "room_id": room_slug(room_name),
+                # `clean_room` takes the id too, and it survives a new name.
                 "region_id": str(rid),
                 "icon":    icon,
                 "x":       cx,
@@ -1372,14 +990,6 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
         if rooms:
             attrs["rooms"] = rooms
 
-        # ZONE-OVERLAY (v3.3.1) + F24 — mirrors RoombaRoomsImage's identical
-        # block for parity ("Both map entities expose calibration_points and
-        # rooms attributes", docs/FEATURES.md). This class is always in
-        # aligned mode by this point (early-returned above if not
-        # aligner.aligned), so no extra gate is needed here.
-        # zones — UMF-space source (observed_zone_centroids, keepout_zones),
-        # genuinely needs the aligner transform, unlike door_markers/
-        # furniture_candidates below.
         if cc is not None:
             zones: list[dict[str, Any]] = []
             for centroid in cc.observed_zone_centroids:
@@ -1406,15 +1016,8 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
             if zones:
                 attrs["zones"] = zones
 
-        # door_markers — already pose-space mm (collected directly from
-        # self._mission_points / RoomSegStore.doors, never through UMF) —
-        # exposed as-is, NOT through umf_to_pose(). Known caveat: markers
-        # accumulate across missions and are not re-corrected by
-        # GeometryStore.record_drift()/drift_recovered() (those only track
-        # drift magnitude for the Repair Issue), so a marker's median
-        # position can lag behind a large drift correction between
-        # missions — same open-ended caveat class as observed_zone
-        # centroids' Q6 note, not treated as a blocker.
+        # In the robot's coordinates already. A later correction does not move them.
+        # Why: docs/development/map-pictures.md#the-rooms-map-takes-the-best-rooms-there-are
         geometry_store = data.geometry_store
         if geometry_store is not None and geometry_store.door_markers:
             attrs["door_markers"] = [
@@ -1428,10 +1031,6 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
                 for m in geometry_store.door_markers
             ]
 
-        # F24 — furniture shadow candidates. GridStore.furniture_
-        # candidates()'s x_mm/y_mm come from _cell_to_mm(), the same
-        # pose-space family hotspots()/format=hazards already documents —
-        # no transform needed, exposed as-is.
         grid_store = data.grid_store
         if grid_store is not None:
             candidates = grid_store.furniture_candidates()
@@ -1442,7 +1041,6 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
 
         return attrs
 
-    # ── Push-update wiring ────────────────────────────────────────────────────
 
     def new_state_filter(self, new_state: dict[str, Any]) -> bool:
         return (
@@ -1452,7 +1050,7 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
         )
 
     def on_message(self, json_data: dict[str, Any]) -> None:
-        """Process MQTT update — feed pose to renderer, bump image timestamp."""
+        """Follow the phase, the position and the stuck count of a message."""
         state = json_data.get("state", {}).get("reported", {})
         if not self.new_state_filter(state):
             return
@@ -1462,19 +1060,14 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
             (self.vacuum_state.get("cleanMissionStatus") or {}).get("phase", "")
         )
 
-        # v2.8.2 — resolve any checkpoint loaded at startup against this,
-        # the first live MQTT message since restart, unless MissionFlow's
-        # start already did (_on_mission_event).
+        # The first message after a restart.
         if self._pending_checkpoint is not None:
             self._consume_pending_checkpoint()
 
-        # Phase transitions
         if current_phase != self._last_phase:
 
-            # WHERE THE DOCK IS, for requested positions (Jamd-pt): a robot
-            # that drove home and is charging stands on it. Only after a
-            # drive home -- one carried to the dock after dying elsewhere
-            # would put it where it died.
+            # A robot that drove home and charges stands on its dock. One carried there does
+            # not tell where the dock is.
             if current_phase in ("hmPostMsn", "hmMidMsn", "hmUsrDock"):
                 self._driving_home = True
             elif current_phase == "run":
@@ -1490,35 +1083,11 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
             self._last_phase = current_phase
 
         if "cleanMissionStatus" in state:
-            # The mission's end is MissionFlow's (_on_mission_event), which
-            # settles a dock contact the end confirms before the map
-            # learns from the mission (_settle_dock_contact_at_end).
             _was_in_cleaning_phase_this_message = self._had_cleaning_phase
 
-            # v3.2.1 DOCK-ANCHOR — a dock contact is confirmed before the
-            # map learns from the mission: _handle_mission_end feeds the
-            # stores once, so the last segment must be corrected first.
-            # Mid-mission it is confirmed here; at the end MissionFlow
-            # decides first and _settle_dock_contact_at_end confirms it.
-            #
-            # v3.2.1 DOCK-ANCHOR — its own debounce: "confirmed at the dock" fires on ANY
-            # SUSTAINED charge/hmPostMsn phase, whether the mission is
-            # ending (Fall A/B, settled at the end) or just a mid-mission
-            # recharge (Fall B only, mission continues —
-            # _handle_mission_end() is NOT called for this case, so
-            # without this block Fall B would never be detected at all).
-            #
-            # Field-confirmed gap in the first version of this block: it
-            # originally skipped the hold-time check, reasoning that
-            # END_SIGNAL_MIN_HOLD_SECONDS only exists to decide "is this
-            # really the END." Wrong — a real regression test
-            # (TestImageEndDebounceV281, the exact ~21ms lewis-firmware
-            # burst scenario) showed the hold-time ALSO filters out
-            # transient firmware glitches reporting charge/hmPostMsn
-            # during a normal room transition, which is not a dock
-            # contact at all. Count alone can't tell "sustained" from
-            # "coincidentally happened twice fast" — the hold-time is
-            # required for both purposes, not just the first.
+            # A contact in the middle of a mission; at its end `_settle_dock_contact_at_end`
+            # confirms it. Two messages alone can be a slip between two rooms.
+            # Why: docs/development/positions.md#the-contact-is-measured-at-the-dock
             if (
                 self._map_capability == MapCapability.EPHEMERAL
                 and current_phase in ROOM_TRANSITION_CANDIDATE_PHASES
@@ -1533,8 +1102,6 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
                         and (_time_mod.monotonic() - self._dock_contact_first_ts)
                         >= END_SIGNAL_MIN_HOLD_SECONDS
                     ):
-                        # AGAINST THE POSITION AT THE DOCK (4.5.0): with
-                        # none yet, wait for it -- see DOCK_POSE_WAIT_SECONDS.
                         if (
                             self._pose_seen_docked
                             or not self._stretch_since_anchor()
@@ -1543,18 +1110,12 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
                             self._handle_dock_contact_confirmed()
                         else:
                             self._wait_for_dock_pose()
-                        # Sentinel -1: already handled this contact episode;
-                        # re-arms to 0 only once phase leaves the contact
-                        # set (see the else-branch below) — otherwise every
-                        # subsequent message while simply parked charging
-                        # would re-fire the (harmless but wasteful) handler.
+                        # -1: handled, until the robot leaves the dock.
                         self._dock_contact_streak = -1
             else:
                 self._dock_contact_streak = 0
                 self._dock_contact_first_ts = 0.0
                 if current_phase not in ROOM_TRANSITION_CANDIDATE_PHASES:
-                    # Off the dock again without a position from it: no
-                    # measurement for this contact.
                     self._pose_seen_docked = False
                     if self._awaiting_dock_pose:
                         self._dock_contact_without_pose()
@@ -1564,19 +1125,12 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
                 (self.vacuum_state.get("cleanMissionStatus") or {}).get("cycle"),
             )
 
-        # Pose update — process regardless of phase so the map and direction
-        # vector stay live even when the robot is stuck, returning, or
-        # between phases. Starts and ends come from MissionFlow.
+        # In every phase, so that the map also follows a robot on its way home.
         if "pose" in state and self._renderer:
             self._handle_pose(state["pose"])
 
-        # Stuck detection
         if "bbrun" in state and self._renderer:
             _bbrun = self.vacuum_state.get("bbrun") or {}
-            # PICKUP TRACKING. The first bbrun of a mission sets the
-            # baseline; any rise after that is a physical lift, which
-            # changes how the dock-anchor correction must be applied
-            # (a constant offset, not a gradual ramp).
             _picks = _bbrun.get("nPicks")
             if isinstance(_picks, int):
                 if self._npicks_at_start is None:
@@ -1586,32 +1140,14 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
             stuck = (self.vacuum_state.get("bbrun") or {}).get("nStuck", 0) or 0
             if stuck > self._last_stuck_count:
                 self._renderer.mark_stuck()
-                # Record stuck position in mm for GridStore
                 if self._mission_points:
                     self._stuck_mission_points.append(self._mission_points[-1])
-                # v3.2.1 DOCK-ANCHOR — EPHEMERAL only. SMART robots get authoritative room
-                # data from the cloud's own persistent, self-correcting
-                # map — GridStore/RoomSegStore/OutlineStore (the actual
-                # beneficiaries of this correction) are themselves
-                # EPHEMERAL-only constructs, so buffering/correcting a
-                # SMART robot's local _mission_points would fix data
-                # nothing downstream consumes, while still doing
-                # unnecessary live-map replace_range() work and feeding
-                # dock_theta_baseline/geometry_store.record_drift() for
-                # a robot whose vSLAM-continuity story is different
-                # (persistent cloud map, not a fresh-per-mission local
-                # reconstruction).
+                # Only a 900-series: a Smart Map robot corrects its map itself.
+                # Why: docs/development/positions.md#after-being-stuck-positions-wait-for-the-dock
                 if self._map_capability == MapCapability.EPHEMERAL:
-                    # v3.2.1 DOCK-ANCHOR — enter BUFFERING for the rest of
-                    # this mission (or until a confirmed dock contact, see
-                    # _handle_dock_contact_confirmed). See
-                    # Dock_Anchor_Korrektur_Plan.md for the full rationale
-                    # (vSLAM continuity risk after a likely pickup).
                     self._dock_anchor_buffering = True
-                # v2.8.2 — checkpoint the in-progress mission. A stuck event
-                # is exactly the moment a mission is most at risk of never
-                # reaching a clean end (HA restart, manual intervention) —
-                # see _async_save_mission_checkpoint() docstring.
+                # A stuck mission is the most likely not to end properly.
+                # Why: docs/development/maps.md#a-restart-does-not-lose-the-running-mission
                 if self._config_entry is not None and self._had_cleaning_phase:
                     self._config_entry.async_create_task(
                         self.hass, self._async_save_mission_checkpoint()
@@ -1620,22 +1156,15 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
 
         self.schedule_update_ha_state()
 
-    # ── Private helpers ───────────────────────────────────────────────────────
     def _on_mission_event(self, event: MissionEvent) -> None:
-        """A mission's start or end, as MissionFlow decided it (4.9-1, S2).
-
-        The map used to read both from the phases itself, with its own
-        copy of the end rule but without the wait for planned rooms and
-        the 30 s recheck: a mission the recheck ended stayed open on the
-        map, and the next one was drawn onto its path.
+        """A mission's start or end, as MissionFlow decided it. A rule of its own ended
+        missions at other times and drew the next one onto the old path.
         """
-        # MissionFlow hears a message before the map does: the state the
-        # map reads below is the one this message brought.
+        # MissionFlow hears a message first: take over its state.
         if self.vacuum is not None:
             self.vacuum_state = roomba_reported_state(self.vacuum)
         if isinstance(event, MissionStarted):
-            # A checkpoint from before a restart is resolved first: if it
-            # resumes this mission, the map is already in it.
+            # If it is this mission, the map is already in it.
             if self._pending_checkpoint is not None:
                 self._consume_pending_checkpoint()
             self._start_mission(event)
@@ -1643,23 +1172,15 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
             self._end_mission(event.phase)
 
     def _start_mission(self, event: MissionStarted) -> None:
-        """Reset the path for a new mission.
-
-        Not when the map is already in this one (a checkpoint resumed it),
-        not for the robot repeating the state of the mission the map just
-        closed (_replays_ended_mission, 4.5.2), and not for a bin emptied
-        right after it (4.5.1): MissionFlow tells that evacuation apart by
-        the mission's start time, which a robot may report as 0.
+        """Begin a new path. Not when the mission was resumed after a restart, not for a
+        repeated state of the last one, and not for emptying the bin right after it.
         """
         if self._had_cleaning_phase:
             held = self._mission_checkpoint_mssn_strt_tm or 0
             if not (held and event.start_ts and held != event.start_ts):
                 return
-            # THE MAP STILL HOLDS ANOTHER MISSION OPEN (a resumed one that
-            # never ended where the map could see it): closed first, so
-            # this one is not drawn onto its path. Closed as it stands:
-            # waiting for a dock position now would let the reset below
-            # discard it unlearned (review of 4.9-1).
+            # Another mission is still open here: end it as it is. Waiting for the dock would
+            # let the reset below discard it.
             self._awaiting_dock_pose = False
             self._dock_contact_streak = -1
             self._end_mission(self._last_phase or "stop")
@@ -1671,23 +1192,16 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
         if not self._renderer:
             return
         self._renderer.reset()
-        # Decided again by whichever position arrives first.
         self._position_source = None
-        # The app's turn is the one the robot loaded for this mission,
-        # read at its first position.
         self._live_position_turn_rad = None
         self._live_turn_auto_rad = None
         self._mission_points = []
         self._mission_thetas = []
         self._stuck_mission_points = []
-        # Per-mission, not lifetime: a pickup in the last run must not
-        # change how this one is corrected.
         self._npicks_at_start = None
         self._picked_up_this_mission = False
         self._unverified_ranges = []
-        # v3.2.1 DOCK-ANCHOR — a segment still buffered from the previous
-        # mission never got a dock contact (stuck_and_abandoned); it is
-        # discarded here.
+        # What was still held back never saw the dock.
         self._dock_anchor_buffering = False
         self._pending_segment_points = []
         self._pending_segment_thetas = []
@@ -1700,13 +1214,11 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
         self._cancel_dock_pose_timer()
         self._mission_start_ts = dt_util.now().isoformat()
         self._mission_started_on_dock = _mission_start_on_dock(self._last_phase)
-        # Matched against a checkpoint saved on a stuck event, after a
-        # restart (v2.8.2).
         self._mission_checkpoint_mssn_strt_tm = event.start_ts or 0
         _LOGGER.debug("Map: mission started, renderer reset")
 
     def _end_mission(self, phase: str) -> None:
-        """Close the mission on the map and learn from it."""
+        """End the mission on the map and learn from it."""
         if not self._had_cleaning_phase:
             return
         self._resumed_outside_flow = False
@@ -1715,8 +1227,8 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
         self._ended_mission_mssn_strt_tm = self._mission_checkpoint_mssn_strt_tm or 0
         self._ended_mission_at = dt_util.utcnow()
         if self._awaiting_dock_pose:
-            # The dock contact must resolve first (order point 4 in
-            # _handle_mission_end); it ends the mission then.
+            # The contact comes first and then ends the mission.
+            # Why: docs/development/maps.md#the-end-of-a-mission-has-an-order
             self._mission_end_waiting = phase
         else:
             self._handle_mission_end(phase)
@@ -1726,21 +1238,16 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
         return data.mission_flow if data is not None else None
 
     def _ended_moments_ago(self) -> bool:
-        """The map closed a mission within the replay window."""
+        """Whether a mission ended so recently that its state can be repeated."""
         ended_at = self._ended_mission_at
         return ended_at is not None and (
             (dt_util.utcnow() - ended_at).total_seconds() <= MISSION_REPLAY_WINDOW_SECONDS
         )
 
     def _end_resumed_mission_if_over(self, phase: str, cycle: Any) -> None:
-        """End a mission resumed from a checkpoint that MissionFlow does
-        not know of, when the robot reports it over.
-
-        After a restart MissionFlow opens a mission only on an active
-        phase. A robot stuck across the restart and then sent home never
-        reports one, so MissionFlow announces no end, and the map held the
-        resumed mission open until the next one was drawn onto it (review
-        of 4.9-1). Once MissionFlow has the mission, its end decides.
+        """End a resumed mission that MissionFlow does not know. A robot that was stuck over
+        the restart and is then sent home never reports a cleaning phase, so nobody
+        would end it.
         """
         if not self._resumed_outside_flow:
             return
@@ -1760,17 +1267,8 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
         self._end_mission(phase)
 
     def _settle_dock_contact_at_end(self, phase: str) -> None:
-        """The dock contact the end confirms, before the map learns.
-
-        v3.2.1 DOCK-ANCHOR: _handle_mission_end feeds the stores once, so
-        the last segment must be corrected first. The map counted the
-        contact on the same messages as its own end rule and confirmed
-        both on the last one. MissionFlow ends the mission before the map
-        reads that message, so the contact it began counting is confirmed
-        here: the robot is at the dock, and MissionFlow held the end for
-        as long as the contact needs. Also when the map counted no
-        contact yet: an end the 30 s recheck decides comes without a new
-        message.
+        """Confirm the contact the end of the mission proves, before anything is learned.
+        Also when none was counted yet: the end can come without a new message.
         """
         if (
             self._map_capability != MapCapability.EPHEMERAL
@@ -1789,16 +1287,10 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
         self._dock_contact_streak = -1
 
     def _replays_ended_mission(self) -> bool:
-        """A cleaning phase under the start time of the mission the map
-        just closed: the robot repeating its last state, not a new mission.
+        """Whether this is the ended mission again, by its start time. Taken for a new one,
+        it would erase the path.
 
-        THE PATH SURVIVES THE REPLAY (4.5.2). Taken as a mission start, a
-        repeated `run` reset the path the mission had drawn, and the
-        picture fell back to the cloud's coverage dots. The mission
-        records already ignore the same replay within the same window
-        (callbacks._mission_already_terminal); the map did not. One
-        explanation that fits @nareso's j7+ -- dots after a zone clean,
-        lines after a favourite -- not yet confirmed from his log.
+        Why: docs/development/missions.md#the-same-start-time-within-two-minutes-is-not-a-new-mission
         """
         ended_tm = self._ended_mission_mssn_strt_tm
         ended_at = self._ended_mission_at
@@ -1814,7 +1306,7 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
         )
 
     def _take_ended_mission(self, data: dict[str, Any]) -> None:
-        """The ended mission a saved path carries, for the replay guard."""
+        """The ended mission a stored path carries."""
         try:
             ended_tm = int(data.get("ended_mission_mssn_strt_tm") or 0)
         except (TypeError, ValueError):
@@ -1854,66 +1346,18 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
 
 
     def _handle_pose(self, pose: dict[str, Any]) -> None:
-        """Add pose point and signal frontend to re-fetch image.
+        """Take one position the robot sent: always into the picture, and into the mission's
+        points or, after the robot was stuck, into those held back.
 
-        v2.9.0 — firmware reports pose.point.x/y in CENTIMETRES, not
-        millimetres (confirmed from real field data; see POSE_POINT_CM_TO_MM
-        in const.py for the full rationale). Converted here, at the single
-        point this value first enters the system, so every downstream
-        consumer (MapRenderer, self._mission_points -> GridStore/ZoneStore/
-        OutlineStore) receives genuine millimetres and needs no changes.
-
-        v3.2.1 DOCK-ANCHOR — while self._dock_anchor_buffering is True (a
-        stuck event occurred and no confirmed dock contact has resolved
-        it yet), points go into _pending_segment_points/_thetas instead
-        of _mission_points/_mission_thetas — buffered for retroactive
-        correction (see _handle_dock_contact_confirmed), not discarded
-        outright as the old flag-based version did. The live MapRenderer
-        visual is deliberately NOT frozen — add_pose() still runs
-        unconditionally, so the on-screen path keeps showing what
-        actually happened (troubleshooting value) until the buffered
-        segment is corrected and merged in place.
+        Why: docs/development/positions.md#after-being-stuck-positions-wait-for-the-dock
         """
         point = pose.get("point", {})
-        # v3.2.1 AXIS-SWAP FIX — roombapy's own source (roomba.py) does
-        # `pose_point_x -> co_ords["y"]`, `pose_point_y -> co_ords["x"]`
-        # ("# x and y are reversed..."), matching add_pose()'s own
-        # long-standing docstring claim ("roombapy convention: co_ords['x']
-        # = pose_point_y"). This code never actually applied that swap —
-        # confirmed, independent bug from the raw firmware fields to this
-        # single entry point. Tested in isolation (visualised trajectory)
-        # and confirmed NOT to be the explanation for the "live map
-        # doesn't match real room layout" symptom investigated this
-        # session — that was the vSLAM continuity loss after stuck
-        # events, fixed separately via the Dock-Anchor-Korrektur
-        # mechanism. Fixed here anyway because it is a real, independently
-        # confirmed discrepancy from the documented convention, not
-        # because it explains that symptom.
-        #
-        # BREAKING DISCONTINUITY, not a silent one-line fix: every
-        # downstream consumer of x/y (MapRenderer, GridStore, RoomSegStore,
-        # OutlineStore, MissionTrajectoryStore) has been accumulating data
-        # under the OLD (unswapped) axis meaning. Data recorded before
-        # this fix and data recorded after it do NOT represent the same
-        # physical directions — old and new history will not spatially
-        # align if mixed. Combined with the already-recommended "fresh
-        # start" for GridStore/RoomSegStore (stuck-event contamination
-        # predating the Dock-Anchor-Korrektur, see that plan) rather than
-        # attempting a coordinate-transform migration of old data.
+        # The only place where the axes are swapped and centimetres become millimetres.
+        # Why: docs/development/positions.md#the-robots-axes-are-swapped-once
         x, y = pose_point_to_map_mm(point)
         theta = float(pose.get("theta", 0))
         self._position_source = POSITION_SOURCE_POSE
-        # v3.2.1 DOCK-ANCHOR — the very FIRST pose reading of a mission
-        # (x=y=0, robot still literally on the dock before departure) is
-        # arguably the CLEANEST possible dock_theta_baseline sample: the
-        # robot is certainly at the dock, certainly stationary, and this
-        # is before any stuck event or disturbance could have occurred
-        # this mission — better grounds for "clean" than even a Fall B
-        # recharge-return sample. MapRenderer.add_pose() already skips
-        # this exact point for its own (unrelated) reasons, discarding
-        # the theta entirely; captured here instead, roughly doubling
-        # the sampling rate for dock_theta_baseline maturation (once at
-        # start, once at end/recharge, per mission).
+        # The first position is still on the dock, so its heading is a good sample.
         if (
             self._map_capability == MapCapability.EPHEMERAL
             and x == 0.0 and y == 0.0
@@ -1926,11 +1370,6 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
                 if robot_profile_store is not None:
                     robot_profile_store.update_dock_theta_baseline(theta)
         if self._renderer:
-            # v3.2.1 DOCK-ANCHOR — return value (accepted-jump flag) not
-            # yet consumed here: confidence-weighting by internal jump
-            # position was deliberately deferred (see
-            # Dock_Anchor_Korrektur_Plan.md 4c) pending real field
-            # validation that simple linear interpolation isn't enough.
             self._renderer.add_pose(x, y, theta)
         if self._dock_anchor_buffering:
             self._pending_segment_points.append((x, y))
@@ -1938,8 +1377,7 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
         else:
             self._mission_points.append((x, y))
             self._mission_thetas.append(theta)
-        # THE ROBOT'S POSITION AT THE DOCK (4.5.0): what a dock contact
-        # is measured against. A contact already confirmed resolves now.
+        # A contact that waited for a position at the dock is measured now.
         _phase_now = (
             (self.vacuum_state or {}).get("cleanMissionStatus") or {}
         ).get("phase")
@@ -1951,12 +1389,7 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
         self._attr_image_last_updated = dt_util.now(datetime.timezone.utc)
 
     def _room_layout(self) -> RoomLayout | None:
-        """The 900-series layout from the areas, rebuilt only on a change.
-
-        None where there are no areas, or where the robot's travel does
-        not run along two axes (room_layout.MIN_AXIS_SHARE): walls there
-        are not known to be straight, and the areas are drawn as before.
-        """
+        """The 900-series' rooms with straight walls, or None."""
         if self._map_capability != MapCapability.EPHEMERAL:
             return None
         return _local_room_layout(
@@ -1968,13 +1401,8 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
     def _cloud_map_placement(
         self, aligner: UmfAligner | None
     ) -> Callable[[float, float], tuple[float, float] | None] | None:
-        """How a point of the cloud map lands in this path's frame, or None.
-
-        Positions requested from the robot are in the cloud map's frame
-        (`_handle_live_position`): a point goes in as it is, mirrored the
-        way those positions are. Otherwise the aligner places it, once it
-        has aligned. Shared by the floor plan and the zone overlays, so a
-        keep-out zone lands where the rooms under it are drawn.
+        """How a point of the iRobot map gets onto this path, or None. Answers are in that
+        map's coordinates and only need the mirror, sent positions need the aligner.
         """
         if not aligner:
             return None
@@ -1993,23 +1421,8 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
         return None
 
     def _floor_plan(self) -> list[tuple[str | None, list[tuple[float, float]]]]:
-        """The rooms of the cloud map, in the frame this path is drawn in.
-
-        ANCHORED TO THE FLOOR PLAN (4.4.0, @frnchfrgg): the path alone
-        shows where the robot went, not where that is in the home.
-
-          * Positions requested from the robot are in the cloud map's own
-            frame (_handle_live_position), so its rooms go in as they
-            are, handed over the way those positions are. No alignment
-            is needed. A path that runs through walls says the turn of
-            those positions is wrong ("Turn of the live path").
-          * A Smart Map robot's own positions are in its frame: the rooms
-            come through the aligner, once it has aligned, as the
-            keep-out zones over this path do.
-          * A 900-series has no cloud map; its areas are drawn already.
-
-        Names only with "Draw room names on the map image", as on the
-        rooms map.
+        """The rooms under the path, from the iRobot map; a 900-series draws its own. Names
+        only when the user wants them in the picture.
         """
         data = (
             loaded_data(self._config_entry)
@@ -2054,7 +1467,7 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
         return plan
 
     def _observe_position_room(self, x: float, y: float, *, frame: str) -> None:
-        """Hand the position to room tracking (4.4.0, position_room)."""
+        """Tell the current room from this position."""
         data = (
             loaded_data(self._config_entry)
             if self._config_entry is not None
@@ -2063,22 +1476,17 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
         tracker = data.position_room if data is not None else None
         if tracker is None:
             return
-        # ONLY WHILE CLEANING: a drive to the dock, or a wait on it, is
-        # no visit to the rooms it passes.
+        # Only while cleaning: driving through a room is no visit.
         if self._last_phase != "run":
             return
-        # The run's own names, so a zone clean is followed zone by zone.
+        # The names of this run, so that zones are followed as zones.
         mts = data.mission_timer_store if data is not None else None
         planned = list((mts.planned_rooms if mts is not None else None) or [])
         tracker.observe(room_at_position(data, x, y, frame=frame, zones=planned))
 
     def _observe_turn_candidates(self, x: float, y: float) -> bool:
-        """Count, per angle, whether this position lies in a room (4.4.2).
-
-        As the robot answered, before the turn. Only while cleaning, as
-        room tracking itself (_observe_position_room). For the mission's
-        diagnostics, and per map for "Automatic" (4.5.0b3): True when the
-        counts just changed the angle Automatic stands for.
+        """Count for each angle whether this position lies in a room. True when that changed
+        the angle "Automatic" stands for.
         """
         data = (
             loaded_data(self._config_entry)
@@ -2101,66 +1509,35 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
         return learner.add(turn_map_key(umf, header), tried, nearest_turn_angle(header))
 
     def _cloud_umf(self) -> Any:
-        """The cloud map the coordinator holds, or None."""
+        """The iRobot map at hand, or None."""
         data = loaded_data(self._config_entry)
         coordinator = data.cloud_coordinator if data is not None else None
         return coordinator.umf_data if coordinator is not None else None
 
     @callback
     def _handle_live_position(self, position: Any) -> None:
-        """Draw a position requested from the robot (4.3, live_position.py).
+        """Draw an answer to a request. Only into the picture: nothing of it is stored.
 
-        THE LIVE PICTURE ONLY. Unlike _handle_pose(), this does not add
-        to _mission_points, so nothing reaches GridStore, the door
-        markers or the trajectory store at mission end. For these robots
-        those are filled from the cloud's coverage record in the
-        aligner's frame; roombapy says the requested frame is the
-        shadow's (metres from the dock, x along the docked heading), and
-        that has not been compared against a cloud map yet. A wrong
-        frame in a persistent store would not wash out.
-
-        IN THE CLOUD MAP'S FRAME, NOT THE DOCK'S (4.3.3). roombapy calls
-        the frame the dock's; two i-series on lewis firmware say otherwise.
-        @frnchfrgg's path, drawn through the shadow's axis swap and the
-        4.3.2 mirror, lay a quarter turn counter-clockwise from his rooms
-        map and his coverage (both the cloud map's frame), and only
-        seemed to follow the iRobot app because he had turned the app's
-        map by exactly that quarter; turned by the map rotation option
-        as well, it came out turned twice. @catongates' path, drawn
-        through the swap alone, needed a clockwise quarter and a mirror
-        to meet his rooms map. Both are the cloud map's own (x, y) gone
-        through our swap. So the position is drawn as the rooms map
-        draws the cloud map: the picture shows (x, y) and the heading
-        as given -- which, through a renderer that mirrors, means
-        handing it the mirror image of both.
+        Why: docs/development/map-pictures.md#answers-are-drawn-in-the-maps-coordinates
         """
         if self._renderer is None:
             return
         if reports_local_pose(roomba_reported_state(self.vacuum)):
-            # The shadow's own pose is drawn by _handle_pose; two sources
-            # in one path would draw a zigzag between them.
+            # Two sources in one path would draw a zigzag.
             return
         x, y = requested_position_mm(position, None)
         heading = math.degrees(position.theta)
-        # Every angle tried before this mission's is applied (4.4.2).
         if self._observe_turn_candidates(x, y) and self._live_position_turn_rad is not None:
-            # THE PATH SHOWED ANOTHER TURN (4.5.0b3, @nareso): Automatic
-            # follows it now, and the path drawn so far turns with it, as
-            # for a changed setting. A fixed angle is not touched.
+            # "Automatic" has another angle now: turn the path so far with it.
             self._live_turn_auto_rad = None
             self._sync_live_turn(write_state=False)
         turn = self._live_position_turn()
-        # TURNED BACK INTO THE MAP'S OWN FRAME (4.3.4, @frnchfrgg): the
-        # robot answers in the map as the iRobot app turned it. The same
-        # step the tracker takes (card #38).
+        # The answer is turned as in the app. Take that back.
         x, y = requested_position_mm(position, turn)
         heading += math.degrees(turn)
-        # In the cloud map's frame now, the frame the rooms are in.
         self._observe_position_room(x, y, frame="umf")
         if self._renderer._cfg.mirror_x is True:
-            # map_mm_to_view is its own inverse, and the renderer adds a
-            # quarter to the heading of a mirrored frame (see
-            # map_renderer.raw_heading_to_view_deg).
+            # The renderer mirrors, so hand it the mirror image, heading included.
             x, y = map_mm_to_view(x, y)
             heading -= 90.0
         self._renderer.add_pose(x, y, heading)
@@ -2169,32 +1546,21 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
         self.async_write_ha_state()
 
     def _live_position_turn(self) -> float:
-        """The turn for this mission's requested positions, in radians.
-
-        Fixed at the mission's first position: a map turned in the app
-        during a mission reaches the robot at its next one, and the path
-        drawn so far must not turn with the header. Only the user's
-        setting turns it afterwards (_sync_live_turn).
-        """
+        """The turn of this mission, read at its first position."""
         if self._live_position_turn_rad is None:
             self._live_position_turn_rad = self._target_live_turn()
             self._note_live_turn()
         return self._live_position_turn_rad
 
     def _target_live_turn(self) -> float:
-        """The turn "Turn of the live path" asks for now (4.4.1).
-
-        An angle the user set (4.4.0) as it is. "auto" from the cloud map
-        the coordinator holds, read once per mission and kept
-        (_live_turn_auto_rad), so switching between an angle and auto
-        comes back to the same place.
+        """The turn the setting asks for: the angle the user chose, or what "Automatic" read
+        for this mission.
         """
         entry = self._config_entry
         fixed = fixed_live_path_turn(
             getattr(entry, "options", None) if entry is not None else None
         )
         if self._live_turn_auto_rad is None:
-            # The header's turn, or what this map's path showed (4.5.0b3).
             data = loaded_data(entry)
             self._live_turn_auto_rad = auto_position_turn(
                 (data.path_turn if data is not None else None)
@@ -2207,12 +1573,7 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
         return self._live_turn_auto_rad
 
     def _take_live_turn(self, saved: Mapping[str, Any]) -> None:
-        """The turn a saved path or checkpoint was drawn with (4.4.1).
-
-        None where it was not kept (before 4.4.1): a restored path then
-        stays as drawn, and a resumed mission reads the turn again at its
-        next position, as 4.4.0 did.
-        """
+        """The turn a stored path was drawn with; None where it was not stored."""
         def _angle(value: Any) -> float | None:
             return (
                 float(value)
@@ -2225,8 +1586,7 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
         self._note_live_turn()
 
     def _note_live_turn(self) -> None:
-        """The drawn path's turn, where the diagnostics (4.4.1) and the
-        tracker (card #38) read it."""
+        """Keep the turn where diagnostics and tracker read it."""
         if self._renderer is not None:
             self._renderer.requested_turn_rad = self._live_position_turn_rad
         data = loaded_data(self._config_entry)
@@ -2236,19 +1596,10 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
 
     @callback
     def _sync_live_turn(self, *, write_state: bool = True) -> bool:
-        """Turn a requested path drawn under another setting (4.4.1).
+        """Turn the path on the screen when the setting changed. True when it did. A path
+        stored without its turn stays as it is.
 
-        @frnchfrgg changed "Turn of the live path", reloaded, and the path
-        stayed as it was: its positions are turned when they arrive and
-        kept turned, in the picture and in storage. A setting that only
-        reaches the next mission cannot be checked against the floor
-        plan, which is the point of having it. So the path drawn so far
-        is turned by the difference, about the dock, as the positions
-        would have been: back out of the renderer's mirror, turned in the
-        cloud map's frame, mirrored again.
-
-        Nothing for a pose path, for no path, or for one restored from
-        before 4.4.1, whose turn was not kept. True when it turned.
+        Why: docs/development/map-pictures.md#answers-are-drawn-in-the-maps-coordinates
         """
         applied = self._live_position_turn_rad
         if (
@@ -2282,13 +1633,7 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
 
     @callback
     def _handle_map_options_changed(self) -> None:
-        """Options saved without a reload (4.4.1).
-
-        Map rotation, size and scale move the path and the coverage grid,
-        as the rooms map already follows the rotation; "Turn of the live
-        path" turns a requested path drawn under another setting; and the
-        picture is drawn anew for the options read at render.
-        """
+        """Take over options saved without a reload: size, turn and what is drawn."""
         moved = self._apply_canvas_options()
         turned = self._sync_live_turn(write_state=False)
         self._attr_image_last_updated = dt_util.now(datetime.timezone.utc)
@@ -2299,19 +1644,15 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
             and self._config_entry is not None
             and (self._renderer.has_data if self._renderer is not None else False) is True
         ):
-            # A finished path keeps its new place over a restart; a
-            # running mission's is saved at its end.
+            # A running mission is stored at its end.
             self._config_entry.async_create_task(
                 self.hass, self._async_save_map_state()
             )
 
     @callback
     def _handle_dock_recorded(self) -> None:
-        """The dock was recorded where the robot stands (@jamd-pt).
-
-        The button moved it on the renderer this map shares. Drawn anew
-        now; kept over a restart at once unless a mission is under way,
-        whose end saves it with everything else.
+        """The user recorded the dock where the robot stands. Stored at once, or with the
+        running mission at its end.
         """
         self._attr_image_last_updated = dt_util.now(datetime.timezone.utc)
         self.async_write_ha_state()
@@ -2321,11 +1662,7 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
             )
 
     def _apply_canvas_options(self) -> bool:
-        """Map rotation, canvas size and scale, from the options (4.4.1).
-
-        Read once at setup until now, so a saved change turned the rooms
-        map and not the path (@frnchfrgg). True when the renderer moved.
-        """
+        """Turn, size and scale from the options. True when something changed."""
         entry = self._config_entry
         options = getattr(entry, "options", None) if entry is not None else None
         if not isinstance(options, Mapping):
@@ -2335,7 +1672,6 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
         grid = data.grid_store if data is not None else None
         if grid is not None and grid.quarter_turns % 4 != turns % 4:
             grid.quarter_turns = turns
-            # The coverage map draws from the grid and caches its picture.
             async_dispatcher_send(
                 self.hass, _SIGNAL_COVERAGE_UPDATED.format(entry.entry_id)
             )
@@ -2348,16 +1684,14 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
         )
 
     def _stretch_since_anchor(self) -> bool:
-        """Whether a dock contact has anything to measure: positions
-        since the last anchor, or buffered ones."""
+        """Whether there are positions since the last contact with the dock."""
         if self._dock_anchor_buffering:
             return bool(self._pending_segment_points)
         points = self._mission_points or []
         return len(points) > self._last_dock_anchor_index
 
     def _last_position_at_dock(self) -> bool:
-        """Whether the newest position is within DOCK_POSE_NEAR_MM of
-        the dock."""
+        """Whether the newest position is at the dock."""
         if self._dock_anchor_buffering:
             points = self._pending_segment_points or []
         else:
@@ -2365,9 +1699,10 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
         return bool(points) and math.hypot(*points[-1]) <= DOCK_POSE_NEAR_MM
 
     def _wait_for_dock_pose(self) -> None:
-        """A confirmed dock contact with no position from the dock yet
-        (4.5.0): resolved by the next position while docked, or after
-        DOCK_POSE_WAIT_SECONDS without one."""
+        """Wait for a position from the dock before the contact is measured.
+
+        Why: docs/development/positions.md#the-contact-is-measured-at-the-dock
+        """
         if self._awaiting_dock_pose:
             return
         self._awaiting_dock_pose = True
@@ -2392,9 +1727,7 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
             timer()
 
     def _dock_contact_without_pose(self) -> None:
-        """No position from the dock: nothing to measure the stretch
-        against, so it stays as measured -- not corrected, not taken as
-        carried, not a drift sample."""
+        """No position came from the dock: nothing is corrected, and nothing counts as drift."""
         _LOGGER.info(
             "Map: dock contact without a position from the dock; the "
             "stretch since the last one is kept as measured"
@@ -2420,44 +1753,12 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
             self._handle_mission_end(ending)
 
     def _handle_dock_contact_confirmed(self) -> None:
-        """v3.2.1 DOCK-ANCHOR — fires once per confirmed dock contact
-        (debounced in _on_message), whether the mission is ending or
-        just recharging mid-mission (Fall B). See
-        Dock_Anchor_Korrektur_Plan.md for the full design.
+        """Correct the way since the last contact, or what was held back since the robot was
+        stuck. Only a contact without that counts for the heading in the dock. The live
+        picture gets the same points.
 
-        Fall A (self._dock_anchor_buffering True): a stuck event
-        happened earlier this mission and has not yet been resolved.
-        The buffered segment is corrected (interpolated, see
-        _interpolate_and_correct_segment) and merged into
-        _mission_points/_mission_thetas — rescued instead of discarded.
-        dock_theta_baseline is NOT fed from this contact: it followed a
-        disturbance, not a clean docking (see RobotProfileStore.
-        update_dock_theta_baseline's docstring).
-
-        Fall B (not buffering): a normal, undisturbed dock contact
-        (recharge-and-resume, or a clean mission end). No buffering
-        needed — directly correct the segment since the last dock
-        anchor. This IS a clean contact, so it feeds
-        dock_theta_baseline.
-
-        Live-map correction (MapRenderer.replace_range) is a best-effort
-        approximation: MapRenderer's own point list can be shorter than
-        _mission_points/_pending_segment_points (it silently drops
-        implausible-jump points that image.py's unfiltered pose stream
-        still recorded) — there is no guaranteed 1:1 index
-        correspondence between the two. Replacing MapRenderer's last N
-        points (N = corrected segment length) is therefore an
-        approximation, not an exact replay; acceptable because rejected
-        jumps are rare and the live map is a visual aid, not a data
-        source GridStore/RoomSeg/Outline depend on.
+        Why: docs/development/positions.md#drift-grows-a-lift-happens-at-once
         """
-        # v3.2.1 DOCK-ANCHOR — defensive belt-and-suspenders: the caller
-        # (the dock-contact debounce block) already gates on EPHEMERAL,
-        # so this should never actually be reached for a SMART robot in
-        # practice — kept anyway so a future refactor that calls this
-        # method from a new call site can't silently reintroduce the
-        # SMART-robot gap fixed here (see the buffering-entry gate for
-        # the full rationale).
         if self._map_capability != MapCapability.EPHEMERAL:
             return
         robot_profile_store = None
@@ -2484,23 +1785,13 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
             dx, dy, rotation_rad = _compute_dock_correction(
                 measured_final_pos, measured_final_theta, dock_theta_baseline,
             )
-            # CARRIED, NOT DRIFTED (4.5.0). See MAX_DOCK_CORRECTION_MM.
-            # No dock contact verifies where this stretch was: it is kept
-            # as measured, for the live picture and the trajectory, and
-            # left out of the grid and the areas. Not a drift sample and
-            # not a clean docking either.
             if _carried_back(dx, dy, self._picked_up_this_mission):
                 self._keep_unverified(segment, thetas)
             else:
                 corrected_points = _interpolate_and_correct_segment(
                     segment, dx, dy, rotation_rad,
-                    # getattr, not direct access: this entity is also built
-                    # via __new__ in places that never run __init__, and a
-                    # correction failing on a missing attribute would be a
-                    # worse outcome than falling back to the ramp.
                     picked_up=self._picked_up_this_mission,
-                    # Indices relative to this segment, which starts where
-                    # buffering began -- not to the renderer's full list.
+                    # Counted from the start of this part.
                     breaks={
                         i - self._last_dock_anchor_index
                         for i in self._renderer._breaks
@@ -2528,30 +1819,16 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
                 if is_clean_contact and robot_profile_store is not None:
                     robot_profile_store.update_dock_theta_baseline(measured_final_theta)
 
-                # v3.2.1 DOCK-ANCHOR — this single place detects drift AND
-                # corrects it. GeometryStore.record_drift(), which leads to
-                # the repair issue, gets the SAME correction vector this
-                # method just applied.
+                # The only place that measures drift.
                 if self._config_entry is not None:
                     data = loaded_data(self._config_entry)
                     geometry_store = data.geometry_store if data else None
                     if geometry_store is not None and (dx, dy) != (0.0, 0.0):
                         threshold_exceeded = geometry_store.record_drift(dx, dy)
                         if threshold_exceeded:
-                            # v3.2.1 field-fix — self.hass.loop, not
-                            # asyncio.get_event_loop(): this callback runs on
-                            # roombapy's paho-MQTT thread (see
-                            # _handle_mission_end's own "loop = self.hass.loop"
-                            # a few lines below for the established pattern),
-                            # not the HA event loop thread — get_event_loop()
-                            # there is not guaranteed to return the same loop
-                            # HA actually runs on.
                             self._config_entry.async_create_task(
                                 self.hass, self._trigger_drift_issue_enriched(dx, dy)
                             )
-                        # Saved after each drift sample, or a HA restart
-                        # right after a correction would silently lose the
-                        # updated cumulative_drift_mm/recent_drifts_mm.
                         self._config_entry.async_create_task(
                             self.hass, geometry_store.async_save(self.hass, self._config_entry.entry_id)
                         )
@@ -2560,13 +1837,7 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
         self._pending_segment_points = []
         self._pending_segment_thetas = []
         self._last_dock_anchor_index = len(self._mission_points)
-        # v3.2.1 DOCK-ANCHOR — checkpoint right after a successful
-        # resolution too, not just at the stuck event that started
-        # buffering. Without this, an HA restart between a correction
-        # and the NEXT stuck event would restore the STALE pre-
-        # resolution checkpoint — reverting _dock_anchor_buffering back
-        # to True with the original, now-superseded pending segment,
-        # and losing whatever _mission_points accumulated afterward.
+        # Else a restart would bring back the state from before the correction.
         if self._config_entry is not None and self._had_cleaning_phase:
             self._config_entry.async_create_task(
                 self.hass, self._async_save_mission_checkpoint()
@@ -2577,7 +1848,7 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
         segment: list[tuple[float, float]],
         thetas: list[float],
     ) -> None:
-        """Keep a stretch the dock could not verify, marked as such."""
+        """Keep a part the dock could not verify, and mark it."""
         start = (
             len(self._mission_points)
             if self._dock_anchor_buffering
@@ -2598,71 +1869,13 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
         )
 
     def _handle_mission_end(self, ending_phase: str = "") -> None:
-        """End-of-mission processing. ORDER-SENSITIVE THROUGHOUT.
+        """End the mission: delete its stored state, feed what learns from it, forget it.
+        The order matters.
 
-        READ THIS BEFORE MOVING ANYTHING. Eight releases have patched
-        this method, and four of those patches were ordering fixes --
-        v2.8.2, and three separate ones in v3.2.1. Each shipped as a
-        real bug first.
-
-        The constraints, collected here because they were previously
-        discoverable only by reading the comment block of every step:
-
-          1. Clear the checkpoint BEFORE the "nothing to process"
-             early-return. A checkpoint may legitimately hold zero pose
-             points, and a checkpoint that survives the return is
-             re-salvaged on every HA restart, forever. (v2.8.2)
-
-          2. Feed GridStore BEFORE recomputing room segmentation or the
-             outline. Both now derive from GridStore.cells, so they
-             need this mission's cells already in it. (v3.2.1)
-
-          3. Record poses into MissionTrajectoryStore BEFORE clearing
-             self._mission_points. The store reads the same list
-             GridStore just consumed. (v3.2.1)
-
-          4. Dock-drift is handled in _handle_dock_contact_confirmed(),
-             which runs BEFORE this method. Do not recompute it here --
-             that redundancy existed until v3.2.1 and produced two
-             independent drift vectors.
-
-        The steps depend on each other through the stores they write to,
-        not through values, so their order stands in this method and in
-        _feed_learning_stores() alone. A step of its own does not call
-        the next one.
-
-        The step-order test in test_image.py enforces points 2 and 3.
+        Why: docs/development/maps.md#the-end-of-a-mission-has-an-order
         """
-        # RUNS ON THE EVENT LOOP. This used to be reached from roombapy's
-        # paho-MQTT thread, and every coroutine here was scheduled with
-        # asyncio.run_coroutine_threadsafe() because hass.async_create_task()
-        # is not thread-safe. That has not been true since 4.2: roombapy 2.x
-        # runs on aiomqtt and guarantees callbacks run on the loop.
-        #
-        # The bridge was therefore doing nothing useful and one thing
-        # harmful — an exception inside a coroutine scheduled that way is
-        # retrieved into a concurrent.futures.Future nobody reads, so
-        # Python's "Task exception was never retrieved" never fires and
-        # the failure is completely silent. config_entry.async_create_task
-        # logs it and is cancelled on unload.
-        #
-        # NOTE FOR PRIME: roombapy-prime still uses paho and its callbacks
-        # DO run on a network thread. Nothing in this class is reached from
-        # there (RoombaMapImage is Classic-only; Prime gets PrimeMapImage),
-        # but a new Prime callback would need the bridge back.
 
-        # v2.8.2 bug-hunt fix — checkpoint clearing must happen unconditionally,
-        # before the "nothing to process" early-return below. A checkpoint can
-        # legitimately have empty mission_points (e.g. a stuck event fired
-        # before any pose message had ever arrived this mission), and
-        # _salvage_orphaned_checkpoint() loads exactly that into
-        # self._mission_points before calling this method. With the clear
-        # call previously placed after the early-return, that specific
-        # checkpoint would never be deleted — it would be reloaded and
-        # re-"salvaged" (a no-op) on every subsequent HA restart forever.
-        # Store.async_remove() is a safe no-op when nothing is persisted, so
-        # this is harmless on the (overwhelmingly common) normal-end path
-        # where no checkpoint exists at all.
+        # Before the return below: a mission without positions has a stored state too.
         if self._config_entry is not None:
             self._config_entry.async_create_task(
                 self.hass, self._async_clear_mission_checkpoint()
@@ -2675,28 +1888,15 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
 
         self._update_doors_and_drift(ending_phase)
 
-        # Persist renderer state so the map survives an HA restart
         _renderer = self._renderer
         if _renderer and _renderer.has_data:
             self._config_entry.async_create_task(
                 self.hass, self._async_save_map_state()
             )
 
-        # F-EPHEMERAL — Room outline recompute moved AFTER the GridStore
-        # update below (v3.2.1 redesign): it now derives directly from
-        # GridStore.cells, so it must run once that store already
-        # includes this just-finished mission's cells. See the block
-        # after "Update GridStore for coverage heatmap".
 
-        # NOT A MISSION THAT STARTED AWAY FROM THE DOCK. Positions count
-        # from where a mission starts, so such a mission lands in the grid
-        # turned and shifted against every other: a tester's 980 on 27
-        # August started off the dock, its whole path turned by about 95
-        # degrees, and 23% of the cells it left lay outside his house --
-        # two phantom areas that stayed. The live picture still shows it;
-        # only what Roomba+ learns from (grid, areas, doors) leaves it out.
-        # Unknown (no phase seen before the start) counts as on the dock,
-        # as every mission did before.
+        # Unknown counts as on the dock.
+        # Why: docs/development/positions.md#a-mission-that-began-elsewhere-is-not-learned
         _learn_from_mission = (
             self._mission_started_on_dock is not False
         )
@@ -2711,7 +1911,6 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
                 _kept_out if isinstance(_kept_out, int) else 0
             ) + 1
 
-        # Update GridStore for coverage heatmap (all pose-capable robots)
         if (
             self._config_entry is not None
             and self._mission_points
@@ -2725,11 +1924,8 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
         self._forget_mission()
 
     def _keep_or_clear_map_without_poses(self) -> None:
-        """What to keep of the map after a mission without a recorded path."""
-        # A requested path never fills _mission_points (see
-        # _handle_live_position), so without this it would be lost on
-        # the next restart, when a shadow path is kept. Read through
-        # getattr: several tests build this entity without a renderer.
+        """What stays of the map after a mission without sent positions."""
+        # A path from answers is stored as well.
         _renderer_now = self._renderer
         if (
             self._position_source == POSITION_SOURCE_REQUEST
@@ -2746,19 +1942,13 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
             and self._config_entry is not None
             and not reports_local_pose(roomba_reported_state(self.vacuum))
         ):
-            # A ROBOT WITHOUT A POSE THAT DREW NOTHING THIS TIME --
-            # option off, or it never answered. Its map is the cloud's
-            # record of this mission now; a path saved from an earlier
-            # one would come back on the next restart and hide it.
+            # Nothing drawn: an older path would hide the cloud's picture of this mission.
             self._config_entry.async_create_task(
                 self.hass, self._async_clear_map_state()
             )
 
     def _update_doors_and_drift(self, ending_phase: str) -> None:
         """What the geometry store takes from this mission."""
-        # Drift is detected and corrected at the dock contact, before this
-        # method runs (_handle_dock_contact_confirmed). What remains here is
-        # the self-healing check below, on geometry_store's own history.
         _dock_return = ending_phase in {"charge", "hmPostMsn"}
 
         if (self._map_capability == MapCapability.EPHEMERAL
@@ -2766,11 +1956,7 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
                 and len(self._mission_points) >= 20):
             data = self._config_entry.runtime_data
             if data.geometry_store:
-                # v3.1.0 DRIFT-AUTO — self-healing check, independent of
-                # this mission's own drift (already handled elsewhere,
-                # see above). Recovery uses a lower hysteresis threshold
-                # than the trigger, so the issue doesn't flap right at
-                # the boundary.
+                # Recovered below a lower limit than it began, so that it does not flicker.
                 if data.geometry_store.drift_recovered():
                     self._config_entry.async_create_task(
                         self.hass, self._clear_drift_issue()
@@ -2779,16 +1965,11 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
                     self.hass, data.geometry_store.async_save(self.hass, self._config_entry.entry_id)
                 )
 
-        # v2.4.2 GS-SMART — accumulate door-crossing markers for SMART robots.
-        # SMART robots have no ZoneStore, so gap detection runs directly on
-        # the accumulated pose trajectory using the same constants as ZoneStore.
-        # Must be an elif so the EPHEMERAL block above (which already calls
-        # update_from_midpoints via update_from_mission) does not double-write.
+        # A Smart Map robot has no areas: its doors are the gaps in its path.
         elif (
             self._map_capability == MapCapability.SMART
             and self._config_entry is not None
             and len(self._mission_points) >= 20
-            # Same reason as the grid below: a path in a shifted frame.
             and self._mission_started_on_dock is not False
         ):
             _data = self._config_entry.runtime_data
@@ -2816,27 +1997,10 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
                     )
 
     def _feed_learning_stores(self, _gdata: Any, renderer: MapRenderer) -> None:
-        """Feed the finished mission to the stores that learn from it.
+        """Give the mission to the stores that learn from it, in this order.
 
-        ORDER-SENSITIVE, see _handle_mission_end(): the grid first, then
-        what is derived from it, then the trajectory store.
+        Why: docs/development/maps.md#the-end-of-a-mission-has-an-order
         """
-        # ANCHOR WHAT THE DOCK COULD NOT VERIFY.
-        #
-        # Segments before a discontinuity are unverified by the
-        # dock measurement, and _interpolate_and_correct_segment
-        # deliberately leaves them where they are. They were
-        # nonetheless being stamped into the accumulated grid at
-        # exactly those unverified positions -- permanently, and
-        # invisibly.
-        #
-        # So this is not a new risk over the status quo: it
-        # replaces "stamp at an arbitrary wrong offset" with
-        # "stamp at a checked offset, or not at all". Both
-        # outcomes beat what happened before.
-        #
-        # AND NOT WHAT NO DOCK VERIFIED (4.5.0): a stretch after a
-        # robot was carried back is kept out (_keep_unverified).
         _learned_runs = _without_ranges(
             _anchored_runs(
                 self._mission_points,
@@ -2849,22 +2013,14 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
             self._mission_points, _learned_runs
         )
         _mission_key = str(self._mission_start_ts or "")
-        #: This mission's learned stretches, for the doors (4.5.0).
+        #: For the doors.
         _learned_paths = [(
             _mission_key,
             [run.placed(self._mission_points) for run in _learned_runs],
         )] if _learned_runs else []
         if _points_for_grid:
             self._feed_grid(_gdata, renderer, _points_for_grid, _grid_breaks)
-        # v3.4.0 GS-SMART-COVERAGE — stamp this mission's nMssn as
-        # "already fed into GridStore via the live path". Shared
-        # watermark with the cloud-backfill path (callbacks.py):
-        # whichever path processes a mission first claims it here,
-        # so the other path's candidate filter skips it — this is
-        # the actual real-pose robots' path, so it runs (and
-        # therefore claims the mission) BEFORE any cloud refresh
-        # would otherwise re-process the same mission from UMF
-        # data. mission_stats comes from IRobotEntity (entity.py).
+        # Why: docs/development/maps.md#a-mission-is-counted-once-whoever-brings-it
         _gdata.grid_store.record_processed_nmssn(
             self.mission_stats.get("nMssn")
         )
@@ -2872,22 +2028,7 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
             self.hass, _gdata.grid_store.async_save(self.hass, self._config_entry.entry_id)
         )
 
-        # v3.2.1 FIELD FIX — outline recompute's PURE, synchronous
-        # half runs HERE, right after GridStore has this mission's
-        # cells, unconditionally (matches the prior always-run
-        # behaviour, not gated on room-seg's _recomputed below).
-        # Moved out of the async-only path further down: anything
-        # reading outline_store.contour_points later in THIS same
-        # mission (the freeze-snapshot block below, inside the
-        # room-seg branch) needs the fresh value available
-        # immediately, not after an async_recompute() coroutine
-        # merely gets SCHEDULED as a task -- a scheduled coroutine
-        # is not a completed one. Field-
-        # confirmed gap: the very first FreezeSnapshotStore
-        # snapshot captured outline_points=0 for exactly this
-        # reason. Persistence (async_save) still happens further
-        # down, unchanged in spirit — see recompute_sync()'s
-        # docstring in outline_store.py for the full rationale.
+        # Now and not in a task: the backup copy below reads it.
         if (
             self._map_capability == MapCapability.EPHEMERAL
             and _gdata.outline_store is not None
@@ -2896,20 +2037,7 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
 
         self._start_room_segmentation(_gdata, _learned_paths)
 
-        # F-EPHEMERAL — Room outline (v3.2.1 redesign): recompute
-        # from the same just-updated GridStore.cells room-seg reads
-        # above, unconditionally (not gated on _recomputed — the
-        # outline is a cheap pure dict pass, unlike room-seg's
-        # watershed pipeline, so there's no cost reason to skip it
-        # on missions where segmentation itself didn't change).
-        # v3.2.1 — persistence only: the actual recompute (contour
-        # points + mission_count) already happened synchronously
-        # right after the GridStore update above, unconditionally,
-        # so this just needs to save that already-current state —
-        # NOT call async_recompute() again, which would recompute
-        # (harmless) but ALSO increment mission_count a second
-        # time for the same mission (not harmless: would silently
-        # double-count mission_count against MIN_MISSIONS_TO_SHOW).
+        # Only save: working it out again would count the mission twice.
         if (
             self._map_capability == MapCapability.EPHEMERAL
             and _gdata.outline_store is not None
@@ -2931,9 +2059,8 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
         _points_for_grid: list[tuple[float, float]],
         _grid_breaks: set[int],
     ) -> None:
-        """Add the mission's learned stretches to the coverage grid."""
-        # L7 (v2.7.0): compute local (weekday, hour) from mission start here
-        # so grid_store.py stays HA-free (no homeassistant imports).
+        """Add what was learned from the mission to the grid."""
+        # Local time here: the grid store knows no Home Assistant.
         _stuck_wh: tuple[int, int] | None = None
         _stuck_day: int | None = None
         _start_ts = self._mission_start_ts
@@ -2951,53 +2078,17 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
             self._stuck_mission_points,
             stuck_wh=_stuck_wh,
             stuck_day=_stuck_day,
-            # v2.9.0 (DISK-FILL) — mark each pose point's actual
-            # swept footprint, not just its single centre cell.
-            # _cfg.robot_diameter_mm is already set correctly per
-            # robot tier (see __init__.py's map_capability-based
-            # selection) — grid_store.py stays HA-free by taking
-            # a plain float here rather than importing the
-            # tier-detection logic itself.
             robot_radius_mm=renderer._cfg.robot_diameter_mm / 2,
-            # THE RENDERER ALREADY KNOWS WHERE CONTINUITY BROKE.
-            #
-            # Without this the grid fell back to a plain distance
-            # rule (1200 mm), which cannot separate fast driving
-            # at a slow message rate from a small relocalisation
-            # -- the exact ambiguity the self-calibrating
-            # threshold was built to resolve. Passing the marks
-            # replaces a guessed constant with the decision that
-            # was already made against this robot's own stream.
-            #
-            # Index-aligned because nothing is dropped any more:
-            # every pose reaches both _points and _mission_points,
-            # so a break index means the same position in both.
-            # Where stretches were left out or anchored apart
-            # (4.5.0), each learned stretch starts a new run.
             breaks=_grid_breaks,
-            # A room or zone mission is no evidence about the
-            # rest of the house (4.5.4).
             whole_home=_mission_was_whole_home(_gdata),
         )
 
     def _start_room_segmentation(
         self, _gdata: Any, _learned_paths: list[Any]
     ) -> None:
-        """Derive the areas anew from the grid, in the executor."""
-        # ROOM-SEG — recompute room/door segmentation from the
-        # just-updated GridStore. EPHEMERAL only (SMART robots get
-        # authoritative room data from the cloud already).
-        #
-        # OFF THE EVENT LOOP (4.5.0). The watershed pipeline took
-        # about 0.1 s on a real 980 grid (2,000 cells) and about
-        # 1.5 s on a simulated 270 m² home, all of it on the loop:
-        # the method was written when it ran on roombapy's MQTT
-        # thread, and since roombapy 2.x it does not. What it needs
-        # from this mission is read here, synchronously, before
-        # the trajectory store records the mission below; the
-        # segmentation itself runs in the executor, and the
-        # follow-ups (save, naming repair, doors, freeze snapshot)
-        # run once it is back.
+        """Work out the areas in the executor. What it needs of this mission is read now,
+        before the mission is recorded and forgotten.
+        """
         if (
             self._map_capability == MapCapability.EPHEMERAL
             and _gdata.room_seg_store is not None
@@ -3014,19 +2105,8 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
                     _gdata,
                     unconfirmed_before=len(_gdata.room_seg_store.unconfirmed_rooms),
                     driven_before=_driven_door_ids(_gdata.room_seg_store),
-                    # Rooms derived after a single mission come from
-                    # the sparsest map the robot will ever produce,
-                    # and this algorithm family splits rooms at
-                    # unvisited thresholds. On this robot's own
-                    # archives: 7 rooms after one mission, 6 after
-                    # four, 5 once coverage settled.
-                    #
-                    # The missions THIS GRID learned from (4.5.0),
-                    # not the robot's lifetime count: after the grid
-                    # was emptied, that count let the first mission
-                    # cut the areas.
+                    # Why: docs/development/maps.md#three-missions-come-first
                     missions_seen=_gdata.grid_store.missions_learned,
-                    # Which doors a path went through (4.5.0).
                     paths=[*_recent_paths, *_learned_paths],
                     learned_paths=list(_learned_paths),
                 ),
@@ -3037,23 +2117,15 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
         self, _gdata: Any, _mission_key: str, _learned_runs: list[LearnedRun]
     ) -> None:
         """Keep the mission's path among the last ones."""
-        # v3.2.1 — MissionTrajectoryStore: record this mission's raw
-        # pose points (same self._mission_points GridStore just
-        # consumed above) into the bounded last-N-missions window,
-        # BEFORE they're cleared below. Same EPHEMERAL gate as
-        # OutlineStore — see mission_trajectory_store.py docstring.
         if (
             self._map_capability == MapCapability.EPHEMERAL
             and _gdata.trajectory_store is not None
         ):
             _gdata.trajectory_store.record_mission(
                 _mission_key, self._mission_points,
-                # Was never passed: every stored trajectory had an
-                # empty `ended_at` (a tester's backup).
                 ended_at=dt_util.now().isoformat(),
                 thetas_deg=self._mission_thetas,
-                # What the grid learned from (4.5.0), so that a
-                # later recompute checks doors against it.
+                # For checking the doors again later.
                 learned_runs=[list(r) for r in _learned_runs],
             )
             self._config_entry.async_create_task(
@@ -3068,12 +2140,7 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
         self._npicks_at_start = None
         self._picked_up_this_mission = False
         self._unverified_ranges = []
-        # v3.2.1 DOCK-ANCHOR — mission has now genuinely ended; any
-        # still-buffered segment (stuck_and_abandoned, no dock contact
-        # ever confirmed) is discarded here, same as the mission-start
-        # reset does for the next mission. Harmless to reset both places
-        # — whichever fires first for a given mission wins, the other is
-        # a no-op on already-empty state.
+        # Still held back means that the dock was never reached.
         self._dock_anchor_buffering = False
         self._pending_segment_points = []
         self._pending_segment_thetas = []
@@ -3083,13 +2150,7 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
         self._mission_start_ts = None
 
     def _show_new_rooms(self) -> None:
-        """A new picture once the segmentation has come back (4.5.0).
-
-        The mission end already published one, in the same callback that
-        used to segment; now the segmentation finishes up to 1.5 s later,
-        and the frontend would keep the picture drawn from the old areas
-        until some later message (review, 4.5.0).
-        """
+        """A new picture once the areas are there: the one of the mission's end has the old."""
         self._attr_image_last_updated = dt_util.now(datetime.timezone.utc)
         self._cache = None
         if self._config_entry is not None:
@@ -3109,12 +2170,8 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
         paths: list[Any],
         learned_paths: list[Any],
     ) -> None:
-        """Segment rooms in the executor, then do the follow-ups here.
-
-        See the ROOM-SEG note in _handle_mission_end. Nothing in here may
-        fail the mission end, which has already finished: a failed
-        segmentation leaves the rooms as they were, and the next mission
-        tries again.
+        """Work out the areas and do what follows from them. When it fails, they stay as
+        they were until the next mission.
         """
         store = gdata.room_seg_store
         try:
@@ -3134,8 +2191,7 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
         if not recomputed and learned_paths:
             store.note_paths(learned_paths)
         if not recomputed and _driven_door_ids(store) != driven_before:
-            # A door driven for the first time: the areas are unchanged,
-            # the doors shown are not.
+            # The areas are the same, the doors shown are not.
             self._config_entry.async_create_task(
                 self.hass, store.async_save(self.hass, entry_id)
             )
@@ -3149,10 +2205,7 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
                 self._show_new_rooms()
             return
         self._show_new_rooms()
-        # ROOM-SEG — fire the same naming-wizard Repair Issue ZoneStore
-        # used to trigger, only when the count of unconfirmed rooms
-        # actually grew (a fresh genuinely-new room was found, not just an
-        # existing unconfirmed one persisting across this recompute).
+        # Only for a new area without a name.
         if len(store.unconfirmed_rooms) > unconfirmed_before:
             self._config_entry.async_create_task(
                 self.hass, self._trigger_zone_issue()
@@ -3160,20 +2213,12 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
         self._config_entry.async_create_task(
             self.hass, store.async_save(self.hass, entry_id)
         )
-        # ROOM-SEG — sync GeometryStore's door_markers from the
-        # just-recomputed RoomSegStore.doors (the old zone_store gap
-        # heuristic was unreliable -- see ROOM_SEGMENTATION_NOTES.md).
-        # Only when rooms actually changed.
         if gdata.geometry_store is not None:
             gdata.geometry_store.update_from_room_seg_store(store)
             self._config_entry.async_create_task(
                 self.hass, gdata.geometry_store.async_save(self.hass, entry_id)
             )
-        # v3.2.1 — FreezeSnapshotStore: count this successful recompute,
-        # and if the interval is due, capture the current RoomSeg +
-        # Outline state into the immutable backup. A periodic insurance
-        # snapshot, not a live mirror; see freeze_snapshot_store.py for
-        # the firmware-cutoff rationale.
+        # A copy now and then, should the live one be damaged.
         if gdata.freeze_snapshot_store is not None:
             gdata.freeze_snapshot_store.note_recompute()
             if gdata.freeze_snapshot_store.due():
@@ -3193,7 +2238,7 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
                 )
 
     async def _async_save_map_state(self) -> None:
-        """Write renderer state to hass.storage after mission end."""
+        """Store the finished path."""
         if not self._renderer:
             return
         store: Store[dict[str, Any]] = Store(
@@ -3201,20 +2246,14 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
             _MAP_STORAGE_VERSION,
             _map_storage_key(self._config_entry.entry_id),
         )
-        # Additive key, no storage version bump: a dump without it is a
-        # shadow path, which is all there was before 4.3.
         await store.async_save(
             {
                 **self._renderer.dump_state(),
                 "position_source": self._position_source,
-                # The turn a requested path HAS, and what auto read for
-                # its mission (4.4.1): to turn it again when the setting
-                # changes. Absent from older dumps, which stay as drawn.
+                # To turn the path when the setting changes.
                 "live_turn_rad": self._live_position_turn_rad,
                 "live_turn_auto_rad": self._live_turn_auto_rad,
-                # The mission the map closed (@cburrell16), so that the
-                # replay guard (_replays_ended_mission) holds over a
-                # restart. Absent from older dumps: the guard stays off.
+                # So that a repeated state is known after a restart too.
                 "ended_mission_mssn_strt_tm": self._ended_mission_mssn_strt_tm,
                 "ended_mission_at": (
                     self._ended_mission_at.isoformat()
@@ -3228,7 +2267,7 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
         )
 
     async def _async_clear_map_state(self) -> None:
-        """Remove the saved path (4.3, see _handle_mission_end)."""
+        """Remove the stored path."""
         if self._config_entry is None:
             return
         store: Store[dict[str, Any]] = Store(
@@ -3239,12 +2278,7 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
         await store.async_remove()
 
     async def _async_restore_map_state(self) -> None:
-        """Load renderer state from hass.storage on startup.
-
-        If no stored state exists, or if it is incompatible, the renderer
-        starts blank — nothing crashes, the user just sees an empty map until
-        the next mission completes.
-        """
+        """Load the stored path; without one the map starts empty."""
         if not self._renderer:
             return
         store: Store[dict[str, Any]] = Store(
@@ -3262,9 +2296,7 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
             _LOGGER.debug("Map: no stored state found")
             return
 
-        # A REQUESTED PATH WITH THE OPTION SINCE SWITCHED OFF is not
-        # restored: the user chose the cloud's record of the last mission,
-        # and a restored path would stand in front of it.
+        # Asking was switched off since: the user wants the cloud's picture.
         if data.get("position_source") == POSITION_SOURCE_REQUEST and not (
             self._config_entry.options.get(
                 CONF_LIVE_POSITION_REQUESTS, DEFAULT_LIVE_POSITION_REQUESTS
@@ -3273,9 +2305,7 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
             _LOGGER.debug("Map: requested path not restored, option is off")
             return
 
-        # THE REPLAY GUARD OVER A RESTART (@cburrell16): restored before the
-        # first live message, so a robot still repeating the ended mission's
-        # `run` does not reset the path restored here.
+        # Before the first message, which may repeat the ended mission.
         self._take_ended_mission(data)
         if self._renderer.restore_state(data):
             self._position_source = (
@@ -3284,11 +2314,8 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
                 else POSITION_SOURCE_POSE
             )
             if self._position_source == POSITION_SOURCE_REQUEST:
-                # ITS TURN, AND THE SETTING SINCE (4.4.1): a reload after
-                # changing "Turn of the live path" turns the path too.
                 self._take_live_turn(data)
                 self._sync_live_turn(write_state=False)
-            # Bump image_last_updated so the frontend fetches the restored image
             self._attr_image_last_updated = dt_util.now(datetime.timezone.utc)
             _LOGGER.debug(
                 "Map: restored %d points from storage",
@@ -3297,22 +2324,9 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
         else:
             robot_logger(_LOGGER, self._config_entry).warning("Map: stored state was incompatible, starting blank")
 
-    # ── Mission checkpoint (v2.8.2) ──────────────────────────────────────────
-    #
-    # Distinct from the renderer's _async_save_map_state()/_async_restore_map_state()
-    # above, which only ever runs at a clean mission end. These four methods
-    # protect against the case that matters most for a robot with a high
-    # mission-failure rate: a mission that gets stuck and never reaches a
-    # clean end (HA restart, manual intervention) before that happens.
 
     async def _async_load_pending_checkpoint(self) -> None:
-        """Load a mission checkpoint (if any) at startup.
-
-        Does not apply it yet — self._pending_checkpoint is only resolved
-        (resumed or salvaged) once the first live MQTT message arrives and
-        we know the robot's current mssnStrtTm/phase. See
-        _consume_pending_checkpoint().
-        """
+        """Load the state of a running mission; the first message decides about it."""
         if self._config_entry is None:
             return
         store: Store[dict[str, Any]] = Store(
@@ -3333,50 +2347,17 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
             )
 
     def _consume_pending_checkpoint(self) -> None:
-        """Resolve self._pending_checkpoint against the first live message.
+        """Go on with the stored mission if the robot still reports its start time, whatever
+        its phase, else end it once.
 
-        Called at most once per entity lifetime — always sets
-        self._pending_checkpoint back to None, whichever branch is taken,
-        so a checkpoint is either resumed seamlessly (no extra
-        process_mission()-style call) or salvaged exactly once. Never both,
-        which would double-count the same trajectory data.
-
-        Same mission still running (mssnStrtTm matches) -> resume: restore
-        _mission_points/_stuck_mission_points/_mission_start_ts/
-        _last_stuck_count and the renderer state, set
-        _had_cleaning_phase=True so MissionFlow's start of this mission
-        does not reset the restored path.
-
-        v2.8.2 bug-hunt fix — deliberately does NOT also require
-        current_phase to be an actively-cleaning phase. mssnStrtTm matching
-        already proves this is the same physical mission (980/900-series
-        firmware does not reset it mid-mission); requiring CLEANING_PHASES
-        on top of that meant landing on an ordinary inter-room transition
-        blip (current_phase == "charge"/"hmPostMsn", not yet confirmed as a
-        genuine end) as the very first post-restart message would wrongly
-        treat a still-running mission as ended and salvage it — fragmenting
-        one continuous mission into an orphaned piece plus a fresh restart,
-        exactly the kind of fragmentation this whole feature exists to
-        prevent. Resuming unconditionally on a mssnStrtTm match instead lets
-        the end decide: MissionFlow's, if it opens the mission; otherwise
-        _end_resumed_mission_if_over, when the robot reports it over (with
-        the real ending phase, for dock-return/drift detection).
-
-        Otherwise (different mission already started, or mssnStrtTm absent
-        from either side) -> orphaned -> salvage once through the same
-        store-feeding logic a normal mission end uses, so the data isn't
-        silently lost.
+        Why: docs/development/maps.md#a-restart-does-not-lose-the-running-mission
         """
         checkpoint = self._pending_checkpoint
         self._pending_checkpoint = None
         if checkpoint is None:
             return
 
-        # ALREADY PROCESSED (4.3.2). A checkpoint can outlive the end of
-        # its mission; resumed or salvaged, its end was then processed a
-        # second time -- the maintainer's 980 stored 2 October twice,
-        # identical to the point, and fed it to the grid twice. A mission
-        # the trajectory store already holds is done: the leftover goes.
+        # Its end was already taken in.
         if self._checkpoint_already_recorded(checkpoint):
             _LOGGER.debug(
                 "Map: checkpoint of %s was already processed; discarded",
@@ -3407,22 +2388,11 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
             self._mission_started_on_dock = _checkpoint_on_dock(checkpoint)
             self._mission_checkpoint_mssn_strt_tm = live_mssn_strt_tm
             self._had_cleaning_phase = True
-            # MissionFlow decides the end of a mission it opened. One it
-            # never opened (Home Assistant came back while the robot was
-            # stuck, and it was then sent home) only the map knows of
-            # (_end_resumed_mission_if_over).
+            # A mission MissionFlow does not know is ended by `_end_resumed_mission_if_over`.
             flow = self._mission_flow()
             self._resumed_outside_flow = not (flow is not None and flow.in_mission)
             self._resumed_end_streak = 0
-            # v2.8.2 bug-hunt fix — see _async_save_mission_checkpoint()
-            # docstring for why this must be restored, not left at the
-            # post-__init__ default of 0.
             self._last_stuck_count = checkpoint.get("last_stuck_count", 0)
-            # v3.2.1 DOCK-ANCHOR — restore the full buffering state, not
-            # just a boolean: a stuck event before the HA restart must
-            # resume with its buffered segment intact, not silently lose
-            # it (which discarding it here would do — worse than the old
-            # flag-only version, which at least didn't have data to lose).
             self._dock_anchor_buffering = checkpoint.get("dock_anchor_buffering", False)
             self._pending_segment_points = list(checkpoint.get("pending_segment_points", []))
             self._pending_segment_thetas = list(checkpoint.get("pending_segment_thetas", []))
@@ -3431,7 +2401,6 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
             renderer_state = checkpoint.get("renderer_state")
             if self._renderer is not None and renderer_state:
                 self._renderer.restore_state(renderer_state)
-            # This mission's turn, not the last finished path's (4.4.1).
             self._take_live_turn(checkpoint)
             _LOGGER.debug(
                 "Map: resumed mission from checkpoint after restart — "
@@ -3447,34 +2416,20 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
             self._salvage_orphaned_checkpoint(checkpoint)
 
     def _checkpoint_already_recorded(self, checkpoint: Mapping[str, Any]) -> bool:
-        """Whether the trajectory store already holds this checkpoint's
-        mission. Without a trajectory store (Smart Map robots) or a start
-        time, nothing can be said: False."""
+        """Whether the path of this mission is already recorded. False where that cannot be
+        known, as on a Smart Map robot.
+        """
         key = checkpoint.get("mission_start_ts")
         if not key or self._config_entry is None:
             return False
         data = loaded_data(self._config_entry)
         store = data.trajectory_store if data is not None else None
         has = store.has_mission if store is not None else None
-        # `is True`: only a real answer counts, not a stand-in object.
         return callable(has) and has(str(key)) is True
 
     def _salvage_orphaned_checkpoint(self, checkpoint: dict[str, Any]) -> None:
-        """Process an orphaned checkpoint exactly once via _handle_mission_end().
-
-        Reuses _handle_mission_end() directly by temporarily loading the
-        checkpoint's data into self._mission_points etc. — safe because at
-        this point (entity just started, before the current message's own
-        phase-transition handling has run) those attributes are still at
-        their fresh __init__ defaults. _handle_mission_end() always clears
-        them back to empty/None at the end and also deletes the now
-        -consumed checkpoint file, so no explicit cleanup is needed here.
-
-        ending_phase="" — matching the existing stuck-and-abandoned
-        ("stop") case, since we don't actually know whether this mission
-        made it back to the dock before HA went down. _dock_return inside
-        _handle_mission_end() is False for any phase outside
-        {"charge", "hmPostMsn"}, so drift detection is correctly skipped.
+        """End a stored mission as if it had just stopped. No phase is given, since nobody
+        knows whether it reached the dock, so no drift is measured.
         """
         self._mission_points = list(checkpoint.get("mission_points", []))
         self._mission_thetas = list(checkpoint.get("mission_thetas", []))
@@ -3489,24 +2444,15 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
         self._handle_mission_end(ending_phase="")
 
     async def _async_save_mission_checkpoint(self) -> None:
-        """Persist the in-progress mission so a stuck-then-interrupted
-        mission doesn't silently lose its accumulated exploration data.
+        """Store the running mission, each time over the last copy. Nothing is learned from
+        it before its end.
 
-        Idempotent — safe to call repeatedly during the same mission (e.g.
-        on every stuck event); each call overwrites the previous checkpoint
-        for this config entry in place. Does NOT feed ZoneStore/GeometryStore
-        /GridStore/OutlineStore — those still only run once, at a genuine
-        mission end (normal or salvaged), to avoid double-counting.
+        Why: docs/development/maps.md#a-restart-does-not-lose-the-running-mission
         """
         if self._config_entry is None:
             return
-        # READ AFTER THE CURRENT MESSAGE, NOT DURING IT (4.3.2). Tasks
-        # start eagerly, so this body used to run inside the very
-        # message that confirmed dock contact -- and copied the full
-        # path a moment before the same message ended the mission and
-        # deleted the checkpoint. Two writes to one file, unordered: the
-        # copy could outlive the delete. Yielding once lets the message
-        # finish; a mission it ended leaves nothing to write.
+        # Tasks start at once, inside the message that caused them. That message can still
+        # end the mission and delete the copy, so let it finish first.
         await asyncio.sleep(0)
         if self._mission_start_ts is None and not self._mission_points:
             return
@@ -3523,26 +2469,10 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
             "mission_start_ts": self._mission_start_ts,
             "started_on_dock": self._mission_started_on_dock,
             "renderer_state": self._renderer.dump_state() if self._renderer else None,
-            # The turn this mission's requested positions get (4.4.1): a
-            # resumed mission goes on with it, not with the turn of the
-            # last finished path restored at startup.
             "live_turn_rad": self._live_position_turn_rad,
             "live_turn_auto_rad": self._live_turn_auto_rad,
-            # v2.8.2 bug-hunt fix — without this, a resumed mission would
-            # see _last_stuck_count reset to its __init__ default of 0 (the
-            # whole entity object is recreated on HA restart), so the very
-            # next bbrun message with the robot's already-known nStuck count
-            # would look like a brand-new stuck event (n > 0) and append a
-            # spurious duplicate marker to _stuck_mission_points.
+            # Else the known stuck count would look like a new stuck event.
             "last_stuck_count": self._last_stuck_count,
-            # v3.2.1 DOCK-ANCHOR — without this, a resumed mission after
-            # an HA restart would lose an in-progress buffered segment
-            # entirely (worse than the old flag-only version, which at
-            # least had no data to lose) — a stuck event followed
-            # immediately by an HA restart would silently discard
-            # everything recorded since, instead of resuming buffering
-            # and still being able to correct it at the next dock
-            # contact.
             "dock_anchor_buffering": self._dock_anchor_buffering,
             "pending_segment_points": list(self._pending_segment_points),
             "pending_segment_thetas": list(self._pending_segment_thetas),
@@ -3557,13 +2487,7 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
         )
 
     async def _async_clear_mission_checkpoint(self) -> None:
-        """Delete the mission checkpoint — it is now redundant.
-
-        Called from _handle_mission_end(), which covers both a normal
-        mission end (the authoritative, complete processing just ran) and
-        a salvage call (the checkpoint was just consumed and fed through
-        the same method).
-        """
+        """Delete the stored state of the running mission."""
         if self._config_entry is None:
             return
         store: Store[dict[str, Any]] = Store(
@@ -3574,15 +2498,8 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
         await store.async_remove()
 
     async def _trigger_zone_issue(self) -> None:
-        # `helpers.issue_registry`, NOT `components.repairs`.
-        # `async_create_issue` and `IssueSeverity` live in the helper;
-        # the components module has neither, so this raised
-        # AttributeError and the zones-need-naming prompt never
-        # appeared. Every other repair issue in this integration imports
-        # the helper.
         from homeassistant.helpers import issue_registry as ir
-        # One per robot (4.6.12): with a shared id the second robot's
-        # new rooms replaced the first robot's notice.
+        # One for each robot, else the second would replace the first.
         ir.async_create_issue(
             self.hass, DOMAIN, f"zones_need_naming_{self._config_entry.entry_id}",
             is_fixable=True,
@@ -3592,19 +2509,14 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
         )
 
     async def _trigger_drift_issue_enriched(self, dx: float, dy: float) -> None:
-        """F6d -- fire the map_drift_detected event with bearing/magnitude
-        enrichment. v3.5.0 Repairs redesign: demoted from Repair Issue to
-        event — DRIFT-AUTO's own self-healing design already treats this as
-        transient (see drift_recovered() below), which fits an event/
-        Logbook model better than a persistent, must-dismiss Repair."""
+        """Send `map_drift_detected` with direction and distance. An event and no repair
+        notice, since it usually goes away by itself.
+        """
         from .repairs import async_enrich_drift_issue
         await async_enrich_drift_issue(self.hass, self._config_entry, dx=dx, dy=dy)
 
     async def _clear_drift_issue(self) -> None:
-        """v3.1.0 DRIFT-AUTO — self-healing: re-arm the map_drift_detected
-        event once the recent drift window's mean has dropped back under
-        the recovery threshold, so the next fresh occurrence fires again.
-        """
+        """Drift is small again: the next one is reported anew."""
         from .repairs import _disarm
         _disarm(self._config_entry.entry_id, "map_drift_detected")
 
@@ -3618,18 +2530,10 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
 
 
 class RoombaCoverageImage(IRobotEntity, ImageEntity):
-    """GridStore occupancy grid heatmap — updated at mission end.
+    """The coverage grid as a picture: dark where the robot was often, light where
+    seldom, red where it was often stuck. New after each mission.
 
-    F9 — renders the EMA-weighted GridStore as a PNG heatmap.
-    Dark blue = high EMA (frequently visited), light = rarely visited,
-    red overlay = stuck hotspot cells.
-
-    EMA diagnostic attributes are exposed during the v2.2 validation period
-    to allow users and developers to verify constants are appropriate for their
-    cleaning frequency.
-
-    Gate: registered only when data.grid_store is not None (controlled by
-    __init__.py — only for map_capability != NONE with map enabled).
+    Why: docs/development/maps.md#the-grid
     """
 
     _attr_translation_key = "coverage_map"
@@ -3657,9 +2561,6 @@ class RoombaCoverageImage(IRobotEntity, ImageEntity):
     async def async_added_to_hass(self) -> None:
         await IRobotEntity.async_added_to_hass(self)
         self.async_update_token()
-        # v2.6.3 E — listen for GridStore update signal from RoombaMapImage.
-        # RoombaMapImage fires the signal after every successful mission end so
-        # the frontend knows to re-fetch the coverage image.
         @callback
         def _on_gridstore_updated() -> None:
             self._attr_image_last_updated = dt_util.now(datetime.timezone.utc)
@@ -3684,7 +2585,7 @@ class RoombaCoverageImage(IRobotEntity, ImageEntity):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        """EMA diagnostic attributes — exposed during v2.2 validation period."""
+        """Figures of the grid, and the extent and coordinates of the picture."""
         bbox = self._grid_store.bounding_box_mm()
         return {
             "cell_size_mm":      CELL_SIZE_MM,
@@ -3696,13 +2597,10 @@ class RoombaCoverageImage(IRobotEntity, ImageEntity):
             "x_max_mm":          bbox[1] if bbox else None,
             "y_min_mm":          bbox[2] if bbox else None,
             "y_max_mm":          bbox[3] if bbox else None,
-            # The frame the image is drawn in, which the bounding box
-            # above is not: the picture is square (4.2.19, I10).
+            # The picture is square, the bounding box is not.
             "render_extent_mm":  self._grid_store.render_extent_mm(),
-            # ALWAYS THE ROBOT'S FRAME (card I18): the grid takes the
-            # robot's own positions, and on a robot without them the
-            # cloud coverage turned into that frame by the alignment.
-            # Requested positions never reach it.
+            # The grid is always in the robot's coordinates: the cloud's coverage is turned
+            # into them, and answers never reach it.
             "frame":             FRAME_POSE,
             "last_mission_end":  self._attr_image_last_updated.isoformat()
                                  if self._attr_image_last_updated else None,
@@ -3712,13 +2610,7 @@ class RoombaCoverageImage(IRobotEntity, ImageEntity):
         return "cleanMissionStatus" in new_state
 
     def on_message(self, json_data: dict[str, Any]) -> None:
-        """React to MQTT state changes.
-
-        GridStore updates and image_last_updated bumps are handled via the
-        _SIGNAL_COVERAGE_UPDATED dispatcher signal (fired by RoombaMapImage
-        after each mission end). This callback only triggers HA state refresh
-        so the entity stays responsive to phase changes on the dashboard.
-        """
+        """Only the state: a new picture is announced by the end of a mission."""
         state = json_data.get("state", {}).get("reported", {})
         if not self.new_state_filter(state):
             return
@@ -3727,12 +2619,12 @@ class RoombaCoverageImage(IRobotEntity, ImageEntity):
 
     @staticmethod
     def _blank_image() -> bytes:
-        """Return a transparent 400×400 PNG when no grid data exists yet."""
+        """An empty picture while the grid has nothing."""
         try:
             from PIL import Image
             img = Image.new("RGBA", (400, 400), (255, 255, 255, 0))
         except ImportError:
-            # Pillow absent — return minimal valid PNG (1×1 transparent)
+            # Without Pillow: one transparent pixel.
             import base64
             return base64.b64decode(
                 b"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVQI12NgAAIABQ"
@@ -3743,21 +2635,11 @@ class RoombaCoverageImage(IRobotEntity, ImageEntity):
         return buf.getvalue()
 
 
-# v2.3.0 Step 5b — Issue #14 ──────────────────────────────────────────────────
-
-
-
-
-
 def floor_plan_label(
     region_id: str, cloud_name: str | None, options: Mapping[str, Any], pmap_id: str
 ) -> str:
-    """The text a floor plan writes into a room (4.5.4).
-
-    The map's own name for it; else a name typed into the naming notice
-    FOR THIS MAP; else its number. Aliases and older labels are keyed by
-    room number alone, and room numbers repeat across maps, so on a
-    floor plan of another map they could name the wrong room.
+    """The name in a room of a floor plan: the map's own, else one typed in for this
+    map, else the number. Names without a map are not used: numbers repeat.
     """
     if cloud_name and cloud_name != region_id:
         return cloud_name
@@ -3769,15 +2651,8 @@ def floor_plan_label(
 
 
 class RoombaFloorPlanImage(IRobotEntity, ImageEntity):
-    """The floor plan of one stored Smart Map: rooms and names (4.5.4).
-
-    @molnarpeterhu (i7+, "Ground Floor" and "Upstairs") asked for each
-    map as its own lasting picture. The rooms map shows one map at a time
-    and moves with the robot; this one stays on its map.
-
-    Drawn as the rooms map draws before it is aligned: in the map's own
-    frame, without the robot, the cleaning path or obstacles, so nothing
-    on it depends on where the robot is. Created disabled.
+    """The rooms of one stored map, whichever map the robot is on. In the map's own
+    coordinates, so without robot and path. Switched off until the user wants it.
     """
 
     _attr_content_type = "image/png"
@@ -3824,8 +2699,7 @@ class RoombaFloorPlanImage(IRobotEntity, ImageEntity):
         if cloud is not None:
             self.async_on_remove(cloud.async_add_listener(self._on_cloud_update))
 
-        # Room names, rotation, walls and doors are options; a change of
-        # one has no reload behind it.
+        # These options are saved without a reload.
         async def _on_options_updated(_hass: HomeAssistant, _entry: Any) -> None:
             self._picture_changed()
 
@@ -3839,8 +2713,7 @@ class RoombaFloorPlanImage(IRobotEntity, ImageEntity):
 
     @callback
     def _on_cloud_update(self) -> None:
-        """A new version of this map is a new picture; anything else in the
-        cloud's answer is not."""
+        """A new version of this map is a new picture."""
         version = self._version()
         if version != self._shown_version:
             self._shown_version = version
@@ -3851,8 +2724,7 @@ class RoombaFloorPlanImage(IRobotEntity, ImageEntity):
 
     @property
     def available(self) -> bool:
-        """Unavailable once the account no longer lists the map; the entity
-        is removed at the next setup."""
+        """Unavailable once the account has the map no longer."""
         return self._version() is not None
 
     @property
@@ -3873,7 +2745,7 @@ class RoombaFloorPlanImage(IRobotEntity, ImageEntity):
         return await self.hass.async_add_executor_job(self._render, plan)
 
     def _render(self, plan: dict[str, Any]) -> bytes | None:
-        """CPU-bound; runs in the executor."""
+        """Runs in the executor."""
         polygons, names = umf_room_layout(plan["points2d"], plan["regions"])
         self._room_count = len(polygons)
         if not polygons:
@@ -3896,27 +2768,15 @@ class RoombaFloorPlanImage(IRobotEntity, ImageEntity):
         return png
 
 
-
-
-
-
-
-
-
-
-#: Seconds between two writes of the rooms map for a new robot position.
+#: Seconds between two writes of a new position.
 POSITION_WRITE_SEC = 2.0
 
 
 class RoombaRoomsImage(IRobotEntity, ImageEntity):
-    """Static room-layout image for xiaomi-vacuum-map-card room selection.
+    """The rooms map: rooms, walls and doors, with what a map card needs to choose a
+    room. Its attributes go the same way to pixels as the picture.
 
-    Renders UmfAligner room polygons onto a dark canvas using Pillow directly —
-    no MapRenderer dependency. calibration and rooms attributes use the same
-    local to_px() transform as the render so pixel coordinates are consistent.
-
-    Distinct from RoombaMapImage (cleaning history + keepout overlay).
-    Preferred source for xiaomi-vacuum-map-card configuration.
+    Why: docs/development/map-pictures.md#the-rooms-map-takes-the-best-rooms-there-are
     """
 
     _unrecorded_attributes = MAP_ATTRIBUTES_NOT_RECORDED
@@ -3938,42 +2798,28 @@ class RoombaRoomsImage(IRobotEntity, ImageEntity):
         self._attr_unique_id = f"{self.robot_unique_id}_rooms_map"
         self._attr_image_last_updated: dt_datetime = dt_util.now(datetime.timezone.utc)
 
-        # Persisted transform parameters for calibration_points consistency
+        # How the last picture went from millimetres to pixels.
         self._last_x_min: float = 0.0
         self._last_x_max: float = 1.0
         self._last_y_min: float = 0.0
         self._last_y_max: float = 1.0
         self._last_size:  int   = 600
-        #: The quarter turns the last render was drawn with (4.3.3).
         self._last_turns: int   = 0
-        # Guard: do not expose calibration/rooms until at least one render has
-        # set the transform parameters correctly (avoids wrong coords at startup).
+        # Before the first picture there is nothing the attributes could belong to.
         self._rendered_once: bool = False
         self._rendered_fallback: bool = False
         self._local_render_cache: tuple[Any, bytes] | None = None
 
-        # ZONE-LAYER-CACHE (v2.9.0): room polygons only change on map retrain
-        # (new pmap_version_id) or alignment-state transitions — re-running
-        # the full PIL render on every async_image() call (every frontend
-        # poll/refresh) was wasted work the overwhelming majority of the time.
-        # Cache key captures everything that affects the rendered output;
-        # _last_x_min/_max/_y_min/_y_max/_last_size are restored from the
-        # cache entry too, since other code (calibration_points, _to_px_last)
-        # depends on them matching whatever PNG was actually returned.
+        # Why: docs/development/map-pictures.md#the-rooms-are-drawn-again-only-when-something-changed
         self._room_render_cache_key: tuple[Any, ...] | None = None
         self._room_render_cache: dict[str, Any] | None = None
-        #: A 900-series' own layout as attributes (_refresh_local_attributes).
         self._local_attrs: dict[str, Any] | None = None
-        #: The pending write of a new robot position (_robot_moved).
         self._position_write: CALLBACK_TYPE | None = None
 
     async def async_added_to_hass(self) -> None:
         await IRobotEntity.async_added_to_hass(self)
         self.async_update_token()
-        # Prime the render immediately on startup so the image and attributes
-        # are ready before the frontend first requests them.
-        # Aligned path: calibration + rooms attributes populated.
-        # Fallback path: UMF-space render visible even before alignment.
+        # Draw at once, so that the attributes are there before anyone asks.
         data = self._config_entry.runtime_data
         if data.umf_aligner and data.umf_aligner.room_polygons_umf:
             await self.hass.async_add_executor_job(self._render_rooms_png)
@@ -3994,10 +2840,7 @@ class RoombaRoomsImage(IRobotEntity, ImageEntity):
                 name="roomba_plus_rooms_map_attributes",
             )
 
-        # A NAME TYPED INTO THE NAMING NOTICE IS AN OPTIONS CHANGE, with
-        # no reload behind it. Without a new timestamp the frontend keeps
-        # the picture it has, and the name would only appear after the
-        # next mission.
+        # A name typed in is an option saved without a reload.
         async def _on_options_updated(_hass: HomeAssistant, _entry: Any) -> None:
             _on_mission_images_updated()
 
@@ -4011,8 +2854,6 @@ class RoombaRoomsImage(IRobotEntity, ImageEntity):
             )
         )
 
-        # The robot's position for cards that draw it here (4.9.2): asked
-        # for on a Smart Map robot, published by the others (on_message).
         live = data.live_position
         if live is not None:
             self.async_on_remove(live.add_listener(lambda _position: self._robot_moved()))
@@ -4022,16 +2863,16 @@ class RoombaRoomsImage(IRobotEntity, ImageEntity):
         return False  # The picture follows the cloud, not the messages
 
     def on_message(self, json_data: dict[str, Any]) -> None:
-        """Nothing but the robot's own position matters here."""
+        """Only the robot's position matters here."""
         reported = (json_data.get("state") or {}).get("reported") or {}
         if self.enabled and "pose" in reported:
             self._robot_moved()
 
     @callback
     def _robot_moved(self) -> None:
-        """Write the new position, at most every POSITION_WRITE_SEC: the
-        attributes carry the whole map, and a robot moves all the time.
-        The last position is written in any case."""
+        """Write a new position, but not too often: the attributes hold the whole map. The
+        last one is always written.
+        """
         if self._position_write is None:
             self._position_write = async_call_later(
                 self.hass, POSITION_WRITE_SEC, self._write_position
@@ -4049,10 +2890,7 @@ class RoombaRoomsImage(IRobotEntity, ImageEntity):
             self._position_write = None
 
     def _refresh_local_attributes(self) -> None:
-        """The 900-series' layout and its attributes, worked out here, in
-        the executor, for extra_state_attributes to hand out (4.9.0,
-        review 4.8 C9). The layout and the room outlines took the event
-        loop on every state write."""
+        """Work out the 900-series' attributes in the executor, not on every state write."""
         source = self._layout_source()
         self._local_attrs = (
             self._local_attributes(source[1])
@@ -4061,9 +2899,7 @@ class RoombaRoomsImage(IRobotEntity, ImageEntity):
         )
 
     async def _async_refresh_local_attributes(self) -> None:
-        """Rework the local attributes in the executor. A layout that
-        fails leaves the picture: on adding too (review S9), where it
-        failed the whole entity."""
+        """The same as a task. If it fails, the picture stays."""
         try:
             await self.hass.async_add_executor_job(self._refresh_local_attributes)
         except Exception:  # noqa: BLE001 - the picture still updates
@@ -4073,37 +2909,27 @@ class RoombaRoomsImage(IRobotEntity, ImageEntity):
             )
 
     async def _async_write_with_local_attributes(self) -> None:
-        """Rework the local attributes, then write the state."""
+        """Work out the attributes, then write the state."""
         await self._async_refresh_local_attributes()
         self.async_write_ha_state()
 
     async def async_image(self) -> bytes | None:
-        """Render room polygons from UmfAligner onto a dark canvas."""
+        """The rooms map as PNG."""
         return await self.hass.async_add_executor_job(self._render_rooms_png)
 
     async def async_naming_image(self) -> bytes | None:
-        """The rooms map with every room labelled, for the naming form.
-
-        The form asks for names by number, so the picture above it must
-        carry the numbers whatever "Draw room names on the map image" is
-        set to: an unnamed room shows its number, a named one its name.
+        """The rooms map with a name or number in every room, whatever the setting says: the
+        form asks by number.
         """
         return await self.hass.async_add_executor_job(
             functools.partial(self._render_rooms_png, force_labels=True)
         )
 
     def _render_rooms_png(self, *, force_labels: bool = False) -> bytes:
-        """CPU-bound render — called via async_add_executor_job.
+        """Draw the rooms in the executor: in the robot's coordinates once the map is laid
+        over them, before that in the map's own, which can look turned.
 
-        Two rendering modes:
-        - Aligned (aligner.aligned=True): polygons in pose-space coordinates.
-          calibration/rooms attributes are populated. Full xiaomi-card support.
-        - Fallback (room_polygons_umf present but not aligned): polygons rendered
-          directly in UMF-space coordinates. Image is visible immediately after
-          install without requiring missions. calibration/rooms attributes are
-          NOT set in this mode — xiaomi-card alignment pending. The image shows
-          correct room shapes but may be rotated/mirrored vs. robot orientation.
-          Once alignment succeeds (after 2+ missions), the aligned path takes over.
+        Why: docs/development/map-pictures.md#the-rooms-map-takes-the-best-rooms-there-are
         """
         if self._config_entry is None:
             return self._blank_png()
@@ -4123,10 +2949,7 @@ class RoombaRoomsImage(IRobotEntity, ImageEntity):
 
         aligned = aligner.aligned
 
-        # THE LABELS ARE PART OF THE PICTURE, so they are part of the cache
-        # key. Keyed on the map version alone, switching "Draw room names"
-        # on -- or naming a zone -- changed nothing on screen until the map
-        # itself changed.
+        # Names are part of the picture, and so of its key.
         labels: dict[str, str] = {}
         if force_labels or self._config_entry.options.get(
             CONF_MAP_ROOM_LABELS, DEFAULT_MAP_ROOM_LABELS
@@ -4134,21 +2957,12 @@ class RoombaRoomsImage(IRobotEntity, ImageEntity):
             cloud_names = aligner.rid_to_name()
             for rid in polygons_umf:
                 cloud = cloud_names.get(rid)
-                # rid_to_name() falls back to the id itself for a region
-                # without a name; that is no name.
+                # A room without a name comes with its number as the name.
                 if cloud == rid:
                     cloud = None
                 labels[str(rid)] = map_room_label(str(rid), cloud, self._config_entry.options)
 
-        # ZONE-LAYER-CACHE (v2.9.0): room polygons are identical between
-        # calls unless the map was retrained (pmap_version_id changes) or
-        # alignment state flipped (fallback → aligned after enough missions).
-        # Restore both the cached PNG and the transform parameters it was
-        # computed with — calibration_points/_to_px_last depend on them
-        # matching the returned image exactly.
-        # TURNED AS THE OTHER PICTURES ARE (4.3.3): the map rotation
-        # option turned the path and the coverage and left this one as it
-        # was (@frnchfrgg), so the three no longer matched.
+        # Why: docs/development/map-pictures.md#the-rooms-are-drawn-again-only-when-something-changed
         turns = quarter_turns(
             self._config_entry.options.get(CONF_MAP_ROTATION, DEFAULT_MAP_ROTATION)
         )
@@ -4157,13 +2971,6 @@ class RoombaRoomsImage(IRobotEntity, ImageEntity):
             aligner.pmap_version_id, aligned, tuple(sorted(labels.items())), turns,
             wall_mm, door_mm,
         )
-        # Known limitation: this assumes umf_to_pose()'s rotation/translation
-        # is stable for a given pmap_version_id once aligned=True is reached.
-        # If a later alignment run meaningfully refines the transform for the
-        # same map (not currently expected to happen, but not structurally
-        # prevented either), the cached image would be stale until the next
-        # map retrain changes pmap_version_id. Matches the scope agreed for
-        # ZONE-LAYER-CACHE: invalidate on map retrain, not on every render.
         if (
             self._room_render_cache_key == cache_key
             and self._room_render_cache is not None
@@ -4182,9 +2989,7 @@ class RoombaRoomsImage(IRobotEntity, ImageEntity):
             return bytes(cached["png"])
 
 
-
         if aligned:
-            # Pose-space path: transform UMF → pose coordinates
             all_coords: list[tuple[float, float]] = []
             for poly_umf in polygons_umf.values():
                 for pt in poly_umf:
@@ -4196,7 +3001,6 @@ class RoombaRoomsImage(IRobotEntity, ImageEntity):
                 pts = [aligner.umf_to_pose(x, y) for x, y in poly_umf]
                 return pts if all(p is not None for p in pts) else None  # type: ignore[return-value]
         else:
-            # Fallback: render directly in UMF-space coordinates
             _LOGGER.debug(
                 "RoombaRoomsImage: pose alignment pending — rendering in UMF space "
                 "(alignment_pending=True, fallback calibration active and accurate)"
@@ -4221,19 +3025,13 @@ class RoombaRoomsImage(IRobotEntity, ImageEntity):
         size  = 600
         scale = size / max(x_max - x_min, y_max - y_min, 1.0)
 
-        # Store transform for _to_px_last consistency — both aligned and fallback.
-        # In fallback mode these are UMF-space values; in aligned mode pose-space.
-        # _to_px_last uses whichever was set last, which always matches the
-        # coordinate space of the most recent render.
         self._last_x_min = x_min
         self._last_x_max = x_max
         self._last_y_min = y_min
         self._last_y_max = y_max
         self._last_size  = size
         self._last_turns = turns
-        # SHARE IT. The cleaning path fits to its own content otherwise,
-        # so the two images publish calibration_points that describe
-        # different frames and cannot be overlaid.
+        # For the cleaning map, so that both can lie over each other.
         _rt = loaded_data(self._config_entry)
         if _rt is not None:
             _rt.room_map_extent_mm = (x_min, x_max, y_min, y_max)
@@ -4253,7 +3051,6 @@ class RoombaRoomsImage(IRobotEntity, ImageEntity):
             polygons_umf, resolve_poly, labels, to_px, size, scale, wall_mm, door_mm,
         )
 
-        # ZONE-LAYER-CACHE (v2.9.0): store for the next call.
         self._room_render_cache_key = cache_key
         self._room_render_cache = {
             "png": png_bytes,
@@ -4264,7 +3061,7 @@ class RoombaRoomsImage(IRobotEntity, ImageEntity):
         return png_bytes
 
     def _local_layout(self) -> RoomLayout | None:
-        """The 900-series' own layout, with at least one room, or None."""
+        """The 900-series' own rooms, or None when there is not one."""
         data = loaded_data(self._config_entry)
         if data is None or data.map_capability != MapCapability.EPHEMERAL:
             return None
@@ -4272,7 +3069,7 @@ class RoombaRoomsImage(IRobotEntity, ImageEntity):
         return layout if layout is not None and layout.rooms else None
 
     def _cloud_aligned(self) -> bool:
-        """Whether the cloud map is there and aligned: it wins (A′)."""
+        """Whether the iRobot map is laid over the robot's coordinates."""
         data = loaded_data(self._config_entry)
         aligner = data.umf_aligner if data is not None else None
         return (
@@ -4281,13 +3078,9 @@ class RoombaRoomsImage(IRobotEntity, ImageEntity):
         )
 
     def _layout_source(self) -> tuple[str, Any] | None:
-        """Which rooms this map draws: (source, aligner or layout).
+        """Which rooms are drawn, and from what.
 
-        THE CLOUD MAP WHEN IT IS ALIGNED, ELSE THE ROBOT'S OWN LAYOUT,
-        ELSE THE CLOUD MAP AS IT IS (4.8, card I24, decided 5.12.). An
-        aligned cloud map has the app's rooms and names in the robot's
-        frame; a 900-series' own layout is in that frame from the start,
-        where the unaligned cloud map is not.
+        Why: docs/development/map-pictures.md#the-rooms-map-takes-the-best-rooms-there-are
         """
         data = loaded_data(self._config_entry)
         aligner = data.umf_aligner if data is not None else None
@@ -4304,12 +3097,8 @@ class RoombaRoomsImage(IRobotEntity, ImageEntity):
     def _local_frame(
         self, layout: RoomLayout
     ) -> tuple[tuple[float, float, float, float], Callable[[float, float], tuple[int, int]], float]:
-        """The extent in the robot's frame, the step to pixels, the scale.
-
-        MIRRORED AND TURNED AS THE CLEANING PATH IS: the robot's frame is
-        a mirror image of the floor (map_renderer.map_mm_to_view). Only
-        the pixels are; the millimetres of the attributes stay in the
-        robot's frame, and the calibration points carry the mirror.
+        """The extent, the way to pixels and the scale. Mirrored and turned like the path;
+        the millimetres of the attributes are not.
         """
         cells = [c for room in layout.rooms.values() for c in room]
         margin = 50.0
@@ -4335,8 +3124,7 @@ class RoombaRoomsImage(IRobotEntity, ImageEntity):
         return (x_min, x_max, y_min, y_max), to_px, scale
 
     def _local_labels(self, layout: RoomLayout, *, force: bool) -> dict[str, str]:
-        """Room key -> the name drawn on it: with the option only, as on
-        the cloud rooms map, or for the naming form."""
+        """The names to draw: with the setting, or for the naming form."""
         if not (force or self._config_entry.options.get(
             CONF_MAP_ROOM_LABELS, DEFAULT_MAP_ROOM_LABELS
         )):
@@ -4350,7 +3138,7 @@ class RoombaRoomsImage(IRobotEntity, ImageEntity):
         return ids() if callable(ids) else {}
 
     def _render_local_png(self, layout: RoomLayout, *, force_labels: bool = False) -> bytes:
-        """The rooms map from a 900-series' own layout (4.8, card I24)."""
+        """Draw the 900-series' own rooms."""
         extent, to_px, scale = self._local_frame(layout)
         labels = self._local_labels(layout, force=force_labels)
         turns = quarter_turns(
@@ -4360,21 +3148,14 @@ class RoombaRoomsImage(IRobotEntity, ImageEntity):
         cached = self._local_render_cache
         if cached is not None and cached[0] == key:
             return bytes(cached[1])
-        # SHARED WITH THE CLEANING PATH, as the aligned cloud map's is, so
-        # both pictures fit one extent and their calibration agrees.
         self._config_entry.runtime_data.room_map_extent_mm = extent
         png = draw_local_layout_png(layout, labels, to_px, 600, scale)
         self._local_render_cache = (key, png)
         return png
 
     def _local_attributes(self, layout: RoomLayout) -> dict[str, Any]:
-        """The rooms map's attributes from a 900-series' own layout.
-
-        The contract of the aligned cloud map: calibration from the
-        robot's frame to the picture, rooms with outline and label point
-        in the robot's frame, no alignment pending. Each room is one room
-        of the layout: areas sharing a name are one room, with the
-        smallest of their ids as its id and all of them in `region_ids`.
+        """The attributes of the 900-series' own rooms, as for an iRobot map. Areas with one
+        name are one room, with the smallest of their ids and all of them in `region_ids`.
         """
         extent, to_px, _scale = self._local_frame(layout)
         x_min, x_max, y_min, y_max = extent
@@ -4429,7 +3210,7 @@ class RoombaRoomsImage(IRobotEntity, ImageEntity):
         return attrs
 
     def _to_px_last(self, x_mm: float, y_mm: float) -> tuple[int, int]:
-        """Reproduce to_px() using persisted transform for attribute consistency."""
+        """Millimetres to pixels as in the last picture."""
         scale = self._last_size / max(
             self._last_x_max - self._last_x_min,
             self._last_y_max - self._last_y_min,
@@ -4443,11 +3224,7 @@ class RoombaRoomsImage(IRobotEntity, ImageEntity):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        """Expose calibration and room polygon data for xiaomi-vacuum-map-card.
-
-        With `vacuum_position`, the robot on this map (robot_on_map.py),
-        when its position is known in the frame the map is drawn in.
-        """
+        """The map, and with `vacuum_position` the robot on it when that is known."""
         attrs = self._map_attributes()
         if attrs.get("calibration_points"):
             position = vacuum_position(
@@ -4458,21 +3235,15 @@ class RoombaRoomsImage(IRobotEntity, ImageEntity):
         return attrs
 
     def _map_attributes(self) -> dict[str, Any]:
-        """The map itself: calibration, rooms, zones, doors, furniture.
+        """Calibration, rooms, zones, doors and furniture. While the rooms are in the map's
+        own coordinates, only calibration and rooms, with `alignment_pending`.
 
-        Uses the same local to_px() as _render_rooms_png() so pixel coordinates
-        in attributes match the rendered image exactly.
-
-        Aligned mode: calibration + rooms attributes populated for xiaomi-card.
-        Fallback mode (not yet aligned): only alignment_pending=True exposed.
-          The image is visible but calibration/rooms are withheld because the
-          UMF→pose transform is unknown — pixel coords would be meaningless.
+        Why: docs/development/map-pictures.md#the-rooms-map-takes-the-best-rooms-there-are
         """
         attrs: dict[str, Any] = {}
         if self._config_entry is None:
             return attrs
-        # THE 900-SERIES' OWN LAYOUT, AS WORKED OUT IN THE EXECUTOR
-        # (_refresh_local_attributes); never computed here, on the loop.
+        # Worked out before, never here in the event loop.
         local = self._local_attrs
         if local is not None and not self._cloud_aligned():
             return dict(local)
@@ -4494,8 +3265,7 @@ class RoombaRoomsImage(IRobotEntity, ImageEntity):
             return attrs
 
         attrs["layout_source"] = LAYOUT_SOURCE_CLOUD
-        # When the account named these rooms (4.9.2): without the cloud
-        # they are the last ones it did.
+        # Without the cloud these are the names it last had.
         read_at = rooms_read_at(data)
         if read_at is not None:
             attrs["rooms_read_at"] = read_at
@@ -4503,35 +3273,25 @@ class RoombaRoomsImage(IRobotEntity, ImageEntity):
             attrs["alignment_pending"] = False
             attrs["frame"] = FRAME_POSE
         else:
-            # Fallback mode: image is in UMF-space, calibration uses UMF coords.
-            # Works with calibration_source: camera: true — the card reads our
-            # calibration attribute directly and does not use robot pose coords.
             attrs["alignment_pending"] = True
             attrs["frame"] = FRAME_CLOUD_MAP
 
-        # calibration — 3 anchor points mapping vacuum coords → image pixels.
-        # Aligned: vacuum coords are pose-space mm (dock-relative).
-        # Fallback: vacuum coords are UMF-space units — consistent with the
-        #           rendered image so calibration_source: camera: true works.
+        # Three points, in the coordinates of the picture.
         all_coords = [pt for poly in polygons_umf.values() for pt in poly]
         if all_coords:
             xs = [c[0] for c in all_coords]
             ys = [c[1] for c in all_coords]
             if aligned:
-                # Pose-space anchors via aligner transform
                 cal = aligner.calibration_points(self._to_px_last)
                 if cal:
-                    attrs["calibration_points"] = cal  # XVMC (v2.7.0): renamed
+                    attrs["calibration_points"] = cal
             else:
-                # UMF-space anchors — three corners of polygon bounding box.
-                # Use actual min/max corners so all three points are within the
-                # rendered image area and the card can calibrate correctly.
                 anchors = [
                     (min(xs), min(ys)),
                     (max(xs), min(ys)),
                     (min(xs), max(ys)),
                 ]
-                attrs["calibration_points"] = [  # XVMC (v2.7.0): renamed
+                attrs["calibration_points"] = [
                     {
                         "vacuum": {"x": x, "y": y},
                         "map":    {"x": px, "y": py},
@@ -4540,21 +3300,12 @@ class RoombaRoomsImage(IRobotEntity, ImageEntity):
                     for px, py in [self._to_px_last(x, y)]
                 ]
 
-        # rooms — dict {name: {outline:[[x,y],...], name, icon, x, y}}
-        # XVMC (v2.7.0): dict keyed by display name; outline uses [x,y] arrays.
-        # In fallback mode polygon vertices are in UMF-space — consistent with
-        # the fallback calibration so the card overlays them correctly.
         cc = self._config_entry.runtime_data.cloud_coordinator
         rid_to_type = (
             {r["id"]: r.get("region_type", "default") for r in cc.regions}
             if cc is not None else {}
         )
-        # THE ACCOUNT'S NAME FROM WHERE THE SELECT READS IT (4.2.20). The
-        # aligner is built from the map's own UMF regions, whose name can
-        # be empty where the map details carry one ("Salon" in the i3+
-        # fixture); the room select reads the details. Details first --
-        # active map winning, through the one shared lookup -- and the
-        # aligner's name only where they have none.
+        # The name the room list shows; the map's own outline can come without one.
         rid_to_name = {
             **aligner.rid_to_name(),
             **region_names_across_maps(cc),
@@ -4563,27 +3314,20 @@ class RoombaRoomsImage(IRobotEntity, ImageEntity):
         for rid, poly_umf in polygons_umf.items():
             poly_coords: list[tuple[float, float]]
             if aligned:
-                # Filtered, not checked -- third instance of this shape
-                # in the file. `all(p is not None ...)` proves the list
-                # is clean without narrowing it, which is why the else
-                # branch needed a `type: ignore` to assign into the same
-                # name. Comparing lengths says the same thing and
-                # carries the type, so the ignore goes.
+                # A room with a point outside the map is left out.
                 raw = [aligner.umf_to_pose(x, y) for x, y in poly_umf]
                 poly_coords = [p for p in raw if p is not None]
                 if len(poly_coords) != len(raw):
                     continue
             else:
                 poly_coords = list(poly_umf)
-            if not poly_coords:  # Bug 6 fix: guard against empty polygon
+            if not poly_coords:
                 continue
             room_name = room_display_name(
                 str(rid), rid_to_name.get(rid), self._config_entry.options
             )
-            # XVMC-COORDS: outline and label point in vacuum mm (pose or
-            # UMF space). XVMC applies calibration (vacuum mm → display px)
-            # itself. The point lies inside the room (4.8), where the mean
-            # of the corners of an L-shaped one does not.
+            # Millimetres: the card makes pixels of them. The point lies inside the room, which
+            # the middle of an L-shaped one need not.
             cx, cy = label_point(poly_coords)
             icon = REGION_TYPE_ICONS.get(
                 rid_to_type.get(rid, "default"), REGION_TYPE_ICONS["default"]
@@ -4591,9 +3335,8 @@ class RoombaRoomsImage(IRobotEntity, ImageEntity):
             rooms[room_name] = {
                 "outline": [[x, y] for x, y in poly_coords],
                 "name":    room_name,
-                "room_id": room_slug(room_name),  # v2.7.3: ASCII slug for XVMC id
-                # The robot's own id, which `clean_room` takes as well
-                # and which survives a rename (4.2.20, I12).
+                "room_id": room_slug(room_name),
+                # `clean_room` takes the id too, and it survives a new name.
                 "region_id": str(rid),
                 "icon":    icon,
                 "x":       cx,
@@ -4602,16 +3345,8 @@ class RoombaRoomsImage(IRobotEntity, ImageEntity):
         if rooms:
             attrs["rooms"] = rooms
 
-        # ZONE-OVERLAY (v3.3.1) + F24 — only meaningful in aligned mode:
-        # zones/door_markers/furniture_candidates are all pose-space (or
-        # transformed to pose-space), which only matches the rendered image
-        # when aligned=True. In fallback mode the image is UMF-space and
-        # these would be spatially wrong if shown, so they're withheld
-        # entirely (same reasoning as `rooms`'s aligned/fallback split above).
+        # These are in the robot's coordinates, so only on a picture that is too.
         if aligned:
-            # zones — UMF-space source (observed_zone_centroids, keepout_zones),
-            # genuinely needs the aligner transform, unlike door_markers/
-            # furniture_candidates below.
             if cc is not None:
                 zones: list[dict[str, Any]] = []
                 for centroid in cc.observed_zone_centroids:
@@ -4638,15 +3373,7 @@ class RoombaRoomsImage(IRobotEntity, ImageEntity):
                 if zones:
                     attrs["zones"] = zones
 
-            # door_markers — already pose-space mm (collected directly from
-            # self._mission_points / RoomSegStore.doors, never through UMF)
-            # — exposed as-is, NOT through umf_to_pose(). Known caveat:
-            # markers accumulate across missions and are not re-corrected by
-            # GeometryStore.record_drift()/drift_recovered() (those only
-            # track drift magnitude for the Repair Issue), so a marker's
-            # median position can lag behind a large drift correction
-            # between missions — same open-ended caveat class as
-            # observed_zone centroids' Q6 note, not treated as a blocker.
+            # In the robot's coordinates already. A later correction does not move them.
             geometry_store = data.geometry_store
             if geometry_store is not None and geometry_store.door_markers:
                 attrs["door_markers"] = [
@@ -4660,10 +3387,6 @@ class RoombaRoomsImage(IRobotEntity, ImageEntity):
                     for m in geometry_store.door_markers
                 ]
 
-            # F24 — furniture shadow candidates. GridStore.furniture_
-            # candidates()'s x_mm/y_mm come from _cell_to_mm(), the same
-            # pose-space family hotspots()/format=hazards already
-            # documents — no transform needed, exposed as-is.
             grid_store = data.grid_store if data is not None else None
             if grid_store is not None:
                 candidates = grid_store.furniture_candidates()
@@ -4676,11 +3399,7 @@ class RoombaRoomsImage(IRobotEntity, ImageEntity):
 
     @staticmethod
     def _blank_png(lines: tuple[str, ...] = ()) -> bytes:
-        """Return a 600×600 PNG placeholder, with `lines` of text.
-
-        Transparent like the rooms maps it stands in for (4.7.0), the text
-        light with a dark edge so it reads on either theme.
-        """
+        """A picture with only a few lines of text, readable on light and dark."""
         try:
             from PIL import Image, ImageDraw
             img = Image.new("RGBA", (600, 600), ROOMS_MAP_CANVAS)
@@ -4707,10 +3426,7 @@ class RoombaRoomsImage(IRobotEntity, ImageEntity):
             )
 
     def _no_layout_png(self) -> bytes:
-        """The placeholder when there is no room layout to draw, SAYING WHY
-        (4.2.15). The layout comes only from the iRobot account; without
-        one this image stayed black for good, and the zone-naming notice
-        sent people here to identify their zones (a tester)."""
+        """The picture when there are no rooms, with the reason in words."""
         runtime = loaded_data(self._config_entry)
         if (
             runtime is not None

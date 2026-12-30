@@ -11,6 +11,7 @@ How the maps are drawn, what lies over what, and when a picture is made anew.
 | change something: which function, which tests | [Before you change something](#before-you-change-something) |
 | know why a map looked mirrored or turned | [The view](#the-view) |
 | know how the way and the cleaned floor are drawn | [The way](#the-way) |
+| know what the Classic maps are drawn from | [What a Classic map is made of](#what-a-classic-map-is-made-of) |
 | know where the rooms, walls and names of a Prime map come from | [What a Prime map is made of](#what-a-prime-map-is-made-of) |
 | know when a picture is made anew, and when the cloud is asked | [When a picture is new](#when-a-picture-is-new) |
 
@@ -35,6 +36,9 @@ What both generations share is in [`image_common.py`](../../custom_components/ro
 | which way round a map is | `map_mm_to_view`, `turn_view` in [`map_renderer.py`](../../custom_components/roomba_plus/map_renderer.py) | `TestTheClassicViewIsNotAMirrorImage`, `TestTheMapTurnsAsTheUserChose` in [`test_map_renderer.py`](../../tests/test_map_renderer.py) |
 | what counts as a jump | `_allowed_step_mm` in [`map_renderer.py`](../../custom_components/roomba_plus/map_renderer.py) | `TestSelfCalibratingThreshold`, `TestDiscontinuityMarking` in [`test_map_renderer.py`](../../tests/test_map_renderer.py) |
 | the zoom | `_compute_fit` in [`map_renderer.py`](../../custom_components/roomba_plus/map_renderer.py) | `TestBothImagesShareOneFrame`, `TestReplaceRangeAutoFitInteraction` in [`test_map_renderer.py`](../../tests/test_map_renderer.py) |
+| which rooms the Classic rooms map draws | `_layout_source` in [`image.py`](../../custom_components/roomba_plus/image.py) | `TestTheRoomsMapOfA900WithoutCloud`, `TestTheRoomsMapDrawsWallsAndDoors` in [`test_image.py`](../../tests/test_image.py) |
+| the picture of a robot without positions | `_async_cloud_coverage_png` in [`image.py`](../../custom_components/roomba_plus/image.py) | `TestCloudCoverageFeatureGate`, `TestARobotThatPromisesPoseAndNeverSendsOne` in [`test_image.py`](../../tests/test_image.py) |
+| how answers to a request are turned | `_target_live_turn`, `_sync_live_turn` in [`image.py`](../../custom_components/roomba_plus/image.py) | `TestTheTurnFollowsTheSetting`, `TestAutomaticLearnsTheTurnFromThePath` in [`test_image.py`](../../tests/test_image.py) |
 | the font of a name | `label_font` in [`map_renderer.py`](../../custom_components/roomba_plus/map_renderer.py) | `TestLabelsInScriptsDejaVuLacks` in [`test_map_renderer.py`](../../tests/test_map_renderer.py) |
 | the numbers in the naming form | `render_area_map` in [`map_renderer.py`](../../custom_components/roomba_plus/map_renderer.py) | `TestNamingAreaMap` in [`test_map_renderer.py`](../../tests/test_map_renderer.py) |
 | the names of Prime rooms and zones | `_async_note_map_names` in [`prime_room_map.py`](../../custom_components/roomba_plus/prime_room_map.py) | `TestTwoMapsWithTheSameNumbers`, `TestARoomTheMapHasLost` in [`test_prime_room_map.py`](../../tests/test_prime_room_map.py) |
@@ -138,6 +142,68 @@ those in `<config>/roomba_plus/fonts/`, which an update keeps, then those of the
 **Seen on:** Combo j9+ with Japanese room names.
 
 **Code:** `label_font`, `find_fallback_fonts` in [`map_renderer.py`](../../custom_components/roomba_plus/map_renderer.py).
+
+## What a Classic map is made of
+
+**Applies to:** Classic.
+
+### The way comes from the robot, else from the cloud
+
+| The robot … | Cleaning map |
+|---|---|
+| sends its position | its way, over the rooms where they can be laid over it |
+| answers when asked | the way from the answers, over the rooms of the iRobot map |
+| does neither | the floor cleaned in the newest mission, from the cloud |
+
+What counts is whether a position has arrived, not whether the robot says it can. An i7 with lewis firmware says so
+and never sends one, and its map stayed blank.
+
+The picture from the cloud has its own scale. So nothing is drawn over it, and a card gets no points for it.
+A path from answers gets none either. Its `position_source` says why.
+
+**Code:** `async_image`, `_async_cloud_coverage_png` in [`image.py`](../../custom_components/roomba_plus/image.py).
+
+### Answers are drawn in the map's coordinates
+
+Answers to a request are in the iRobot map's coordinates, turned as in the app
+([why](positions.md#nothing-of-it-is-stored)). They are turned back and handed to the renderer mirrored, as it mirrors
+everything it draws. A path keeps the turn it was drawn with, also in storage. So when the setting changes, the
+path on the screen turns with it, and the user can see at once whether it fits the rooms.
+
+A turn read from the map holds for the whole mission. If the path shows that another one fits the rooms better, "Automatic" changes to
+it and the path so far is turned.
+
+**Code:** `_handle_live_position`, `_target_live_turn`, `_sync_live_turn` in [`image.py`](../../custom_components/roomba_plus/image.py).
+
+### The rooms map takes the best rooms there are
+
+| In this order | Coordinates |
+|---|---|
+| the iRobot map, when it is laid over the robot's coordinates | the robot's |
+| the 900-series' own rooms, with straight walls | the robot's |
+| the iRobot map as it is | its own; `alignment_pending` is on |
+
+In the last case the rooms are right, but zones, doors and furniture are left out: they would be in the wrong place.
+The attributes give millimetres in the coordinates of the picture, and `calibration_points` says how they become
+pixels. They always belong to the picture drawn last.
+
+A room has the name the account gives it, read where the room list reads it: the map's own outlines can come without one.
+
+Doors come from the robot's own missions. When its position is corrected later, they are not moved, so a marker can
+lie a little off.
+
+**Code:** `_layout_source`, `_map_attributes`, `_local_attributes` in [`image.py`](../../custom_components/roomba_plus/image.py).
+
+### The rooms are drawn again only when something changed
+
+The outline of the rooms changes with the map's version, the alignment, the turn, a name or a drawing option. These
+are the key of the kept picture. A room laid over the robot's coordinates more exactly later is not noticed until the
+next version.
+
+A 900-series' own rooms are worked out outside the event loop and kept for the attributes. A new position is written at most
+every 2 seconds: the attributes hold the whole map.
+
+**Code:** `_render_rooms_png`, `_refresh_local_attributes`, `_robot_moved` in [`image.py`](../../custom_components/roomba_plus/image.py).
 
 ## What a Prime map is made of
 

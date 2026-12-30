@@ -40,6 +40,8 @@ flowchart LR
 | To change … | Function | Tests |
 |---|---|---|
 | which cells a mission marks | `update_from_mission`, `_densified` in [`grid_store.py`](../../custom_components/roomba_plus/grid_store.py) | `TestDiskFilledCells`, `TestStampingAlongThePath`, `TestBreaksDecideWhatGetsFilled` in [`test_grid_store.py`](../../tests/test_grid_store.py) |
+| what a mission leaves behind, in which order | `_handle_mission_end`, `_feed_learning_stores` in [`image.py`](../../custom_components/roomba_plus/image.py) | `TestMissionEnd`, `TestGridAtMissionEnd` in [`test_image.py`](../../tests/test_image.py) |
+| what survives a restart in the middle of a mission | `_consume_pending_checkpoint` in [`image.py`](../../custom_components/roomba_plus/image.py) | `TestMissionCheckpointV282` in [`test_image.py`](../../tests/test_image.py) |
 | the search for furniture that moved | `furniture_candidates` in [`grid_store.py`](../../custom_components/roomba_plus/grid_store.py) | `TestFurnitureCandidates` in [`test_grid_store.py`](../../tests/test_grid_store.py) |
 | when a robot is often stuck in one place | `stuck_pattern_details` in [`grid_store.py`](../../custom_components/roomba_plus/grid_store.py) | `TestStuckPattern`, `TestTheStuckPatternAges` in [`test_grid_store.py`](../../tests/test_grid_store.py) |
 | when areas are worked out anew | `maybe_recompute`, `_grid_changed` in [`room_seg_store.py`](../../custom_components/roomba_plus/room_seg_store.py) | `TestMaybeRecompute`, `TestRoomsWaitForEnoughCoverage` in [`test_room_seg_store.py`](../../tests/test_room_seg_store.py) |
@@ -99,6 +101,45 @@ For a Smart Map robot the grid can be filled from the cloud as well as live. The
 is kept, and both ways skip what is not above it.
 
 **Code:** `record_processed_nmssn` in [`grid_store.py`](../../custom_components/roomba_plus/grid_store.py).
+
+### The end of a mission has an order
+
+The stores depend on each other, not on values handed on, so the order is the only thing that keeps them right:
+
+1. The part up to the dock is [corrected](positions.md#drift-grows-a-lift-happens-at-once).
+2. The saved state of the running mission is deleted, even when there are no positions. What is left would be
+   taken in again at every restart.
+3. The grid takes the mission, then the outline and the areas are made from it.
+4. The path is recorded, and only then are the positions forgotten.
+
+The outline is worked out at once, since it is also part of the backup copy made later in the same mission. The areas take
+longer and come back outside the event loop, so the picture is renewed a second time.
+
+**Code:** `_handle_mission_end`, `_feed_learning_stores` in [`image.py`](../../custom_components/roomba_plus/image.py).
+
+### A restart does not lose the running mission
+
+Its positions are saved when the robot gets stuck and after each contact with the dock. After a restart the
+first message decides:
+
+| The robot reports … | |
+|---|---|
+| the same start time of the mission | it goes on, whatever the phase is: a short `charge` between rooms is no end |
+| another one, or none | it is ended once, as if it had just stopped, and taken into the grid |
+| a mission whose path is already recorded | the saved copy goes |
+
+It is saved one step after the message that caused it. That message can also end the mission and delete the copy.
+
+**Seen on:** 980: one mission stored twice and counted twice in the grid.
+
+**Code:** `_consume_pending_checkpoint`, `_async_save_mission_checkpoint` in [`image.py`](../../custom_components/roomba_plus/image.py).
+
+### It is learned even with the picture switched off
+
+The learning is part of the entity of the cleaning map, and Home Assistant does not load one that is switched off. So
+the setup then starts the learning alone, without an entity.
+
+**Code:** `async_learn_without_entity` in [`image.py`](../../custom_components/roomba_plus/image.py).
 
 ## The areas
 
