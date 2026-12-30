@@ -59,25 +59,33 @@ def _trigger_info(trigger_id: str = "trig1") -> dict:
 
 
 class TestEntryIdForDevice:
-    def test_returns_primary_config_entry(self):
-        device = _make_device(primary_config_entry="entry_abc")
-        dev_reg = MagicMock()
-        dev_reg.async_get.return_value = device
-        with patch(
-            "custom_components.roomba_plus.device_trigger.dr.async_get",
-            return_value=dev_reg,
-        ):
-            assert _entry_id_for_device(MagicMock(), "dev1") == "entry_abc"
+    async def test_a_real_device_names_its_entry_without_a_warning(self, hass, caplog):
+        """Home Assistant 2026.10 wrote "is deprecated ... will stop
+        working in Home Assistant 2027.10.0" for every trigger."""
+        from homeassistant.helpers import device_registry as dr
+        from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-    def test_falls_back_to_config_entries_set(self):
-        device = _make_device(primary_config_entry=None, config_entries={"entry_xyz"})
-        dev_reg = MagicMock()
-        dev_reg.async_get.return_value = device
+        entry = MockConfigEntry(domain=DOMAIN)
+        entry.add_to_hass(hass)
+        device = dr.async_get(hass).async_get_or_create(
+            config_entry_id=entry.entry_id, identifiers={(DOMAIN, "blid1")})
+        assert _entry_id_for_device(hass, device.id) == entry.entry_id
+        assert "deprecated" not in caplog.text
+
+    @pytest.mark.parametrize(("attributes", "expected"), [
+        ({"primary_config_entry": "entry_abc", "config_entries": {"entry_abc"}}, "entry_abc"),
+        ({"primary_config_entry": None, "config_entries": {"entry_xyz"}}, "entry_xyz"),
+        ({"primary_config_entry": None, "config_entries": set()}, None),
+        # From 2027.10 on.
+        ({"config_entry_id": "entry_new"}, "entry_new"),
+    ])
+    def test_on_every_home_assistant(self, attributes, expected):
+        device = SimpleNamespace(**attributes)
         with patch(
             "custom_components.roomba_plus.device_trigger.dr.async_get",
-            return_value=dev_reg,
+            return_value=MagicMock(async_get=lambda _id: device),
         ):
-            assert _entry_id_for_device(MagicMock(), "dev1") == "entry_xyz"
+            assert _entry_id_for_device(MagicMock(), "dev1") == expected
 
     def test_returns_none_when_device_missing(self):
         dev_reg = MagicMock()
