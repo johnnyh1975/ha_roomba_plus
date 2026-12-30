@@ -6,8 +6,8 @@ The map of the integration for anyone changing it. First written after a review 
 rewritten for 4.7.0 against the code: every rule below was checked where it is enforced, and the
 known weaknesses against the review of November 2026.
 
-Kept deliberately short. Where a decision has a long history, the code says so at the point where
-it matters; this file is the map, not the territory. It names few numbers, because numbers in prose
+Kept deliberately short: this file is the map, not the territory. The rules of a topic and their
+reasons are in [docs/development](development/README.md). It names few numbers, because numbers in prose
 go stale without anyone noticing. Where one matters, the section says how to measure it.
 
 ---
@@ -225,35 +225,11 @@ robot of a Prime household a schedule belongs to.
 
 ## One shape of a mission
 
-**Applies to the code, all robots.** A mission reaches Roomba+ from the end of a Classic mission, the
-iRobot cloud's history, the Prime history, and the stored file or an import. Each makes a
-`MissionRecord` (`mission_record.py`), and whoever reads a mission reads its attributes. None means
-that nothing is known, never zero.
-
-- **The attributes have one name, the stored file keeps its keys.** `nMssn` is `number`, `pauseM`
-  (Classic) and `paused_min` (Prime) are both `paused_min`. The file, the REST answers and the export
-  still hold the old keys, so an older version can read the file.
-- **A stored value that does not fit is kept, not read.** A key from a later version or a text where a
-  number belongs goes to `unread` and is written back as it came. An entry without an id is left out,
-  with a warning in the log.
-- **The names iRobot's cloud uses are read in one place** for Classic, `mission_from_history()`
-  (`mission_archive.py`). The cloud coordinator offers the result as `cloud_missions`, what the cloud
-  gave, and `missions`, what figures are worked out from: the same, or while the cloud gives none, the
-  stored missions it completed earlier.
-- **The archives hold the same record.** The Classic one (`mission_archive.py`) keeps each cloud
-  mission under the keys its file always had (`from_archive`, `to_archive`), with the cloud's timeline as
-  it came. A new reader takes what it needs from the timeline. The only extracts stored beside it are
-  `rooms_completed` and `room_visits`; missions archived before 4.9.3 have nothing else.
-- **What happened in a mission is read in one place**, `mission_timeline.py`. `MissionRecord.events` is
-  the timeline as `TimelineEvent`s, oldest first; a Prime history and the live report of a Prime robot
-  go through the same `read_timeline()`. roombapy-prime knows the names of the fields, this module what
-  they mean. A `RegionReport` answers what a reader asks of a room: `finished` (learned and measured
-  figures), `cleaned` (the room history), `closed` (is the mission over), `pass_done`, `skipped`.
-  `visits()` says from when to when the robot was in a room, by one rule, `visit_end()`.
-- **A figure over many missions is worked out in one place**, `mission_statistics.py`: rates, totals,
-  speed, dirt, trends, the last error, missions per charge, what is usual. Classic hands it the missions
-  of the cloud's history, Prime those of the mission store. `MissionRecord.finished` says whether the
-  robot finished a mission; a mission that got stuck and went on did.
+**Applies to the code, all robots.** Wherever a mission comes from, it is a `MissionRecord`
+(`mission_record.py`), and whoever reads one reads its attributes. What happened in a mission is read in
+`mission_timeline.py`, a figure over many missions is worked out in `mission_statistics.py`: each in one
+place, for both generations. When a mission starts and ends, how its result is found and what the cloud
+adds is on [its own page](development/missions.md).
 
 ---
 
@@ -362,6 +338,8 @@ because each covers a class of mistake that leaves every test passing.
 | `check_translations.py` | A text missing from one of the eight translations, or a key Home Assistant rejects. |
 | `check_text_code_match.py` | An error or repair text with a placeholder the code does not pass, or a Configure menu path the dialog does not have, in any language. Found on its first run: the unnamed-zones notice named a menu entry that seven translations call something else. |
 | `check_text_use.py` | An error raised without a text of ours, an entity without a name or an icon, a class whose fixed name hides its translation, a menu entry without a label, and a text or icon nothing uses any more. |
+| `check_doc_pointers.py` | A comment that points to a page or heading that does not exist, and a page of `docs/development/` that names a function, module or recording that does not. |
+| `check_long_comments.py` | A new comment of more than three lines or docstring of more than twenty: a long reason goes on a page of `docs/development/`. Modules that still have some keep their count, which may only go down. |
 | `check_doc_names.py`, `check_markdown_links.py` | A name, menu path or link in the docs that the code does not have. |
 | `check_private_data.py` | A real address, MAC, robot id or account in an added line. |
 | `check_coverage_per_module.py` | A module below 95 % line coverage, counted exactly rather than rounded. |

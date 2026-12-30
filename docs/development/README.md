@@ -1,0 +1,51 @@
+[Roomba+](../../README.md) › [Documentation](../README.md) › Development
+
+# How Roomba+ works inside
+
+For anyone changing the code. One page per topic, not per module: a rule often holds in several
+modules, and it is explained once. [Architecture](../ARCHITECTURE.md) is the overview, and the pages
+here go into detail.
+
+| Page | Holds |
+|---|---|
+| [Missions](missions.md) | when a mission starts and ends, how it ended, what is stored, what the cloud adds |
+
+More topics follow, one at a time: rooms, maps, schedules, maintenance, what Classic robots report,
+and what the code does because of Home Assistant. Until a topic has its page, its reasons are in the
+comments of its modules.
+
+What iRobot's cloud and the Prime robots send is described in roombapy-prime, in
+[docs/protocol](https://github.com/johnnyh1975/roombapy-prime/tree/main/docs/protocol). What users
+see is explained in the [user documentation](../README.md).
+
+## What goes where
+
+| A reason that … | goes |
+|---|---|
+| concerns one place in the code | in a comment there, three lines at most |
+| holds in several places, or needs more room | on the page of its topic, as a rule; the code points to it |
+| is about what the cloud or a Prime robot sends | to roombapy-prime, `docs/protocol/` |
+| tells how the code got here: versions, dates, who reported it | in the commit and the release notes |
+| repeats what the code says | nowhere |
+
+The code points to a rule by its page and heading:
+
+```python
+# Why: docs/development/missions.md#a-pause-between-rooms-is-not-the-end
+```
+
+`scripts/check_doc_pointers.py` reports a pointer whose page or heading does not exist. When you
+rename a heading, change its pointers with it.
+
+## How a page is built
+
+1. **Applies to**: which robots, by generation and series.
+2. **How it works**: the course of things today, with a diagram where it branches, and one real case from
+   a recording.
+3. **Before you change something**: a table from the intention to the function, its tests and a recording.
+4. **Rules**: one heading per rule that says the rule, then the reason, what was tried before, what it was
+   seen on, and where the code does it.
+
+**Seen on** names the robot, its firmware where known, and the recording or the issue. A rule nobody
+has seen confirmed says **Assumed**. Check a statement against the code or a recording before you move
+it here: a wrong comment misleads one reader, a wrong page all of them.

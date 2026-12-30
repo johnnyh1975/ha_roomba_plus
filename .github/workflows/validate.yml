@@ -523,6 +523,15 @@ jobs:
       - name: Check no new large function
         run: python3 scripts/check_function_size.py
 
+      # A long reason stands once, on a page of docs/development/, and the
+      # comment points to it; the count of long ones may only go down (#352).
+      - name: Check no new long comment
+        run: python3 scripts/check_long_comments.py
+
+      # Neither side of such a pointer may lead nowhere.
+      - name: Check the code and docs/development/ find each other
+        run: python3 scripts/check_doc_pointers.py
+
       # A test that looks for a line in the source passes with the
       # behaviour broken; the count may only go down (#352).
       - name: Check no new test reads the source
