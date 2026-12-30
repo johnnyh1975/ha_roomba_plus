@@ -1564,7 +1564,7 @@ class TestRouteOptimizeOrder:
 
     def test_nearest_neighbour_from_dock(self):
         from custom_components.roomba_plus.services import _route_optimize_order
-        data = MagicMock()
+        data = runtime_data()
         # Dock at (0,0); Hall nearest, then Kitchen, then Bedroom —
         # input order is dirt-sorted the other way around.
         data.umf_aligner = self._aligner({
@@ -1582,7 +1582,7 @@ class TestRouteOptimizeOrder:
         from custom_components.roomba_plus.services import _route_optimize_order
         region_map = {"7": "Kitchen", "9": "Hall"}
         # No aligner
-        data = MagicMock(); data.umf_aligner = None
+        data = runtime_data(); data.umf_aligner = None
         assert _route_optimize_order(data, ["Kitchen", "Hall"], region_map) == [
             "Kitchen", "Hall"]
         # Aligner present but not aligned
@@ -1597,7 +1597,7 @@ class TestRouteOptimizeOrder:
 
     def test_rooms_without_centroid_appended_in_order(self):
         from custom_components.roomba_plus.services import _route_optimize_order
-        data = MagicMock()
+        data = runtime_data()
         data.umf_aligner = self._aligner({
             "7": (5000.0, 0.0), "9": (1000.0, 0.0),
         })
@@ -2030,7 +2030,7 @@ class TestCleanZoneService:
         backend = MagicMock()
         backend.clean_rooms = AsyncMock()
 
-        runtime = MagicMock()
+        runtime = runtime_data()
         runtime.prime_room_names = zone_names or {}
         # Prime: these tests are about the Prime name sources. Classic
         # resolves names from the cloud zones -- see the class below.
@@ -3417,8 +3417,9 @@ class TestCleanZoneOnClassic:
 
         backend = MagicMock()
         backend.clean_rooms = AsyncMock()
-        runtime = MagicMock()
+        runtime = runtime_data()
         runtime.connection_type = ConnectionType.LOCAL_PUSH
+        runtime.cloud_coordinator = MagicMock()
         runtime.cloud_coordinator.data = {"pmaps": []}
         runtime.cloud_coordinator.zones = zones
         config_entry = entry_mock()

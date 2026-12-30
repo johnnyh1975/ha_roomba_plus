@@ -36,7 +36,7 @@ from custom_components.roomba_plus.robot_profile_store import RobotProfileStore
 from custom_components.roomba_plus.mission_timer_store import MissionTimerStore
 from custom_components.roomba_plus.maintenance_store import MaintenanceStore
 import time
-from tests.runtime_data import runtime_data
+from tests.runtime_data import let_robot_report, runtime_data
 
 
 _selector = types.ModuleType("homeassistant.helpers.selector")
@@ -961,7 +961,7 @@ class TestPresenceWindowsALG1:
 
         entry = make_entry()
         entry.options = {CONF_PRESENCE_ENTITIES: person_ids}
-        entry.runtime_data = MagicMock()
+        entry.runtime_data = runtime_data()
 
         hass = MagicMock()
         hass.states.get = lambda eid: (
@@ -1070,9 +1070,9 @@ class TestGateBlocked:
         from custom_components.roomba_plus.dirt_threshold_manager import DirtThresholdManager
         entry = make_entry()
         entry.options = {"demand_cleaning_enabled": True, **options}
-        data = MagicMock()
+        data = runtime_data()
         reported = {"cleanMissionStatus": {"cycle": "none"}, **(state_overrides or {})}
-        data.roomba_reported_state.return_value = reported
+        let_robot_report(data, reported)
         data.presence_manager = None
         data.blocking_manager = None
         entry.runtime_data = data

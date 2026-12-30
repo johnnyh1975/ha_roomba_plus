@@ -34,7 +34,7 @@ import datetime as dt
 from types import SimpleNamespace
 from tests.clients import classic_client
 from tests.mission_records import archive_of, cloud_mission, cloud_missions, record_of, records_of
-from tests.runtime_data import runtime_data
+from tests.runtime_data import runtime_data, set_cloud
 
 
 def _cloud_rec(
@@ -108,9 +108,8 @@ def _make_runtime_data(
     map_capability=None,
     geometry_store=None,
 ):
-    data = MagicMock()
+    data = runtime_data()
     data.umf_aligner    = aligner
-    data.has_cloud      = has_cloud
     data.mission_store  = mission_store
     data.grid_store     = grid_store
     data.geometry_store = geometry_store
@@ -192,7 +191,7 @@ def _make_hass_with_entry(
         del entry.runtime_data
     else:
         ms = _make_mission_store(records or [])
-        data = MagicMock()
+        data = runtime_data()
         data.mission_store = ms
         entry.runtime_data = data
 
@@ -489,8 +488,8 @@ class TestRecordsUnionWithLocal:
         cc.missions = cc.cloud_missions = cloud_missions(list(cloud_raw_records))
         cc.last_update_success = True
 
-        data = MagicMock()
-        data.has_cloud = True
+        data = runtime_data()
+        set_cloud(data, True)
         data.cloud_coordinator = cc
         data.mission_store = ms
         data.umf_aligner = None
@@ -1756,19 +1755,21 @@ class TestCloudMissionForExplain:
 class TestResolveCloudExplainRecord:
     def test_returns_none_when_no_cloud_coordinator(self):
         from custom_components.roomba_plus.api_views import _cloud_mission
-        data = MagicMock()
+        data = runtime_data()
         data.cloud_coordinator = None
         assert _cloud_mission(data, "c_1700000000") is None
 
     def test_returns_none_for_non_c_prefixed_id(self):
         from custom_components.roomba_plus.api_views import _cloud_mission
-        data = MagicMock()
+        data = runtime_data()
+        data.cloud_coordinator = MagicMock()
         data.cloud_coordinator.missions = data.cloud_coordinator.cloud_missions = cloud_missions([])
         assert _cloud_mission(data, "m_1700000000") is None
 
     def test_returns_none_for_malformed_timestamp(self):
         from custom_components.roomba_plus.api_views import _cloud_mission
-        data = MagicMock()
+        data = runtime_data()
+        data.cloud_coordinator = MagicMock()
         data.cloud_coordinator.missions = data.cloud_coordinator.cloud_missions = cloud_missions([])
         assert _cloud_mission(data, "c_not_a_number") is None
 
@@ -1779,25 +1780,28 @@ class TestResolveCloudMissionMapRecord:
 
     def test_returns_none_when_no_cloud_coordinator(self):
         from custom_components.roomba_plus.api_views import _cloud_mission
-        data = MagicMock()
+        data = runtime_data()
         data.cloud_coordinator = None
         assert _cloud_mission(data, "c_1700000000") is None
 
     def test_returns_none_for_non_c_prefixed_id(self):
         from custom_components.roomba_plus.api_views import _cloud_mission
-        data = MagicMock()
+        data = runtime_data()
+        data.cloud_coordinator = MagicMock()
         data.cloud_coordinator.missions = data.cloud_coordinator.cloud_missions = cloud_missions([])
         assert _cloud_mission(data, "m_1700000000") is None
 
     def test_returns_none_for_malformed_timestamp(self):
         from custom_components.roomba_plus.api_views import _cloud_mission
-        data = MagicMock()
+        data = runtime_data()
+        data.cloud_coordinator = MagicMock()
         data.cloud_coordinator.missions = data.cloud_coordinator.cloud_missions = cloud_missions([])
         assert _cloud_mission(data, "c_not_a_number") is None
 
     def test_returns_none_when_no_raw_record_matches(self):
         from custom_components.roomba_plus.api_views import _cloud_mission
-        data = MagicMock()
+        data = runtime_data()
+        data.cloud_coordinator = MagicMock()
         data.cloud_coordinator.missions = data.cloud_coordinator.cloud_missions = cloud_missions([
             {"startTime": 1699999999, "timestamp": 1700003600, "nMssn": 88},
         ])
@@ -1805,7 +1809,8 @@ class TestResolveCloudMissionMapRecord:
 
     def test_resolves_matching_record_via_starttime(self):
         from custom_components.roomba_plus.api_views import _cloud_mission
-        data = MagicMock()
+        data = runtime_data()
+        data.cloud_coordinator = MagicMock()
         data.cloud_coordinator.missions = data.cloud_coordinator.cloud_missions = cloud_missions([
             {"startTime": 1700000000, "timestamp": 1700003600, "nMssn": 90,
              "pmaps_info": [{"pmap_id": "P1", "pmapv_id": "V7"}]},
@@ -1819,7 +1824,8 @@ class TestResolveCloudMissionMapRecord:
         _cloud_record_to_unified() uses when minting the id in the
         first place (id = f"c_{start_ts}" if start_ts else f"c_{end_ts}")."""
         from custom_components.roomba_plus.api_views import _cloud_mission
-        data = MagicMock()
+        data = runtime_data()
+        data.cloud_coordinator = MagicMock()
         data.cloud_coordinator.missions = data.cloud_coordinator.cloud_missions = cloud_missions([
             {"timestamp": 1700003600, "nMssn": 91,
              "pmaps_info": [{"pmap_id": "P2", "pmapv_id": "V8"}]},
@@ -1833,7 +1839,8 @@ class TestResolveCloudMissionMapRecord:
         case happens downstream inside async_fetch_mission_map(), same
         as any local record in that state."""
         from custom_components.roomba_plus.api_views import _cloud_mission
-        data = MagicMock()
+        data = runtime_data()
+        data.cloud_coordinator = MagicMock()
         data.cloud_coordinator.missions = data.cloud_coordinator.cloud_missions = cloud_missions([
             {"startTime": 1700000000, "nMssn": 90},
         ])
@@ -2336,7 +2343,7 @@ class TestHouseholdSummaryView:
         entry.title = name
         entry.options = {}
 
-        data = MagicMock()
+        data = runtime_data()
         data.mission_store = _make_mission_store(records or [])
         data.floor_label = floor_label
         data.battery_retention_value = battery_retention

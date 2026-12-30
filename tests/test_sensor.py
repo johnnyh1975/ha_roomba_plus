@@ -10,6 +10,7 @@ from __future__ import annotations
 
 
 
+from tests.runtime_data import runtime_data as make_runtime_data
 from tests.config_entries import make_entry
 import datetime
 import pytest
@@ -236,8 +237,8 @@ def _make_coordinator(records=None, data=None):
 
 def _make_entry(mission_store=None, cloud_coordinator=None, umf_aligner=None):
     entry = make_entry()
-    rd = MagicMock()
-    rd.has_cloud = cloud_coordinator is not None
+    rd = runtime_data()
+    set_cloud(rd, cloud_coordinator is not None)
     rd.cloud_coordinator = cloud_coordinator
     rd.umf_aligner = umf_aligner
     rd.mission_store = mission_store
@@ -1581,8 +1582,8 @@ def _make_config_entry(has_cloud: bool = False, favorites=None, pmaps=None):
         "mission_history": {},
     }
     cc.active_pmap_id = (pmaps[0].get("active_pmapv_details", {}).get("active_pmapv", {}).get("pmap_id") if pmaps else None)
-    runtime = MagicMock()
-    runtime.has_cloud = has_cloud
+    runtime = runtime_data()
+    set_cloud(runtime, has_cloud)
     runtime.cloud_coordinator = cc if has_cloud else None
     entry.runtime_data = runtime
     return entry
@@ -1665,10 +1666,10 @@ class TestSensorSetupEntryCloud:
         roomba = classic_client()
         roomba.master_state = {"state": {"reported": {}}}
         cc = _make_history_coordinator(_make_history(sqft=500, hr=10, mn=0, n_mssn=50))
-        runtime = MagicMock()
+        runtime = runtime_data()
         runtime.roomba = roomba
         runtime.blid = "test_blid"
-        runtime.has_cloud = has_cloud
+        set_cloud(runtime, has_cloud)
         runtime.cloud_coordinator = cc if has_cloud else None
         entry.runtime_data = runtime
         return entry
@@ -1718,6 +1719,27 @@ class TestSensorSetupEntryCloud:
         cloud_sensors = [e for e in created if isinstance(e, CloudHistorySensor)]
         keys = {e.entity_description.key for e in cloud_sensors}
         assert keys == {"recent_area_30d", "recent_time_30d", "lifetime_missions"}
+
+
+    @pytest.mark.parametrize(("has", "sensors"), [
+        ({}, set()),
+        ({"presence_manager": MagicMock()}, {"RoombaOptimalCleanWindow"}),
+        ({"umf_aligner": MagicMock()},
+         {"RoombaRoomAreasSensor", "RoombaRoomAccessibilityScoresSensor", "RoombaRelocalisationRateSensor"}),
+    ])
+    async def test_sensors_that_need_a_part_exist_only_with_it(self, has, sensors):
+        from custom_components.roomba_plus import sensor as sensor_mod
+
+        entry = self._make_entry(has_cloud=False)
+        for part, value in has.items():
+            setattr(entry.runtime_data, part, value)
+        created = []
+        with patch.object(sensor_mod, "roomba_reported_state", return_value={}):
+            await sensor_mod.async_setup_entry(MagicMock(), entry, lambda new, **_: created.extend(new))
+        assert {type(e).__name__ for e in created} & {
+            "RoombaOptimalCleanWindow", "RoombaRoomAreasSensor",
+            "RoombaRoomAccessibilityScoresSensor", "RoombaRelocalisationRateSensor",
+        } == sensors
 
 
 class TestCareSensorIsOptIn:
@@ -1781,7 +1803,7 @@ def _make_reloc_sensor(rps=None):
     roomba = classic_client()
     roomba.master_state = {"state": {"reported": {}}}
     entry = make_entry()
-    rd = MagicMock()
+    rd = runtime_data()
     rd.robot_profile_store = rps
     entry.runtime_data = rd
     sensor = RoombaRelocalisationRateSensor.__new__(RoombaRelocalisationRateSensor)
@@ -1919,8 +1941,9 @@ class TestConsumablePartsAppearWhenDiscovered:
         added: list = []
         listeners: list = []
 
-        data = MagicMock()
+        data = runtime_data()
         data.blid = "BLID"
+        data.prime_parts_coordinator = MagicMock()
         data.prime_parts_coordinator.data = initial
         data.prime_parts_coordinator.async_add_listener = (
             lambda cb: listeners.append(cb) or (lambda: None)
@@ -1978,7 +2001,7 @@ class TestConsumablePartsAppearWhenDiscovered:
 
         from custom_components.roomba_plus.sensor import _add_discovered_parts
 
-        data = MagicMock()
+        data = runtime_data()
         data.prime_parts_coordinator = None
 
         _add_discovered_parts(MagicMock(), data, MagicMock(), lambda gen: list(gen))
@@ -2828,7 +2851,7 @@ def test_a_prime_robot_with_a_mission_store_gets_the_analytics():
     """4.8-7: the Classic cloud analytics and the stuck count on Prime."""
     from custom_components.roomba_plus.sensor import _add_prime_mission_sensors
 
-    data = MagicMock()
+    data = make_runtime_data(robot_profile_store=MagicMock())
     data.blid = "B"
     from custom_components.roomba_plus.mission_store import MissionStore
 

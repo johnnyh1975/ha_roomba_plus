@@ -34,7 +34,7 @@ from types import SimpleNamespace
 from custom_components.roomba_plus import vacuum as vac
 from custom_components.roomba_plus.const import POSE_POINT_CM_TO_MM
 from homeassistant.components.vacuum import VacuumActivity
-from tests.runtime_data import let_robot_report, prime_data, runtime_data
+from tests.runtime_data import let_robot_report, prime_data, runtime_data, set_cloud
 
 
 _ROOT = Path(__file__).parent.parent / "custom_components" / "roomba_plus"
@@ -61,7 +61,7 @@ def _make_runtime_data(
     map_capability=None,
     geometry_store=None,
 ):
-    data = MagicMock()
+    data = runtime_data()
     data.umf_aligner    = aligner
     data.has_cloud      = has_cloud
     data.mission_store  = mission_store
@@ -98,13 +98,13 @@ def _make_smart_data(regions=None, has_data=True):
         {"id": "19", "name": "Living Room"},
         {"id": "21", "name": "Kitchen"},
     ]
-    data = MagicMock()
+    data = runtime_data()
     # The room-cleaning backend reaches the client through here, and it
     # is awaited since roombapy 2.x.
     data.roomba = classic_client()
     data.map_capability = MapCapability.SMART
     data.cloud_coordinator = coord
-    data.has_cloud = has_data
+    set_cloud(data, has_data)
     return data
 
 
@@ -160,10 +160,10 @@ def _make_vacuum_entity_v270_ia74_zone(coordinator=None, vacuum_state=None):
     roomba.master_state = {"state": {"reported": vacuum_state or {}}}
 
     entry = make_entry()
-    data = MagicMock()
+    data = runtime_data()
     # The room-cleaning backend awaits this since roombapy 2.x.
     data.roomba = roomba
-    data.has_cloud = True
+    set_cloud(data, True)
     # SMART is now required for segment cleaning, where the old code
     # checked only has_cloud. Not a new restriction in practice: HA only
     # ever offers Clean Area when a backend exists, and a backend
@@ -2678,7 +2678,8 @@ class TestStaleRoomsDoNotSurviveIntoANewMission:
             "phase": phase, "cycle": "none" if phase == "charge" else "clean",
         }})
         data = v._config_entry.runtime_data
-        data.has_cloud, data.umf_aligner = False, None
+        data.cloud_coordinator = data.umf_aligner = None
+        data.mission_store = MagicMock()
         v._last_resolved_rooms, v._last_resolved_coverage = ["Guest Bathroom"], None
 
         assert v.extra_state_attributes.get("last_cleaned_rooms") == shown
@@ -3810,6 +3811,7 @@ class TestSkipTheCurrentRoom:
         v._connection_type = ConnectionType.CLOUD_ONLY
         v._prime_robot = prime_client()
         v._prime_robot.send_simple_command = AsyncMock(return_value=True)
+        data.prime_status_coordinator = MagicMock()
         data.prime_status_coordinator.data = {"ro-currentstate": {
             "cleanMissionStatus": {"cycle": "clean", "phase": "run"}}}
 

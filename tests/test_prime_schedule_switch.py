@@ -839,6 +839,20 @@ class TestVanishedSchedulesLoseTheirSwitch:
 
         registry.async_remove.assert_not_called()
 
+    async def test_an_entity_of_another_kind_is_left_alone(self):
+        from types import SimpleNamespace
+
+        entry, _coordinator, _listeners = self._setup([])
+        registry = self._registry()
+        registry._entries = [SimpleNamespace(
+            domain="button", unique_id=f"{entry.runtime_data.blid}_schedule_run", entity_id="button.run",
+        )]
+
+        _, patcher = await self._run(entry, registry)
+        self.addfinalizer(patcher)
+
+        registry.async_remove.assert_not_called()
+
     @pytest.mark.asyncio
     async def test_nothing_is_removed_after_a_failed_refresh(self):
         """The worst thing this file could do. A failed refresh leaves

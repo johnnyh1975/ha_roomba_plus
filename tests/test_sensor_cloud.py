@@ -19,7 +19,7 @@
 # ============================================================================
 
 
-from tests.runtime_data import set_cloud
+from tests.runtime_data import runtime_data, set_cloud
 from tests.config_entries import make_entry
 from unittest.mock import MagicMock
 from tests.clients import classic_client
@@ -59,8 +59,8 @@ def _make_config_entry(has_cloud: bool = False, favorites=None, pmaps=None):
         "mission_history": {},
     }
     cc.active_pmap_id = (pmaps[0].get("active_pmapv_details", {}).get("active_pmapv", {}).get("pmap_id") if pmaps else None)
-    runtime = MagicMock()
-    runtime.has_cloud = has_cloud
+    runtime = runtime_data()
+    set_cloud(runtime, has_cloud)
     runtime.cloud_coordinator = cc if has_cloud else None
     entry.runtime_data = runtime
     return entry
@@ -423,8 +423,8 @@ def _rec(done="done", done_raw="done", pause_id=0, chrgs=0, evacs=0,
 
 def _make_entry(mission_store=None, cloud_coordinator=None, umf_aligner=None):
     entry = make_entry()
-    rd = MagicMock()
-    rd.has_cloud = cloud_coordinator is not None
+    rd = runtime_data()
+    set_cloud(rd, cloud_coordinator is not None)
     rd.cloud_coordinator = cloud_coordinator
     rd.umf_aligner = umf_aligner
     rd.mission_store = mission_store

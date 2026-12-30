@@ -1,6 +1,7 @@
 """v3.3.0 MISSION-MAP — fetch layer (verify gate, cache, error classes)."""
 from __future__ import annotations
 
+from tests.runtime_data import runtime_data
 import pytest
 from unittest.mock import AsyncMock, MagicMock
 
@@ -33,9 +34,10 @@ def _umf(nmssn=90, coverage=None, mission_id="01HB24", escape_events_layer=None)
 
 
 def _data(umf):
-    data = MagicMock()
+    data = runtime_data()
     data.blid = "BLID1"
     data.mission_map_cache = {}
+    data.cloud_coordinator = MagicMock()
     data.cloud_coordinator.api.get_pmap_umf = AsyncMock(return_value=umf)
     return data
 

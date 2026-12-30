@@ -470,7 +470,7 @@ def _make_runtime_data(
     map_capability=None,
     geometry_store=None,
 ):
-    data = MagicMock()
+    data = runtime_data()
     data.umf_aligner    = aligner
     data.has_cloud      = has_cloud
     data.mission_store  = mission_store
@@ -554,7 +554,7 @@ def _make_hass_with_entry(
         del entry.runtime_data
     else:
         ms = _make_mission_store(records or [])
-        data = MagicMock()
+        data = runtime_data()
         data.mission_store = ms
         entry.runtime_data = data
 

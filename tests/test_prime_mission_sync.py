@@ -510,7 +510,7 @@ class TestMissionSensorsExistForPrime:
 
         from custom_components.roomba_plus.sensor import _add_prime_mission_sensors
 
-        data = MagicMock(
+        data = runtime_data(
             mission_store=None, maintenance_store=None, mission_timer_store=None,
             prime_status_coordinator=None,
         )
@@ -530,7 +530,7 @@ class TestMissionSensorsExistForPrime:
             _add_prime_mission_sensors,
         )
 
-        data = MagicMock(
+        data = runtime_data(
             mission_store=None,
             maintenance_store=MagicMock(),
             mission_timer_store=None,
@@ -552,7 +552,7 @@ class TestMissionSensorsExistForPrime:
 
         from custom_components.roomba_plus.sensor import _add_prime_mission_sensors
 
-        data = MagicMock(
+        data = runtime_data(
             mission_store=None,
             maintenance_store=None,
             mission_timer_store=MagicMock(),

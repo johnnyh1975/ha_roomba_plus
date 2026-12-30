@@ -318,15 +318,14 @@ class TestPushFreshnessInDiagnostics:
     happening" from "quiet because the stream died"."""
 
     def _freshness(self, ts):
-        from unittest.mock import MagicMock
 
         from custom_components.roomba_plus.diagnostics import _push_freshness
 
-        data = MagicMock()
+        data = runtime_data()
         data.last_mqtt_message_ts = ts
         # Derived on RoombaData: a MagicMock would answer with a
         # MagicMock, not a number.
-        data.silence_reference_ts = ts
+        data.last_mqtt_message_ts = ts
         return _push_freshness(data)
 
     def test_never_having_received_anything_is_reported_without_a_verdict(self):
@@ -352,14 +351,13 @@ class TestPushFreshnessInDiagnostics:
     def test_each_stream_has_its_own_age(self):
         """B16 (4.6.0): a quiet stream shows beside a live one."""
         import time
-        from unittest.mock import MagicMock
 
         from custom_components.roomba_plus.diagnostics import _push_freshness
 
         now = time.time()
-        data = MagicMock()
+        data = runtime_data()
         data.last_mqtt_message_ts = now - 5
-        data.silence_reference_ts = now - 5
+        data.last_mqtt_message_ts = now - 5
         data.prime_stream_seen = {"shadows": now - 5, "timeline": now - 7200, "x": "junk"}
         ages = _push_freshness(data)["streams_seconds_ago"]
         assert set(ages) == {"shadows", "timeline"}
@@ -408,7 +406,6 @@ class TestPrimeConnectionDiagnostics:
 
     def _data_with_token(self, expires=None):
         import time
-        from unittest.mock import MagicMock
 
         from roombapy_prime.auth import ConnectionToken
 
@@ -418,7 +415,8 @@ class TestPrimeConnectionDiagnostics:
         }
         if expires is not None:
             payload["expires"] = int(time.time()) + expires
-        data = MagicMock()
+        data = runtime_data()
+        data.prime_robot = prime_client()
         data.prime_robot._mqtt._token = ConnectionToken.from_json(payload)
         return data
 
@@ -461,11 +459,10 @@ class TestPrimeConnectionDiagnostics:
     def test_no_robot_at_all_does_not_raise(self):
         """Classic entries, and Prime entries where setup failed part
         way. A diagnostics download must not itself fail."""
-        from unittest.mock import MagicMock
 
         from custom_components.roomba_plus.diagnostics import _prime_token_expiry
 
-        data = MagicMock()
+        data = runtime_data()
         data.prime_robot = None
         data.prime_rest = data.prime_robot
 
@@ -474,7 +471,7 @@ class TestPrimeConnectionDiagnostics:
     def _data_with_connection(self, connected=None, has_data=True):
         from unittest.mock import MagicMock
 
-        data = MagicMock()
+        data = runtime_data()
         if not has_data:
             data.prime_status_coordinator = None
         else:
@@ -612,7 +609,7 @@ class TestShadowDump:
 
         from custom_components.roomba_plus.diagnostics import _prime_shadow_dump
 
-        data = MagicMock()
+        data = runtime_data()
         data.prime_status_coordinator = MagicMock(data=shadows)
         return _prime_shadow_dump(data)
 
@@ -672,11 +669,10 @@ class TestShadowDump:
     def test_no_coordinator_says_so_rather_than_raising(self):
         """Diagnostics are read when something is already wrong; failing
         to produce them is the worst possible moment to fail."""
-        from unittest.mock import MagicMock
 
         from custom_components.roomba_plus.diagnostics import _prime_shadow_dump
 
-        data = MagicMock()
+        data = runtime_data()
         data.prime_status_coordinator = None
 
         result = _prime_shadow_dump(data)
@@ -713,7 +709,7 @@ class TestCredentialsNeverReachTheDump:
 
         from custom_components.roomba_plus.diagnostics import _prime_shadow_dump
 
-        data = MagicMock(blid=blid)
+        data = runtime_data(blid=blid)
         data.prime_status_coordinator = MagicMock(data=shadows)
         return _prime_shadow_dump(data)
 
@@ -1985,7 +1981,8 @@ class TestLastMissionRoomEvents:
     """
 
     def _data(self, record):
-        data = MagicMock()
+        data = runtime_data()
+        data.mission_store = MagicMock()
         data.mission_store.latest.return_value = record
         return data
 
@@ -2546,7 +2543,7 @@ class TestTheMapsDoorsInTheDiagnostics:
         walls = _rooms_map_walls(aligner, {"door_width_cm": 100})
         assert walls["doors"] == 1 and walls["door_width_mm"] == 1000.0
         assert _rooms_map_walls(MagicMock(room_polygons_umf={}), None) is None
-        data = MagicMock(umf_aligner=aligner, cloud_coordinator=cc)
+        data = runtime_data(umf_aligner=aligner, cloud_coordinator=cc)
         chain = _position_chain(data, {})
         assert chain["map_doors"] == 1 and chain["rooms_map_walls"]["walls"] > 0
 

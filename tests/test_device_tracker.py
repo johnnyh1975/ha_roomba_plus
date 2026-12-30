@@ -529,7 +529,8 @@ class TestAZoneCleanIsNamedToo:
         report = MagicMock()
         report.event = [event]
 
-        data = MagicMock()
+        data = runtime_data()
+        data.prime_coordinator = MagicMock()
         data.prime_coordinator.data = report
         return tracker._resolve_prime_room(data)
 

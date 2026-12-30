@@ -170,8 +170,8 @@ def _make_config_entry(has_cloud: bool = False, favorites=None, pmaps=None):
         "mission_history": {},
     }
     cc.active_pmap_id = (pmaps[0].get("active_pmapv_details", {}).get("active_pmapv", {}).get("pmap_id") if pmaps else None)
-    runtime = MagicMock()
-    runtime.has_cloud = has_cloud
+    runtime = runtime_data()
+    set_cloud(runtime, has_cloud)
     runtime.cloud_coordinator = cc if has_cloud else None
     entry.runtime_data = runtime
     return entry

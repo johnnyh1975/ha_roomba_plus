@@ -8,6 +8,7 @@ test files; see git history for provenance.
 from __future__ import annotations
 
 
+from tests.runtime_data import runtime_data as make_runtime_data
 from tests.clients import classic_client
 from tests.config_entries import make_entry
 from dataclasses import replace
@@ -289,7 +290,7 @@ def _make_callback_env():
     mission_store.update_terminal_fields = MagicMock(return_value=False)
     mission_store.records = records_of([])
 
-    runtime_data = MagicMock()
+    runtime_data = make_runtime_data()
     runtime_data.mission_store = mission_store
     runtime_data.maintenance_store = None
     runtime_data.demand_triggered_ts = None
@@ -1723,6 +1724,7 @@ class TestCloudRoomFallback:
         mts.total_estimated_sec = 999.0
         entry.runtime_data.mission_timer_store = mts
 
+        entry.runtime_data.roomba = classic_client()
         entry.runtime_data.roomba.master_state = {
             "state": {
                 "reported": {
@@ -2593,6 +2595,7 @@ def _set_master_state(entry, **top_level_keys) -> None:
     """Configure entry.runtime_data.roomba.master_state with real dict
     values for the given top-level keys (e.g. bbrun=..., lastCommand=...),
     as if a PRIOR message had already populated the merged robot state."""
+    entry.runtime_data.roomba = classic_client()
     entry.runtime_data.roomba.master_state = {
         "state": {"reported": dict(top_level_keys)}
     }
@@ -3635,7 +3638,7 @@ def _gs_coverage_env(*, aligned=True, watermark=0):
 
     ms = MagicMock()
 
-    data = MagicMock()
+    data = runtime_data()
     data.grid_store = gs
     data.umf_aligner = aligner
     data.mission_store = ms
@@ -5012,6 +5015,7 @@ def _record(reported=None, *, mission=None, error_override=None, **runtime):
         _h, entry, _rec, store = _make_callback_env()
         hass = _make_hass(loop)
         # The fallback for keys the message lacks: an empty cached state.
+        entry.runtime_data.roomba = classic_client()
         entry.runtime_data.roomba.master_state = {"state": {"reported": {}}}
         for k, v in runtime.items():
             setattr(entry.runtime_data, k, v)
@@ -5476,6 +5480,7 @@ class TestRepairChecksAfterRecording:
             _h, entry, _rec, _store = _make_callback_env()
             hass = _make_hass(loop)
             hass.is_running = True
+            entry.runtime_data.roomba = classic_client()
             entry.runtime_data.roomba.master_state = {"state": {"reported": {}}}
             scheduled = []
             entry.async_create_task = lambda _h, coro, **k: scheduled.append(coro)
@@ -5504,6 +5509,16 @@ class TestProfileStoreLearning:
         await cb._async_update_robot_profile_store(hass, entry, ms, rps)
         rps.update_coverage_baseline.assert_called_once_with(0.8)
         rps.update_lifetime_sqft_tracking.assert_called_once_with(4000.0)
+
+    async def test_a_broken_coverage_grid_does_not_keep_the_rest_from_being_saved(self, hass):
+        profile = MagicMock(async_save=AsyncMock())
+        entry = make_entry()
+        entry.runtime_data.grid_store = MagicMock(edge_coverage_ratio=MagicMock(side_effect=ValueError))
+        missions = MagicMock()
+        missions.query.return_value = []
+        await cb._async_update_robot_profile_store(hass, entry, missions, profile)
+        profile.update_coverage_baseline.assert_not_called()
+        profile.async_save.assert_awaited_once()
 
 
 class TestSmallHelpers:

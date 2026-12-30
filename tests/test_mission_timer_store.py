@@ -9,6 +9,7 @@ from __future__ import annotations
 
 
 
+from tests.runtime_data import let_robot_report, runtime_data
 from tests.config_entries import make_entry
 from tests.clients import classic_client
 from tests.entities import built
@@ -95,11 +96,11 @@ def _make_data(
     mts: MissionTimerStore | None,
     phase: str = "hmUsrDock",
 ) -> MagicMock:
-    data = MagicMock()
+    data = runtime_data()
     data.mission_timer_store = mts
-    data.roomba_reported_state.return_value = {
+    let_robot_report(data, {
         "cleanMissionStatus": {"phase": phase}
-    }
+    })
     return data
 
 
@@ -424,8 +425,8 @@ class TestAttributesUseElapsedSec:
         mts.effective_elapsed_min = None  # force _elapsed_sec() fallback path
 
         state = {"cleanMissionStatus": {"phase": "run"}}
-        data = MagicMock()
-        data.roomba_reported_state.return_value = state
+        data = runtime_data()
+        let_robot_report(data, state)
         data.mission_timer_store = mts
         data.robot_profile_store = None
         sensor._config_entry.runtime_data = data
@@ -458,8 +459,8 @@ class TestAttributesUseElapsedSec:
         mts.recharge_min = 2.5
 
         state = {"cleanMissionStatus": {"phase": "run"}}
-        data = MagicMock()
-        data.roomba_reported_state.return_value = state
+        data = runtime_data()
+        let_robot_report(data, state)
         data.mission_timer_store = mts
         data.robot_profile_store = None  # v2.9.0 — no Auto-mode-fallback path exercised here
         sensor._config_entry.runtime_data = data
@@ -490,8 +491,8 @@ class TestAttributesUseElapsedSec:
         mts.recharge_min = 2.5
 
         state = {"cleanMissionStatus": {"phase": "run"}}
-        data = MagicMock()
-        data.roomba_reported_state.return_value = state
+        data = runtime_data()
+        let_robot_report(data, state)
         data.mission_timer_store = mts
         data.robot_profile_store = None  # v2.9.0 — no Auto-mode-fallback path exercised here
         sensor._config_entry.runtime_data = data
@@ -530,8 +531,8 @@ class TestAttributesUseElapsedSec:
         mts.expected_room_sec = 0.0
 
         state = {"cleanMissionStatus": {"phase": "run"}}
-        data = MagicMock()
-        data.roomba_reported_state.return_value = state
+        data = runtime_data()
+        let_robot_report(data, state)
         data.mission_timer_store = mts
         data.robot_profile_store = None  # v2.9.0 — no Auto-mode-fallback path exercised here
         sensor._config_entry.runtime_data = data
@@ -562,9 +563,10 @@ class TestAttributesUseElapsedSec:
         mts.mission_id = "m1"
         mts.effective_elapsed_min = 10.0  # 600s effective elapsed
 
-        data = MagicMock()
-        data.roomba_reported_state.return_value = {"cleanMissionStatus": {"phase": "run"}}
+        data = runtime_data()
+        let_robot_report(data, {"cleanMissionStatus": {"phase": "run"}})
         data.mission_timer_store = mts
+        data.robot_profile_store = MagicMock()
         data.robot_profile_store.mission_duration_mean = 20.0  # 20-min typical mission
         # The code reads the derived property; a MagicMock would return
         # a MagicMock for it, not a number.
@@ -594,8 +596,8 @@ class TestAttributesUseElapsedSec:
         mts.mission_id = "m1"
         mts.effective_elapsed_min = 5.0
 
-        data = MagicMock()
-        data.roomba_reported_state.return_value = {"cleanMissionStatus": {"phase": "run"}}
+        data = runtime_data()
+        let_robot_report(data, {"cleanMissionStatus": {"phase": "run"}})
         data.mission_timer_store = mts
         data.robot_profile_store = None
         sensor._config_entry.runtime_data = data
@@ -623,9 +625,10 @@ class TestAttributesUseElapsedSec:
         mts.current_room = "Cabina Armadio"
         mts.next_room = "Camera da letto"
 
-        data = MagicMock()
-        data.roomba_reported_state.return_value = {"cleanMissionStatus": {"phase": "run"}}
+        data = runtime_data()
+        let_robot_report(data, {"cleanMissionStatus": {"phase": "run"}})
         data.mission_timer_store = mts
+        data.robot_profile_store = MagicMock()
         data.robot_profile_store.mission_duration_mean = 20.0  # 1200s typical
         # The code reads the derived property; a MagicMock would return
         # a MagicMock for it, not a number.
@@ -668,8 +671,8 @@ class TestCurrentRoomPrefersEstimate:
         mts.effective_elapsed_min = None
 
         state = {"cleanMissionStatus": {"phase": "run"}}
-        data = MagicMock()
-        data.roomba_reported_state.return_value = state
+        data = runtime_data()
+        let_robot_report(data, state)
         data.mission_timer_store = mts
         data.robot_profile_store = None  # v2.9.0 — no Auto-mode-fallback path exercised here
         sensor._config_entry.runtime_data = data
@@ -798,7 +801,8 @@ class TestGetPlannedRoomOrderFallback:
 
     def _make_data(self, last_cmd_regions, cc_regions, mts_rooms):
         from unittest.mock import MagicMock
-        data = MagicMock()
+        data = runtime_data()
+        data.roomba = classic_client()
         data.roomba.master_state = {
             "state": {"reported": {"lastCommand": {"regions": last_cmd_regions}}}
         }
@@ -826,7 +830,8 @@ class TestGetPlannedRoomOrderFallback:
         from custom_components.roomba_plus.sensor import _get_planned_room_order
         from unittest.mock import MagicMock
 
-        data = MagicMock()
+        data = runtime_data()
+        data.roomba = classic_client()
         data.roomba.master_state = {
             "state": {"reported": {"lastCommand": {
                 "regions": [{"rid": "1"}, {"rid": "4"}]
@@ -848,7 +853,8 @@ class TestGetPlannedRoomOrderFallback:
         from custom_components.roomba_plus.sensor import _get_planned_room_order
         from unittest.mock import MagicMock
 
-        data = MagicMock()
+        data = runtime_data()
+        data.roomba = classic_client()
         data.roomba.master_state = {
             "state": {"reported": {"lastCommand": {
                 "regions": [{"rid": "3"}, {"rid": "7"}]
@@ -881,7 +887,8 @@ class TestGetPlannedRoomOrderFallback:
         from custom_components.roomba_plus.sensor import _get_planned_room_order
         from unittest.mock import MagicMock
 
-        data = MagicMock()
+        data = runtime_data()
+        data.roomba = classic_client()
         data.roomba.master_state = {
             "state": {"reported": {"lastCommand": {
                 "regions": [{"rid": "21"}, {"rid": "25"}]
@@ -910,7 +917,8 @@ class TestGetPlannedRoomOrderFallback:
         from custom_components.roomba_plus.sensor import _get_planned_room_order
         from unittest.mock import MagicMock
 
-        data = MagicMock()
+        data = runtime_data()
+        data.roomba = classic_client()
         data.roomba.master_state = {
             "state": {"reported": {"lastCommand": {
                 "regions": [{"rid": "21"}, {"rid": "25"}]
@@ -3255,10 +3263,10 @@ class TestMissionPhaseSourcePrime:
         explicitly None, as it is on a Classic entry."""
         from custom_components.roomba_plus.sensor_rooms import _mission_phase
 
-        data = MagicMock()
-        data.roomba_reported_state.return_value = {
+        data = runtime_data()
+        let_robot_report(data, {
             "cleanMissionStatus": {"phase": "run"}
-        }
+        })
         data.prime_status_coordinator = None
 
         assert _mission_phase(data) == "run"
@@ -3268,8 +3276,8 @@ class TestMissionPhaseSourcePrime:
         which would invent `.phase` on demand and prove nothing."""
         from custom_components.roomba_plus.sensor_rooms import _mission_phase
 
-        data = MagicMock()
-        data.roomba_reported_state.return_value = {}
+        data = runtime_data()
+        let_robot_report(data, {})
         coordinator = MagicMock()
         coordinator.data = {"ro-currentstate": {"cleanMissionStatus": {"phase": "run"}}}
         data.prime_status_coordinator = coordinator
@@ -3279,8 +3287,8 @@ class TestMissionPhaseSourcePrime:
     def test_no_source_reports_no_phase(self):
         from custom_components.roomba_plus.sensor_rooms import _mission_phase
 
-        data = MagicMock()
-        data.roomba_reported_state.return_value = {}
+        data = runtime_data()
+        let_robot_report(data, {})
         data.prime_status_coordinator = None
         assert _mission_phase(data) == ""
 
@@ -3309,8 +3317,8 @@ class TestMissionPhaseSourcePrime:
         # a MagicMock for it, not a number.
         rps.mission_duration_mean_sec = round(52.2 * 60)
 
-        data = MagicMock()
-        data.roomba_reported_state.return_value = {}
+        data = runtime_data()
+        let_robot_report(data, {})
         coordinator = MagicMock()
         coordinator.data = {"ro-currentstate": {"cleanMissionStatus": {"phase": "run"}}}
         data.prime_status_coordinator = coordinator
@@ -3335,8 +3343,8 @@ class TestMissionPhaseSourcePrime:
         sensor = MagicMock(spec=RoombaMissionProgress)
         sensor._config_entry = make_entry()
 
-        data = MagicMock()
-        data.roomba_reported_state.return_value = {}
+        data = runtime_data()
+        let_robot_report(data, {})
         coordinator = MagicMock()
         coordinator.data = {
             "ro-currentstate": {"cleanMissionStatus": {"phase": "charge"}}
@@ -3468,15 +3476,17 @@ class TestAButtonStartHasNoPlannedRooms:
     button came from the zone command sent before it."""
 
     def _data(self, initiator, mts_rooms):
-        data = MagicMock()
+        data = runtime_data()
+        data.roomba = classic_client()
         data.roomba.master_state = {"state": {"reported": {
             "cleanMissionStatus": {"phase": "run", "initiator": initiator},
             "lastCommand": {"regions": [{"region_id": "21"}]},
         }}}
+        data.cloud_coordinator = MagicMock()
         data.cloud_coordinator.regions = [{"id": "21", "name": "Couch"}]
         data.cloud_coordinator.zones = []
         data.cloud_coordinator.regions_by_pmap = {}
-        data.mission_timer_store.planned_rooms = mts_rooms
+        data.mission_timer_store = MagicMock(planned_rooms=mts_rooms)
         return data
 
     def test_a_button_start_plans_nothing(self):
