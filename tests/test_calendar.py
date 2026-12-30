@@ -1803,6 +1803,17 @@ class TestClassicCalendarWrites:
         assert written[0]["start"]["day"] == [3]
 
     @pytest.mark.asyncio
+    async def test_an_event_names_its_day_as_the_robot_counts_it(self, freezer):
+        """What comes back when it is edited or deleted; Sunday is 0."""
+        c = _classic({"cleanSchedule2": [{"enabled": True, "start": {"day": [3], "hour": 9, "min": 0}}]})
+        start = _at(2).replace(minute=0)
+        week = await c.async_get_events(MagicMock(), start - dt.timedelta(days=1), start + dt.timedelta(days=1))
+        assert [e.uid for e in week] == ["weekday-3"]
+        for now in (start - dt.timedelta(hours=1), start + dt.timedelta(minutes=5)):
+            freezer.move_to(now)
+            assert (c.event.uid, c.event.start) == ("weekday-3", start)
+
+    @pytest.mark.asyncio
     async def test_an_impossible_update_is_refused_not_written(self, monkeypatch):
         from custom_components.roomba_plus.classic_schedule_write import ScheduleFormatError
 

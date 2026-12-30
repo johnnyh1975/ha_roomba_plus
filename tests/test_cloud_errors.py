@@ -12,7 +12,6 @@ reach a user as a bare key.
 """
 from __future__ import annotations
 
-import ast
 import json
 import pathlib
 import re
@@ -134,49 +133,6 @@ class TestReasonOf:
         exc = CloudError("x", reason=CloudErrorReason.SHADOW_REJECTED)
         assert flow_error(exc) == "cloud_unknown"
         assert flow_error(AuthCredentialsError("x")) == "cloud_credentials_rejected"
-
-
-def _dynamic_raises():
-    """Every raise whose translation_key is chosen at runtime."""
-    for path in sorted(PKG.glob("*.py")):
-        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
-            if not (isinstance(node, ast.Raise) and isinstance(node.exc, ast.Call)):
-                continue
-            kws = {k.arg: k.value for k in node.exc.keywords}
-            key = kws.get("translation_key")
-            if key is not None and not isinstance(key, ast.Constant):
-                yield path.name, node.lineno, kws
-
-
-def test_every_runtime_key_comes_from_cloud_errors_with_its_placeholders():
-    """test_translations checks a constant key against its placeholders.
-    A key chosen at runtime escapes that check, so this one holds every
-    such raise to the pair that belongs together: the key AND the
-    placeholders from cloud_errors, for the same exception."""
-    raises = list(_dynamic_raises())
-    assert raises, "none found -- the check would pass vacuously"
-    wrong = []
-    for name, line, kws in raises:
-        key, ph = kws["translation_key"], kws.get("translation_placeholders")
-        if not (
-            isinstance(key, ast.Call)
-            and ast.unparse(key.func) == "cloud_errors.translation_key"
-            and isinstance(ph, ast.Call)
-            and ast.unparse(ph.func) == "cloud_errors.translation_placeholders"
-            and ast.unparse(key.args[0]) == ast.unparse(ph.args[0])
-        ):
-            wrong.append(f"{name}:{line}")
-    assert not wrong, wrong
-
-
-def test_the_login_and_connect_failures_are_all_translated_by_reason():
-    """The sites that show on the integration card. Each used to pass
-    the English text as `{error}`."""
-    sites = {(name, ast.unparse(kws["translation_key"].args[0])) for name, _l, kws in _dynamic_raises()}
-    assert ("__init__.py", "exc") in sites            # Prime login
-    assert ("prime_coordinator.py", "exc") in sites   # MQTT connect
-    assert ("prime_coordinator.py", "last_exc") in sites  # named shadows
-    assert ("cloud_coordinator.py", "exc") in sites   # Classic login and refresh
 
 
 def test_no_cloud_message_carries_the_english_error_any_more():

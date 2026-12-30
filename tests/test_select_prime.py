@@ -727,48 +727,26 @@ class TestAValueOutsideTheListIsShown:
 
 
 class TestEveryControlPointsAtSomethingReal:
-    """Two hand-written strings per control, and both fail silently when
-    wrong.
+    """`model_attr` says where a setting is read back from. A typo there
+    raises nothing: the entity is made and stays unavailable for good."""
 
-    `wire_key` is what `set_setting()` writes; a typo produces a write
-    the robot ignores. `model_attr` is what the value is read back
-    from; a typo makes `current_option` return None for ever, so the
-    entity is created and permanently unavailable.
-
-    Neither raises. Both have happened in this project — `vacHigh` sat
-    unavailable on a tester's robot for weeks, and the cause turned out
-    to be a different one of exactly this family.
-    """
-
-    @staticmethod
-    def _pairs():
-        import pathlib
-        import re
-
-        base = pathlib.Path("custom_components/roomba_plus")
-        out = []
-        for name in ("select_prime.py", "switch.py"):
-            source = (base / name).read_text()
-            out += [(name, m.group(1)) for m in
-                    re.finditer(r'model_attr="([^"]+)"', source)]
-        return out
-
-    def test_every_model_attr_is_a_real_settings_field(self):
+    def test_every_control_reads_a_field_of_the_settings(self):
         import dataclasses
 
         from roombapy_prime.models import RobotSettings
 
-        known = {f.name for f in dataclasses.fields(RobotSettings)}
-        missing = [f"{f}: {a}" for f, a in self._pairs() if a not in known]
+        from custom_components.roomba_plus import select_prime, switch
 
-        assert not missing, (
-            f"model_attr values with no matching RobotSettings field: "
-            f"{missing} -- these controls would be permanently unavailable"
-        )
-
-    def test_there_are_controls_to_check(self):
-        """A guard that silently checks nothing is worse than none."""
-        assert len(self._pairs()) >= 10
+        controls = [
+            part
+            for module in (select_prime, switch)
+            for value in vars(module).values()
+            for part in (value if isinstance(value, (tuple, list)) else (value,))
+            if dataclasses.is_dataclass(part) and not isinstance(part, type) and hasattr(part, "model_attr")
+        ]
+        assert len(controls) >= 14
+        known = {field.name for field in dataclasses.fields(RobotSettings)}
+        assert {c.key: c.model_attr for c in controls if c.model_attr not in known} == {}
 
 
 # ============================================================================

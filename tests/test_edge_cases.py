@@ -1115,30 +1115,27 @@ class TestL5ArcSeedingTypeSafety:
         assert set(store.room_dirt.to_dict().get("", {})) == seeded
 
 
-class TestArchiveSeedingDefenseInDepth:
-    """Defense-in-depth: the async_setup_entry call site (verified by direct
-    source inspection — exercising the full async_setup_entry is out of
-    scope for a unit test given its many unrelated prerequisites) wraps
-    both seeding calls in try/except, so an unanticipated failure mode
-    beyond the malformed shape BUG-25 specifically enumerates still can't
-    fail integration setup entirely."""
+class TestAnArchiveThatCannotBeReadCostsNoRobot:
+    """What is learned from the archive is a baseline. If learning it
+    fails, the robot is set up without, and the next start tries again."""
 
-    def test_setup_call_site_wraps_seeding_in_try_except(self):
-        import inspect
-        import custom_components.roomba_plus as pkg
+    @pytest.mark.asyncio
+    async def test_the_robot_is_set_up(self, hass, monkeypatch, caplog, enable_custom_integrations):
+        import custom_components.roomba_plus as package
+        from custom_components.roomba_plus.mission_archive import MissionArchive
+        from tests.fake_irobot_cloud import idle_on_the_i3plus_map
+        from tests.replay import Replay, smart_map
 
-        source = inspect.getsource(pkg)
-        # The call site must wrap both seeding awaits in a try block —
-        # a regression here (e.g. someone "cleans up" the try/except
-        # thinking it's unnecessary) would silently restore BUG-25.
-        marker = "await _async_seed_l5_from_archive("
-        idx = source.index(marker)
-        preceding = source[max(0, idx - 200):idx]
-        assert "try:" in preceding, (
-            "BUG-25 regression: _async_seed_l5_from_archive call site no "
-            "longer wrapped in try/except — a malformed archive record "
-            "would once again fail async_setup_entry entirely"
-        )
+        seeding = AsyncMock(side_effect=KeyError("rooms"))
+        monkeypatch.setattr(package, "_async_seed_l5_from_archive", seeding)
+        monkeypatch.setattr(MissionArchive, "initial_load_done", True)
+        replay = Replay(hass, monkeypatch)
+        entry = await replay.setup(
+            idle_on_the_i3plus_map(), cloud_pmaps=smart_map("map-1", [("1", "Kitchen", 300)]))
+        seeding.assert_awaited_once()
+        assert entry.runtime_data.robot_profile_store is not None
+        assert "archive seeding failed" in caplog.text
+        await replay.unload()
 
 
 class TestComputeArchiveStatsTypeSafety:

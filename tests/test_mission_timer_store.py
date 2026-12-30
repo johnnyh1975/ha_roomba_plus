@@ -3370,56 +3370,25 @@ class TestElapsedTimeSurvivesAQuietRobot:
     had stopped.
     """
 
-    @staticmethod
-    def _store():
-        from custom_components.roomba_plus.mission_timer_store import (
-            MissionTimerStore,
-        )
+    @pytest.mark.parametrize(("phase_between", "gap", "counted"), [
+        (False, 300, 310),       # quiet, and running all along
+        (False, 7200, 10),       # Home Assistant was down
+        (True, 300, 10),         # it recharged in between
+    ])
+    def test_the_phase_decides_not_the_duration(self, monkeypatch, phase_between, gap, counted) -> None:
+        from custom_components.roomba_plus import mission_timer_store as mod
 
-        return MissionTimerStore.__new__(MissionTimerStore)
-
-    def test_the_phase_decides_not_the_duration(self) -> None:
-        import inspect
-
-        from custom_components.roomba_plus.mission_timer_store import (
-            MissionTimerStore,
-        )
-
-        source = inspect.getsource(MissionTimerStore.on_phase_run)
-
-        assert "_last_phase_was_run" in source
-        assert "_RUN_GAP_CAP_SEC" in source
-
-    def test_a_quiet_stretch_still_counts(self) -> None:
-        """Five minutes of silence with `run` on both sides is five
-        minutes of cleaning, not a gap to discard."""
-        from custom_components.roomba_plus.mission_timer_store import (
-            _RUN_GAP_CAP_SEC,
-        )
-
-        assert 300 < _RUN_GAP_CAP_SEC
-
-    def test_but_not_an_overnight_outage(self) -> None:
-        """The phase cannot cover a host that was down for hours and
-        comes back with `run` on both sides."""
-        from custom_components.roomba_plus.mission_timer_store import (
-            _RUN_GAP_CAP_SEC,
-        )
-
-        assert _RUN_GAP_CAP_SEC < 7200
-
-    def test_a_break_in_the_phase_resets_continuity(self) -> None:
-        """Otherwise a recharge would be counted as cleaning the moment
-        the robot resumed."""
-        import inspect
-
-        from custom_components.roomba_plus.mission_timer_store import (
-            MissionTimerStore,
-        )
-
-        source = inspect.getsource(MissionTimerStore.on_phase_other)
-
-        assert "_last_phase_was_run = False" in source
+        now = [1000.0]
+        monkeypatch.setattr(mod, "time", MagicMock(monotonic=lambda: now[0], time=lambda: now[0]))
+        store, hass = mod.MissionTimerStore(), MagicMock()
+        for step in (0, 5, 5):
+            now[0] += step
+            store.on_phase_run("m1", hass, "e")
+        if phase_between:
+            store.on_phase_other()
+        now[0] += gap
+        store.on_phase_run("m1", hass, "e")
+        assert store.run_sec == counted
 
 
 # ── formerly tests/test_coverage_small_gaps.py ──────────────────────────────────

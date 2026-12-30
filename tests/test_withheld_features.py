@@ -128,15 +128,6 @@ class TestTheBlockNeverBreaksTheDownload:
         assert status["reason"] == "no_room_data"
 
 
-class TestItIsInTheDiagnostics:
-    def test_the_key_is_present(self):
-        import inspect
-
-        from custom_components.roomba_plus import diagnostics
-
-        assert '"withheld_features"' in inspect.getsource(diagnostics)
-
-
 class TestVendorCapabilitiesAreReportedNotEnforced:
     """`cwia` says whether iRobot's own "Clean While Away" exists on this
     robot. It does **not** say whether ours works — ours disables
@@ -194,20 +185,6 @@ class TestVendorCapabilitiesAreReportedNotEnforced:
         """An absent block is not a robot that lacks the features."""
         assert self._caps({"shadow": {}}) == {}
         assert self._caps(None) == {}
-
-    def test_nothing_gates_on_them(self):
-        """The whole point. If a future change starts refusing a feature
-        because a flag is false, this test should be the thing that
-        objects."""
-        import inspect
-
-        from custom_components.roomba_plus import presence_manager
-        from custom_components.roomba_plus import dirt_threshold_manager
-
-        for module in (presence_manager, dirt_threshold_manager):
-            source = inspect.getsource(module)
-            assert "cwia" not in source, module.__name__
-            assert "ddAutomation" not in source, module.__name__
 
 
 class TestTheGatesLiveInThreeShadows:

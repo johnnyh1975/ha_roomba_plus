@@ -140,7 +140,7 @@ def mission_counts(record: MissionRecord) -> dict[str, Any]:
     }
 
 
-def mission_command(last_command: Any, held: Any = None) -> Any:
+def mission_command(last_command: Any, held: Any) -> Any:
     """The command behind the running mission: `lastCommand`, or, when
     that is one given inside the mission (IN_MISSION_COMMANDS), the
     command before it, `held`. Without `held` (Home Assistant restarted
@@ -153,7 +153,7 @@ def mission_command(last_command: Any, held: Any = None) -> Any:
 
 
 def mission_command_regions(
-    mission: Any, last_command: Any, held: Any = None
+    mission: Any, last_command: Any, held: Any
 ) -> list[Any]:
     """The regions of the command behind the running mission, as far as
     `lastCommand` can say -- empty for a start from the robot's buttons.
@@ -185,7 +185,7 @@ def mission_command_regions(
 
 
 def mission_scope(
-    can_target_rooms: bool, mission: Any, last_command: Any, held: Any = None
+    can_target_rooms: bool, mission: Any, last_command: Any, held: Any
 ) -> str:
     """`rooms` when the running mission was sent to rooms or zones,
     `whole_home` otherwise.

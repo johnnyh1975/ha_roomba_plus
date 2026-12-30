@@ -8,9 +8,7 @@ ever tied its availability to the connection.
 
 from __future__ import annotations
 
-import ast
 import asyncio
-import pathlib
 from datetime import timedelta
 from typing import Any
 from unittest.mock import MagicMock
@@ -210,8 +208,6 @@ class TestTheEntityRule:
         )
 
 
-_PKG = pathlib.Path("custom_components/roomba_plus")
-
 #: THE CLASSIFICATION, spelled out so that changing it is a visible act.
 EXPECTED_LIVE_CLASSES = {
     # Prime, since 4.2.11 — the robot's state now; not the connection
@@ -259,57 +255,46 @@ EXPECTED_LIVE_SENSOR_KEYS = {
 }
 
 
-def _classes() -> dict[str, ast.ClassDef]:
-    out = {}
-    for f in _PKG.glob("*.py"):
-        for n in ast.parse(f.read_text(encoding="utf-8")).body:
-            if isinstance(n, ast.ClassDef):
-                out[n.name] = n
-    return out
+def _entity_classes() -> list[type]:
+    """Every class of an entity in the package."""
+    import importlib
+    import pkgutil
+
+    import custom_components.roomba_plus as package
+    from custom_components.roomba_plus.entity import IRobotEntity
+
+    for module in pkgutil.iter_modules(package.__path__):
+        importlib.import_module(f"{package.__name__}.{module.name}")
+    found, todo = [], [IRobotEntity]
+    while todo:
+        for cls in todo.pop().__subclasses__():
+            if cls not in found and cls.__module__.startswith(package.__name__):
+                found.append(cls)
+                todo.append(cls)
+    return found
 
 
 class TestTheClassificationIsDeliberate:
 
     def test_exactly_the_expected_classes_are_live(self):
-        live = {
-            name for name, n in _classes().items()
-            if any(
-                isinstance(s, ast.Assign)
-                and any(isinstance(t, ast.Name) and t.id == "_live_state" for t in s.targets)
-                and isinstance(s.value, ast.Constant) and s.value.value is True
-                for s in n.body
-            )
-        }
+        live = {cls.__name__ for cls in _entity_classes() if vars(cls).get("_live_state") is True}
         assert live == EXPECTED_LIVE_CLASSES
 
-    def test_exactly_the_expected_sensor_keys_are_live(self):
-        from custom_components.roomba_plus.sensor_core import SENSORS as SENSOR_TYPES
-
-        assert {d.key for d in SENSOR_TYPES if d.live_state} == EXPECTED_LIVE_SENSOR_KEYS
-
     def test_no_live_class_bypasses_the_base_availability(self):
-        """An `available` override without super() anywhere in a live
-        class's hierarchy would silently disable the whole rule for it."""
-        klassen = _classes()
+        """An `available` that never asks its base (its code has no
+        `__class__`, which super() needs) turns the rule off for it."""
+        from custom_components.roomba_plus.entity import IRobotEntity
 
-        def kette(name: str, seen: list[str]) -> list[str]:
-            if name not in klassen or name in seen:
-                return seen
-            seen.append(name)
-            for b in klassen[name].bases:
-                kette(ast.unparse(b).split(".")[-1], seen)
-            return seen
-
-        umgangen = [
-            (k, c)
-            for k in EXPECTED_LIVE_CLASSES | {"RoombaSensor"}
-            for c in kette(k, [])
-            if c != "IRobotEntity"
-            for s in klassen[c].body
-            if isinstance(s, ast.FunctionDef) and s.name == "available"
-            and "super().available" not in ast.unparse(s)
-        ]
-        assert not umgangen, umgangen
+        bypassing = {
+            (cls.__name__, owner.__name__)
+            for cls in _entity_classes()
+            if cls.__name__ in EXPECTED_LIVE_CLASSES | {"RoombaSensor"}
+            for owner in cls.__mro__[:cls.__mro__.index(IRobotEntity)]
+            if owner.__module__.startswith("custom_components.")
+            and isinstance(available := vars(owner).get("available"), property)
+            and "__class__" not in available.fget.__code__.co_freevars
+        }
+        assert bypassing == set()
 
 
 class TestLiveEntitiesListenForTheSignal:

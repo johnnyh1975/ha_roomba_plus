@@ -474,6 +474,259 @@ def prime_ids_in_prime_classes(modules: Modules) -> list[str]:
     return found
 
 
+# -- one way to do it -------------------------------------------------------
+
+
+def an_entry_has_no_hass(modules: Modules) -> list[str]:
+    """A config entry has no `hass`. Read with `getattr` it was None in
+    three places, one of them the signal that creates the room sensors
+    (@mrsnyds)."""
+    found = []
+    for name, node in _nodes(modules, ast.Attribute, ast.Call):
+        if isinstance(node, ast.Attribute):
+            owner, read = node.value, node.attr
+        elif _called(node) == "getattr" and len(node.args) > 1 and isinstance(node.args[1], ast.Constant):
+            owner, read = node.args[0], str(node.args[1].value)
+        else:
+            continue
+        if read == "hass" and re.search(r"(^|[._])entry$", ast.unparse(owner)):
+            found.append(f"{name}:{node.lineno}: a config entry has no hass")
+    return found
+
+
+def no_whole_record_in_the_log(modules: Modules) -> list[str]:
+    """No log call is given what the cloud says about an account or a
+    robot: the record holds the robot's password, and one reached the log."""
+    whole = re.compile(r"robots(\.values\(\).*)?|.*\brobots\.values\(\).*|(.*\.)?login_result(\.raw)?")
+    return [
+        f"{name}:{node.lineno}: {ast.unparse(value)} holds passwords"
+        for name, node in _nodes(modules, ast.Call)
+        if isinstance(node.func, ast.Attribute) and ast.unparse(node.func.value) == "_LOGGER"
+        for value in node.args[1:] if whole.fullmatch(ast.unparse(value))
+    ]
+
+
+#: What has one way to be done: its name, where it is allowed, instead of it.
+IN_ONE_PLACE: dict[str, tuple[set[str], str]] = {
+    # Rooms were cleaned on the version of the map before the user's edits.
+    "resolve_user_pmapv_id": ({"room_cleaning.py", "diagnostics.py"}, "refresh_command_version()"),
+    "_resolve_pmapv_id": ({"room_cleaning.py"}, "refresh_command_version()"),
+    "active_user_pmapv_id": ({"cloud_coordinator.py"}, "refresh_command_version()"),
+}
+
+
+def in_one_place(modules: Modules) -> list[str]:
+    """Which version of a map a command names is decided once; four
+    senders decided it on their own."""
+    return [
+        f"{name}:{node.lineno}: use {IN_ONE_PLACE[used][1]}"
+        for name, node in _nodes(modules, ast.Name, ast.Attribute)
+        if (used := getattr(node, "attr", None) or getattr(node, "id", "")) in IN_ONE_PLACE
+        and name not in IN_ONE_PLACE[used][0]
+    ]
+
+
+def room_names_through_the_helper(modules: Modules) -> list[str]:
+    """`{r["id"]: r["name"] ...}` knows the active map only. Three of four
+    copies kept that limit when the fourth lost it."""
+    found = []
+    for name, node in _nodes(modules, ast.DictComp):
+        pair = [part.slice.value if isinstance(part, ast.Subscript) and isinstance(part.slice, ast.Constant)
+                else None for part in (node.key, node.value)]
+        if pair == ["id", "name"] and name != "room_cleaning.py":
+            found.append(f"{name}:{node.lineno}: use region_names_across_maps()")
+    return found
+
+
+def positions_through_the_helper(modules: Modules) -> list[str]:
+    """The map swaps the axes of the robot's position in one place. A
+    second one is how the tracker came to disagree with the map."""
+    return [
+        f"{name}:{node.lineno}: use pose_point_to_map_mm()"
+        for name, node in _nodes(modules, ast.Call)
+        if name == "image.py" and ast.unparse(node.func) == "point.get"
+        and node.args and ast.unparse(node.args[0]) in {"'x'", "'y'"}
+    ]
+
+
+def _moved_to_rest(modules: Modules) -> set[str]:
+    """The calls PrimeRest offers."""
+    rest = {"prime_rest.py": modules.get("prime_rest.py", ast.Module([], []))}
+    return {
+        node.name for _, owner in _nodes(rest, ast.ClassDef) if owner.name == "PrimeRest"
+        for node in owner.body if isinstance(node, _FUNCTIONS) and not node.name.startswith("_")
+    }
+
+
+def cloud_calls_through_rest(modules: Modules) -> list[str]:
+    """What roombapy-prime moved to its REST client is not called on the
+    robot any more: there it warns, and goes with 2.0."""
+    moved = _moved_to_rest(modules)
+    return [
+        f"{name}:{node.lineno}: use prime_rest() for {_called(node)}"
+        for name, node in _nodes(modules, ast.Call)
+        if name != "prime_rest.py" and _called(node) in moved
+        and isinstance(node.func, ast.Attribute)
+        and re.search(r"robot$", ast.unparse(node.func.value))
+    ]
+
+
+def parts_are_reset_to_zero(modules: Modules) -> list[str]:
+    """Only a replacement is recorded in the cloud: 0 percent used."""
+    return [
+        f"{name}:{node.lineno}: the counter is set to {ast.unparse(node.args[-1])}"
+        for name, node in _nodes(modules, ast.Call)
+        if _called(node) == "set_robot_part_counter" and name != "prime_rest.py"
+        and node.args and ast.unparse(node.args[-1]) != "0"
+    ]
+
+
+# -- the actions ------------------------------------------------------------
+
+
+def actions_go_through_the_guard(modules: Modules) -> list[str]:
+    """An action is registered with the check that its robot is loaded."""
+    return [f"{name}:{node.lineno}: registered without the check"
+            for name, node in _nodes(modules, ast.Call)
+            if ast.unparse(node.func) == "hass.services.async_register"
+            and name in {"services.py", "prime_schedule_services.py"}]
+
+
+def promised_answers_are_given(modules: Modules) -> list[str]:
+    """An action registered with an answer returns one, or Home Assistant
+    reports an error after it has done its work."""
+    found = []
+    for name, tree in modules.items():
+        handlers = {
+            ast.unparse(value)
+            for _, call in _nodes({name: tree}, ast.Call)
+            if any(k.arg == "supports_response" and not ast.unparse(k.value).endswith(".NONE")
+                   for k in call.keywords)
+            for value in call.args if isinstance(value, ast.Name)
+        }
+        found += [
+            f"{name}:{node.lineno}: {node.name} returns nothing"
+            for _, node in _nodes({name: tree}, ast.AsyncFunctionDef)
+            if node.name in handlers and not any(
+                isinstance(part, ast.Return) and part.value is not None for part in ast.walk(node))
+        ]
+    return found
+
+
+# -- the entities -----------------------------------------------------------
+
+#: Its icon follows the kind of the chosen room, one of the user's own.
+ICON_BY_CHOICE = {"CloudSmartZoneSelect"}
+
+
+def icons_are_in_icons_json(modules: Modules) -> list[str]:
+    """An icon set in code wins over icons.json, and no theme or state can
+    change it."""
+    allowed = {
+        id(part) for _, owner in _nodes(modules, ast.ClassDef) if owner.name in ICON_BY_CHOICE
+        for part in ast.walk(owner)
+    }
+    found = []
+    for name, node in _nodes(modules, ast.Assign, ast.AnnAssign, ast.FunctionDef, ast.Call):
+        if isinstance(node, ast.FunctionDef):
+            sets = node.name == "icon"
+        elif isinstance(node, ast.Call):
+            sets = {"key", "icon"} <= {k.arg for k in node.keywords}
+        else:
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            sets = node.value is not None and any(
+                (getattr(t, "attr", None) or getattr(t, "id", "")) == "_attr_icon" for t in targets)
+        if sets and id(node) not in allowed:
+            found.append(f"{name}:{node.lineno}: put the icon in icons.json")
+    return found
+
+
+def time_spans_are_durations(modules: Modules) -> list[str]:
+    """A sensor that measures a time is a DURATION: Home Assistant formats
+    it and offers other units. Seventeen were not."""
+    found = []
+    for name, node in _nodes(modules, ast.Call):
+        given = {k.arg: ast.unparse(k.value) for k in node.keywords}
+        unit = given.get("native_unit_of_measurement", "")
+        if "key" in given and (unit.startswith("UnitOfTime.") or unit in {"'d'", "'h'", "'min'", "'s'"}) and (
+            given.get("device_class") != "SensorDeviceClass.DURATION"
+        ):
+            found.append(f"{name}:{node.lineno}: {given['key']} needs SensorDeviceClass.DURATION")
+    return found
+
+
+def platforms_limit_their_calls(modules: Modules) -> list[str]:
+    """Each platform says how many calls it sends at once."""
+    return [
+        f"{name}: no PARALLEL_UPDATES"
+        for name, tree in modules.items()
+        if name.removesuffix(".py") in PLATFORMS and not any(
+            getattr(target, "id", "") == "PARALLEL_UPDATES"
+            for node in tree.body if isinstance(node, ast.Assign) for target in node.targets)
+    ]
+
+
+# -- what nothing uses ------------------------------------------------------
+
+#: Home Assistant calls or reads these by their name.
+READ_BY_NAME = {"CONFIG_SCHEMA", "SCAN_INTERVAL", "_async_setup", "_async_update_data"}
+
+#: What was unused when the rule came to count the package alone. It only
+#: gets shorter: use the name, or delete it.
+STILL_UNUSED = {
+    "_check_dock_drift", "_anchored_mission_points", "_boundary_stability",
+    "_biweekly_occurrences", "_next_from_schedule2", "_next_from_schedule_v1",
+    "_carpet_boost_mode", "_clean_mode", "_filter_days_until_due", "_brush_days_until_due",
+    "_get_two_pass", "MAX_NUM_DEVICES_TO_DISCOVER", "ROOMBA_CLEAN_WIDTH_MM",
+    "INTEGRATION_HEALTH_SUSTAINED_MINUTES", "MAP_UPDATING_NOT_READY_BIT", "OWN_ERROR_SOURCES",
+    "GUIDE_ERROR_SOURCES", "CYCLE_LABELS", "BIN_LABELS", "YES_NO_LABELS",
+    "JOB_INITIATOR_LABELS", "PAD_LABELS", "ATTR_STATUS", "ATTR_PAD_WETNESS", "ZONE_TYPE_ICONS",
+    "DEFAULT_DRIFT_THRESHOLD_MM", "WAITING_FOR", "VENDOR_ENUM_SOURCES",
+    "VENDOR_VALUES_NOT_OFFERED", "_PRIME_SHADOW_SENSOR_KEYS", "_NOT_BACKED_UP",
+    "_AUTO_CONFIRM_CONFIDENCE", "SUPPORT_ROOMBA_CARPET_BOOST", "SUPPORT_BRAAVA",
+}
+
+
+def nothing_is_left_over(modules: Modules) -> list[str]:
+    """A private function or a constant that nothing in the package names
+    does nothing: three such functions were features that never ran. Its
+    own tests are no use of it."""
+    used: collections.Counter[str] = collections.Counter()
+    for _, node in _nodes(modules, ast.Name, ast.Attribute, ast.alias, ast.Constant):
+        if isinstance(node, ast.Name):
+            # An assignment is no use.
+            used[node.id] += isinstance(node.ctx, ast.Load)
+        else:
+            used[str(getattr(node, "attr", None) or getattr(node, "name", None) or getattr(node, "value", ""))] += 1
+    defined = [
+        (name, node.lineno, node.name) for name, node in _nodes(modules, *_FUNCTIONS)
+        if node.name.startswith("_") and not node.name.startswith("__")
+    ] + [
+        (name, node.lineno, target.id)
+        for name, tree in modules.items() for node in tree.body if isinstance(node, (ast.Assign, ast.AnnAssign))
+        for target in (node.targets if isinstance(node, ast.Assign) else [node.target])
+        if isinstance(target, ast.Name) and target.id.isupper() and target.id != "PARALLEL_UPDATES"
+    ]
+    return [f"{name}:{line}: nothing uses {what}" for name, line, what in defined
+            if not used[what] and what not in READ_BY_NAME | STILL_UNUSED
+            ] + [f"{name}:{line}: {what} is used; take it out of STILL_UNUSED" for name, line, what in defined
+                 if used[what] and what in STILL_UNUSED]
+
+
+def recorded_keys_are_read(modules: Modules) -> list[str]:
+    """A recording for a bug report keeps no value the integration does
+    not read."""
+    kept = {
+        str(part.value)
+        for _, node in _nodes({"r": modules.get("mission_recorder.py", ast.Module([], []))}, ast.AnnAssign)
+        if getattr(node.target, "id", "") == "REPORTED_KEYS"
+        for part in ast.walk(node) if isinstance(part, ast.Constant)
+    }
+    others = {name: tree for name, tree in modules.items() if name != "mission_recorder.py"}
+    read = {str(node.value) for _, node in _nodes(others, ast.Constant)}
+    return [f"mission_recorder.py: nothing reads {key}" for key in sorted(kept - read)]
+
+
 # -- what belongs to the entry ----------------------------------------------
 
 #: Calls with a better form, and why.
@@ -512,8 +765,9 @@ def calls_with_a_better_form(modules: Modules) -> list[str]:
 
 
 #: (method, key): the robot takes the write and drops it, measured on an
-#: i3 (@AlakazipLabs) and a Combo. The first two go with their partner.
+#: i3 (@AlakazipLabs) and a Combo. The first four go with their partner.
 DROPPED_WHEN_ALONE = {
+    ("set_preference", "noAutoPasses"), ("set_preference", "twoPass"),
     ("set_preference", "vacHigh"), ("set_preference", "carpetBoost"),
     ("set_preference", "noPP"), ("set_setting", "padWetness"),
 }
@@ -700,7 +954,12 @@ PACKAGE_RULES: tuple[Rule, ...] = (
     phases_in_const, hours_through_the_helper, prime_platforms_are_listed,
     prime_ids_in_prime_classes, tasks_belong_to_the_entry, calls_with_a_better_form,
     stored_files_are_removed, readers_have_an_entry, writes_that_do_something,
-    pushed_data_is_not_refreshed,
+    pushed_data_is_not_refreshed, an_entry_has_no_hass, no_whole_record_in_the_log,
+    in_one_place, room_names_through_the_helper, positions_through_the_helper,
+    cloud_calls_through_rest, parts_are_reset_to_zero, actions_go_through_the_guard,
+    promised_answers_are_given, icons_are_in_icons_json, time_spans_are_durations,
+    platforms_limit_their_calls,
+    nothing_is_left_over, recorded_keys_are_read,
 )
 TEST_RULES: tuple[Rule, ...] = (
     no_test_hides_another, no_import_through_init, runtime_checks_exist, tests_set_what_exists,

@@ -425,45 +425,6 @@ class TestCredentialsNeverReachTheLog:
         assert "first_robot_fields=['name', 'password', 'sku']" in caplog.text
         assert "2 robot(s)" in caplog.text
 
-    def test_no_log_call_passes_a_whole_robot_record(self) -> None:
-        """The shape to keep out: handing a log call an entire record
-        from the cloud rather than the specific field wanted."""
-        import ast
-        import pathlib
-
-        offenders = []
-        for path in pathlib.Path("custom_components/roomba_plus").glob("*.py"):
-            tree = ast.parse(path.read_text(encoding="utf-8"))
-            for node in ast.walk(tree):
-                if not (
-                    isinstance(node, ast.Call)
-                    and isinstance(node.func, ast.Attribute)
-                    and isinstance(node.func.value, ast.Name)
-                    and node.func.value.id == "_LOGGER"
-                ):
-                    continue
-                for arg in node.args[1:]:
-                    rendered = ast.unparse(arg).strip()
-                    if (
-                        ".values()" in rendered and "robots" in rendered
-                        or rendered in ("robots", "self.login_result", "account.login_result")
-                        or rendered.endswith("login_result.raw")
-                    ):
-                        offenders.append(f"{path.name}:{node.lineno} {rendered}")
-
-        assert not offenders, "whole cloud records reaching the log: " + ", ".join(
-            offenders
-        )
-
-    def test_the_rule_catches_the_original_line(self) -> None:
-        """The check above must fail on the line that leaked."""
-        import ast
-
-        leaked = '_LOGGER.debug("first_robot=%s", next(iter(robots.values())))'
-        call = ast.parse(leaked).body[0].value
-        rendered = ast.unparse(call.args[1]).strip()
-        assert ".values()" in rendered and "robots" in rendered
-
 
 class TestDiagnostics:
     """What a beta report about shared logins needs -- and nothing that
@@ -509,9 +470,4 @@ class TestDiagnostics:
 
         assert async_diagnostics(hass_, "NOPE") == {"shares_login": False}
 
-    def test_both_diagnostics_payloads_carry_it(self):
-        """Classic and Prime build their downloads separately."""
-        import pathlib
 
-        source = pathlib.Path("custom_components/roomba_plus/diagnostics.py").read_text()
-        assert source.count('"cloud_account": cloud_account_diagnostics(hass, config_entry.entry_id)') == 2

@@ -714,3 +714,37 @@ class TestPrimeTwinsGetTheClassicId:
         switch = PrimeSettingSwitch("B", MagicMock(), description)
         assert switch.suggested_object_id == "child_lock"
         assert switch.unique_id == "roomba_plus_B_prime_child_lock"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("name", [
+    "classic_i7_plain_dock_recharge_bin_full.json",
+    "prime_combo_416_app_padwash_mid_mission.json",
+])
+async def test_every_entity_can_be_managed(
+    hass, monkeypatch, enable_custom_integrations, name,
+):
+    """Without a unique id Home Assistant shows an entity and lets nobody
+    rename, hide or move it."""
+    from homeassistant.helpers import entity_platform
+
+    from tests.entity_values import PRIME_SKUS, enable_every_entity, load_recording
+    from tests.replay import PrimeReplay, Replay
+
+    recording = load_recording(name)
+    enable_every_entity(monkeypatch)
+    platforms = ("binary_sensor", "button", "calendar", "device_tracker", "event", "image",
+                 "select", "sensor", "switch", "todo", "vacuum")
+    if recording["robot"]["generation"] == "prime":
+        robot = PrimeReplay(hass, monkeypatch)
+        await robot.setup_from(
+            recording, sku=PRIME_SKUS[recording["robot"]["sku_prefix"].lower()], platforms=platforms)
+    else:
+        robot = Replay(hass, monkeypatch)
+        await robot.setup_from(recording, platforms=platforms)
+    entities = [entity for platform in entity_platform.async_get_platforms(hass, "roomba_plus")
+                for entity in platform.entities.values()]
+    without = [type(entity).__name__ for entity in entities if not entity.unique_id]
+    await robot.unload()
+    assert len(entities) > 100
+    assert without == []

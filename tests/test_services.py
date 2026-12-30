@@ -2653,95 +2653,6 @@ class TestASwallowedCommandIsReported:
             await _async_warn_if_swallowed(MagicMock(), entry, "clean_room")
 
 
-class TestAServicePromisingAResponseReturnsOne:
-    """`clean_room` was registered `SupportsResponse.OPTIONAL` while its
-    handler is typed `-> None` and returns nothing.
-
-    The robot cleaned, the service finished, and Home Assistant then
-    rejected the empty result:
-
-        Failed to process the returned action response data, expected a
-        dictionary, but got <class 'NoneType'>
-
-    An error in the log after a command that visibly worked, which is
-    about the most confusing shape a bug can take (@mrsnyds, who filed
-    it as low priority for exactly that reason and asked what he had
-    left out -- nothing; the answer was not on his side at all).
-
-    OPTIONAL does not mean "may return nothing". It means the CALLER
-    may ask for a response, and the handler must then produce one.
-    """
-
-    @staticmethod
-    def _promising_services():
-        """(handler name, response mode) for every registration that
-        promises a response."""
-        import ast
-        import pathlib
-        import re
-
-        found = []
-        component = (
-            pathlib.Path(__file__).parent.parent
-            / "custom_components"
-            / "roomba_plus"
-        )
-        for path in sorted(component.glob("*.py")):
-            src = path.read_text(encoding="utf-8")
-            if "SupportsResponse" not in src:
-                continue
-            tree = ast.parse(src)
-            for node in ast.walk(tree):
-                if not isinstance(node, ast.Call):
-                    continue
-                for kw in node.keywords:
-                    if kw.arg != "supports_response":
-                        continue
-                    mode = ast.unparse(kw.value).rsplit(".", 1)[-1]
-                    if mode == "NONE":
-                        continue
-                    # The handler is the first positional-ish argument
-                    # that names a coroutine in the same file.
-                    names = [
-                        ast.unparse(a) for a in node.args
-                        if isinstance(a, ast.Name)
-                    ]
-                    found.append((path.name, names, mode))
-        return found
-
-    def test_every_such_handler_returns_a_dict(self) -> None:
-        import ast
-        import pathlib
-
-        component = (
-            pathlib.Path(__file__).parent.parent
-            / "custom_components"
-            / "roomba_plus"
-        )
-        offenders = []
-        for path_name, handler_names, mode in self._promising_services():
-            tree = ast.parse(
-                (component / path_name).read_text(encoding="utf-8")
-            )
-            for node in ast.walk(tree):
-                if not isinstance(node, ast.AsyncFunctionDef):
-                    continue
-                if node.name not in handler_names:
-                    continue
-                returns_value = any(
-                    isinstance(x, ast.Return) and x.value is not None
-                    for x in ast.walk(node)
-                )
-                if not returns_value:
-                    offenders.append(f"{path_name}: {node.name} ({mode})")
-
-        assert not offenders, (
-            "registered as returning a response but returns nothing; "
-            "Home Assistant rejects the call after it has already "
-            f"succeeded: {offenders}"
-        )
-
-
 class TestAListThatArrivedAsText:
     """`room_name: '{{ room_list }}'` renders the template to text, and a
     list rendered to text is its Python repr:
@@ -3050,20 +2961,6 @@ class TestServiceGuard:
         asyncio.run(service_guard.guarded(handler)(call))
 
         handler.assert_awaited_once_with(call)
-
-    def test_every_roomba_plus_service_goes_through_the_guard(self):
-        """A service registered around the guard would bypass the check."""
-        import ast
-        import pathlib
-
-        roh = []
-        for f in ("services.py", "prime_schedule_services.py"):
-            tree = ast.parse(pathlib.Path(
-                f"custom_components/roomba_plus/{f}").read_text(encoding="utf-8"))
-            roh += [f"{f}:{n.lineno}" for n in ast.walk(tree)
-                    if isinstance(n, ast.Call)
-                    and ast.unparse(n.func) == "hass.services.async_register"]
-        assert not roh, f"registered without the loaded-entry guard: {roh}"
 
     def test_the_message_is_translated_in_every_language(self):
         import json

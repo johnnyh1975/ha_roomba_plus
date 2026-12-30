@@ -220,25 +220,6 @@ class TestSetRobotPartCounter:
         posted.return_value = ["unexpected"]
         assert await api.set_robot_part_counter("BLID1", "35", 0) == {}
 
-    def test_every_caller_writes_zero(self):
-        """The integration only ever records a replacement: 0 percent
-        used. The old client defaulted to 0; the library's method takes
-        the value explicitly, so each caller must pass it."""
-        import ast
-        import pathlib
-
-        calls = []
-        for path in pathlib.Path("custom_components/roomba_plus").glob("*.py"):
-            for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
-                if (
-                    isinstance(node, ast.Call)
-                    and isinstance(node.func, ast.Attribute)
-                    and node.func.attr == "set_robot_part_counter"
-                ):
-                    calls.append((path.name, ast.unparse(node.args[-1])))
-        assert calls, "no caller found -- the check would pass vacuously"
-        assert all(last == "0" for _name, last in calls), calls
-
 
 class TestPushResetToCloud:
     def _data(self, store: MaintenanceStore | None, *, cloud: bool = True):

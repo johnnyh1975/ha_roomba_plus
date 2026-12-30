@@ -2307,58 +2307,62 @@ class TestDayScopedSensorsRollOver:
         # Yesterday's 999 must not appear in today's figure.
         assert _area_cleaned_today(store) == round(100.0 * 0.092903, 1)
 
-    def test_every_date_reading_sensor_is_covered(self):
-        """A GUARD THAT FINDS THEM, not one that restates a list.
+    #: Faults this test found: "no contact" comes after hours without a
+    #: message, and the next window once this one is over. Nothing writes
+    #: either at that moment.
+    NOT_WRITTEN_IN_TIME = {"phase", "prime_phase", "next_likely_clean_window"}
 
-        The first version of this matched function names containing
-        "today". It passed while `clean_streak` and `battery_age_days`
-        had exactly the same fault -- neither has "today" in its name,
-        and one of them had to be found by a tester running a 13-day
-        experiment.
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("name", [
+        "classic_i7_plain_dock_recharge_bin_full.json",
+        "prime_combo_416_app_padwash_mid_mission.json",
+    ])
+    async def test_after_midnight_every_sensor_shows_what_it_would_say(
+        self, hass, monkeypatch, freezer, enable_custom_integrations, name,
+    ):
+        """What a sensor shows on a quiet robot after midnight is what it
+        says when asked again. `clean_streak` and `battery_age_days` had
+        the fault of `area_cleaned_today` and were found by a tester's
+        experiment of 13 days."""
+        import datetime as dt
 
-        So this looks for the actual cause: a value function whose
-        source reads the CURRENT DATE. Such a value changes because time
-        passed, and nothing about the robot passing time generates an
-        event, so it needs a rollover or it goes quietly stale.
-        """
-        import inspect
-        import re
+        from homeassistant.helpers import entity_platform
+        from homeassistant.util import dt as dt_util
 
-        from custom_components.roomba_plus import mission_store, sensor_helpers
-        from custom_components.roomba_plus.sensor_core import SENSORS, RoombaSensor
+        from tests.entity_values import PLATFORMS, PRIME_SKUS, enable_every_entity, load_recording
+        from tests.replay import PrimeReplay, Replay
 
-        date_reading: set[str] = set()
-        for module in (sensor_helpers, mission_store):
-            for name, obj in vars(module).items():
-                if not callable(obj) or isinstance(obj, type):
-                    continue
-                try:
-                    src = inspect.getsource(obj)
-                except (OSError, TypeError):
-                    continue
-                if re.search(r"now\(\)\s*\.date\(\)", src):
-                    date_reading.add(name.lstrip("_"))
+        recording = load_recording(name)
+        enable_every_entity(monkeypatch)
+        freezer.move_to(dt.datetime.fromisoformat(recording["started_at"]).astimezone(dt.UTC))
+        if recording["robot"]["generation"] == "prime":
+            robot = PrimeReplay(hass, monkeypatch)
+            sku = PRIME_SKUS[recording["robot"]["sku_prefix"].lower()]
+            await robot.setup_from(recording, sku=sku, platforms=PLATFORMS)
+        else:
+            robot = Replay(hass, monkeypatch)
+            await robot.setup_from(recording, platforms=PLATFORMS)
+        await robot.play(recording, freezer=freezer)
+        now = dt_util.now()
+        # The second one: a streak outlives a day without a mission.
+        midnight = (now + dt.timedelta(days=2)).replace(hour=0, minute=0, second=30, microsecond=0)
+        await robot.run_timers_until(robot.elapsed + (midnight - now).total_seconds(), freezer)
 
-        # Methods on MissionStore need the class walked too.
-        for name, obj in vars(mission_store.MissionStore).items():
-            try:
-                src = inspect.getsource(obj)
-            except (OSError, TypeError):
-                continue
-            if re.search(r"now\(\)\s*\.date\(\)", src):
-                date_reading.add(name.lstrip("_"))
-
-        assert date_reading, "the detector itself stopped working"
-
-        keys = {d.key for d in SENSORS}
-        for name in date_reading:
-            if name in keys:
-                assert name in RoombaSensor._MIDNIGHT_SENSORS, (
-                    f"{name} reads today's date but has no midnight rollover "
-                    f"-- it will be stale from every midnight until something "
-                    f"unrelated writes its state"
-                )
-
+        shown = {state.entity_id: state.state for state in hass.states.async_all()}
+        entities = [entity for platform in entity_platform.async_get_platforms(hass, "roomba_plus")
+                    for entity in platform.entities.values()]
+        for entity in entities:
+            entity.async_schedule_update_ha_state(True)
+        await hass.async_block_till_done()
+        stale = {
+            entity.entity_id: (shown[entity.entity_id], hass.states.get(entity.entity_id).state)
+            for entity in entities
+            if shown[entity.entity_id] != hass.states.get(entity.entity_id).state
+            and entity.translation_key not in self.NOT_WRITTEN_IN_TIME
+        }
+        await robot.unload()
+        assert len(entities) > 50
+        assert stale == {}
     def test_the_three_known_ones_are_registered(self):
         """Named explicitly, because the detector above could break
         silently and the point is that these three are covered."""
@@ -2564,19 +2568,6 @@ class TestLastMissionArea:
         )
 
         assert description.state_class is None
-
-    def test_it_sits_beside_its_sibling(self) -> None:
-        """Same record, same availability rule as the duration sensor it
-        was asked to match."""
-        import inspect
-
-        from custom_components.roomba_plus import sensor_core
-
-        source = inspect.getsource(sensor_core)
-
-        assert source.index('key="last_mission_duration"') < source.index(
-            'key="last_mission_area"'
-        )
 
 
 # ── formerly tests/test_coverage_small_gaps.py ──────────────────────────────────

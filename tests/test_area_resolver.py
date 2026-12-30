@@ -103,38 +103,6 @@ class TestNameFallback:
         assert self._resolve("", [self._area("kitchen", "Kitchen")]) is None
 
 
-class TestWhatThisDeliberatelyDoesNot:
-    """Design decisions worth pinning, because both are tempting."""
-
-    def test_no_current_area_attribute_is_invented(self):
-        """Architecture proposal #1371 asks for a standard
-        `current_area` on the vacuum entity and was REJECTED in April
-        2026 -- too few supporting integrations, and None overloaded
-        across three meanings.
-
-        Claiming the name before a standard exists would mean breaking
-        our own users to comply when one arrives."""
-        import inspect
-
-        from custom_components.roomba_plus import area_resolver, device_tracker
-
-        for module in (area_resolver, device_tracker):
-            source = inspect.getsource(module)
-            assert '"current_area"' not in source
-
-    def test_zones_are_not_used_for_rooms(self):
-        """HA zones are geographic -- latitude, longitude, radius --
-        meant for presence. Creating one per room to satisfy the
-        `in_zones` guidance would misuse the concept."""
-        import inspect
-
-        from custom_components.roomba_plus import area_resolver
-
-        source = inspect.getsource(area_resolver)
-
-        assert "in_zones" not in source
-
-
 class TestPrimeRoomFromTheMissionTimeline:
     """The device tracker now runs for Prime robots too.
 
@@ -209,35 +177,6 @@ class TestPrimeRoomFromTheMissionTimeline:
 
     def test_an_empty_timeline_means_no_room(self):
         assert self._resolve([], self._ROOMS) is None
-
-    def test_room_names_come_from_the_same_source_as_cleaning(self):
-        """So the tracker and clean_room agree about what a room is
-        called. Both read the room-cleaning backend's available_rooms(),
-        which returns map-qualified ids -- hence the "/" match rather
-        than an equality check."""
-        import inspect
-
-        from custom_components.roomba_plus import device_tracker
-
-        source = inspect.getsource(device_tracker)
-
-        assert "async_get_room_cleaning_backend" in source
-        assert "available_rooms" in source
-
-    def test_the_name_lookup_is_cached_not_awaited_per_read(self):
-        """A first draft called the async room list from inside a
-        synchronous property, which would have returned a coroutine
-        object as the room name."""
-        import inspect
-
-        from custom_components.roomba_plus import device_tracker
-
-        resolve_source = inspect.getsource(
-            device_tracker.RoombaDeviceTracker._resolve_prime_room
-        )
-
-        assert "await" not in resolve_source
-        assert "_prime_rooms" in resolve_source
 
 
 # ── formerly tests/test_coverage_mid_gaps.py ────────────────────────────────────

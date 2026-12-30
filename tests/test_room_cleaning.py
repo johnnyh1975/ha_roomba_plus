@@ -1793,50 +1793,6 @@ class TestTheFactoryNeverReadsHassOffTheConfigEntry:
 
         assert not hasattr(ConfigEntry, "hass")
 
-    def test_no_module_reads_hass_off_a_config_entry(self):
-        """Broader than the factory: the same mistake anywhere else fails
-        the same way, and there is no reason to allow it."""
-        import ast
-        import re
-        from pathlib import Path
-
-        root = (
-            Path(__file__).resolve().parent.parent
-            / "custom_components" / "roomba_plus"
-        )
-        for path in root.glob("*.py"):
-            source = path.read_text(encoding="utf-8")
-            tree = ast.parse(source)
-            # Strip docstrings as well as comments: several of them
-            # explain WHY this attribute must not be used, and a naive
-            # text search flags the explanation as the offence.
-            docstrings = {
-                node.body[0].value.value
-                for node in ast.walk(tree)
-                if isinstance(
-                    node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)
-                )
-                and node.body
-                and isinstance(node.body[0], ast.Expr)
-                and isinstance(node.body[0].value, ast.Constant)
-                and isinstance(node.body[0].value.value, str)
-            }
-            code = "\n".join(
-                line
-                for line in source.splitlines()
-                if not line.strip().startswith("#")
-            )
-            for doc in docstrings:
-                code = code.replace(doc, "")
-
-            assert not re.search(r"config_entry\.hass\b", code), path.name
-            # THE SAME MISTAKE SPELLED AS getattr(), which the line above
-            # never saw: it returned None quietly in three places, one of
-            # them the signal that creates the per-room sensors (@mrsnyds).
-            assert not re.search(
-                r"getattr\(\s*(config_entry|entry)\s*,\s*[\"']hass[\"']", code
-            ), path.name
-
     def test_a_backend_without_hass_still_works(self):
         """hass is only needed to record the mission plan. Callers that
         have none -- supported_features among them -- must still get a
@@ -3274,15 +3230,6 @@ class TestTheFourCommandPathsStayInStep:
             assert reason.strip(), f"{concern} / {path}"
             assert len(reason) > 20, f"{concern} / {path}: {reason!r}"
 
-    def test_it_runs_in_ci(self) -> None:
-        import pathlib
-
-        workflow = pathlib.Path(".github/workflows/validate.yml").read_text(
-            encoding="utf-8"
-        )
-
-        assert "check_command_path_parity.py" in workflow
-
 
 class TestTheServiceRemembersWhatTheButtonRemembers:
     """@mrsnyds' button has worked since 4.1.3. His `clean_room` call
@@ -4447,28 +4394,6 @@ class TestOneVersionForEveryRoomCommand:
 
         _cmd, params = b.vacuum.send_command.await_args.args
         assert params["user_pmapv_id"] == self._GOOD
-
-    def test_no_sender_resolves_the_version_any_other_way(self):
-        """Only room_cleaning calls the resolver -- clean_rooms,
-        clean_segments and refresh_command_version, which the favourite,
-        repeat and send_command paths use (4.7.0b4) -- and nothing reaches
-        for the old pieces directly."""
-        import pathlib
-
-        root = pathlib.Path("custom_components/roomba_plus")
-        callers = sorted(
-            p.name for p in root.glob("*.py")
-            if "resolve_user_pmapv_id(" in p.read_text()
-            and p.name not in ("diagnostics.py",)
-        )
-        assert callers == ["room_cleaning.py"]
-        for p in root.glob("*.py"):
-            text = p.read_text()
-            if p.name == "room_cleaning.py":
-                text = text.replace("def _resolve_pmapv_id(", "")
-                text = text.replace('("robot state", _resolve_pmapv_id(', "")
-            assert "_resolve_pmapv_id(" not in text, p.name
-            assert ".active_user_pmapv_id" not in text or p.name == "cloud_coordinator.py", p.name
 
 
 class TestTheAppsStoredVersionComesFirst:

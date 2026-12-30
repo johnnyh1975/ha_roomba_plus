@@ -2560,18 +2560,6 @@ class TestLastMissionFromStore:
         result = _mission_store_last_started_at(entity)
         assert result is None
 
-    def test_sensor_description_uses_new_helper(self):
-        """Verify the sensor description uses _mission_store_last_started_at."""
-        for desc in SENSORS:
-            if desc.key == "last_mission":
-                # value_fn should call _mission_store_last_started_at
-                # We verify indirectly by checking it's NOT entity.last_mission
-                import inspect
-                src = inspect.getsource(desc.value_fn)
-                assert "_mission_store_last_started_at" in src
-                return
-        raise AssertionError("last_mission sensor not found in SENSORS")
-
     def test_900_series_mssnStrtTm_zero_does_not_cause_unknown(self):
         """Even when live mssnStrtTm=0, MissionStore gives correct timestamp."""
         # Simulate 980: mssnStrtTm=0 in live state
@@ -4838,17 +4826,6 @@ class TestThePickCounterIsNotALiftWitness:
     def test_no_pick_events_reads_false(self) -> None:
         assert self._explanation(0)["pick_events"] is False
 
-    def test_nothing_calls_it_a_lift_in_the_code_comments(self) -> None:
-        """The claim was in a comment presented as fact. If it comes
-        back, it should come back with a capture behind it."""
-        import inspect
-
-        from custom_components.roomba_plus import callbacks
-
-        source = inspect.getsource(callbacks)
-
-        assert '"robot picked up off\n    # the floor" events' not in source
-
 
 # ── formerly tests/test_coverage_mission_archive.py ─────────────────────────────
 #
@@ -5231,15 +5208,6 @@ class TestMissionsMissingLocallyAreRecordedFromTheCloud:
             cloud_missions([between]), now_ts=self._NOW, since_ts=self._NOW - 86_400
         ) == 1
 
-    def test_both_refresh_paths_pass_the_entrys_creation(self):
-        import inspect
-
-        import custom_components.roomba_plus as package
-        from custom_components.roomba_plus import callbacks
-
-        for module in (package, callbacks):
-            assert "since_ts=entry_created_ts(config_entry)" in inspect.getsource(module), module.__name__
-
     def test_an_adopted_older_mission_keeps_the_history_in_time_order(self):
         newest = self._NOW - 600 - 3_600
         store = self._store(self._NOW - 86_400, newest)
@@ -5311,14 +5279,46 @@ class TestMissionsMissingLocallyAreRecordedFromTheCloud:
                 {"startTime": self._NOW - 3_000, "timestamp": self._NOW - 4_000}]
         assert store.adopt_missing_from_cloud(cloud_missions(junk), now_ts=self._NOW) == 0
 
-    def test_both_cloud_refresh_paths_adopt(self):
-        import inspect
 
-        import custom_components.roomba_plus as package
-        from custom_components.roomba_plus import callbacks
+@pytest.mark.asyncio
+async def test_a_mission_the_robot_never_reported_comes_from_the_cloud(
+    hass, monkeypatch, freezer, aioclient_mock, enable_custom_integrations,
+):
+    """At the start and at a later refresh, and none from before the robot
+    was added here."""
+    from datetime import UTC, datetime
 
-        for module in (package, callbacks):
-            assert "adopt_missing_from_cloud(" in inspect.getsource(module), module.__name__
+    from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+    from tests.fake_irobot_cloud import I3PLUS_BLID, i3plus_cloud, idle_on_the_i3plus_map
+    from tests.replay import Replay
+
+    cloud = i3plus_cloud()
+    last, second, before = cloud.missions[I3PLUS_BLID]
+
+    def added(**fields):
+        freezer.move_to(datetime.fromtimestamp(before["timestamp"] + 60, UTC))
+        entry = MockConfigEntry(**fields)
+        freezer.move_to(datetime.fromtimestamp(last["timestamp"] + 7200, UTC))
+        return entry
+
+    monkeypatch.setattr("tests.replay.MockConfigEntry", added)
+    cloud.missions[I3PLUS_BLID] = [second, before]
+    cloud.install(aioclient_mock)
+    robot = Replay(hass, monkeypatch, blid=I3PLUS_BLID)
+    robot.clock.epoch = float(last["timestamp"] + 7200)
+    entry = await robot.setup(idle_on_the_i3plus_map(), cloud=cloud)
+    data = entry.runtime_data
+
+    def recorded() -> list[int]:
+        return sorted(record.number for record in data.mission_store.records)
+
+    assert recorded() == [second["nMssn"]]
+    cloud.report_mission(I3PLUS_BLID, last)
+    await data.cloud_coordinator.async_refresh()
+    await hass.async_block_till_done()
+    assert recorded() == [second["nMssn"], last["nMssn"]]
+    await robot.unload()
 
 
 class TestTheStoredRoomsFollowTheCloud:

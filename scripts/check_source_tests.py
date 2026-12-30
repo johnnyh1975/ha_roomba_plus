@@ -28,46 +28,13 @@ ROOT = Path(__file__).resolve().parent.parent
 TESTS = ROOT / "tests"
 
 #: These test the scripts, and scripts read source.
-EXEMPT = {"test_guards_can_fail.py"}
+EXEMPT = {"test_guards_can_fail.py", "test_build_reference.py", "test_build_care_docs.py"}
 
 #: Tests in each file that still read source. Lower a number when one goes;
 #: a file at zero leaves the table.
 KNOWN: dict[str, int] = {
-    "test_area_resolver.py": 4,
-    "test_availability.py": 2,
-    "test_build_reference.py": 1,
-    "test_button.py": 2,
-    "test_button_prime.py": 1,
-    "test_care_guides.py": 1,
-    "test_cloud_account.py": 3,
-    "test_cloud_errors.py": 3,
-    "test_cloud_maintenance_sync.py": 1,
-    "test_diagnostics.py": 1,
-    "test_edge_cases.py": 1,
-    "test_form_placeholders.py": 2,
-    "test_geometry_utils.py": 1,
-    "test_inactive_map_targeting.py": 1,
-    "test_migrations.py": 4,
-    "test_mission_recorder.py": 1,
-    "test_mission_rules.py": 1,
-    "test_mission_store.py": 4,
-    "test_mission_timer_store.py": 2,
-    "test_presence_manager.py": 1,
-    "test_prime_coordinator.py": 2,
-    "test_prime_rest.py": 1,
-    "test_prime_schedule_services.py": 1,
-    "test_prime_schedule_switch.py": 3,
-    "test_prime_setup.py": 3,
-    "test_quality_scale.py": 3,
-    "test_robot_profile_store.py": 1,
-    "test_room_cleaning.py": 3,
-    "test_select.py": 6,
-    "test_select_prime.py": 2,
-    "test_sensor.py": 2,
-    "test_sensor_prime.py": 2,
-    "test_services.py": 2,
-    "test_todo.py": 2,
-    "test_withheld_features.py": 2,
+    # Reads roombapy-prime's source: which reasons only its MQTT client gives.
+    "test_cloud_errors.py": 1,
 }
 
 _READERS = {"getsource", "getsourcelines"}
