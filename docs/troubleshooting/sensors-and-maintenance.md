@@ -90,20 +90,23 @@ The anomaly detection uses your robot's personal performance history as the base
 
 ## The status says "No contact"
 
-**Applies to:** Classic robots
+**Applies to:** all robots
 
-**Cause:** Nothing has arrived from the robot for over an hour: flat battery off the dock, a dock without power, or out of Wi-Fi range.  
+**Cause:** The robot was away from its dock and nothing has arrived from it for over an hour: a flat battery, or out of Wi-Fi range.  
 **Fix:** Put it on a powered dock in Wi-Fi range. *Connected* says the same within five minutes.
 
-The robot has not sent anything for over an hour. Every other entity is
-still showing whatever it last reported, which can be days old — a
+The robot has not sent anything for over an hour. Every other entity
+still shows whatever it last reported, which can be days old — a
 battery percentage from before the robot went quiet looks exactly like a
 live one.
 
-Usual causes: the robot is off its dock with a flat battery, the dock has
-no power, or it is out of Wi-Fi range. The connectivity binary sensor
-tells you the same thing sooner, within five minutes; the status waits an
-hour so a brief dropout does not rewrite it mid-mission.
+The connectivity binary sensor tells you the same thing sooner, within
+five minutes; the status waits an hour so a brief dropout does not
+rewrite it mid-mission.
+
+On its dock a robot can be silent for hours with nothing wrong, so the
+status keeps what it last said there. If the dock loses power, *Connected*
+is the one to watch.
 
 ## The status says "Charging mid-mission"
 

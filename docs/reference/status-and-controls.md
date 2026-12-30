@@ -23,7 +23,7 @@ What the status entities say, what the controls do, and how to collect what a pr
 **Two states of *Status* worth knowing:**
 
 - **Charging mid-mission**: the robot went back to top up and will carry on. Separate from plain charging, so an automation reacting to charging does not fire mid-clean.
-- **No contact**: nothing has arrived for over an hour. Every other entity still shows its last value, which may be days old.
+- **No contact**: the robot was away from its dock and nothing has arrived for over an hour. On the dock silence is normal and the status stays. Every other entity still shows its last value, which may be days old.
 
 **Prime: cleaning or a dock task.** The phase sensor carries two attributes that are never both true:
 

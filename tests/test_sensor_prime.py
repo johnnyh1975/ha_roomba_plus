@@ -1505,7 +1505,7 @@ class TestAFrozenShadowIsNotReportedAsCleaning:
         from custom_components.roomba_plus.sensor_prime import PrimePhaseSensor
 
         entity = built(PrimePhaseSensor)
-        entity._config_entry = MagicMock()
+        entity._config_entry = MagicMock(runtime_data=runtime_data())
         readings = []
         clock = {"now": 1000.0}
         with patch(
