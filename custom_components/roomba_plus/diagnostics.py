@@ -1514,9 +1514,21 @@ def _shape_of(value: Any, depth: int = 0) -> Any:
     detail that decides whether a mapping works first time. Strings are
     cut to eight characters, which leaves an id recognisable as an id
     and unusable as an id.
+
+    An object of the library gives the fields that are set and their
+    types, no value at all: an event can hold the corners of an area on the map.
     """
     if depth > 4:
         return "…"
+    if dataclasses.is_dataclass(value) and not isinstance(value, type):
+        return {
+            f.name: _shape_of(content, depth + 1)
+            if dataclasses.is_dataclass(content)
+            or (isinstance(content, list) and all(map(dataclasses.is_dataclass, content)))
+            else type(content).__name__
+            for f in dataclasses.fields(value)
+            if (content := getattr(value, f.name)) is not None
+        }
     if isinstance(value, dict):
         return {str(k): _shape_of(v, depth + 1) for k, v in list(value.items())[:40]}
     if isinstance(value, list):
