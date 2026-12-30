@@ -74,7 +74,18 @@ passes and gentle mode, and `clean_room` takes gentle mode for each room.
 
 ## v4.9.2 — from v4.9.1
 
-Nothing to do. Your entity ids and options stay as they are.
+Your entity ids and options stay as they are.
+
+What to do:
+
+- **Make a backup of Home Assistant before you update**, if you have a
+  Classic robot with an iRobot account: Settings → System → Backups. The
+  update corrects missions already stored, for good. Where iRobot's cloud
+  says a mission was cancelled, a stored `completed` becomes `cancelled`, and
+  going back to an older version does not undo it. Only the backup does.
+- **Give an automation on `Stopped` a `for:` of some seconds.**
+  `device_tracker.<robot>` has this state now, and it can show for up to
+  about two seconds while a robot docks.
 
 What you may notice, on Classic robots:
 
