@@ -65,7 +65,7 @@ NON_CYCLE_REASONS: dict[str, str] = {
         "so the package does not load the sensor helpers at import, for "
         "a path that runs after a mission."
     ),
-    "callbacks -> sensor_rooms": (
+    "room_plan -> sensor_rooms": (
         "NO CYCLE SINCE 4.6.13. Until then this was an indirect cycle "
         "through the package, which held `roomba_reported_state`; the "
         "helper is in the leaf module `reported_state` now. Stays late "

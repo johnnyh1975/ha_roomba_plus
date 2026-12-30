@@ -41,3 +41,34 @@ def roomba_reported_state(roomba: Any) -> dict[str, Any]:
     if roomba is None:
         return {}
     return (roomba.master_state.get("state") or {}).get("reported") or {}
+
+
+def merged_top_level(
+    entry: RoombaConfigEntry,
+    reported: dict[str, Any],
+    key: str,
+) -> dict[str, Any]:
+    """Return reported[key], falling back to the cached master_state's
+    same key when this message's `reported` doesn't carry it at all.
+
+    MQTT messages are deltas — a message that updates cleanMissionStatus
+    (e.g. a phase transition) is not guaranteed to also carry bbrun,
+    runtimeStats, bbchg3, pose, or lastCommand, since those are separate
+    top-level keys. Reading reported.get(key, {}) directly on exactly the
+    message that triggered a phase-transition handler silently substitutes
+    an empty/zero default for the robot's actual last-known value.
+
+    Harmless for "this round only" reads that get a fresh chance on the
+    next message. Wrong for BASELINE/SNAPSHOT reads — nStuck-at-start,
+    zone names captured at mission start, or per-mission analytics
+    recorded exactly once at mission end — where a wrong default becomes
+    a permanent, never-self-correcting error (e.g. a clean mission
+    misclassified as stuck_and_resumed because nStuck's baseline was
+    wrongly read as 0 instead of the robot's true lifetime count).
+    """
+    value = reported.get(key)
+    if value:
+        return dict(value)
+    roomba = entry.runtime_data.roomba
+    master = getattr(roomba, "master_state", None) or {}
+    return ((master.get("state") or {}).get("reported") or {}).get(key) or {}

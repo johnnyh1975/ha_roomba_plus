@@ -2000,7 +2000,7 @@ class TestLastErrorCodeValue:
 
 
 class TestLastErrorZoneCapture:
-    """Tests for _capture_zone_names logic extracted from __init__.py.
+    """Tests for requested_room_names logic extracted from __init__.py.
 
     We test the zone-name resolution rules indirectly via mission_store
     records, since the capture logic runs inside the MQTT closure.
