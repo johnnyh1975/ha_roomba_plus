@@ -1,30 +1,6 @@
-"""Commands the robot took and did not act on, for both generations (4.6.0).
+"""Whether the robot did what it was told, and whether its state still follows it.
 
-TWO SIGNATURES, BOTH SEEN IN THE FIELD.
-
-1. NOT DELIVERED. The command is accepted -- into `lastCommand` on
-   Classic, acknowledged by the broker on Prime -- and no mission opens.
-   Classic: @Young9898's i3+ (a stale map version, a region start away
-   from the dock, a false cliff reading). Prime: @ecovictor75's and
-   @leonel11fcp's Combo 105 (4.5.3), on a deployment the command never
-   reached; state and battery kept arriving as if nothing were wrong.
-   Until 4.6.0 Classic logged a warning and Prime was not watched at all:
-   the 4.5.2 check read the local state, which a Prime robot does not
-   have, and took the empty answer for "no mission". Prime reports the
-   same `cleanMissionStatus` in its `ro-currentstate` shadow, and that is
-   what is read here.
-
-2. STATE FROZEN. @utkjmitch's Y351020 ignored every command for 61
-   hours while its cloud document stood at `phase: run`, `error: 48` and
-   the battery charged (roombapy-prime, `send_simple_command`). A robot
-   cannot clean and charge at once; a document that says so has stopped
-   following the robot, and only a power cycle cleared it. A check that
-   asks "did a mission open" reads such a document as running, so this
-   is a second, separate watch on the state itself.
-
-Both are reported as an event on the bus and on `event.<robot>_command`,
-so a user without admin rights sees them too (the reason the event
-entities exist, 4.2.19).
+Why: docs/development/actions.md#a-command-taken-is-not-a-command-done
 """
 from __future__ import annotations
 
@@ -49,20 +25,15 @@ def _is_prime(data: RoombaData) -> bool:
 
 
 def topic_prefix_changed(entry: RoombaConfigEntry) -> bool:
-    """Whether this entry's Prime robot reported a changed MQTT topic prefix
-    (roombapy-prime's signal; False with a library that has none)."""
+    """Whether the robot has moved to another part of iRobot's cloud."""
     data = loaded_data(entry)
     robot = data.prime_robot if data is not None else None
     return getattr(robot, "topic_prefix_changed", False) is True
 
 
 def mission_status(entry: RoombaConfigEntry) -> dict[str, Any] | None:
-    """The robot's mission status in the Classic shape, from either generation.
-
-    Classic reads its local state; Prime the `ro-currentstate` shadow the
-    status coordinator holds. `batPct` comes along for the frozen-state
-    check. None when there is nothing to read yet, or reading failed: a
-    caller must then say nothing rather than report a missing mission.
+    """The mission status of either kind of robot, with `batPct`. None when nothing can be
+    read: then nothing may be said about a mission.
     """
     data = loaded_data(entry)
     if data is None:
@@ -75,12 +46,10 @@ def mission_status(entry: RoombaConfigEntry) -> dict[str, Any] | None:
             status["batPct"] = reported.get("batPct")
             return status
         if _is_prime(data):
-            # A known namespace change invalidates this instance's command
-            # observation. Recovery rebuilds it; no new resend from this watch.
+            # Commands go nowhere now, and the entry reloads.
             if topic_prefix_changed(entry):
                 return None
-            # The raw shadow: Prime's `cleanMissionStatus` carries the
-            # Classic wire names (roombapy-prime `CleanMissionStatus`).
+            # The same names as on Classic.
             coordinator = data.prime_status_coordinator
             shadows = coordinator.data if coordinator is not None else None
             current = shadows.get("ro-currentstate") if isinstance(shadows, dict) else None
@@ -122,10 +91,9 @@ def fire_not_delivered(
     })
 
 
-#: A robot cannot clean and charge at once. How far the battery has to
-#: climb in `run` before the state counts as frozen, and how long the
-#: phase has to have stood: a percentage point of jitter is normal, three
-#: over ten minutes is a robot on its dock.
+#: How far the battery climbs in `run`, and for how long, before the state is frozen.
+#: One point up is normal.
+#: Why: docs/development/actions.md#a-robot-that-cleans-does-not-charge
 FROZEN_BATTERY_RISE = 3
 FROZEN_MIN_SECONDS = 600.0
 
