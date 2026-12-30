@@ -177,6 +177,10 @@ An automation must not act on a mission that ended hours ago. How long Home Assi
 measured when it starts, not at the robot's first message: a robot on its dock can be silent for hours.
 A mission saved more than a day ago is dropped.
 
+The mission is recognised by its start time, as it began or as the robot last reported it: a Combo
+Essential moves it 14 seconds into the mission. A 600-series clears it at the end; then the mission number
+tells. Times are saved as wall-clock time, since the monotonic clock starts again with the computer.
+
 **Code:** `_resume_kept_mission` in [`callbacks.py`](../../custom_components/roomba_plus/callbacks.py), `MissionFlow.keep` and `resumable` in
 [`mission_flow.py`](../../custom_components/roomba_plus/mission_flow.py).
 
@@ -381,7 +385,7 @@ error twice.
 ### The cloud is asked at fixed times
 
 Its report of a mission arrives minutes after the end. Roomba+ asks 90 seconds after the end, and then,
-only while the report is missing, after 10, 20, 30 and 45 minutes. After that the next daily refresh
+only while the report is missing, after 11, 20, 30 and 45 minutes. After that the next daily refresh
 brings it. `roomba_plus_mission_reported` says that the report is there.
 
 On a Smart Map robot the report has arrived when the timeline is there. A 900-series robot never gets a
@@ -398,6 +402,13 @@ timeline, so its `durationM` tells.
 When the asking starts, the newest record is usually still the mission before. A timeline that arrives
 for that one says nothing about this one. So Roomba+ remembers the newest record and its state, and waits
 for a newer one. The remembered record counts only if it ended when the asking started.
+
+If the next mission ends before the report is there, the asking starts anew for that one. The report of
+the first usually comes along with it: `roomba_plus_mission_reported` is then sent late for it, with its id
+and its end, but without rooms, since the store answers only for the newest mission.
+
+**Tried before:** looking whether the newest record has a timeline, whichever record that is. A report for
+the mission before then counted for this one, and its rooms stayed unknown.
 
 **Code:** `CloudCatchUp` in [`cloud_catch_up.py`](../../custom_components/roomba_plus/cloud_catch_up.py).
 
