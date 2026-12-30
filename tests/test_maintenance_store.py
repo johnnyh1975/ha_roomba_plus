@@ -10,7 +10,8 @@ from __future__ import annotations
 
 import pytest
 
-from tests.conftest import robot_mock, hass_mock, entry_mock
+from tests.clients import classic_client, prime_client
+from tests.conftest import hass_mock, entry_mock
 from custom_components.roomba_plus.const import DEFAULT_FILTER_HOURS as _F, DEFAULT_BRUSH_HOURS as _B, DEFAULT_SIDE_BRUSH_HOURS as _S, DEFAULT_CLEAN_BASE_BAG_HOURS as _G
 from custom_components.roomba_plus.maintenance_store import MaintenanceStore
 from custom_components.roomba_plus.const import CARE_TASKS
@@ -2508,7 +2509,7 @@ class TestMaintenanceTracker:
         assert got[-1] == ("due", "replace.filter")
 
     async def test_a_prime_part_is_reset_in_the_cloud(self, hass):
-        robot = MagicMock()
+        robot = prime_client()
         robot.reset_robot_parts = AsyncMock(return_value={"num_parts": 1})
         tracker = _tracker(hass, prime=True, robot=robot,
                            parts={"67": _prime_part("67", used=10, left=0)})
@@ -2522,7 +2523,7 @@ class TestMaintenanceTracker:
         reset actions fired it, the cloud path did not."""
         from custom_components.roomba_plus.const import EVENT_MAINTENANCE_RESET
 
-        robot = MagicMock()
+        robot = prime_client()
         robot.reset_robot_parts = AsyncMock(return_value={"num_parts": 1})
         tracker = _tracker(hass, prime=True, robot=robot,
                            parts={"67": _prime_part("67", used=10, left=0)})
@@ -2539,7 +2540,7 @@ class TestMaintenanceTracker:
         of 1706010, F2)."""
         from custom_components.roomba_plus.const import EVENT_MAINTENANCE_RESET
 
-        robot = MagicMock()
+        robot = prime_client()
         robot.reset_robot_parts = AsyncMock(return_value={"num_parts": 1})
         tracker = _tracker(hass, prime=True, robot=robot,
                            parts={"69": _prime_part("69", used=10, left=0)})
@@ -2562,7 +2563,7 @@ class TestMaintenanceTracker:
     async def test_a_prime_reset_the_cloud_did_not_apply_is_an_error(self, hass, answer, key):
         from homeassistant.exceptions import HomeAssistantError
 
-        robot = MagicMock()
+        robot = prime_client()
         if isinstance(answer, Exception):
             robot.reset_robot_parts = AsyncMock(side_effect=answer)
         else:
@@ -3044,7 +3045,7 @@ class TestCareGuidesOnTheEntries:
     async def test_a_classic_robots_messages_are_listened_to(self, hass):
         tracker = _tracker(hass)
         unsub = MagicMock()
-        roomba = MagicMock()
+        roomba = classic_client()
         roomba.register_on_message_callback.return_value = unsub
         tracker.config_entry.runtime_data.roomba = roomba
         tracker.async_start()

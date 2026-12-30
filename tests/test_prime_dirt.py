@@ -7,6 +7,7 @@ weekday baseline from at least four of them. A Prime robot reports the
 answer directly, and the response carries its own threshold.
 """
 
+from tests.clients import prime_client
 from tests.runtime_data import runtime_data
 
 
@@ -170,7 +171,7 @@ class TestThePrimeEvaluationPath:
         )
 
         mgr = object.__new__(DirtThresholdManager)
-        robot = AsyncMock()
+        robot = prime_client()
         robot.get_clean_score_raw.return_value = scores
         entry = MagicMock()
         entry.runtime_data = runtime_data(

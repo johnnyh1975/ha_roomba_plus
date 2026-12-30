@@ -21,6 +21,7 @@ import datetime as dt
 import copy
 import json
 import pathlib
+from tests.clients import prime_client
 from tests.runtime_data import runtime_data
 
 
@@ -53,7 +54,7 @@ class _Harness:
     """Wires a config entry, an entity registry entry and a robot."""
 
     def __init__(self, containers, *, read_fails=False):
-        self.robot = AsyncMock()
+        self.robot = prime_client()
         self.containers = containers
         self.read_fails = read_fails
         self.reads = 0
@@ -269,7 +270,7 @@ class TestFourSilentSignatureBugs:
         })
         entry = MagicMock()
         entry.entry_id = "E1"
-        robot = AsyncMock()
+        robot = prime_client()
         entry.runtime_data = runtime_data(
             prime_robot=robot, prime_rest=robot, prime_household_id="HH",
             prime_schedule_coordinator=MagicMock(),
@@ -323,11 +324,11 @@ class TestFourSilentSignatureBugs:
         # which breaks on reformatting and proves nothing about what the
         # call does. Calling it and looking at the argument does.
         import asyncio
-        from unittest.mock import AsyncMock, MagicMock
+        from unittest.mock import MagicMock
 
         from custom_components.roomba_plus import prime_mission_sync
 
-        robot = AsyncMock()
+        robot = prime_client()
         robot.blid = "BLID"
         robot.get_mission_history.return_value = []
 
@@ -712,7 +713,7 @@ class TestResolveRooms:
 # schedules throughout (tests.test_prime_schedule_services._options).
 
 def _entry(containers):
-    robot = MagicMock()
+    robot = prime_client()
     robot.create_schedules = AsyncMock()
     robot.update_schedules = AsyncMock()
     robot.delete_schedule = AsyncMock()

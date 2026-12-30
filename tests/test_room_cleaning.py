@@ -6,7 +6,8 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from tests.conftest import robot_mock, hass_mock, entry_mock
+from tests.clients import classic_client, prime_client
+from tests.conftest import hass_mock, entry_mock
 from types import SimpleNamespace
 from homeassistant.exceptions import ServiceValidationError
 from custom_components.roomba_plus import room_cleaning as rc
@@ -45,7 +46,7 @@ class TestBackendSelection:
         )
 
         entry = self._entry(
-            connection_type=ConnectionType.CLOUD_ONLY, prime_robot=MagicMock()
+            connection_type=ConnectionType.CLOUD_ONLY, prime_robot=prime_client()
         )
 
         assert isinstance(async_get_room_cleaning_backend(entry), PrimeRoomCleaning)
@@ -125,7 +126,7 @@ class TestPrimeRoomCleaning:
     def _backend(self, *, rooms=None, maps=None, current_map=None):
         from custom_components.roomba_plus.room_cleaning import PrimeRoomCleaning
 
-        robot = MagicMock()
+        robot = prime_client()
         robot.get_active_map_versions = AsyncMock(
             return_value=maps if maps is not None else [{"p2map_id": "MAP-1"}]
         )
@@ -338,7 +339,7 @@ class TestPrimeRoomCleaning:
             "MAP-1": MagicMock(rooms_metadata=[self._room("12", "Kitchen")], zones_metadata=[]),
             "MAP-2": MagicMock(rooms_metadata=[self._room("30", "Attic")], zones_metadata=[]),
         }
-        robot = MagicMock()
+        robot = prime_client()
         robot.get_active_map_versions = AsyncMock(
             return_value=[{"p2map_id": "MAP-1"}, {"p2map_id": "MAP-2"}])
         robot.get_map_metadata = AsyncMock(side_effect=lambda map_id: meta[map_id])
@@ -1429,7 +1430,7 @@ class TestClassicBackendRequiresTheRoomListFirst:
         # MagicMock fails on the await before the test reaches what it
         # is checking.
         data = MagicMock()
-        data.roomba = robot_mock()
+        data.roomba = classic_client()
         return ClassicRoomCleaning(data, MagicMock(), MagicMock())
 
     @pytest.mark.asyncio
@@ -1882,7 +1883,7 @@ class TestCleanZoneOnATwoMapRobot:
     def _backend(self):
         from custom_components.roomba_plus.room_cleaning import PrimeRoomCleaning
 
-        robot = MagicMock()
+        robot = prime_client()
         # Two maps, and the robot reports neither as current -- exactly
         # the state that produced the refusal.
         robot.get_active_map_versions = AsyncMock(
@@ -1965,7 +1966,7 @@ class TestClassicMopParamsMatchTheCapture:
         backend._config_entry = MagicMock()
         backend._config_entry.options = {}
         backend._hass = hass_mock()
-        backend._roomba = MagicMock()
+        backend._roomba = classic_client()
         backend._pmap_by_region = {"2": "MAP-A"}
         backend._type_by_region = {}
 
@@ -2041,7 +2042,7 @@ class TestPrimeOffersZonesForAreaMapping:
         from custom_components.roomba_plus.room_cleaning import PrimeRoomCleaning
 
         entry = entry_mock()
-        entry.runtime_data = runtime_data(prime_robot=MagicMock(), prime_room_names=names)
+        entry.runtime_data = runtime_data(prime_robot=prime_client(), prime_room_names=names)
         backend = PrimeRoomCleaning(entry.runtime_data, entry)
         backend.available_rooms = AsyncMock(return_value=rooms)
         return backend
@@ -2457,7 +2458,7 @@ class TestClassicOffersEveryMapToo:
         backend._config_entry.options = {}
         # The rest of `clean_segments` needs these; the decode half is
         # what these tests are about.
-        backend._roomba = robot_mock()
+        backend._roomba = classic_client()
         backend._pmap_by_region = {}
         backend._hass = MagicMock()
         return backend
@@ -3890,7 +3891,7 @@ def _classic(*, regions=None, by_pmap=None, active="p1", pmapv="v7", labels=None
     b._config_entry = MagicMock()
     b._config_entry.options = {"smart_zone_labels": labels or {}}
     b._data.roomba_reported_state.return_value = {}
-    b._data.roomba = MagicMock()
+    b._data.roomba = classic_client()
     b._data.roomba.send_command = AsyncMock()
     b._roomba = b._data.roomba          # as the constructor sets it
     b.where_the_robot_is = AsyncMock(return_value=(None, False))
@@ -3908,7 +3909,7 @@ def _room(rid, name=""):
 
 
 def _prime(*, versions, metadata=None, region_names=None, meta_error=None, names_error=None):
-    robot = MagicMock()
+    robot = prime_client()
     robot.get_active_map_versions = AsyncMock(return_value=versions)
 
     async def _meta(mid):
@@ -4380,7 +4381,7 @@ class TestOneVersionForEveryRoomCommand:
         from custom_components.roomba_plus import button as btn
 
         b = btn.RepeatLastMissionButton.__new__(btn.RepeatLastMissionButton)
-        b.vacuum = MagicMock(send_command=AsyncMock())
+        b.vacuum = classic_client(send_command=AsyncMock())
         b.vacuum_state = {
             "pmaps": [{self._MAP: self._BAD}],
             "lastCommand": {"command": "start", "pmap_id": self._MAP,
@@ -4585,7 +4586,7 @@ class TestARenamedRoomCanBeCleanedByItsNewName:
         coordinator.active_pmap_id = "M"
         # Through the constructor (AGENTS.md rule 3; review, C6).
         return ClassicRoomCleaning(
-            SimpleNamespace(cloud_coordinator=coordinator, roomba=MagicMock()),
+            SimpleNamespace(cloud_coordinator=coordinator, roomba=classic_client()),
             SimpleNamespace(options={CONF_SMART_ZONE_ALIASES: aliases}),
         )
 
@@ -4662,7 +4663,7 @@ class TestClassicZonesGoOutAsZones:
         from custom_components.roomba_plus.room_cleaning import ClassicRoomCleaning
 
         data = MagicMock()
-        data.roomba = robot_mock()
+        data.roomba = classic_client()
         data.has_cloud = True
         data.cloud_coordinator = MagicMock(
             data={"x": 1},
@@ -4748,7 +4749,7 @@ class TestTheSameRoomOnTwoMaps:
         }
         data = MagicMock()
         data.blid = "BLID1"
-        data.roomba = robot_mock()
+        data.roomba = classic_client()
         data.cloud_coordinator = cloud
         data.roomba_reported_state = MagicMock(
             return_value={"lastCommand": last_command}
@@ -4902,7 +4903,7 @@ class TestSilentFailuresSayWhichRobot:
         good = MagicMock()
         good.rooms_metadata = []
         good.zones_metadata = []
-        robot = MagicMock()
+        robot = prime_client()
         robot.get_active_map_versions = AsyncMock(
             return_value=[{"p2map_id": "MAP-1"}, {"p2map_id": "MAP-2"}]
         )
@@ -4953,7 +4954,7 @@ class TestRoomsMergedAwayAreNotOffered:
         from custom_components.roomba_plus.room_cleaning import PrimeRoomCleaning
 
         if data is None:
-            client = MagicMock()
+            client = prime_client()
             client.get_active_map_versions = AsyncMock(return_value=[{"p2map_id": "MAP-1"}])
             map_data = MagicMock()
             map_data.active_p2mapv_id = "V2"
@@ -4975,7 +4976,7 @@ class TestRoomsMergedAwayAreNotOffered:
             else:
                 client.get_map_version = AsyncMock(**version_regions)
             rest = PrimeRest(client, "0123456789ABCDEF")
-            data = MagicMock(blid="0123456789ABCDEF", prime_robot=MagicMock(), prime_rest=rest)
+            data = MagicMock(blid="0123456789ABCDEF", prime_robot=prime_client(), prime_rest=rest)
             data.prime_status_coordinator.data = {
                 "ro-currentstate": {"cleanMissionStatus": {"p2mapId": "MAP-1"}}
             }
@@ -5058,7 +5059,7 @@ async def test_prime_zones_by_name_needs_no_segment_type(monkeypatch):
     monkeypatch.delattr(vacuum_mod, "Segment", raising=False)
     kitchen = MagicMock(room_id="12", region_type="rid")
     kitchen.name = "Kitchen"
-    robot = MagicMock()
+    robot = prime_client()
     robot.get_active_map_versions = AsyncMock(return_value=[{"p2map_id": "MAP-1"}])
     robot.get_map_metadata = AsyncMock(
         return_value=MagicMock(rooms_metadata=[kitchen], zones_metadata=[])

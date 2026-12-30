@@ -13,9 +13,9 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from roombapy_prime import ShadowConnectionError
+from tests.clients import classic_client, prime_client
 from tests.replay import FakePrimeRobot, PrimeReplay
 
-from tests.conftest import robot_mock
 
 from custom_components.roomba_plus.switch import (
     EdgeCleanSwitch,
@@ -33,7 +33,7 @@ from custom_components.roomba_plus import switch as sw
 
 def _make(cls, state):
     """Build a switch instance bypassing __init__, with vacuum_state set."""
-    roomba = robot_mock()
+    roomba = classic_client()
     # THE ROBOT CLIENT IS ASYNC SINCE roombapy 2.x. A MagicMock answers a
     # coroutine call with a MagicMock, which cannot be awaited -- so these
     # have to be AsyncMock or every test that sends a command fails on the
@@ -250,7 +250,7 @@ class TestGentleModeSwitch:
 
 class TestSwitchSetupGating:
     def _setup(self, reported_state):
-        roomba = robot_mock()
+        roomba = classic_client()
         roomba.master_state = {"state": {"reported": reported_state}}
         entry = MagicMock()
         entry.runtime_data.roomba = roomba
@@ -335,7 +335,7 @@ class TestPrimeCarpetBoostSwitch:
         config_entry.runtime_data.prime_status_coordinator.data = (
             {"rw-settings": rw_settings} if rw_settings is not None else None
         )
-        config_entry.runtime_data.prime_robot = MagicMock()
+        config_entry.runtime_data.prime_robot = prime_client()
         config_entry.runtime_data.prime_robot.set_setting = AsyncMock()
         with patch(
             "custom_components.roomba_plus.switch.IRobotEntity.__init__", return_value=None
@@ -852,7 +852,7 @@ class TestPadDrySwitchDoesNotAskAPushCoordinatorToRefresh:
 
         sw = PrimePadDrySwitch.__new__(PrimePadDrySwitch)
         entry = MagicMock()
-        robot = MagicMock()
+        robot = prime_client()
         robot.send_simple_command = AsyncMock()
         entry.runtime_data.prime_robot = robot
 
@@ -1101,7 +1101,7 @@ class TestPrimeSettingSwitch:
 
     @pytest.mark.asyncio
     async def test_turning_writes_the_setting_and_the_state(self):
-        robot = MagicMock()
+        robot = prime_client()
         robot.set_setting = AsyncMock()
         e = self._switch(data={}, robot=robot)
         await e.async_turn_on()
@@ -1132,7 +1132,7 @@ class TestPrimeQuietHoursSwitch:
     async def test_on_and_off_send_the_dnd_commands(self, monkeypatch):
         sent = []
         monkeypatch.setattr(sw, "_send_confirmed", AsyncMock(side_effect=lambda r, c: sent.append(c)))
-        e = _prime(sw.PrimeQuietHoursSwitch, robot=MagicMock())
+        e = _prime(sw.PrimeQuietHoursSwitch, robot=prime_client())
         e._is_on = None
         await e.async_turn_on()
         assert e.is_on is True

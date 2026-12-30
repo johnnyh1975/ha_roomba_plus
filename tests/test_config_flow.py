@@ -25,6 +25,7 @@ from custom_components.roomba_plus.const import (
     CONF_BLID, CONF_IROBOT_PASSWORD, CONF_IROBOT_USERNAME,
         )
 from unittest.mock import MagicMock, patch
+from tests.clients import classic_client, prime_client
 from tests.conftest import hass_mock, entry_mock
 from custom_components.roomba_plus.const import (
     CONF_CORRELATION_ENTITIES,
@@ -1347,7 +1348,7 @@ class TestMaintenancePage:
         flow._config_entry.runtime_data.roomba = None
         flow._config_entry.runtime_data.prime_robot = None
         assert "presence_scheduling" not in (await flow.async_step_init())["menu_options"]
-        flow._config_entry.runtime_data.prime_robot = MagicMock()
+        flow._config_entry.runtime_data.prime_robot = prime_client()
         assert "presence_scheduling" in (await flow.async_step_init())["menu_options"]
 
     @pytest.mark.asyncio
@@ -1357,7 +1358,7 @@ class TestMaintenancePage:
         flow._config_entry.runtime_data.has_cloud = False
         flow._config_entry.runtime_data.prime_robot = None
         assert "demand_cleaning" not in (await flow.async_step_init())["menu_options"]
-        flow._config_entry.runtime_data.prime_robot = MagicMock()
+        flow._config_entry.runtime_data.prime_robot = prime_client()
         assert "demand_cleaning" in (await flow.async_step_init())["menu_options"]
 
     @pytest.mark.asyncio
@@ -1863,7 +1864,7 @@ class TestSmartZonesNamingStep:
         flow = _make_options_flow()
         data = flow._config_entry.runtime_data
         data.map_capability = MapCapability.SMART
-        roomba = MagicMock()
+        roomba = classic_client()
         roomba.master_state = {"state": {"reported": dict(self._SMART_MAP)}}
         data.roomba = roomba
         if cloud:
@@ -3070,7 +3071,7 @@ class TestSimpleOptionSteps:
         )
 
         flow = _make_options_flow()
-        flow._config_entry.runtime_data.prime_robot = MagicMock()
+        flow._config_entry.runtime_data.prime_robot = prime_client()
         flow.async_show_form = MagicMock(return_value={"type": "form"})
         await flow.async_step_demand_cleaning()
         kwargs = flow.async_show_form.call_args.kwargs
@@ -3773,8 +3774,12 @@ class TestAsyncStepPrimeClassicIp:
             return func(*args)
 
         hass.async_add_executor_job = executor
-        client = MagicMock(side_effect=lambda *a: order.append("client") or MagicMock())
-        with patch.object(cf, "RoombaClient", client), \
+
+        def build(*_args):
+            order.append("client")
+            return classic_client()
+
+        with patch.object(cf, "RoombaClient", build), \
                 patch.object(cf, "async_connect_or_timeout",
                              AsyncMock(return_value={cf.ROOMBA_SESSION: 1, "name": "R"})), \
                 patch.object(cf, "async_disconnect_or_timeout", AsyncMock()):
@@ -4070,7 +4075,7 @@ def _make_flow_m(discovered_rooms: dict, existing_labels: dict | None = None,
 
     config_entry = MagicMock()
     config_entry.options = {"smart_zone_labels": existing_labels or {}}
-    config_entry.runtime_data.roomba = MagicMock()
+    config_entry.runtime_data.roomba = classic_client()
     flow._config_entry = config_entry
     # HA 2026.x resolves `config_entry` through `handler` plus a lookup
     # on hass; the setter is gone. Same shape as _make_options_flow in
@@ -4626,7 +4631,7 @@ class TestEveryMenuEntryIsReachable:
         data = flow._config_entry.runtime_data
         data.map_capability = getattr(MapCapability, capability)
         data.has_cloud = cloud
-        data.prime_robot = MagicMock() if prime else None
+        data.prime_robot = prime_client() if prime else None
         flow.hass.config_entries.async_entries = MagicMock(
             return_value=[MagicMock()] if rest980 else []
         )
@@ -4657,7 +4662,7 @@ class TestEveryMenuEntryIsReachable:
         flow = _make_options_flow()
         data = flow._config_entry.runtime_data
         data.map_capability = getattr(MapCapability, capability)
-        data.prime_robot = MagicMock() if prime else None
+        data.prime_robot = prime_client() if prime else None
         return flow._rooms_menu()
 
     async def test_a_classic_smart_map_robot_can_enter_room_numbers(self):

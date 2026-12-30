@@ -12,6 +12,7 @@ from hypothesis import given, strategies as st
 
 from custom_components.roomba_plus import prime_room_map
 
+from tests.clients import prime_client
 from tests.entities import built
 from tests.conftest import hass_mock
 from tests.runtime_data import runtime_data
@@ -2197,7 +2198,7 @@ class TestWhatTheFloorPlanKeepsOfTheBundle:
     @staticmethod
     async def _read(parsed):
         entry = SimpleNamespace(entry_id="E", title="P", options={}, data={}, runtime_data=runtime_data())
-        rest = MagicMock(
+        rest = prime_client(
             get_map_geojson_link=AsyncMock(return_value={"map_url": "https://x"}),
             download_map_bundle=AsyncMock(return_value=b"tgz"),
         )
@@ -2463,7 +2464,7 @@ class TestFloorPlanBuild:
     async def test_a_link_without_a_url_gives_an_empty_plan(self):
         from custom_components.roomba_plus.prime_room_map import async_build_prime_floor_plan
 
-        robot = MagicMock()
+        robot = prime_client()
         robot.get_map_geojson_link = AsyncMock(return_value={"expires": 3600})
         entry = SimpleNamespace(runtime_data=runtime_data(prime_robot=robot, prime_rest=robot))
         plan = await async_build_prime_floor_plan(entry, "m", "v")
@@ -2592,7 +2593,7 @@ class TestARoomTheMapHasLost:
         rest = PrimeRest(Cloud(), "BLID1")
         rest.download_map_bundle = AsyncMock(return_value=b"tgz")
         return SimpleNamespace(entry_id="E300", runtime_data=runtime_data(
-            prime_robot=MagicMock(), prime_rest=rest, hass_ref=hass,
+            prime_robot=prime_client(), prime_rest=rest, hass_ref=hass,
             prime_room_names=dict(names or {}), prime_room_map_ids=dict(map_ids or {}),
             prime_former_room_names=dict(former or {}),
             prime_room_names_by_map=dict(by_map or {}), prime_map_versions={}, prime_names_read={},
@@ -2743,7 +2744,7 @@ class TestTwoMapsWithTheSameNumbers:
         rest = PrimeRest(cloud, "0123456789ABCDEF")
         rest.download_map_bundle = AsyncMock(return_value=b"tgz")
         data = RoombaData(
-            blid="0123456789ABCDEF", prime_robot=MagicMock(), prime_rest=rest,
+            blid="0123456789ABCDEF", prime_robot=prime_client(), prime_rest=rest,
             connection_type=ConnectionType.CLOUD_ONLY,
         )
         data.hass_ref = hass

@@ -11,6 +11,7 @@ import datetime as dt
 from types import SimpleNamespace
 from homeassistant.exceptions import ServiceValidationError
 from custom_components.roomba_plus import calendar as cal
+from tests.clients import classic_client, prime_client
 from tests.runtime_data import runtime_data
 
 
@@ -40,7 +41,7 @@ class TestAsyncSetupEntry:
         hass = MagicMock()
         config_entry = MagicMock()
         config_entry.options = {}
-        config_entry.runtime_data.roomba = MagicMock()
+        config_entry.runtime_data.roomba = classic_client()
         config_entry.runtime_data.blid = "TESTBLID"
         added: list = []
 
@@ -406,7 +407,7 @@ class TestPrimeScheduleCalendarFetchOccurrences:
 
     @pytest.mark.asyncio
     async def test_get_schedules_failure_returns_empty_not_raises(self):
-        prime_robot = MagicMock()
+        prime_robot = prime_client()
         prime_robot.get_schedules = AsyncMock(side_effect=RuntimeError("simulated"))
         cal = _make_prime_calendar(prime_robot=prime_robot)
 
@@ -437,7 +438,7 @@ class TestPrimeScheduleCalendarFetchOccurrences:
         }
         from roombapy_prime.models.schedules_dnd import HouseholdSchedule
 
-        prime_robot = MagicMock()
+        prime_robot = prime_client()
         cal = _make_prime_calendar(
             prime_robot=prime_robot,
             schedule_containers=[("hs1", [HouseholdSchedule.from_json(schedule_raw)])],
@@ -457,7 +458,7 @@ class TestPrimeScheduleCalendarFetchOccurrences:
 class TestPrimeScheduleCalendarRoomNames:
     @pytest.mark.asyncio
     async def test_get_active_map_versions_failure_returns_empty_not_raises(self):
-        prime_robot = MagicMock()
+        prime_robot = prime_client()
         prime_robot.get_active_map_versions = AsyncMock(side_effect=RuntimeError("simulated"))
         cal = _make_prime_calendar(prime_robot=prime_robot)
 
@@ -1705,7 +1706,7 @@ def _classic(reported=None, roomba="default"):
     c.vacuum_state = reported if reported is not None else {"cleanSchedule2": []}
     c._config_entry = MagicMock()
     if roomba == "default":
-        roomba = MagicMock()
+        roomba = classic_client()
         roomba.set_preference = AsyncMock()
     c._config_entry.runtime_data.roomba = roomba
     return c

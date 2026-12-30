@@ -13,9 +13,9 @@ import asyncio
 import datetime
 import pytest
 
+from tests.clients import classic_client, prime_client
 from tests.conftest import EntryTasksViaHass, entry_tasks_via_hass
 
-from tests.conftest import robot_mock
 import sys
 import types
 from custom_components.roomba_plus.presence_manager import PresenceManager
@@ -581,7 +581,7 @@ class TestRoombaOptimalCleanWindow:
 
     def _make_sensor(self, pm=None):
         from custom_components.roomba_plus.sensor import RoombaOptimalCleanWindow
-        roomba = robot_mock()
+        roomba = classic_client()
         roomba.master_state = {"state": {"reported": {}}}
         entry = MagicMock()
         entry.runtime_data.presence_manager = pm
@@ -1182,7 +1182,7 @@ class TestTheCleanDelayIsHonoured:
             "clean_delay_min": clean_delay,
             "presence_mode": "away_only",
         }
-        entry.runtime_data = runtime_data(roomba=MagicMock())
+        entry.runtime_data = runtime_data(roomba=classic_client())
         manager._entry = entry
         manager._hass = MagicMock()
         manager._away_task = None
@@ -1253,7 +1253,7 @@ class TestPrimePausesSchedulesInsteadOfHolding:
         from custom_components.roomba_plus.presence_manager import PresenceManager
 
         mgr = PresenceManager(MagicMock(), MagicMock())
-        robot = AsyncMock()
+        robot = prime_client()
         entry = MagicMock()
         entry.entry_id = "e1"
         entry.runtime_data = runtime_data(
@@ -1663,7 +1663,7 @@ class TestPrimeSchedulesAfterAFailure:
     def _manager(read):
 
         manager = PresenceManager(MagicMock(), MagicMock())
-        robot = AsyncMock()
+        robot = prime_client()
         manager._entry.entry_id = "e1"
         manager._entry.runtime_data = runtime_data(
             roomba=None, prime_robot=robot, prime_rest=robot, prime_household_id="HH"
@@ -1851,9 +1851,8 @@ class TestThePauseOutlivesARestart:
 
     @pytest.mark.asyncio
     async def test_a_new_manager_resumes_what_the_old_one_paused(self, hass):
-        from unittest.mock import AsyncMock
 
-        robot = AsyncMock()
+        robot = prime_client()
         before = await self._manager(hass, robot)
         before._did_unfreeze = True
         await self._apply(before, [self._schedule("S1"), self._schedule("S2", enabled=False)], True)
@@ -1883,7 +1882,7 @@ class TestThePauseOutlivesARestart:
         """Presence scheduling switched off during a pause."""
         from unittest.mock import AsyncMock, patch
 
-        robot = AsyncMock()
+        robot = prime_client()
         manager = await self._manager(hass, robot)
         await self._apply(manager, [self._schedule("S1")], True)
         with patch(
@@ -1961,9 +1960,8 @@ class TestReview483:
     @pytest.mark.asyncio
     async def test_quiet_hours_are_left_alone(self, hass):
         """P2: they carry an end; a pause switched them off too."""
-        from unittest.mock import AsyncMock
 
-        robot = AsyncMock()
+        robot = prime_client()
         manager = await self._manager(hass, robot)
         items = [self._schedule("S1"), self._schedule("Q1", end=True)]
         with self._reads([("C1", items)], [("C1", items)]):
@@ -1981,9 +1979,8 @@ class TestReview483:
     @pytest.mark.asyncio
     async def test_another_robots_schedules_are_its_own(self, hass, schedules, expected):
         """P3: robot A's presence paused robot B's schedules."""
-        from unittest.mock import AsyncMock
 
-        robot = AsyncMock()
+        robot = prime_client()
         manager = await self._manager(hass, robot, blid="a")
         items = [self._schedule(sid, robot=owner) for sid, owner in schedules]
         with self._reads([("C1", items)], [("C1", items)]):
@@ -1994,7 +1991,6 @@ class TestReview483:
     async def test_the_pause_asks_the_rule_the_schedule_list_shows(self, hass, monkeypatch):
         """Card I30: the pause, the templates, GET /schedules and the
         schedule actions decide whose a schedule is by one rule."""
-        from unittest.mock import AsyncMock
 
         from custom_components.roomba_plus import schedule_ownership as so
 
@@ -2006,7 +2002,7 @@ class TestReview483:
             return real(schedules, blid)
 
         monkeypatch.setattr(so, "schedule_owner", spy)
-        robot = AsyncMock()
+        robot = prime_client()
         manager = await self._manager(hass, robot, blid="a")
         items = [self._schedule("A1", robot="A"), self._schedule("B1", robot="B")]
         with self._reads([("C1", items)], [("C1", items)]):
@@ -2019,7 +2015,7 @@ class TestReview483:
         """P5: it stayed "paused" for good."""
         from unittest.mock import AsyncMock
 
-        robot = AsyncMock()
+        robot = prime_client()
         manager = await self._manager(hass, robot)
         items = [self._schedule("S1"), self._schedule("S2")]
         with self._reads([("C1", items)], [("C1", items)]):
@@ -2032,11 +2028,10 @@ class TestReview483:
     @pytest.mark.asyncio
     async def test_a_container_made_between_the_reads_is_not_written(self, hass):
         """P11: written without its lock it could undo a change."""
-        from unittest.mock import AsyncMock
 
         from custom_components.roomba_plus.presence_manager import SchedulesUnavailable
 
-        robot = AsyncMock()
+        robot = prime_client()
         manager = await self._manager(hass, robot)
         with self._reads([("C1", [self._schedule("S1")])],
                          [("C1", [self._schedule("S1")]), ("C2", [self._schedule("S2")])]):
@@ -2047,9 +2042,8 @@ class TestReview483:
     @pytest.mark.asyncio
     async def test_the_write_comes_from_the_read_under_the_lock(self, hass):
         """Review R1: a switch that turned S2 on between the reads."""
-        from unittest.mock import AsyncMock
 
-        robot = AsyncMock()
+        robot = prime_client()
         manager = await self._manager(hass, robot)
         with self._reads([("C1", [self._schedule("S1"), self._schedule("S2", enabled=False)])],
                          [("C1", [self._schedule("S1"), self._schedule("S2")])]):
@@ -2059,9 +2053,8 @@ class TestReview483:
     @pytest.mark.asyncio
     async def test_a_deleted_schedule_stays_in_the_written_container(self, hass):
         """Review R9: the container is written whole."""
-        from unittest.mock import AsyncMock
 
-        robot = AsyncMock()
+        robot = prime_client()
         manager = await self._manager(hass, robot)
         items = [self._schedule("S1"), self._schedule("D1", deleted=True)]
         with self._reads([("C1", items)], [("C1", items)]):
@@ -2074,7 +2067,7 @@ class TestReview483:
         and the pause after an arrival saved with its flags."""
         from unittest.mock import AsyncMock
 
-        robot = AsyncMock()
+        robot = prime_client()
         manager = await self._manager(hass, robot, options={"presence_mode": "away_only"})
         hass.states.async_set("person.anna", "not_home")
         manager._entry.options["presence_entities"] = ["person.anna"]
@@ -2094,9 +2087,8 @@ class TestReview483:
         """P7: cancelled mid-write, the resume reached the cloud and was
         not noted, so nothing paused the schedules while someone was home."""
         import asyncio
-        from unittest.mock import AsyncMock
 
-        robot = AsyncMock()
+        robot = prime_client()
         writes: list[dict[str, bool]] = []
 
         async def slow_write(_hh, _cid, schedules):
@@ -2125,7 +2117,7 @@ class TestReview483:
         """Review R5."""
         from unittest.mock import AsyncMock
 
-        robot = AsyncMock()
+        robot = prime_client()
         manager = await self._manager(hass, robot)
         manager._managed_hold, manager._paused_schedule_ids = True, {"S1"}
         with self._reads([("C1", [self._schedule("S1", enabled=False)])],

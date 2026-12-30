@@ -9,6 +9,7 @@ from __future__ import annotations
 
 
 
+from tests.clients import classic_client
 from tests.entities import built
 import asyncio
 from collections import defaultdict
@@ -139,7 +140,7 @@ def _make_entry(mts: MissionTimerStore) -> MagicMock:
     entry.runtime_data.presence_manager = None
     entry.runtime_data.demand_triggered_ts = None
     entry.runtime_data.robot_profile_store = None
-    entry.runtime_data.roomba = MagicMock()
+    entry.runtime_data.roomba = classic_client()
     entry.runtime_data.roomba.master_state = {"state": {"reported": {}}}
     return entry
 
@@ -162,7 +163,7 @@ def _make_entry_v280_auto_advance_room_live(mts: MissionTimerStore) -> MagicMock
     entry.runtime_data.presence_manager = None
     entry.runtime_data.demand_triggered_ts = None
     entry.runtime_data.robot_profile_store = None
-    entry.runtime_data.roomba = MagicMock()
+    entry.runtime_data.roomba = classic_client()
     entry.runtime_data.roomba.master_state = {
         "state": {"reported": {
             "lastCommand": {"regions": [

@@ -13,7 +13,8 @@ import os
 import types
 import pytest
 
-from tests.conftest import robot_mock, hass_mock, entry_mock
+from tests.clients import classic_client, cloud_client
+from tests.conftest import hass_mock, entry_mock
 from tests.fake_irobot_cloud import I3PLUS_NO_UMF
 from custom_components.roomba_plus.cloud_coordinator import IrobotCloudCoordinator
 from custom_components.roomba_plus.models import RoombaData
@@ -100,7 +101,7 @@ def _make_coordinator_v240_coordinator() -> IrobotCloudCoordinator:
     """A coordinator on a mock Home Assistant."""
     coord = IrobotCloudCoordinator(
         hass_mock(), MagicMock(), "TEST_BLID", "user@example.com", "secret")
-    coord._api = AsyncMock()
+    coord._api = cloud_client()
     coord.api.get_mission_history = AsyncMock(return_value=[])
     coord.api.get_automations = AsyncMock(return_value={})
     return coord
@@ -124,7 +125,7 @@ def _make_manager(options: dict | None = None) -> DirtThresholdManager:
     entry.entry_id = "test_entry"
     entry.runtime_data = MagicMock()
     # The client is awaited since roombapy 2.x.
-    entry.runtime_data.roomba = robot_mock()
+    entry.runtime_data.roomba = classic_client()
     entry.runtime_data.roomba_reported_state.return_value = {
         "cleanMissionStatus": {"cycle": "none"}
     }
@@ -162,7 +163,7 @@ class TestConstructionTakesNoLogin:
         coord = _make_coordinator_v250_coordinator()
         registered = [c.args[0] for c in coord.config_entry.async_on_unload.call_args_list]
         assert coord._async_release_account in registered
-        coord._api = MagicMock()
+        coord._api = cloud_client()
         with patch(
             "custom_components.roomba_plus.cloud_coordinator.async_release"
         ) as release:
@@ -1223,7 +1224,7 @@ class TestCleanRoomCloudPmapvFirst:
         }
 
         data = MagicMock()
-        data.roomba = robot_mock()   # awaited since roombapy 2.x
+        data.roomba = classic_client()   # awaited since roombapy 2.x
         data.map_capability = MapCapability.SMART
         data.has_cloud = True
         data.cloud_coordinator.active_pmap_id = pmap_id
@@ -1260,7 +1261,7 @@ class TestCleanRoomCloudPmapvFirst:
         hass.async_add_executor_job = AsyncMock()
 
         # At the client, not the executor -- see the note above. Assigned
-        # AFTER `data.roomba = robot_mock()`, or the factory's own
+        # AFTER `data.roomba = classic_client()`, or the factory's own
         # AsyncMock would replace this and `sent` would stay empty.
         sent = {}
 
@@ -1504,7 +1505,7 @@ def _coordinator(hass, umf=None, error=None):
         hass, MagicMock(), "CLOUDBLID1", "user@example.com", "secret",
         has_pmaps=True,
     )
-    c._api = MagicMock()
+    c._api = cloud_client()
     c.api.get_pmap_umf = AsyncMock(side_effect=error, return_value=umf)
     c._robot_version_angles = {}
     return c
@@ -1516,7 +1517,7 @@ def _pmap(pid="p1", vid="v7"):
 
 def _full(hass, **api):
     c = _coordinator(hass)
-    c._api = MagicMock()
+    c._api = cloud_client()
     for name in ("get_pmaps", "get_favorites", "get_mission_history",
                  "get_automations", "get_robot_parts_raw"):
         setattr(c.api, name, AsyncMock(**api.get(name, {"return_value": {} if name in ("get_automations", "get_robot_parts_raw") else []})))
@@ -1893,7 +1894,7 @@ class TestCloudSetup:
         reauthentication request a day after a network blip. Now the
         refresh logs in."""
         account = MagicMock()
-        account.classic_rest.return_value = c_api = MagicMock()
+        account.classic_rest.return_value = c_api = cloud_client()
         for name in ("get_pmaps", "get_favorites", "get_mission_history"):
             setattr(c_api, name, AsyncMock(return_value=[]))
         c_api.get_automations = AsyncMock(return_value={})
@@ -2860,7 +2861,7 @@ def _make_grace_coordinator() -> IrobotCloudCoordinator:
     """A coordinator on a mock Home Assistant."""
     coord = IrobotCloudCoordinator(
         hass_mock(), MagicMock(), "TEST_BLID", "user@example.com", "secret")
-    coord._api = AsyncMock()
+    coord._api = cloud_client()
     coord.api.get_mission_history = AsyncMock(return_value=[])
     coord.api.get_automations = AsyncMock(return_value={})
     return coord

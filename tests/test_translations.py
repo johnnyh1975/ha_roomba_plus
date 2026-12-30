@@ -14,6 +14,7 @@ from pathlib import Path
 import pytest
 from unittest.mock import MagicMock
 import pathlib
+from tests.clients import classic_client
 
 
 _ROOT = Path(__file__).parent.parent / "custom_components" / "roomba_plus"
@@ -73,7 +74,7 @@ def _make_entity(vacuum_state: dict):
     from custom_components.roomba_plus.entity import IRobotEntity
     entity = object.__new__(IRobotEntity)
     entity._blid = "test"
-    entity._roomba = MagicMock()
+    entity._roomba = classic_client()
     # vacuum_state is normally set in __init__ via roomba_reported_state(roomba).
     # Set it directly since we bypass __init__ with object.__new__.
     entity.vacuum_state = vacuum_state

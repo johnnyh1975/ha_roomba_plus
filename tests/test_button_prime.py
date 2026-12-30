@@ -8,6 +8,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from types import SimpleNamespace
 from homeassistant.exceptions import HomeAssistantError
+from tests.clients import prime_client
 from tests.mission_records import record_of
 
 
@@ -1085,7 +1086,7 @@ class TestAPrimePartIsMarkedDoneByItsButton:
         from custom_components.roomba_plus.models import ConnectionType, RoombaData
 
         data = RoombaData(
-            blid="0123456789ABCDEF", prime_robot=MagicMock(),
+            blid="0123456789ABCDEF", prime_robot=prime_client(),
             connection_type=ConnectionType.CLOUD_ONLY,
         )
         data.maintenance = tracker
@@ -1150,7 +1151,7 @@ class TestAPrimePartIsMarkedDoneByItsButton:
 
         entry = MockConfigEntry(domain=DOMAIN, data={})
         entry.add_to_hass(hass)
-        data = RoombaData(blid="0123456789ABCDEF", prime_robot=MagicMock(),
+        data = RoombaData(blid="0123456789ABCDEF", prime_robot=prime_client(),
                           connection_type=ConnectionType.CLOUD_ONLY)
         listeners = []
         data.prime_parts_coordinator = SimpleNamespace(

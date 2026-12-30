@@ -9,10 +9,10 @@ from __future__ import annotations
 
 
 
+from tests.clients import classic_client, prime_client
 from tests.runtime_data import runtime_data
 import pytest
 
-from tests.conftest import robot_mock
 import tests.conftest
 from custom_components.roomba_plus.select import CloudSmartZoneSelect, resolve_zone_name
 import sys
@@ -38,7 +38,7 @@ from tests.mission_records import cloud_missions
 def _mission_sensor(cycle="none", phase=""):
     """Build a minimal RoombaMissionActive with stubbed vacuum state."""
     from custom_components.roomba_plus.binary_sensor import RoombaMissionActive
-    roomba = robot_mock()
+    roomba = classic_client()
     roomba.master_state = {"state": {"reported": {
         "cleanMissionStatus": {"cycle": cycle, "phase": phase}
     }}}
@@ -55,7 +55,7 @@ def _boost_entity(carpet_boost=None, vac_high=None):
         state["carpetBoost"] = carpet_boost
     if vac_high is not None:
         state["vacHigh"] = vac_high
-    roomba = robot_mock()
+    roomba = classic_client()
     roomba.master_state = {"state": {"reported": state}}
     s = CarpetBoostSelect.__new__(CarpetBoostSelect)
     s.entity_description = _CARPET_BOOST_DESC   # F-RB-6: set descriptor (bypassed __init__)
@@ -464,7 +464,7 @@ class TestZoneSelectNotCreatedForEphemeral:
 
         hass = MagicMock()
         config_entry = MagicMock()
-        config_entry.runtime_data.roomba = MagicMock()
+        config_entry.runtime_data.roomba = classic_client()
         config_entry.runtime_data.blid = "TESTBLID"
         config_entry.runtime_data.map_capability = map_capability
         config_entry.runtime_data.room_seg_store = room_seg_store
@@ -508,7 +508,7 @@ class TestZoneSelectNotCreatedForEphemeral:
 
         hass = MagicMock()
         config_entry = MagicMock()
-        config_entry.runtime_data.roomba = MagicMock()
+        config_entry.runtime_data.roomba = classic_client()
         config_entry.runtime_data.blid = "TESTBLID"
         config_entry.runtime_data.map_capability = MapCapability.SMART
         config_entry.runtime_data.room_seg_store = None
@@ -542,7 +542,7 @@ class TestZoneCleanButtonNotCreatedForEphemeral:
 
         hass = MagicMock()
         config_entry = MagicMock()
-        config_entry.runtime_data.roomba = MagicMock()
+        config_entry.runtime_data.roomba = classic_client()
         config_entry.runtime_data.blid = "TESTBLID"
         config_entry.runtime_data.map_capability = map_capability
         config_entry.runtime_data.room_seg_store = room_seg_store
@@ -606,7 +606,7 @@ class TestActivePmapvDetailsNullRegression:
 
         hass = MagicMock()
         config_entry = MagicMock()
-        config_entry.runtime_data.roomba = MagicMock()
+        config_entry.runtime_data.roomba = classic_client()
         config_entry.runtime_data.blid = "TESTBLID"
         config_entry.runtime_data.map_capability = MapCapability.SMART
         config_entry.runtime_data.has_cloud = True
@@ -1394,7 +1394,7 @@ class TestMessagesDriveTheIssue:
 
     def _live(self, hass, unlabelled_seq):
         s, entry = _zone_select_m(hass)
-        s.vacuum = MagicMock()
+        s.vacuum = classic_client()
         s.vacuum.master_state = {"state": {"reported": {}}}
         s.schedule_update_ha_state = MagicMock()
         seq = iter(unlabelled_seq)
@@ -1419,14 +1419,14 @@ class TestCleaningPasses:
     @pytest.mark.parametrize("option", list(sel._OPTION_TO_PREFS))
     @pytest.mark.asyncio
     async def test_each_option_writes_its_two_preferences(self, option):
-        entity = SimpleNamespace(vacuum=MagicMock(set_preferences=AsyncMock()))
+        entity = SimpleNamespace(vacuum=classic_client(set_preferences=AsyncMock()))
         await sel._select_cleaning_passes(entity, option)
         no_auto, two_pass = sel._OPTION_TO_PREFS[option]
         entity.vacuum.set_preferences.assert_awaited_once_with({"noAutoPasses": no_auto, "twoPass": two_pass})
 
     @pytest.mark.asyncio
     async def test_an_unknown_option_writes_nothing(self):
-        entity = SimpleNamespace(vacuum=MagicMock(set_preferences=AsyncMock()))
+        entity = SimpleNamespace(vacuum=classic_client(set_preferences=AsyncMock()))
         await sel._select_cleaning_passes(entity, "turbo")
         entity.vacuum.set_preferences.assert_not_awaited()
 
@@ -1520,14 +1520,14 @@ class TestPadWetnessKeepsTheOtherPad:
     @pytest.mark.asyncio
     async def test_disposable(self):
         entity = SimpleNamespace(vacuum_state={"padWetness": {"disposable": 1, "reusable": 3}},
-                                 vacuum=MagicMock(set_preference=AsyncMock()))
+                                 vacuum=classic_client(set_preference=AsyncMock()))
         await sel._select_disposable_wetness(entity, "2")
         entity.vacuum.set_preference.assert_awaited_once_with("padWetness", {"disposable": 2, "reusable": 3})
 
     @pytest.mark.asyncio
     async def test_reusable(self):
         entity = SimpleNamespace(vacuum_state={"padWetness": {"disposable": 1, "reusable": 3}},
-                                 vacuum=MagicMock(set_preference=AsyncMock()))
+                                 vacuum=classic_client(set_preference=AsyncMock()))
         await sel._select_reusable_wetness(entity, "2")
         entity.vacuum.set_preference.assert_awaited_once_with("padWetness", {"disposable": 1, "reusable": 2})
 
@@ -1737,7 +1737,7 @@ class TestPrimeLevelsFollowTheRobot:
         if not keep_settings_keys:
             monkeypatch.setattr(select_prime, "_settings_keys", lambda _e: None)
         monkeypatch.setattr(select_prime, "_robot_sku", lambda _e: None)
-        data = RoombaData(blid="0123456789ABCDEF", prime_robot=MagicMock(),
+        data = RoombaData(blid="0123456789ABCDEF", prime_robot=prime_client(),
                           connection_type=ConnectionType.CLOUD_ONLY)
         entry = MagicMock(runtime_data=data, options={}, data={})
         added = []

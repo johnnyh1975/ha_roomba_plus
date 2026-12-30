@@ -7,12 +7,13 @@
 from __future__ import annotations
 
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, patch
 
 import pytest
 
 from custom_components.roomba_plus import mission_store as ms
 from custom_components.roomba_plus.mission_store import MissionStore
+from tests.clients import prime_client
 from tests.mission_records import record_of
 from tests.runtime_data import runtime_data
 
@@ -132,7 +133,7 @@ class TestOnePassForEveryRoom:
 class TestRoomNamesSurviveARestart:
     @staticmethod
     def _entry(hass, names=None):
-        robot = MagicMock()
+        robot = prime_client()
         robot.get_map_geojson_link = AsyncMock(return_value={"map_url": "https://x"})
         robot.download_map_bundle = AsyncMock(return_value=b"tgz")
         return SimpleNamespace(

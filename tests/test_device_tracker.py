@@ -14,8 +14,9 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from tests.clients import classic_client
 from tests.entities import built
-from tests.conftest import entry_mock, robot_mock, hass_mock
+from tests.conftest import entry_mock, hass_mock
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 from tests.runtime_data import runtime_data
@@ -25,7 +26,7 @@ def _make_tracker(map_capability_value: str = "smart"):
     """Build a minimal RoombaDeviceTracker with stubbed vacuum/entry state."""
     from custom_components.roomba_plus.device_tracker import RoombaDeviceTracker
 
-    roomba = robot_mock()
+    roomba = classic_client()
     roomba.master_state = {"state": {"reported": {}}}
 
     entry = MagicMock()

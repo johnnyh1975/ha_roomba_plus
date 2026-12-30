@@ -26,6 +26,7 @@ import inspect
 from homeassistant.components.sensor import SensorEntity
 from custom_components.roomba_plus import sensor_prime as sp
 from custom_components.roomba_plus.entity import IRobotEntity
+from tests.clients import prime_client
 from tests.entities import built
 from tests.mission_records import record_of
 from tests.runtime_data import runtime_data
@@ -2677,7 +2678,7 @@ class TestTheRoomSensorsExistOnARealPrimeEntry:
             blid="BLID123",
             roomba=None,
             connection_type=ConnectionType.CLOUD_ONLY,
-            prime_robot=MagicMock(),
+            prime_robot=prime_client(),
             mission_store=mission_store,
         )
         assert entry.runtime_data.has_cloud is False

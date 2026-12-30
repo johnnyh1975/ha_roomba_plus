@@ -31,6 +31,7 @@ from homeassistant.const import Platform
 from custom_components.roomba_plus.const import PRIME_PLATFORMS
 from custom_components.roomba_plus.models import ConnectionType
 import json
+from tests.clients import prime_client
 from tests.mission_records import cloud_missions, record_of
 
 
@@ -1142,7 +1143,7 @@ def _make_cloud_only_config_entry() -> MagicMock:
     data.connection_type = ConnectionType.CLOUD_ONLY
     data.blid = "TESTBLID"
     data.roomba = None
-    data.prime_robot = MagicMock()
+    data.prime_robot = prime_client()
     data.prime_rest = data.prime_robot
     data.prime_coordinator = MagicMock()
     data.prime_status_coordinator = MagicMock()

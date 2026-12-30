@@ -6,6 +6,7 @@ Async paths (queue, timeout) are tested with AsyncMock where needed.
 import asyncio
 import pytest
 
+from tests.clients import classic_client, prime_client
 from tests.conftest import EntryTasksViaHass, entry_tasks_via_hass
 import types
 import tests.conftest  # noqa: F401
@@ -117,7 +118,6 @@ def _make_prime_entry(sensors: list[str], behavior: str = "abort", timeout: int 
     _make_entry(), for the _do_start() branch that used to
     unconditionally assume a Classic entry and would crash for a real
     Prime config entry (data.roomba is None)."""
-    from unittest.mock import AsyncMock
 
     class _Entry(EntryTasksViaHass):
         options = {
@@ -129,7 +129,7 @@ def _make_prime_entry(sensors: list[str], behavior: str = "abort", timeout: int 
 
         class runtime_data:
             connection_type = ConnectionType.CLOUD_ONLY
-            prime_robot = AsyncMock()
+            prime_robot = prime_client()
             blid = "TEST1234"
     return _Entry()
 
@@ -664,7 +664,7 @@ class TestBlockingStart:
 
     @pytest.mark.asyncio
     async def test_a_whole_house_start_on_prime(self, hass):
-        robot = MagicMock()
+        robot = prime_client()
         robot.send_simple_command = AsyncMock(return_value=True)
         m = _bm(hass, prime_robot=robot, sent_commands=[])
         await m._do_start(None)
@@ -675,7 +675,7 @@ class TestBlockingStart:
         """#379: a `start` would end it and begin a new one."""
         from custom_components.roomba_plus.models import ConnectionType
 
-        robot = MagicMock(send_simple_command=AsyncMock(return_value=True))
+        robot = prime_client(send_simple_command=AsyncMock(return_value=True))
         m = _bm(
             hass, prime_robot=robot, roomba=None, sent_commands=[],
             connection_type=ConnectionType.CLOUD_ONLY,
@@ -689,7 +689,7 @@ class TestBlockingStart:
         """A timer start that never reached iRobot used to leave no trace
         beyond the command record (KONZEPT_4_7_BEFEHLSBAU, E5). Logged
         where a user looks; raised it would reach nobody."""
-        robot = MagicMock()
+        robot = prime_client()
         robot.send_simple_command = AsyncMock(return_value=False)
         m = _bm(hass, prime_robot=robot, sent_commands=[])
         caplog.set_level("WARNING", logger="custom_components.roomba_plus.blocking_manager")
@@ -698,7 +698,7 @@ class TestBlockingStart:
 
     @pytest.mark.asyncio
     async def test_a_whole_house_start_on_classic(self, hass):
-        roomba = MagicMock()
+        roomba = classic_client()
         roomba.send_command = AsyncMock()
         m = _bm(hass, prime_robot=None, roomba=roomba, sent_commands=[])
         await m._do_start(None)
@@ -725,9 +725,9 @@ class TestTheStartIsWatched:
         from custom_components.roomba_plus import blocking_manager
 
         seen = _watched(monkeypatch, blocking_manager)
-        robot = MagicMock(send_simple_command=AsyncMock(return_value=True))
+        robot = prime_client(send_simple_command=AsyncMock(return_value=True))
         await _bm(hass, prime_robot=robot, sent_commands=[])._do_start(None)
-        roomba = MagicMock(send_command=AsyncMock())
+        roomba = classic_client(send_command=AsyncMock())
         await _bm(hass, prime_robot=None, roomba=roomba, sent_commands=[])._do_start(None)
         assert seen == ["smart_start", "smart_start"]
         robot.send_simple_command.assert_awaited_once_with("start")

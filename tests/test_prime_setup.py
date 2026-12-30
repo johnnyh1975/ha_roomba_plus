@@ -29,6 +29,7 @@ from custom_components.roomba_plus.const import (
     CONF_IROBOT_USERNAME,
 )
 from custom_components.roomba_plus.models import ConnectionType, RoombaData
+from tests.clients import prime_client
 from tests.conftest import entry_mock, hass_mock
 from roombapy_prime import (
     AuthConnectionError,
@@ -130,7 +131,7 @@ class TestAsyncSetupEntryPrime:
         from roombapy_prime.models import RobotSerialInfo
 
         hass, config_entry = _make_hass_and_entry()
-        fake_prime_robot = MagicMock()
+        fake_prime_robot = prime_client()
         fake_prime_robot.connect = AsyncMock()
         fake_prime_robot.get_named_shadow = AsyncMock(
             return_value=MagicMock(payload={"state": {"reported": {}}})
@@ -189,7 +190,7 @@ class TestAsyncSetupEntryPrime:
 
     @staticmethod
     def _cloud_robot() -> MagicMock:
-        robot = MagicMock()
+        robot = prime_client()
         robot.connect = AsyncMock()
         robot.get_named_shadow = AsyncMock(
             return_value=MagicMock(payload={"state": {"reported": {}}})
@@ -256,7 +257,7 @@ class TestAsyncSetupEntryPrime:
         """`firmware_updated` on Prime (4.6.0): the version read at setup
         is the baseline, a different one pushed later is the update."""
         hass, config_entry = _make_hass_and_entry()
-        fake_prime_robot = MagicMock()
+        fake_prime_robot = prime_client()
         fake_prime_robot.connect = AsyncMock()
         fake_prime_robot.get_named_shadow = AsyncMock(
             return_value=MagicMock(payload={"state": {"reported": {"softwareVer": "v1"}}})
@@ -300,7 +301,7 @@ class TestAsyncSetupEntryPrime:
         above -- a device page missing model/serial is a far better
         failure mode than blocking the entire V4/Prime setup over it."""
         hass, config_entry = _make_hass_and_entry()
-        fake_prime_robot = MagicMock()
+        fake_prime_robot = prime_client()
         fake_prime_robot.connect = AsyncMock()
         fake_prime_robot.get_named_shadow = AsyncMock(
             return_value=MagicMock(payload={"state": {"reported": {}}})
@@ -336,7 +337,7 @@ class TestAsyncSetupEntryPrime:
         schedule data", not fail the entire V4/Prime setup (battery/
         vacuum/etc., all already working, over one optional feature)."""
         hass, config_entry = _make_hass_and_entry()
-        fake_prime_robot = MagicMock()
+        fake_prime_robot = prime_client()
         fake_prime_robot.connect = AsyncMock()
         fake_prime_robot.get_named_shadow = AsyncMock(
             return_value=MagicMock(payload={"state": {"reported": {}}})
@@ -411,7 +412,7 @@ class TestAsyncSetupEntryPrime:
         from roombapy_prime import ShadowConnectionError
 
         hass, config_entry = _make_hass_and_entry()
-        fake_prime_robot = MagicMock()
+        fake_prime_robot = prime_client()
         fake_prime_robot.connect = AsyncMock(side_effect=ShadowConnectionError("mqtt unreachable"))
 
         with patch.object(
@@ -506,7 +507,7 @@ class TestAsyncUnloadEntryCloudOnly:
         hass = hass_mock()
         hass.config_entries.async_unload_platforms = AsyncMock(return_value=True)
         config_entry = entry_mock()
-        fake_prime_robot = MagicMock()
+        fake_prime_robot = prime_client()
         fake_prime_robot.disconnect = AsyncMock()
         config_entry.runtime_data = RoombaData(
             blid="BLID123",
@@ -529,7 +530,7 @@ class TestAsyncUnloadEntryCloudOnly:
         hass = hass_mock()
         hass.config_entries.async_unload_platforms = AsyncMock(return_value=True)
         config_entry = entry_mock()
-        fake_prime_robot = MagicMock()
+        fake_prime_robot = prime_client()
         fake_prime_robot.disconnect = AsyncMock()
         mts = MagicMock()
         mts.async_save = AsyncMock()
@@ -571,7 +572,7 @@ class TestAsyncUnloadEntryCloudOnly:
         hass = hass_mock()
         hass.config_entries.async_unload_platforms = AsyncMock(return_value=False)
         config_entry = entry_mock()
-        fake_prime_robot = MagicMock()
+        fake_prime_robot = prime_client()
         fake_prime_robot.disconnect = AsyncMock()
         config_entry.runtime_data = RoombaData(
             blid="BLID123", roomba=None,
@@ -1015,7 +1016,7 @@ class TestDemandCleaningIsBuiltOnPrime:
         hass, config_entry = _make_hass_and_entry()
         config_entry.options = options
         _CURRENT["entry"] = config_entry
-        robot = MagicMock()
+        robot = prime_client()
         robot.connect = AsyncMock()
         robot.get_named_shadow = AsyncMock(return_value=MagicMock(payload={"state": {"reported": {}}}))
         robot.get_state = AsyncMock(return_value=MagicMock(payload={"state": {"reported": {}}}))
@@ -1134,7 +1135,7 @@ class TestThePrimeMissionArchiveAtSetup:
         from custom_components.roomba_plus import mission_store as ms_mod
 
         hass, config_entry = _make_hass_and_entry()
-        fake_prime_robot = MagicMock()
+        fake_prime_robot = prime_client()
         fake_prime_robot.connect = AsyncMock()
         fake_prime_robot.get_named_shadow = AsyncMock(
             return_value=MagicMock(payload={"state": {"reported": {}}})
@@ -1182,7 +1183,7 @@ async def test_prime_setup_installs_the_prefix_change_reload() -> None:
     from homeassistant.config_entries import ConfigEntryState
 
     hass, config_entry = _make_hass_and_entry()
-    fake_prime_robot = MagicMock()
+    fake_prime_robot = prime_client()
     fake_prime_robot.connect = AsyncMock()
     fake_prime_robot.get_named_shadow = AsyncMock(
         return_value=MagicMock(payload={"state": {"reported": {}}})

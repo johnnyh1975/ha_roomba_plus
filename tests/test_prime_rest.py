@@ -2,11 +2,12 @@
 client (4.8-12)."""
 from __future__ import annotations
 
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock
 
 import pytest
 
 from custom_components.roomba_plus.prime_rest import PrimeRest, prime_rest
+from tests.clients import rest_client
 from tests.runtime_data import runtime_data
 
 BLID = "0123456789ABCDEF"
@@ -50,7 +51,7 @@ DEPRECATED = frozenset({
     ],
 )
 async def test_each_call_reaches_the_client_with_this_robots_id(name, args, sent):
-    client = MagicMock()
+    client = rest_client()
     setattr(client, name, AsyncMock(return_value=[]))
 
     await getattr(PrimeRest(client, BLID), name)(*args)
@@ -67,7 +68,7 @@ _DOCUMENT = {"geojson_details": {"regions": [
 async def test_names_and_ids_are_two_views_of_one_version_read_once():
     """Review 4.8.0b4 (F2): both read GET /p2maps/{map}/versions/{v};
     a version never changes, so it is read once while the robot runs."""
-    client = MagicMock(get_map_version=AsyncMock(return_value=_DOCUMENT))
+    client = rest_client(get_map_version=AsyncMock(return_value=_DOCUMENT))
     rest = PrimeRest(client, BLID)
 
     assert await rest.get_map_region_names("MAP-1", "V1") == {"4": "Hallway"}
@@ -79,7 +80,7 @@ async def test_names_and_ids_are_two_views_of_one_version_read_once():
 
 @pytest.mark.asyncio
 async def test_a_failed_read_is_not_kept():
-    client = MagicMock(get_map_version=AsyncMock(side_effect=[RuntimeError("boom"), _DOCUMENT]))
+    client = rest_client(get_map_version=AsyncMock(side_effect=[RuntimeError("boom"), _DOCUMENT]))
     rest = PrimeRest(client, BLID)
 
     with pytest.raises(RuntimeError):
@@ -94,7 +95,7 @@ async def test_the_kept_versions_are_bounded(monkeypatch):
     module = importlib.import_module("custom_components.roomba_plus.prime_rest")
 
     monkeypatch.setattr(module, "_VERSIONS_KEPT", 2)
-    client = MagicMock(get_map_version=AsyncMock(return_value=_DOCUMENT))
+    client = rest_client(get_map_version=AsyncMock(return_value=_DOCUMENT))
     rest = PrimeRest(client, BLID)
     for version in ("V1", "V2", "V3"):
         await rest.get_map_version("MAP-1", version)

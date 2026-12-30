@@ -11,14 +11,15 @@ from __future__ import annotations
 
 import pytest
 
-from tests.conftest import robot_mock, hass_mock, entry_mock
+from tests.clients import classic_client
+from tests.conftest import hass_mock, entry_mock
 from unittest.mock import AsyncMock, MagicMock, patch
 
 
 def _mission_sensor(cycle="none", phase=""):
     """Build a minimal RoombaMissionActive with stubbed vacuum state."""
     from custom_components.roomba_plus.binary_sensor import RoombaMissionActive
-    roomba = robot_mock()
+    roomba = classic_client()
     roomba.master_state = {"state": {"reported": {
         "cleanMissionStatus": {"cycle": cycle, "phase": phase}
     }}}
@@ -35,7 +36,7 @@ def _boost_entity(carpet_boost=None, vac_high=None):
         state["carpetBoost"] = carpet_boost
     if vac_high is not None:
         state["vacHigh"] = vac_high
-    roomba = robot_mock()
+    roomba = classic_client()
     roomba.master_state = {"state": {"reported": state}}
     s = CarpetBoostSelect.__new__(CarpetBoostSelect)
     s.vacuum = roomba
@@ -106,7 +107,7 @@ class TestMissionActiveSensor:
         from custom_components.roomba_plus.binary_sensor import RoombaMidMissionRecharge
 
         # During run phase: MissionActive=ON, MidMissionRecharge=OFF
-        roomba = robot_mock()
+        roomba = classic_client()
         roomba.master_state = {"state": {"reported": {
             "cleanMissionStatus": {"cycle": "clean", "phase": "run"}
         }}}
@@ -143,7 +144,7 @@ def _mqtt_stale_sensor(
     if wifistat is not None:
         reported["wifistat"] = wifistat
 
-    roomba = robot_mock()
+    roomba = classic_client()
     roomba.master_state = {"state": {"reported": reported}}
 
     entry = entry_mock()
@@ -524,7 +525,7 @@ from custom_components.roomba_plus.binary_sensor import (
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
 def _make_sensor(not_ready: int = 0) -> RoombaMapSavingStatus:
-    roomba = robot_mock()
+    roomba = classic_client()
     roomba.master_state = {
         "state": {
             "reported": {
@@ -692,7 +693,7 @@ class TestMapSavingIsOn:
         assert sensor.is_on is False
 
     def test_off_when_cleanmissionstatus_absent(self):
-        roomba = robot_mock()
+        roomba = classic_client()
         roomba.master_state = {"state": {"reported": {}}}
         sensor = RoombaMapSavingStatus(roomba, "blid")
         assert sensor.is_on is False
@@ -710,7 +711,7 @@ class TestMapSavingIsOn:
         assert sensor.is_on is False
 
     def test_off_when_not_ready_is_none(self):
-        roomba = robot_mock()
+        roomba = classic_client()
         roomba.master_state = {
             "state": {"reported": {"cleanMissionStatus": {"notReady": None}}}
         }
@@ -727,7 +728,7 @@ class TestMapSavingIsOn:
         robot's own app.
         """
         for value in range(256):
-            roomba = robot_mock()
+            roomba = classic_client()
             roomba.master_state = {
                 "state": {"reported": {"cleanMissionStatus": {"notReady": value}}}
             }
@@ -800,7 +801,7 @@ class TestMapSavingSetupEntry:
 
         state = {"pmaps": [{"abc": "v1"}], "cleanMissionStatus": {"notReady": 0}}
         entry = entry_mock()
-        roomba = robot_mock()
+        roomba = classic_client()
         roomba.master_state = {"state": {"reported": state}}
         roomba.connected = True
         entry.runtime_data.roomba = roomba
@@ -821,7 +822,7 @@ class TestMapSavingSetupEntry:
 
         state = {}
         entry = entry_mock()
-        roomba = robot_mock()
+        roomba = classic_client()
         roomba.master_state = {"state": {"reported": state}}
         roomba.connected = True
         entry.runtime_data.roomba = roomba
@@ -913,7 +914,7 @@ def _get_button(key: str) -> RoombaButtonDescription:
 
 def _make_button_entity(key: str) -> RoombaCommandButton:
     desc = _get_button(key)
-    roomba = robot_mock()
+    roomba = classic_client()
     roomba.master_state = {"state": {"reported": {}}}
     return RoombaCommandButton(roomba, "test_blid", desc)
 
@@ -1094,7 +1095,7 @@ class TestExperimentalButtonTranslationKeys:
 def _make_reset_button(cls):
     """Build a FilterResetButton/BrushResetButton/BatteryResetButton with a
     real (mocked) MaintenanceStore and config_entry, hass mocked out."""
-    roomba = robot_mock()
+    roomba = classic_client()
     roomba.master_state = {"state": {"reported": {"bbrun": {"hr": 123}}}}
     config_entry = entry_mock()
     config_entry.entry_id = "entry1"
@@ -1157,7 +1158,7 @@ def _make_maintenance_due(
 ):
     """Build a real RoombaMaintenanceDue wired to the given MaintenanceStore."""
     from custom_components.roomba_plus.binary_sensor import RoombaMaintenanceDue
-    roomba = robot_mock()
+    roomba = classic_client()
     # A CLEAN BASE BY DEFAULT, because most of these tests are about the
     # four-role list and a robot without one has only three parts. The
     # dock shape is what `has_clean_base()` looks for; pass
@@ -1263,7 +1264,7 @@ def _make_layout_change_sensor(grid_store=None):
     """Return a RoombaLayoutChangeDetected with the given GridStore
     wired into runtime_data (or None to test the no-grid_store path)."""
     from custom_components.roomba_plus.binary_sensor import RoombaLayoutChangeDetected
-    roomba = robot_mock()
+    roomba = classic_client()
     roomba.master_state = {"state": {"reported": {}}}
     entry = entry_mock()
     entry.runtime_data.grid_store = grid_store
@@ -1354,7 +1355,7 @@ class TestBinStatusNullRegression:
     this codebase (see test_edge_cases.py)."""
 
     def _entity(self, cls, reported: dict):
-        roomba = robot_mock()
+        roomba = classic_client()
         roomba.master_state = {"state": {"reported": reported}}
         entity = cls.__new__(cls)
         entity.vacuum = roomba
@@ -2107,7 +2108,7 @@ def _classic_classes():
 
 
 def _build(cls, reported):
-    roomba = MagicMock()
+    roomba = classic_client()
     roomba.master_state = {"state": {"reported": reported}}
     entry = MagicMock()
     entry.options = {}
@@ -2258,7 +2259,7 @@ class TestTheDueSensorReadsTheMaintenanceEntries:
         from custom_components.roomba_plus.binary_sensor import RoombaMaintenanceDue
         from custom_components.roomba_plus.maintenance_store import MaintenanceStore
 
-        roomba = robot_mock()
+        roomba = classic_client()
         roomba.master_state = {"state": {"reported": {"bbrun": {"hr": 1}}}}
         config_entry = entry_mock()
         config_entry.runtime_data.maintenance_store = MaintenanceStore()

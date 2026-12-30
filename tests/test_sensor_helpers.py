@@ -11,6 +11,7 @@ from custom_components.roomba_plus.sensor_helpers import (
     _raw_wifi_floor,
     _raw_wifi_stability,
 )
+from tests.clients import classic_client
 from tests.mission_records import archived, cloud_missions, record_of
 
 def _make_entity(mission_status: dict):
@@ -320,7 +321,6 @@ class TestParseNetinfoAddr:
 
     def test_ip_address_sensor_uses_parser(self):
         """ip_address sensor value_fn calls _parse_netinfo_addr for uint32."""
-        from unittest.mock import MagicMock
         from custom_components.roomba_plus.entity import IRobotEntity
         from custom_components.roomba_plus.sensor import SENSORS
 
@@ -328,7 +328,7 @@ class TestParseNetinfoAddr:
 
         e = object.__new__(IRobotEntity)
         e._blid = "test"
-        e._roomba = MagicMock()
+        e._roomba = classic_client()
         # Simulate 9-series uint32 addr
         e.vacuum_state = {"netinfo": {"addr": 3221225985}}
 
@@ -807,7 +807,6 @@ class TestTsOrNone:
 from custom_components.roomba_plus.sensor import _mission_elapsed_value
 import time
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
 import pytest
 from custom_components.roomba_plus import switch as sw
 import datetime as _dt
