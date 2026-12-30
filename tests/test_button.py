@@ -28,13 +28,22 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from custom_components.roomba_plus.models import ConnectionType
 import json
 from pathlib import Path
-from custom_components.roomba_plus.button import CleanBaseBagResetButton
-from custom_components.roomba_plus.button import SideBrushResetButton
-from custom_components.roomba_plus.button import _cloud_part_reset_buttons
+from custom_components.roomba_plus.button import _optional_parts
 from custom_components.roomba_plus.const import IROBOT_PART_ROLE_CLEAN_BASE_BAG
 from custom_components.roomba_plus.const import IROBOT_PART_ROLE_SIDE_BRUSH
 from custom_components.roomba_plus.maintenance_store import MaintenanceStore
 from tests.runtime_data import runtime_data, set_cloud
+
+
+def _maintenance(key, entry, state=None):
+    """The reset or cleaning button with this key, on a robot with `state`."""
+    roomba = classic_client()
+    roomba.master_state = {"state": {"reported": state or {"bbrun": {"hr": 300}}}}
+    [description] = [d for d in (*btn.PART_RESETS, *btn.CLEANING_TASKS) if d.key == key]
+    cls = btn.PartResetButton if description in btn.PART_RESETS else btn.CleaningTaskButton
+    button = cls(roomba, entry.runtime_data.blid, entry, description)
+    button.hass = MagicMock()
+    return button
 
 
 class TestMaintenanceResetButtonCurrentHrNullRegression:
@@ -42,10 +51,7 @@ class TestMaintenanceResetButtonCurrentHrNullRegression:
     same confirmed-real bug class as elsewhere in this codebase."""
 
     def test_explicit_null_bbrun_returns_zero(self):
-        from custom_components.roomba_plus.button import FilterResetButton
-        btn = object.__new__(FilterResetButton)
-        btn.vacuum_state = {"bbrun": None}
-        assert btn._current_hr() == 0
+        assert _maintenance("reset_filter", make_entry(), {"bbrun": None})._current_hr() == 0
 
 
 class TestDockButtonAvailability:
@@ -663,12 +669,11 @@ class TestMaintenanceResetButtons:
         fired = []
         monkeypatch.setattr(services, "_fire_maintenance_reset_event",
                             lambda _h, _e, part, hr: fired.append((part, hr)))
-        b = btn.PadResetButton.__new__(btn.PadResetButton)
-        store = MagicMock()
-        b._maintenance_store = lambda: store
-        b._current_hr = lambda: 222
-        b._save = AsyncMock()
-        b.hass, b._config_entry = make_entry(), MagicMock()
+        store = MagicMock(async_save=AsyncMock())
+        entry = make_entry()
+        entry.runtime_data.maintenance_store = store
+        monkeypatch.setattr(btn, "async_dispatcher_send", lambda *a: None)
+        b = _maintenance("reset_pad", entry, {"bbrun": {"hr": 222}})
         await b.async_press()
         store.reset_pad.assert_called_once_with(222)
         assert fired == [("pad", 222)]
@@ -683,17 +688,17 @@ class TestMaintenanceResetButtons:
         from custom_components.roomba_plus.robot_profile_store import RobotProfileStore
 
         monkeypatch.setattr(services, "_fire_maintenance_reset_event", lambda *a: None)
-        b = btn.BatteryResetButton.__new__(btn.BatteryResetButton)
+        monkeypatch.setattr(btn, "async_dispatcher_send", lambda *a: None)
         store = MaintenanceStore()
+        store.async_save = AsyncMock()
         store.baseline_estcap = 436.0
         profile = RobotProfileStore()
         profile.last_estcap_mah = 436.0
         profile.async_save = AsyncMock()
-        b._maintenance_store = lambda: store
-        b._current_hr = lambda: 900
-        b._save = AsyncMock()
-        b.hass, b._config_entry = make_entry(), MagicMock()
-        b._config_entry.runtime_data.robot_profile_store = profile
+        entry = make_entry()
+        entry.runtime_data.maintenance_store = store
+        entry.runtime_data.robot_profile_store = profile
+        b = _maintenance("reset_battery", entry, {"bbrun": {"hr": 900}})
         await b.async_press()
         assert store.baseline_estcap is None
         assert profile.last_estcap_mah is None
@@ -701,9 +706,9 @@ class TestMaintenanceResetButtons:
 
     @pytest.mark.asyncio
     async def test_a_pad_reset_without_a_store_does_nothing(self):
-        b = btn.PadResetButton.__new__(btn.PadResetButton)
-        b._maintenance_store = lambda: None
-        b._current_hr = lambda: 222
+        entry = make_entry()
+        entry.runtime_data.maintenance_store = None
+        b = _maintenance("reset_pad", entry)
         b._save = AsyncMock()
         await b.async_press()
         b._save.assert_not_awaited()
@@ -711,10 +716,10 @@ class TestMaintenanceResetButtons:
     @pytest.mark.parametrize("store", [None, "store"])
     @pytest.mark.asyncio
     async def test_a_cleaning_task_reset(self, store):
-        b = btn._CleaningTaskResetButton.__new__(btn._CleaningTaskResetButton)
         real = MagicMock() if store else None
-        b._maintenance_store = lambda: real
-        b._task = "bin"
+        entry = make_entry()
+        entry.runtime_data.maintenance_store = real
+        b = _maintenance("reset_bin_cleaning", entry)
         b._save = AsyncMock()
         b.entity_id = "button.robbie_bin_cleaned"
         if not store:
@@ -740,11 +745,10 @@ class TestResetButtonsRefreshTheSensors:
 
         sent = []
         monkeypatch.setattr(btn, "async_dispatcher_send", lambda _h, signal: sent.append(signal))
-        b = btn.FilterResetButton.__new__(btn.FilterResetButton)
-        b._blid = "B"
-        b.hass = MagicMock()
-        b._config_entry = make_entry()
-        b._maintenance_store = lambda: MagicMock(async_save=AsyncMock())
+        entry = make_entry()
+        entry.runtime_data.blid = "B"
+        entry.runtime_data.maintenance_store = MagicMock(async_save=AsyncMock())
+        b = _maintenance("reset_filter", entry)
         await b._save()
         assert sent == [maintenance_changed_signal("B")]
 
@@ -797,7 +801,7 @@ def _entry(store: MaintenanceStore | None, *, cloud: bool = True) -> MagicMock:
 def _robot(*, braava: bool = False, clean_base: bool = True) -> MagicMock:
     """A robot whose REPORTED STATE answers the capability questions.
 
-    `_cloud_part_reset_buttons` now falls back to local capability when
+    `_optional_parts` falls back to local capability when
     the cloud has no part record — a bare MagicMock would answer "yes"
     to every `.get()` and make that fallback untestable.
     """
@@ -809,33 +813,16 @@ def _robot(*, braava: bool = False, clean_base: bool = True) -> MagicMock:
     return robot
 
 
-def _button(cls, entry: MagicMock):
-    button = cls.__new__(cls)
-    button._config_entry = entry
-    button._blid = "BLID1"          # set by the real constructor
-    button.hass = MagicMock()
-    button.vacuum = classic_client()
-    button.vacuum_state = {"bbrun": {"hr": 300}}
-    button.schedule_update_ha_state = MagicMock()
-    button._maintenance_store = lambda: entry.runtime_data.maintenance_store
-    return button
-
-
 class TestButtonCreationIsGatedOnTheReportedPart:
     def test_both_buttons_for_a_robot_reporting_both_parts(self):
-        buttons = _cloud_part_reset_buttons(_robot(), "BLID1", _entry(_store()))
-        assert {type(b).__name__ for b in buttons} == {
-            "SideBrushResetButton",
-            "CleanBaseBagResetButton",
-        }
+        keys = _optional_parts(_robot(), _entry(_store()))
+        assert keys == {"reset_side_brush", "reset_clean_base_bag"}
 
     def test_no_bag_button_when_the_robot_has_no_clean_base(self):
         """A dockless robot must not get a bag button."""
         store = _store(_parts(exclude={"139"}))
-        buttons = _cloud_part_reset_buttons(
-            _robot(clean_base=False), "BLID1", _entry(store)
-        )
-        assert [type(b).__name__ for b in buttons] == ["SideBrushResetButton"]
+        keys = _optional_parts(_robot(clean_base=False), _entry(store))
+        assert keys == {"reset_side_brush"}
 
     def test_a_plain_dock_gets_no_bag_button_though_the_cloud_lists_a_bag(self):
         """#285 (@azrael-229): an i7 on a plain dock, with the cloud
@@ -845,67 +832,41 @@ class TestButtonCreationIsGatedOnTheReportedPart:
             "known": True, "pn": None, "state": None, "id": None, "fwVer": None,
             "hwRev": None, "varID": None,
         }
-        buttons = _cloud_part_reset_buttons(robot, "BLID1", _entry(_store()))
-        assert [type(b).__name__ for b in buttons] == ["SideBrushResetButton"]
+        keys = _optional_parts(robot, _entry(_store()))
+        assert keys == {"reset_side_brush"}
 
     def test_before_the_dock_has_spoken_the_cloud_part_counts(self):
-        buttons = _cloud_part_reset_buttons(_robot(clean_base=False), "BLID1", _entry(_store()))
-        assert "CleanBaseBagResetButton" in {type(b).__name__ for b in buttons}
+        keys = _optional_parts(_robot(clean_base=False), _entry(_store()))
+        assert "reset_clean_base_bag" in keys
 
     def test_no_side_brush_button_when_that_part_is_absent(self):
         store = _store(_parts(exclude={"36"}))
-        buttons = _cloud_part_reset_buttons(
-            _robot(braava=True), "BLID1", _entry(store)
-        )
-        assert [type(b).__name__ for b in buttons] == ["CleanBaseBagResetButton"]
+        keys = _optional_parts(_robot(braava=True), _entry(store))
+        assert keys == {"reset_clean_base_bag"}
 
     def test_local_capability_carries_the_gate_without_cloud(self):
         """Classic robots never get consumable_parts, even with a working
         cloud connection. Gating on a cloud record meant they could never
         reset these two counters at all — so the gate falls back to what
         the reported state says the robot has."""
-        buttons = _cloud_part_reset_buttons(
-            _robot(), "BLID1", _entry(_store(), cloud=False)
-        )
-        assert {type(b).__name__ for b in buttons} == {
-            "SideBrushResetButton",
-            "CleanBaseBagResetButton",
-        }
+        keys = _optional_parts(_robot(), _entry(_store(), cloud=False))
+        assert keys == {"reset_side_brush", "reset_clean_base_bag"}
 
     def test_a_braava_still_gets_no_side_brush_button(self):
         """The gate got a fallback, not a hole."""
-        buttons = _cloud_part_reset_buttons(
-            _robot(braava=True, clean_base=False),
-            "BLID1",
-            _entry(MaintenanceStore(), cloud=False),
-        )
-        assert buttons == []
+        keys = _optional_parts(_robot(braava=True, clean_base=False), _entry(MaintenanceStore(), cloud=False))
+        assert keys == set()
 
     def test_no_buttons_without_a_maintenance_store(self):
-        assert _cloud_part_reset_buttons(_robot(), "BLID1", _entry(None)) == []
+        assert _optional_parts(_robot(), _entry(None)) == set()
 
     def test_unhydrated_cloud_falls_back_to_local_capability(self):
         """Before the parts endpoint answers — or forever, on Classic —
         the buttons still appear for a robot that has the parts. Their
         press writes the local store, which is what the countdown reads
         when there is no cloud counter."""
-        buttons = _cloud_part_reset_buttons(
-            _robot(), "BLID1", _entry(MaintenanceStore())
-        )
-        assert {type(b).__name__ for b in buttons} == {
-            "SideBrushResetButton",
-            "CleanBaseBagResetButton",
-        }
-
-
-class TestUniqueIdsAndRoles:
-    def test_side_brush_identity(self):
-        button = _button(SideBrushResetButton, _entry(_store()))
-        assert button._attr_translation_key == "reset_side_brush"
-
-    def test_bag_identity(self):
-        button = _button(CleanBaseBagResetButton, _entry(_store()))
-        assert button._attr_translation_key == "reset_clean_base_bag"
+        keys = _optional_parts(_robot(), _entry(MaintenanceStore()))
+        assert keys == {"reset_side_brush", "reset_clean_base_bag"}
 
 
 class TestPressWritesTheCloudCounter:
@@ -914,7 +875,7 @@ class TestPressWritesTheCloudCounter:
         """counter 0 is "this part is new" — the same write the official
         app performs when you confirm a replacement."""
         entry = _entry(_store())
-        await _button(SideBrushResetButton, entry).async_press()
+        await _maintenance("reset_side_brush", entry).async_press()
 
         api = entry.runtime_data.cloud_coordinator.api
         api.set_robot_part_counter.assert_awaited_once_with("BLID1", "36", 0)
@@ -923,7 +884,7 @@ class TestPressWritesTheCloudCounter:
     @pytest.mark.asyncio
     async def test_bag_press_zeroes_its_own_part_id(self):
         entry = _entry(_store())
-        await _button(CleanBaseBagResetButton, entry).async_press()
+        await _maintenance("reset_clean_base_bag", entry).async_press()
         entry.runtime_data.cloud_coordinator.api.set_robot_part_counter.assert_awaited_once_with(
             "BLID1", "139", 0
         )
@@ -938,7 +899,7 @@ class TestPressWritesTheCloudCounter:
         sent = []
         monkeypatch.setattr(button_mod, "async_dispatcher_send", lambda _h, signal, *a: sent.append(signal))
         entry = _entry(_store())
-        button = _button(SideBrushResetButton, entry)
+        button = _maintenance("reset_side_brush", entry)
         await button.async_press()
         assert sent == [maintenance_changed_signal("BLID1")]
 
@@ -949,7 +910,7 @@ class TestPressWritesTheCloudCounter:
         depending on the next successful poll to re-hydrate them."""
         entry = _entry(_store())
         store = entry.runtime_data.maintenance_store
-        await _button(SideBrushResetButton, entry).async_press()
+        await _maintenance("reset_side_brush", entry).async_press()
 
         assert store.side_brush_reset_hr == 300
         assert store.side_brush_reset_at is not None
@@ -959,7 +920,7 @@ class TestPressWritesTheCloudCounter:
     async def test_bag_press_also_writes_local_store_state(self):
         entry = _entry(_store())
         store = entry.runtime_data.maintenance_store
-        await _button(CleanBaseBagResetButton, entry).async_press()
+        await _maintenance("reset_clean_base_bag", entry).async_press()
 
         assert store.clean_base_bag_reset_hr == 300
         assert store.clean_base_bag_reset_at is not None
@@ -971,7 +932,7 @@ class TestPressFailureHandling:
 
     A Classic robot never receives consumable_parts at all.
 
-    Both buttons follow FilterResetButton: write locally, save, then
+    Both buttons write locally, save, then
     report to the cloud best-effort. `_async_push_part_reset_to_cloud`
     catches its own exceptions, so a press never raises either way.
     """
@@ -984,7 +945,7 @@ class TestPressFailureHandling:
         )
         store = entry.runtime_data.maintenance_store
 
-        await _button(SideBrushResetButton, entry).async_press()
+        await _maintenance("reset_side_brush", entry).async_press()
 
         assert store.side_brush_reset_hr == 300
         assert store.side_brush_reset_at is not None
@@ -998,7 +959,7 @@ class TestPressFailureHandling:
         entry.runtime_data.cloud_coordinator.api.set_robot_part_counter = AsyncMock(
             side_effect=RuntimeError("cloud down")
         )
-        await _button(CleanBaseBagResetButton, entry).async_press()
+        await _maintenance("reset_clean_base_bag", entry).async_press()
 
 
 class TestTheZoneButtonSendsAZoneAsAZone:
@@ -1091,31 +1052,19 @@ def _j_entry(store: MaintenanceStore) -> MagicMock:
     return entry
 
 
-def _j_button(cls: type, store: MaintenanceStore) -> object:
-    button = cls.__new__(cls)
-    button._config_entry = _j_entry(store)
-    button._blid = "BLID1"
-    button.hass = MagicMock()
-    button.vacuum = classic_client()
-    button.vacuum_state = dict(_J_SERIES_STATE)
-    button.schedule_update_ha_state = MagicMock()
-    button._maintenance_store = lambda: store
-    return button
-
-
 class TestResetButtonsOnAJSeries:
     @pytest.mark.asyncio
     @pytest.mark.parametrize(
-        ("cls", "slot", "role", "threshold"),
+        ("slot", "role", "threshold"),
         [
-            (btn.FilterResetButton, "filter", "filter", 60),
-            (btn.BrushResetButton, "brush", "main_brush", 200),
-            (btn.SideBrushResetButton, "side_brush", "side_brush", 150),
-            (btn.CleanBaseBagResetButton, "clean_base_bag", "clean_base_bag", 30),
+            ("filter", "filter", 60),
+            ("brush", "main_brush", 200),
+            ("side_brush", "side_brush", 150),
+            ("clean_base_bag", "clean_base_bag", 30),
         ],
     )
     async def test_reset_restores_the_full_budget(
-        self, monkeypatch, cls, slot, role, threshold
+        self, monkeypatch, slot, role, threshold
     ) -> None:
         monkeypatch.setattr(btn, "async_dispatcher_send", lambda *a, **k: None)
         store = MaintenanceStore()
@@ -1124,7 +1073,7 @@ class TestResetButtonsOnAJSeries:
         setattr(store, f"{slot}_reset_hr", 0)
         assert store.remaining_hours(role, 512, threshold) == 0
 
-        await _j_button(cls, store).async_press()
+        await _maintenance(f"reset_{slot}", _j_entry(store), _J_SERIES_STATE).async_press()
 
         assert getattr(store, f"{slot}_reset_hr") == 512
         assert store.remaining_hours(role, 512, threshold) == threshold
@@ -1146,46 +1095,47 @@ class TestCareCleaningButtons:
         set_cloud(data, False)
         added = []
         await btn.async_setup_entry(hass, entry, lambda ents, *a, **k: added.extend(ents))
-        return [type(e).__name__ for e in added]
+        return [e.translation_key for e in added]
 
     @pytest.mark.asyncio
     async def test_a_vacuum_gets_all_four(self, hass, monkeypatch):
         names = await self._names(hass, monkeypatch, "R980040")
-        for cls in ("FilterCleaningResetButton", "BrushesCleaningResetButton",
-                    "SideBrushCleaningResetButton", "CliffSensorsCleaningResetButton"):
-            assert cls in names
+        for key in ("reset_filter_cleaning", "reset_brushes_cleaning",
+                    "reset_side_brush_cleaning", "reset_cliff_sensors_cleaning"):
+            assert key in names
 
     @pytest.mark.asyncio
     async def test_without_the_option_there_are_none(self, hass, monkeypatch):
         """Opt-in: off by default, and off means no "cleaned" buttons."""
         names = await self._names(hass, monkeypatch, "R980040", care=False)
-        for cls in ("FilterCleaningResetButton", "BrushesCleaningResetButton",
-                    "SideBrushCleaningResetButton", "CliffSensorsCleaningResetButton"):
-            assert cls not in names
+        for key in ("reset_filter_cleaning", "reset_brushes_cleaning",
+                    "reset_side_brush_cleaning", "reset_cliff_sensors_cleaning"):
+            assert key not in names
         # The replacement and older cleaning buttons stay.
-        assert "FilterResetButton" in names and "WheelCleaningResetButton" in names
+        assert "reset_filter" in names and "reset_wheel_cleaning" in names
 
     @pytest.mark.asyncio
     async def test_a_braava_gets_only_the_cliff_sensors(self, hass, monkeypatch):
         names = await self._names(hass, monkeypatch, "m611020")
-        assert "CliffSensorsCleaningResetButton" in names
-        for cls in ("FilterCleaningResetButton", "BrushesCleaningResetButton",
-                    "SideBrushCleaningResetButton"):
-            assert cls not in names
+        assert "reset_cliff_sensors_cleaning" in names
+        for key in ("reset_filter_cleaning", "reset_brushes_cleaning",
+                    "reset_side_brush_cleaning"):
+            assert key not in names
 
-    @pytest.mark.parametrize(("cls", "field"), [
-        (btn.FilterCleaningResetButton, "filter_cleaned_at"),
-        (btn.BrushesCleaningResetButton, "brushes_cleaned_at"),
-        (btn.SideBrushCleaningResetButton, "side_brush_cleaned_at"),
-        (btn.CliffSensorsCleaningResetButton, "cliff_sensors_cleaned_at"),
+    @pytest.mark.parametrize(("key", "field"), [
+        ("reset_filter_cleaning", "filter_cleaned_at"),
+        ("reset_brushes_cleaning", "brushes_cleaned_at"),
+        ("reset_side_brush_cleaning", "side_brush_cleaned_at"),
+        ("reset_cliff_sensors_cleaning", "cliff_sensors_cleaned_at"),
     ])
     @pytest.mark.asyncio
-    async def test_each_records_its_own_field_and_leaves_the_counter(self, cls, field):
+    async def test_each_records_its_own_field_and_leaves_the_counter(self, key, field):
         from custom_components.roomba_plus.maintenance_store import MaintenanceStore
 
         store = MaintenanceStore(filter_reset_hr=10, brush_reset_hr=20, side_brush_reset_hr=30)
-        b = cls.__new__(cls)
-        b._maintenance_store = lambda: store
+        entry = make_entry()
+        entry.runtime_data.maintenance_store = store
+        b = _maintenance(key, entry)
         b._save = AsyncMock()
         await b.async_press()
         assert getattr(store, field) is not None
@@ -1193,15 +1143,12 @@ class TestCareCleaningButtons:
         assert (store.filter_reset_hr, store.brush_reset_hr, store.side_brush_reset_hr) == (10, 20, 30)
         b._save.assert_awaited_once()
 
-    def test_unique_ids_do_not_collide(self):
-        ids = set()
-        for cls in (btn.FilterCleaningResetButton, btn.BrushesCleaningResetButton,
-                    btn.SideBrushCleaningResetButton, btn.CliffSensorsCleaningResetButton,
-                    btn.WheelCleaningResetButton, btn.FilterResetButton):
-            with patch.object(btn._MaintenanceResetButton, "__init__", lambda self, *a: None), \
-                 patch.object(btn._MaintenanceResetButton, "robot_unique_id", "rid"):
-                ids.add(cls(MagicMock(), "B", MagicMock()).unique_id)
-        assert len(ids) == 6
+    def test_ids_and_names_are_the_ones_of_the_table(self):
+        buttons = [_maintenance(d.key, make_entry()) for d in (*btn.PART_RESETS, *btn.CLEANING_TASKS)]
+        keys = [b.translation_key for b in buttons]
+        assert len(set(keys)) == 13
+        assert [b.unique_id for b in buttons] == [f"{b.robot_unique_id}_{k}" for b, k in zip(buttons, keys)]
+        assert {b.entity_category for b in buttons} == {"config"}
 
 
 class TestPadButtonOnlyWithAPad:
@@ -1221,12 +1168,12 @@ class TestPadButtonOnlyWithAPad:
         set_cloud(data, False)
         added = []
         await btn.async_setup_entry(hass, entry, lambda ents, *a, **k: added.extend(ents))
-        return [type(e).__name__ for e in added]
+        return [e.translation_key for e in added]
 
     @pytest.mark.asyncio
     async def test_a_braava_has_it_a_980_does_not(self, hass):
-        assert "PadResetButton" in await self._names(hass, "m611020")
-        assert "PadResetButton" not in await self._names(hass, "R980020")
+        assert "reset_pad" in await self._names(hass, "m611020")
+        assert "reset_pad" not in await self._names(hass, "R980020")
 
     @pytest.mark.asyncio
     async def test_the_980s_old_button_leaves_the_registry(self, hass):

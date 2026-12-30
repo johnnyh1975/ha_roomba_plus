@@ -20,11 +20,6 @@ from tests.replay import FakePrimeRobot, PrimeReplay
 
 
 from custom_components.roomba_plus.switch import (
-    EdgeCleanSwitch,
-    AlwaysFinishSwitch,
-    ScheduleHoldSwitch,
-    ChildLockSwitch,
-    EcoChargeSwitch,
     GentleModeSwitch,
     PrimeCarpetBoostSwitch,
     async_setup_entry,
@@ -52,161 +47,47 @@ def _make(cls, state):
     return s
 
 
-# ── EdgeCleanSwitch: ON when openOnly is False (inverted) ────────────────────
+# ── SettingSwitch: on, off and missing, and what a turn sends ───────────────
 
-class TestEdgeCleanSwitch:
-    def test_on_when_openonly_false(self):
-        s = _make(EdgeCleanSwitch, {"openOnly": False})
-        assert s.is_on is True
+def _setting(key, state, roomba=None):
+    """The switch of `SETTING_SWITCHES` with this key on a robot with `state`."""
+    roomba = roomba or classic_client(set_preference=AsyncMock())
+    roomba.master_state = {"state": {"reported": state}}
+    [description] = [d for d in sw.SETTING_SWITCHES if d.key == key]
+    return sw.SettingSwitch(roomba, "test_blid", description)
 
-    def test_off_when_openonly_true(self):
-        s = _make(EdgeCleanSwitch, {"openOnly": True})
-        assert s.is_on is False
 
-    def test_default_on_when_key_missing(self):
-        # .get("openOnly", False) → not False → True (edge clean on by default)
-        s = _make(EdgeCleanSwitch, {})
-        assert s.is_on is True
+@pytest.mark.parametrize(("key", "preference", "value_when_on", "on_when_missing"), [
+    ("edge_clean", "openOnly", False, True),
+    ("always_finish", "binPause", False, False),
+    ("schedule_hold", "schedHold", True, False),
+    ("child_lock", "childLock", True, False),
+    ("eco_charge", "ecoCharge", True, False),
+])
+class TestSettingSwitches:
+    def test_shows_what_the_robot_reports(self, key, preference, value_when_on, on_when_missing):
+        assert _setting(key, {preference: value_when_on}).is_on is True
+        assert _setting(key, {preference: not value_when_on}).is_on is False
+        assert _setting(key, {}).is_on is on_when_missing
 
     @pytest.mark.asyncio
-    async def test_turn_on_sends_openonly_false(self):
-        s = _make(EdgeCleanSwitch, {"openOnly": True})
+    async def test_a_turn_sends_the_robots_value(self, key, preference, value_when_on, on_when_missing):
+        s = _setting(key, {})
         await s.async_turn_on()
-        s.vacuum.set_preference.assert_awaited_once_with("openOnly", False
-        )
-
-    @pytest.mark.asyncio
-    async def test_turn_off_sends_openonly_true(self):
-        s = _make(EdgeCleanSwitch, {"openOnly": False})
+        s.vacuum.set_preference.assert_awaited_once_with(preference, value_when_on)
+        s.vacuum.set_preference.reset_mock()
         await s.async_turn_off()
-        s.vacuum.set_preference.assert_awaited_once_with("openOnly", True
-        )
+        s.vacuum.set_preference.assert_awaited_once_with(preference, not value_when_on)
 
-    def test_new_state_filter(self):
-        s = _make(EdgeCleanSwitch, {})
-        assert s.new_state_filter({"openOnly": True}) is True
-        assert s.new_state_filter({"other": 1}) is False
+    def test_only_its_own_key_counts(self, key, preference, value_when_on, on_when_missing):
+        s = _setting(key, {})
+        assert s.new_state_filter({preference: 1}) is True
+        assert s.new_state_filter({"batPct": 90}) is False
 
-
-# ── AlwaysFinishSwitch: ON when binPause is False (inverted) ─────────────────
-
-class TestAlwaysFinishSwitch:
-    def test_on_when_binpause_false(self):
-        s = _make(AlwaysFinishSwitch, {"binPause": False})
-        assert s.is_on is True
-
-    def test_off_when_binpause_true(self):
-        s = _make(AlwaysFinishSwitch, {"binPause": True})
-        assert s.is_on is False
-
-    def test_default_off_when_key_missing(self):
-        # .get("binPause", True) → not True → False (pause by default)
-        s = _make(AlwaysFinishSwitch, {})
-        assert s.is_on is False
-
-    @pytest.mark.asyncio
-    async def test_turn_on_sends_binpause_false(self):
-        s = _make(AlwaysFinishSwitch, {"binPause": True})
-        await s.async_turn_on()
-        s.vacuum.set_preference.assert_awaited_once_with("binPause", False
-        )
-
-    @pytest.mark.asyncio
-    async def test_turn_off_sends_binpause_true(self):
-        s = _make(AlwaysFinishSwitch, {"binPause": False})
-        await s.async_turn_off()
-        s.vacuum.set_preference.assert_awaited_once_with("binPause", True
-        )
-
-
-# ── ScheduleHoldSwitch: ON when schedHold is True (NOT inverted) ─────────────
-
-class TestScheduleHoldSwitch:
-    def test_on_when_schedhold_true(self):
-        s = _make(ScheduleHoldSwitch, {"schedHold": True})
-        assert s.is_on is True
-
-    def test_off_when_schedhold_false(self):
-        s = _make(ScheduleHoldSwitch, {"schedHold": False})
-        assert s.is_on is False
-
-    def test_default_off_when_key_missing(self):
-        s = _make(ScheduleHoldSwitch, {})
-        assert s.is_on is False
-
-    @pytest.mark.asyncio
-    async def test_turn_on_sends_schedhold_true(self):
-        s = _make(ScheduleHoldSwitch, {"schedHold": False})
-        await s.async_turn_on()
-        s.vacuum.set_preference.assert_awaited_once_with("schedHold", True
-        )
-
-    @pytest.mark.asyncio
-    async def test_turn_off_sends_schedhold_false(self):
-        s = _make(ScheduleHoldSwitch, {"schedHold": True})
-        await s.async_turn_off()
-        s.vacuum.set_preference.assert_awaited_once_with("schedHold", False
-        )
-
-
-# ── ChildLockSwitch: ON when childLock is True (NOT inverted) ────────────────
-
-class TestChildLockSwitch:
-    def test_on_when_childlock_true(self):
-        s = _make(ChildLockSwitch, {"childLock": True})
-        assert s.is_on is True
-
-    def test_off_when_childlock_false(self):
-        s = _make(ChildLockSwitch, {"childLock": False})
-        assert s.is_on is False
-
-    def test_default_off_when_key_missing(self):
-        s = _make(ChildLockSwitch, {})
-        assert s.is_on is False
-
-    @pytest.mark.asyncio
-    async def test_turn_on_sends_childlock_true(self):
-        s = _make(ChildLockSwitch, {"childLock": False})
-        await s.async_turn_on()
-        s.vacuum.set_preference.assert_awaited_once_with("childLock", True
-        )
-
-    @pytest.mark.asyncio
-    async def test_turn_off_sends_childlock_false(self):
-        s = _make(ChildLockSwitch, {"childLock": True})
-        await s.async_turn_off()
-        s.vacuum.set_preference.assert_awaited_once_with("childLock", False
-        )
-
-
-# ── EcoChargeSwitch: ON when ecoCharge is True (NOT inverted) ────────────────
-
-class TestEcoChargeSwitch:
-    def test_on_when_ecocharge_true(self):
-        s = _make(EcoChargeSwitch, {"ecoCharge": True})
-        assert s.is_on is True
-
-    def test_off_when_ecocharge_false(self):
-        s = _make(EcoChargeSwitch, {"ecoCharge": False})
-        assert s.is_on is False
-
-    def test_default_off_when_key_missing(self):
-        s = _make(EcoChargeSwitch, {})
-        assert s.is_on is False
-
-    @pytest.mark.asyncio
-    async def test_turn_on_sends_ecocharge_true(self):
-        s = _make(EcoChargeSwitch, {"ecoCharge": False})
-        await s.async_turn_on()
-        s.vacuum.set_preference.assert_awaited_once_with("ecoCharge", True
-        )
-
-    @pytest.mark.asyncio
-    async def test_turn_off_sends_ecocharge_false(self):
-        s = _make(EcoChargeSwitch, {"ecoCharge": True})
-        await s.async_turn_off()
-        s.vacuum.set_preference.assert_awaited_once_with("ecoCharge", False
-        )
+    def test_id_name_and_place(self, key, preference, value_when_on, on_when_missing):
+        s = _setting(key, {})
+        assert s.unique_id == f"{s.robot_unique_id}_{key}"
+        assert (s.translation_key, s.entity_category) == (key, "config")
 
 
 # ── GentleModeSwitch: ON when gentle is True (NOT inverted) ─────────────────
@@ -282,7 +163,7 @@ class TestSwitchSetupGating:
     def test_only_edge_clean_when_openonly_present(self):
         added = self._setup({"openOnly": False})
         assert len(added) == 1
-        assert isinstance(added[0], EdgeCleanSwitch)
+        assert added[0].translation_key == "edge_clean"
 
     def test_all_six_when_all_keys_present(self):
         added = self._setup({
@@ -293,30 +174,25 @@ class TestSwitchSetupGating:
             "ecoCharge": False,
             "gentle": False,
         })
-        types = {type(e) for e in added}
-        assert types == {
-            EdgeCleanSwitch,
-            AlwaysFinishSwitch,
-            ScheduleHoldSwitch,
-            ChildLockSwitch,
-            EcoChargeSwitch,
-            GentleModeSwitch,
+        assert {e.translation_key for e in added} == {
+            "edge_clean", "always_finish", "schedule_hold", "child_lock", "eco_charge",
+            "gentle_mode",
         }
 
     def test_clean_base_model_gets_always_finish(self):
         added = self._setup({"binPause": True})
         assert len(added) == 1
-        assert isinstance(added[0], AlwaysFinishSwitch)
+        assert added[0].translation_key == "always_finish"
 
     def test_only_child_lock_when_childlock_present(self):
         added = self._setup({"childLock": True})
         assert len(added) == 1
-        assert isinstance(added[0], ChildLockSwitch)
+        assert added[0].translation_key == "child_lock"
 
     def test_only_eco_charge_when_ecocharge_present(self):
         added = self._setup({"ecoCharge": False})
         assert len(added) == 1
-        assert isinstance(added[0], EcoChargeSwitch)
+        assert added[0].translation_key == "eco_charge"
 
     def test_only_gentle_mode_when_gentle_present(self):
         added = self._setup({"gentle": False})
@@ -1052,19 +928,6 @@ def _prime(cls, data=None, robot=None):
 
 
 class TestClassicSwitchFilters:
-    """Each Classic setting switch re-renders only when its own key arrives."""
-
-    @pytest.mark.parametrize("cls,key", [
-        (sw.AlwaysFinishSwitch, "binPause"),
-        (sw.ScheduleHoldSwitch, "schedHold"),
-        (sw.ChildLockSwitch, "childLock"),
-        (sw.EcoChargeSwitch, "ecoCharge"),
-    ])
-    def test_only_its_own_key_counts(self, cls, key):
-        e = _bare(cls)
-        assert e.new_state_filter({key: 1}) is True
-        assert e.new_state_filter({"batPct": 90}) is False
-
     def test_gentle_mode_reads_its_flag(self):
         e = _bare(sw.GentleModeSwitch, vacuum_state={"gentleMode": True})
         assert e.is_on is True

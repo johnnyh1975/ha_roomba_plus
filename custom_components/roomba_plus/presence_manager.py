@@ -125,7 +125,7 @@ class PresenceManager:
         self._away_task: asyncio.Task[None] | None = None
         # True when THIS manager set schedHold=False (unfreeze).
         # Used by is_managed_hold so the binary sensor can distinguish
-        # presence-managed holds from manual ScheduleHoldSwitch toggles.
+        # presence-managed holds from manual use of the schedule-hold switch.
         self._managed_hold: bool = False
         self._did_unfreeze: bool = False  # True only when PM actually performed the unfreeze
         #: Which Prime schedules WE switched off, so a resume does not

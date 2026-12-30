@@ -20,14 +20,8 @@ EXPERIMENTAL COMMAND BUTTONS — disabled by default, enabled manually:
   users must explicitly enable them — the standard HA pattern for
   features that are real but not yet fully validated.
 
-MAINTENANCE RESET BUTTONS — record the current bbrun.hr as the new
-  start point for remaining-life calculations:
-  FilterResetButton  — mark filter as replaced
-  BrushResetButton   — mark brushes as replaced
-  BatteryResetButton — mark battery as replaced
-
-Reset buttons are always created (every robot has a filter and brushes).
-The reset value is persisted in hass.storage via MaintenanceStore.
+MAINTENANCE RESET BUTTONS — a part was replaced (`PART_RESETS`) or
+  cleaned (`CLEANING_TASKS`); MaintenanceStore keeps the hours or the time.
 """
 from __future__ import annotations
 
@@ -153,32 +147,98 @@ COMMAND_BUTTONS: tuple[RoombaButtonDescription, ...] = (
 )
 
 
+@dataclass(frozen=True, kw_only=True)
+class MaintenanceButtonDescription(ButtonEntityDescription):
+    """Something to record. `key` is the MaintenanceStore method, too."""
+
+    entity_category: EntityCategory | None = EntityCategory.CONFIG
+    #: iRobot's cloud keeps a counter for the part, reset with ours.
+    in_cloud: bool = False
+
+
+# Off on a new installation: what is done rarely, and can be recorded in
+# Configure → Maintenance or with the maintenance_done action.
+PART_RESETS: tuple[MaintenanceButtonDescription, ...] = (
+    MaintenanceButtonDescription(
+        key="reset_filter",
+        translation_key="reset_filter",
+        in_cloud=True,
+    ),
+    MaintenanceButtonDescription(
+        key="reset_brush",
+        translation_key="reset_brush",
+        in_cloud=True,
+    ),
+    MaintenanceButtonDescription(
+        key="reset_side_brush",
+        translation_key="reset_side_brush",
+        in_cloud=True,
+    ),
+    MaintenanceButtonDescription(
+        key="reset_clean_base_bag",
+        translation_key="reset_clean_base_bag",
+        in_cloud=True,
+    ),
+    MaintenanceButtonDescription(
+        key="reset_pad",
+        translation_key="reset_pad",
+    ),
+    MaintenanceButtonDescription(
+        key="reset_battery",
+        translation_key="reset_battery",
+        entity_registry_enabled_default=False,
+    ),
+)
+
+# Cleaned, not replaced: the store notes the time, not the hours.
+CLEANING_TASKS: tuple[MaintenanceButtonDescription, ...] = (
+    MaintenanceButtonDescription(
+        key="reset_wheel_cleaning",
+        translation_key="reset_wheel_cleaning",
+        entity_registry_enabled_default=False,
+    ),
+    MaintenanceButtonDescription(
+        key="reset_contact_cleaning",
+        translation_key="reset_contact_cleaning",
+        entity_registry_enabled_default=False,
+    ),
+    MaintenanceButtonDescription(
+        key="reset_bin_cleaning",
+        translation_key="reset_bin_cleaning",
+        entity_registry_enabled_default=False,
+    ),
+    MaintenanceButtonDescription(
+        key="reset_filter_cleaning",
+        translation_key="reset_filter_cleaning",
+    ),
+    MaintenanceButtonDescription(
+        key="reset_brushes_cleaning",
+        translation_key="reset_brushes_cleaning",
+    ),
+    MaintenanceButtonDescription(
+        key="reset_side_brush_cleaning",
+        translation_key="reset_side_brush_cleaning",
+    ),
+    MaintenanceButtonDescription(
+        key="reset_cliff_sensors_cleaning",
+        translation_key="reset_cliff_sensors_cleaning",
+    ),
+)
+
+
 # ── Setup ─────────────────────────────────────────────────────────────────────
 
 
-def _cloud_part_reset_buttons(
-    roomba: Any, blid: str, config_entry: RoombaConfigEntry
-) -> list[ButtonEntity]:
-    """Reset buttons for the side brush and the Clean Base bag.
+def _optional_parts(roomba: Any, config_entry: RoombaConfigEntry) -> set[str]:
+    """The keys of the side brush and Clean Base bag resets this robot gets.
 
-    Still gated on the robot actually having the part — a Braava gets no
-    side-brush button, a robot without a Clean Base gets no bag button —
-    but the gate no longer requires the CLOUD to say so.
-
-    It used to: both were created only when `cloud_part_by_role()`
-    returned a record, and Classic robots never get one. A Classic
-    install with a fully working cloud connection still returns no
-    `consumable_parts` section at all, so these two counters could never
-    be reset and the maintenance sensor stayed overdue for good after a
-    replacement.
-
-    Where the cloud does report the part it remains the better signal —
-    it knows about a Clean Base we cannot always see in reported state.
-    So: cloud record if there is one, local capability otherwise.
+    The cloud's part record counts where there is one, else what the robot
+    reports: a Classic account often lists no parts at all, and the counter
+    could then never be reset.
     """
     store = config_entry.runtime_data.maintenance_store
     if store is None:
-        return []
+        return set()
     state = roomba_reported_state(roomba)
     cloud = config_entry.runtime_data.cloud_coordinator is not None
 
@@ -187,17 +247,17 @@ def _cloud_part_reset_buttons(
             return True
         return local
 
-    buttons: list[ButtonEntity] = []
+    keys: set[str] = set()
     if _has(IROBOT_PART_ROLE_SIDE_BRUSH, capabilities.of_state(state).has_brushes):
-        buttons.append(SideBrushResetButton(roomba, blid, config_entry))
+        keys.add("reset_side_brush")
     # THE DOCK DECIDES WHERE IT HAS SPOKEN (#285): the cloud lists a bag
     # for a robot on a plain dock too, and the button came back for a
     # base that is not there. Its part counts only while the dock has not
     # reported yet.
     dock = capabilities.of_state(state).dock
     if dock == "clean_base" or (dock == "unknown" and _has(IROBOT_PART_ROLE_CLEAN_BASE_BAG, False)):
-        buttons.append(CleanBaseBagResetButton(roomba, blid, config_entry))
-    return buttons
+        keys.add("reset_clean_base_bag")
+    return keys
 
 
 async def async_setup_entry(
@@ -359,42 +419,32 @@ async def async_setup_entry(
     if config_entry.runtime_data.renderer is not None:
         entities.append(RecordDockButton(roomba, blid, config_entry))
 
-    # Maintenance reset buttons (always present)
-    entities.extend([
-        FilterResetButton(roomba, blid, config_entry),
-        BrushResetButton(roomba, blid, config_entry),
-        BatteryResetButton(roomba, blid, config_entry),
-        # FOUR THAT HAD NO WAY IN AT ALL. The store has always been able
-        # to reset these, and `services.yaml` advertised a service for
-        # each -- none of which was ever registered. So the documented
-        # route returned "service not found" and there was no button.
-        # The pad's only where there is one (below).
-        WheelCleaningResetButton(roomba, blid, config_entry),
-        ContactCleaningResetButton(roomba, blid, config_entry),
-        BinCleaningResetButton(roomba, blid, config_entry),
-        *_cloud_part_reset_buttons(roomba, blid, config_entry),
-    ])
-    # "PAD REPLACED" ONLY ON A BRAAVA (4.5.0). It was on every Classic
-    # robot, a 980 included, and wrote the main-brush counter: the pad
-    # shares that slot on a Braava, which has no brushes. A Combo has
-    # both and no slot of its own for the pad, so it gets none either.
-    # The button a robot without a pad already has goes from the
-    # registry rather than staying behind as "unavailable".
-    if capabilities.of_state(state).is_braava:
-        entities.append(PadResetButton(roomba, blid, config_entry))
+    # Maintenance reset buttons. The pad's only on a Braava: it uses the slot
+    # of the main brush, which a Combo has too, so a Combo gets none. One
+    # left from an older version goes from the registry.
+    caps = capabilities.of_state(state)
+    keys = {
+        "reset_filter", "reset_brush", "reset_battery",
+        "reset_wheel_cleaning", "reset_contact_cleaning", "reset_bin_cleaning",
+        *_optional_parts(roomba, config_entry),
+    }
+    if caps.is_braava:
+        keys.add("reset_pad")
     else:
         _remove_pad_button(hass, config_entry, blid)
-    # Care reminders (4.3.2), opt-in: the "cleaned" buttons feed sensor
-    # next_care and exist only with it. The parts a Braava does not have
-    # get no button there.
+    # The other "cleaned" buttons feed sensor next_care and exist only with
+    # it (care reminders, opt-in). A Braava has no brushes.
     if care_reminders_enabled(config_entry.options):
-        entities.append(CliffSensorsCleaningResetButton(roomba, blid, config_entry))
-        if capabilities.of_state(state).has_brushes:
-            entities.extend([
-                FilterCleaningResetButton(roomba, blid, config_entry),
-                BrushesCleaningResetButton(roomba, blid, config_entry),
-                SideBrushCleaningResetButton(roomba, blid, config_entry),
-            ])
+        keys.add("reset_cliff_sensors_cleaning")
+        if caps.has_brushes:
+            keys |= {"reset_filter_cleaning", "reset_brushes_cleaning", "reset_side_brush_cleaning"}
+    entities.extend(
+        PartResetButton(roomba, blid, config_entry, part) for part in PART_RESETS if part.key in keys
+    )
+    entities.extend(
+        CleaningTaskButton(roomba, blid, config_entry, task)
+        for task in CLEANING_TASKS if task.key in keys
+    )
 
     # v3.2.1 REMOVED — ZoneCleanButton used to be created for EPHEMERAL
     # (900-series) robots too. On this tier it always sent a plain
@@ -500,18 +550,18 @@ class _MaintenanceResetButton(IRobotEntity, ButtonEntity):
     will update on the next bbrun MQTT message.
     """
 
-    # Annotated because two subclasses set None to make their button
-    # a primary action -- without the Optional, that reads as narrowing
-    # the base class's type.
-    _attr_entity_category: EntityCategory | None = EntityCategory.CONFIG
+    entity_description: MaintenanceButtonDescription
 
     def __init__(
         self,
         roomba: Any,
         blid: str,
         config_entry: RoombaConfigEntry,
+        description: MaintenanceButtonDescription,
     ) -> None:
         super().__init__(roomba, blid, config_entry)
+        self.entity_description = description
+        self._attr_unique_id = f"{self.robot_unique_id}_{description.key}"
 
     def _current_hr(self) -> int:
         """Lifetime runtime hours, on the same meter the sensors read --
@@ -535,102 +585,36 @@ class _MaintenanceResetButton(IRobotEntity, ButtonEntity):
         async_dispatcher_send(self.hass, maintenance_changed_signal(self._blid))
 
 
-class FilterResetButton(_MaintenanceResetButton):
-    """Button: mark filter as replaced → restart filter-life countdown."""
-
-    _attr_translation_key = "reset_filter"
-
-    def __init__(self, roomba: Any, blid: str, config_entry: RoombaConfigEntry) -> None:
-        super().__init__(roomba, blid, config_entry)
-        self._attr_unique_id = f"{self.robot_unique_id}_reset_filter"
+class PartResetButton(_MaintenanceResetButton):
+    """One of `PART_RESETS`: the part's hours start again."""
 
     async def async_press(self) -> None:
+        description = self.entity_description
+        part = description.key.removeprefix("reset_")
         hr = self._current_hr()
-        _LOGGER.info("FilterResetButton: reset at %dh", hr)
+        _LOGGER.info("Part %s: reset at %dh", part, hr)
         store = self._maintenance_store()
-        if store:
-            store.reset_filter(hr)
-            await self._save()
-            from .services import (
-                _async_push_part_reset_to_cloud,
-                _fire_maintenance_reset_event,
-            )
-            _fire_maintenance_reset_event(self.hass, self._config_entry, "filter", hr)
+        if not store:
+            return
+        getattr(store, description.key)(hr)
+        await self._save()
+        from .services import (  # noqa: PLC0415
+            _async_push_part_reset_to_cloud,
+            _fire_maintenance_reset_event,
+            async_forget_old_battery,
+        )
+
+        if part == "battery":
+            await async_forget_old_battery(self.hass, self._config_entry)
+        _fire_maintenance_reset_event(self.hass, self._config_entry, part, hr)
+        if description.in_cloud:
             await _async_push_part_reset_to_cloud(
-                self._config_entry, self._config_entry.runtime_data, "filter"
+                self._config_entry, self._config_entry.runtime_data, part
             )
 
 
-class BrushResetButton(_MaintenanceResetButton):
-    """Button: mark brushes as replaced → restart brush-life countdown."""
-
-    _attr_translation_key = "reset_brush"
-
-    def __init__(self, roomba: Any, blid: str, config_entry: RoombaConfigEntry) -> None:
-        super().__init__(roomba, blid, config_entry)
-        self._attr_unique_id = f"{self.robot_unique_id}_reset_brush"
-
-    async def async_press(self) -> None:
-        hr = self._current_hr()
-        _LOGGER.info("BrushResetButton: reset at %dh", hr)
-        store = self._maintenance_store()
-        if store:
-            store.reset_brush(hr)
-            await self._save()
-            from .services import (
-                _async_push_part_reset_to_cloud,
-                _fire_maintenance_reset_event,
-            )
-            _fire_maintenance_reset_event(self.hass, self._config_entry, "brush", hr)
-            await _async_push_part_reset_to_cloud(
-                self._config_entry, self._config_entry.runtime_data, "brush"
-            )
-
-
-class PadResetButton(_MaintenanceResetButton):
-    """Button: mark the mop pad as replaced.
-
-    THE STORE COULD ALWAYS DO THIS AND NOTHING COULD REACH IT.
-    `MaintenanceStore.reset_pad()` has existed all along, and
-    `services.yaml` advertised a `reset_pad` service -- which was never
-    registered. So a documented way to reset the pad returned "service
-    not found", and there was no button either.
-
-    Found by a build check comparing the documented services against the
-    ones actually registered: seven were advertised and none existed.
-    """
-
-    _attr_translation_key = "reset_pad"
-
-    def __init__(self, roomba: Any, blid: str, config_entry: RoombaConfigEntry) -> None:
-        super().__init__(roomba, blid, config_entry)
-        self._attr_unique_id = f"{self.robot_unique_id}_reset_pad"
-
-    async def async_press(self) -> None:
-        hr = self._current_hr()
-        _LOGGER.info("PadResetButton: reset at %dh", hr)
-        store = self._maintenance_store()
-        if store:
-            store.reset_pad(hr)
-            await self._save()
-            from .services import _fire_maintenance_reset_event  # noqa: PLC0415
-
-            _fire_maintenance_reset_event(
-                self.hass, self._config_entry, "pad", hr
-            )
-
-
-class _CleaningTaskResetButton(_MaintenanceResetButton):
-    """Button: record that a cleaning task was carried out just now.
-
-    Wheels, charging contacts and the bin are cleaned rather than
-    replaced, so the store records a wall-clock timestamp instead of a
-    runtime-hours baseline -- no `current_hr` involved.
-
-    All three were documented as services and none was registered.
-    """
-
-    _task: str = ""
+class CleaningTaskButton(_MaintenanceResetButton):
+    """One of `CLEANING_TASKS`: cleaned just now, whatever the hours."""
 
     async def async_press(self) -> None:
         store = self._maintenance_store()
@@ -640,186 +624,9 @@ class _CleaningTaskResetButton(_MaintenanceResetButton):
                 translation_key="maintenance_store_unavailable",
                 translation_placeholders={"entity_id": str(self.entity_id)},
             )
-        getattr(store, f"reset_{self._task}_cleaning")()
-        _LOGGER.info("%s: recorded", type(self).__name__)
+        getattr(store, self.entity_description.key)()
+        _LOGGER.info("%s: recorded", self.entity_description.key)
         await self._save()
-
-
-class WheelCleaningResetButton(_CleaningTaskResetButton):
-    """Button: wheel modules cleaned."""
-
-    _attr_translation_key = "reset_wheel_cleaning"
-    _task = "wheel"
-
-    def __init__(self, roomba: Any, blid: str, config_entry: RoombaConfigEntry) -> None:
-        super().__init__(roomba, blid, config_entry)
-        self._attr_unique_id = f"{self.robot_unique_id}_reset_wheel_cleaning"
-        # Created disabled on a new installation (4.5.0, E2): done rarely,
-        # and reachable through Configure → Maintenance and the
-        # maintenance_done action. An existing one stays as it is.
-        self._attr_entity_registry_enabled_default = False
-
-
-class ContactCleaningResetButton(_CleaningTaskResetButton):
-    """Button: charging contacts cleaned."""
-
-    _attr_translation_key = "reset_contact_cleaning"
-    _task = "contact"
-
-    def __init__(self, roomba: Any, blid: str, config_entry: RoombaConfigEntry) -> None:
-        super().__init__(roomba, blid, config_entry)
-        self._attr_unique_id = f"{self.robot_unique_id}_reset_contact_cleaning"
-        # Created disabled on a new installation (4.5.0, E2): done rarely,
-        # and reachable through Configure → Maintenance and the
-        # maintenance_done action. An existing one stays as it is.
-        self._attr_entity_registry_enabled_default = False
-
-
-class BinCleaningResetButton(_CleaningTaskResetButton):
-    """Button: bin cleaned."""
-
-    _attr_translation_key = "reset_bin_cleaning"
-    _task = "bin"
-
-    def __init__(self, roomba: Any, blid: str, config_entry: RoombaConfigEntry) -> None:
-        super().__init__(roomba, blid, config_entry)
-        self._attr_unique_id = f"{self.robot_unique_id}_reset_bin_cleaning"
-        # Created disabled on a new installation (4.5.0, E2): done rarely,
-        # and reachable through Configure → Maintenance and the
-        # maintenance_done action. An existing one stays as it is.
-        self._attr_entity_registry_enabled_default = False
-
-
-class FilterCleaningResetButton(_CleaningTaskResetButton):
-    """Button: filter cleaned (not replaced -- see FilterResetButton)."""
-
-    _attr_translation_key = "reset_filter_cleaning"
-    _task = "filter"
-
-    def __init__(self, roomba: Any, blid: str, config_entry: RoombaConfigEntry) -> None:
-        super().__init__(roomba, blid, config_entry)
-        self._attr_unique_id = f"{self.robot_unique_id}_reset_filter_cleaning"
-
-
-class BrushesCleaningResetButton(_CleaningTaskResetButton):
-    """Button: main brushes cleaned (not replaced -- see BrushResetButton)."""
-
-    _attr_translation_key = "reset_brushes_cleaning"
-    _task = "brushes"
-
-    def __init__(self, roomba: Any, blid: str, config_entry: RoombaConfigEntry) -> None:
-        super().__init__(roomba, blid, config_entry)
-        self._attr_unique_id = f"{self.robot_unique_id}_reset_brushes_cleaning"
-
-
-class SideBrushCleaningResetButton(_CleaningTaskResetButton):
-    """Button: side brush cleaned."""
-
-    _attr_translation_key = "reset_side_brush_cleaning"
-    _task = "side_brush"
-
-    def __init__(self, roomba: Any, blid: str, config_entry: RoombaConfigEntry) -> None:
-        super().__init__(roomba, blid, config_entry)
-        self._attr_unique_id = f"{self.robot_unique_id}_reset_side_brush_cleaning"
-
-
-class CliffSensorsCleaningResetButton(_CleaningTaskResetButton):
-    """Button: cliff sensors cleaned."""
-
-    _attr_translation_key = "reset_cliff_sensors_cleaning"
-    _task = "cliff_sensors"
-
-    def __init__(self, roomba: Any, blid: str, config_entry: RoombaConfigEntry) -> None:
-        super().__init__(roomba, blid, config_entry)
-        self._attr_unique_id = f"{self.robot_unique_id}_reset_cliff_sensors_cleaning"
-
-
-class SideBrushResetButton(_MaintenanceResetButton):
-    """Button: mark the side brush as replaced → restart its countdown.
-
-    Local first, then the cloud, as FilterResetButton: a Classic robot can
-    have no cloud record of the part and still needs the reset.
-    """
-
-    _attr_translation_key = "reset_side_brush"
-
-    def __init__(self, roomba: Any, blid: str, config_entry: RoombaConfigEntry) -> None:
-        super().__init__(roomba, blid, config_entry)
-        self._attr_unique_id = f"{self.robot_unique_id}_reset_side_brush"
-
-    async def async_press(self) -> None:
-        hr = self._current_hr()
-        _LOGGER.info("SideBrushResetButton: reset at %dh", hr)
-        store = self._maintenance_store()
-        if store:
-            store.reset_side_brush(hr)
-            await self._save()
-            from .services import (
-                _async_push_part_reset_to_cloud,
-                _fire_maintenance_reset_event,
-            )
-            _fire_maintenance_reset_event(
-                self.hass, self._config_entry, "side_brush", hr
-            )
-            await _async_push_part_reset_to_cloud(
-                self._config_entry, self._config_entry.runtime_data, "side_brush"
-            )
-
-
-class CleanBaseBagResetButton(_MaintenanceResetButton):
-    """Button: mark the Clean Base bag as replaced → restart its countdown.
-
-    Same reasoning as SideBrushResetButton above.
-    """
-
-    _attr_translation_key = "reset_clean_base_bag"
-
-    def __init__(self, roomba: Any, blid: str, config_entry: RoombaConfigEntry) -> None:
-        super().__init__(roomba, blid, config_entry)
-        self._attr_unique_id = f"{self.robot_unique_id}_reset_clean_base_bag"
-
-    async def async_press(self) -> None:
-        hr = self._current_hr()
-        _LOGGER.info("CleanBaseBagResetButton: reset at %dh", hr)
-        store = self._maintenance_store()
-        if store:
-            store.reset_clean_base_bag(hr)
-            await self._save()
-            from .services import (
-                _async_push_part_reset_to_cloud,
-                _fire_maintenance_reset_event,
-            )
-            _fire_maintenance_reset_event(
-                self.hass, self._config_entry, "clean_base_bag", hr
-            )
-            await _async_push_part_reset_to_cloud(
-                self._config_entry, self._config_entry.runtime_data, "clean_base_bag"
-            )
-
-
-class BatteryResetButton(_MaintenanceResetButton):
-    """Button: mark battery as replaced → restart battery-hour tracking."""
-
-    _attr_translation_key = "reset_battery"
-
-    def __init__(self, roomba: Any, blid: str, config_entry: RoombaConfigEntry) -> None:
-        super().__init__(roomba, blid, config_entry)
-        self._attr_unique_id = f"{self.robot_unique_id}_reset_battery"
-        # Created disabled on a new installation (4.5.0, E2): done rarely,
-        # and reachable through Configure → Maintenance and the
-        # maintenance_done action. An existing one stays as it is.
-        self._attr_entity_registry_enabled_default = False
-
-    async def async_press(self) -> None:
-        hr = self._current_hr()
-        _LOGGER.info("BatteryResetButton: reset at %dh", hr)
-        store = self._maintenance_store()
-        if store:
-            store.reset_battery(hr)
-            await self._save()
-            from .services import _fire_maintenance_reset_event, async_forget_old_battery
-            await async_forget_old_battery(self.hass, self._config_entry)
-            _fire_maintenance_reset_event(self.hass, self._config_entry, "battery", hr)
 
 
 class RepeatLastMissionButton(IRobotEntity, ButtonEntity):
