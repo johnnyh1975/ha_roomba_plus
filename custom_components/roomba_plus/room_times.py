@@ -32,7 +32,6 @@ says nothing about the job).
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Any
 
 from .mission_record import MissionRecord
@@ -276,20 +275,6 @@ def record_cleaning_mode(rec: MissionRecord, default: str | None) -> str | None:
     return default
 
 
-def _record_end(rec: MissionRecord) -> float | None:
-    """When the mission ended, as Unix time."""
-    ended = rec.ended_at
-    if isinstance(ended, str):
-        try:
-            parsed = datetime.fromisoformat(ended)
-        except ValueError:
-            return None
-        if parsed.tzinfo is None:
-            parsed = parsed.replace(tzinfo=timezone.utc)
-        return parsed.timestamp()
-    return None
-
-
 #: Why a room of a mission taught nothing (4.6.0, B9). `None` for one
 #: that did.
 REASON_PASSAGE = "passage"          # reached into, not cleaned
@@ -325,7 +310,7 @@ def _timeline_rooms(rec: MissionRecord) -> list[tuple[str, float, str | None]]:
     spent: dict[str, float] = {}
     finished: set[str] = set()
     cleaned: set[str] = set()
-    for visit in visits(rec.events, _record_end(rec), ROOM):
+    for visit in visits(rec.events, rec.end_ts, ROOM):
         rid = visit.region_id
         spent[rid] = spent.get(rid, 0.0) + (visit.seconds or 0.0)
         if visit.report.finished:
@@ -456,7 +441,7 @@ def region_visits(
 def record_region_visits(rec: MissionRecord) -> dict[str, dict[str, Any]]:
     """region_visits() for the rooms of a Classic record with the cloud's
     timeline; empty without one."""
-    return region_visits(rec.events, _record_end(rec), ROOM)
+    return region_visits(rec.events, rec.end_ts, ROOM)
 
 
 def _mission_key(rec: MissionRecord) -> str | None:

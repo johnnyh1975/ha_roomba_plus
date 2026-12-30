@@ -12,6 +12,7 @@ import pytest
 from custom_components.roomba_plus.mission_record import (
     _ARCHIVE_KEYS, ATTRIBUTES, WIRE_KEYS, MissionRecord, read_records,
 )
+from tests.mission_records import record_of
 
 _FIXTURE = Path("tests/fixtures/tester_980/missions.json")
 
@@ -134,3 +135,11 @@ def test_the_events_are_those_of_the_timeline_it_has_now():
     for kind in ("room", "evac"):
         record.timeline = {"finEvents": [{"type": kind, "ts": 1}]}
         assert [event.kind for event in record.events] == [kind]
+
+
+@pytest.mark.parametrize(("ended_at", "unix"), [
+    ("2026-01-01T00:00:00", 1767225600), ("2026-01-01T01:00:00+01:00", 1767225600),
+    ("not a date", None), (None, None),
+])
+def test_the_end_in_unix_seconds_takes_a_time_without_zone_as_utc(ended_at, unix):
+    assert record_of({"ended_at": ended_at}).end_ts == unix
