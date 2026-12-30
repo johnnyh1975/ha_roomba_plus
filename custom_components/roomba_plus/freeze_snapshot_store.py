@@ -134,7 +134,3 @@ class FreezeSnapshotStore:
     @property
     def snapshotted_at(self) -> str:
         return self._snapshotted_at
-
-    @property
-    def has_snapshot(self) -> bool:
-        return bool(self._snapshotted_at)

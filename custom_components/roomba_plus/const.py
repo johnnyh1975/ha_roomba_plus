@@ -723,10 +723,6 @@ CONSUMABLE_ROLES: Final[dict[str, ConsumableRole]] = {
     ),
 }
 
-IROBOT_PART_ROLE_TO_STORE_SLOT: Final[dict[str, str]] = {
-    role: spec.slot for role, spec in CONSUMABLE_ROLES.items()
-}
-
 #: The action slug for a due consumable key, for the `required_actions`
 #: attribute. Prose lives in strings.json/translations, not here.
 MAINTENANCE_ACTION_SLUGS: Final[dict[str, str]] = {
@@ -748,7 +744,6 @@ def part_role(part_id: Any) -> str | None:
     if part_id is None:
         return None
     return IROBOT_PART_ROLES.get(str(part_id).strip())
-
 
 
 ROOMBA_SESSION: Final = "roomba_session"
@@ -1686,8 +1681,6 @@ ROOM_EVENT_CLOSED_AT_END_STATUSES: Final[frozenset[int]] = (
 ROOM_EVENT_PASS_DONE_STATUSES: Final[frozenset[int]] = frozenset({0, 1})
 
 
-
-
 #: A record's `rooms_source` while its rooms are a guess waiting for the
 #: cloud's room events (4.2.15, callbacks._rooms_are_guesses), and once
 #: the cloud has answered.
@@ -1714,12 +1707,6 @@ ROOMS_AWAITING_CLOUD_MAX_SEC: Final[int] = 24 * 3600
 #: of 173 (55 %). Furniture keeps real cleans far below 100 %, so the
 #: line sits low: it separates "reached into the room" from "cleaned it".
 MIN_CLEANED_ROOM_SHARE: Final[float] = 0.10
-
-
-
-
-
-
 
 
 # Number of consecutive "looks like a genuine end" messages required on an
@@ -1857,7 +1844,6 @@ HEALTH_BAND_RANK: Final[dict[str, int]] = {"critical": 0, "degraded": 1, "health
 #
 #: The wire value that means "Smart Map updating". A scalar, not a mask.
 MAP_UPDATING_NOT_READY: Final[int] = 67
-
 
 
 def decode_not_ready(raw: object) -> int | None:
@@ -2900,17 +2886,11 @@ ROBOT_SIDE_INITIATORS: Final[frozenset[str]] = frozenset({"manual", "dockBtn"})
 IN_MISSION_COMMANDS: Final[frozenset[str]] = frozenset({"pause", "resume", "skip"})
 
 
-
-
-
-
 #: What a mission was asked to clean (4.3.4): named rooms or zones, or
 #: everything. Recorded with each mission and shown on the vacuum, so a
 #: mission without rooms reads as the whole home rather than as a blank.
 MISSION_SCOPE_ROOMS: Final = "rooms"
 MISSION_SCOPE_WHOLE_HOME: Final = "whole_home"
-
-
 
 
 def reports_local_pose(state: dict[str, Any]) -> bool:
@@ -3407,12 +3387,6 @@ PRIME_BLOCKING_FAULTS: Final[dict[int, frozenset[str]]] = {
 }
 
 
-
-
-
-
-
-
 #: FOUR CODES BLOCK A START, not three. `blockFault` (app 3.0.0) checks
 #: 234, 286, 287 and 290, and 234 is a DIFFERENT state from 290:
 #:
@@ -3685,7 +3659,6 @@ NEUTRAL_PRIME_KEYS: frozenset[str] = frozenset({
 })
 
 
-
 def neutral_object_id(key: str) -> str:
     """The object id a new registration of `key` gets (4.8-5)."""
     return key.removeprefix("prime_") if key in NEUTRAL_PRIME_KEYS else key
@@ -3707,5 +3680,3 @@ def mission_store_changed_signal(blid: str) -> str:
     stayed "cleaned" until a manual refresh).
     """
     return f"{DOMAIN}_mission_store_changed_{blid}"
-
-

@@ -225,12 +225,6 @@ def robot_context(sku: Any, prime: bool, dock: str = "home_base") -> RobotContex
     )
 
 
-def variant_for(sku: Any, prime: bool) -> str:
-    """The underside drawing for a robot: 600-900 (one bristle and one
-    rubber brush), e/i/j (two rubber rollers), s or Braava."""
-    return robot_context(sku, prime).underside
-
-
 def schema_names(guide: str, ctx: RobotContext = GENERIC) -> list[tuple[str, str]]:
     """The drawings' file stems and the part each highlights."""
     out: list[tuple[str, str]] = []

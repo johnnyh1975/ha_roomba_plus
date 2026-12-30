@@ -3068,17 +3068,8 @@
     "send_command_prime_unsupported": {
       "message": "send_command wordt nog niet ondersteund voor cloudrobots (V4/Prime). Gebruik in plaats daarvan de standaard stofzuigeracties (starten, pauzeren, stoppen, terug naar basis, lokaliseren)."
     },
-    "cloud_part_reset_unavailable": {
-      "message": "Het resetten van dit onderdeel wordt in de iRobot-cloud vastgelegd, en de cloudverbinding is niet beschikbaar. Er is niets gereset."
-    },
     "cloud_part_unknown": {
       "message": "De iRobot-cloud kent het onderdeel {part} voor deze robot niet, dus de teller kan daar niet worden gereset."
-    },
-    "cloud_part_reset_failed": {
-      "message": "De iRobot-cloud heeft de teller niet gereset. {reason} De lokale teller is ongewijzigd."
-    },
-    "cloud_part_reset_not_confirmed": {
-      "message": "De iRobot-cloud heeft het verzoek aangenomen, maar de reset niet bevestigd. De lokale teller is ongewijzigd."
     },
     "no_last_mission": {
       "message": "De robot heeft geen eerder reinigingscommando gemeld om te herhalen."

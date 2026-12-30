@@ -3068,17 +3068,8 @@
     "send_command_prime_unsupported": {
       "message": "send_command n'est pas encore pris en charge pour les robots cloud (V4/Prime). Utilisez plutôt les actions standard de l'aspirateur (démarrer, pause, arrêter, retour à la base, localiser)."
     },
-    "cloud_part_reset_unavailable": {
-      "message": "La réinitialisation de cette pièce est enregistrée dans le cloud iRobot, et la connexion au cloud n'est pas disponible. Rien n'a été réinitialisé."
-    },
     "cloud_part_unknown": {
       "message": "Le cloud iRobot ne répertorie pas le composant {part} pour ce robot ; son compteur ne peut donc pas y être réinitialisé."
-    },
-    "cloud_part_reset_failed": {
-      "message": "Le cloud iRobot n'a pas réinitialisé le compteur. {reason} Le compteur local est inchangé."
-    },
-    "cloud_part_reset_not_confirmed": {
-      "message": "Le cloud iRobot a accepté la demande mais n'a pas confirmé la réinitialisation. Le compteur local est inchangé."
     },
     "no_last_mission": {
       "message": "Le robot n'a signalé aucune commande de nettoyage précédente à répéter."

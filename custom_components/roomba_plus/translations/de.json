@@ -3068,17 +3068,8 @@
     "send_command_prime_unsupported": {
       "message": "send_command wird für Cloud-Roboter (V4/Prime) noch nicht unterstützt. Nutze stattdessen die normalen Staubsauger-Aktionen (Start, Pause, Stopp, zur Station, Orten)."
     },
-    "cloud_part_reset_unavailable": {
-      "message": "Das Zurücksetzen dieses Teils wird in der iRobot-Cloud vermerkt, und die Cloud-Verbindung ist nicht verfügbar. Es wurde nichts zurückgesetzt."
-    },
     "cloud_part_unknown": {
       "message": "Die iRobot-Cloud führt das Teil {part} für diesen Roboter nicht, daher lässt sich sein Zähler dort nicht zurücksetzen."
-    },
-    "cloud_part_reset_failed": {
-      "message": "Die iRobot-Cloud hat den Zähler nicht zurückgesetzt. {reason} Der lokale Zähler blieb unverändert."
-    },
-    "cloud_part_reset_not_confirmed": {
-      "message": "Die iRobot-Cloud hat die Anfrage angenommen, das Zurücksetzen aber nicht bestätigt. Der lokale Zähler blieb unverändert."
     },
     "no_last_mission": {
       "message": "Der Roboter hat keinen vorherigen Reinigungsbefehl gemeldet, der wiederholt werden könnte."

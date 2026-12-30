@@ -541,35 +541,13 @@ class MaintenanceStore:
                 return record
         return None
 
-    def cloud_remaining_hours(self, role: str) -> int | None:
-        """Return hours left on a consumable per iRobot's own counter.
-
-        This is the figure the official app shows, converted from the
-        runtime minutes the cloud reports. None when there is no cloud
-        record for the role, or when the counter is not minute-based —
-        a non-minute counter cannot be divided by 60 into hours.
-        """
-        record = self.cloud_part_by_role(role)
-        if record is None or record.get("count_type") != "minutes":
-            return None
-        remaining = record.get("count_remaining")
-        if remaining is None:
-            remaining = record.get("minutes_remaining")
-        if remaining is None:
-            return None
-        try:
-            return int(int(remaining) // 60)
-        except (TypeError, ValueError):
-            return None
-
     def cloud_full_life_hours(self, role: str) -> int | None:
         """Return the cloud's full-life hours for a consumable role.
 
         (count_used + count_remaining) / 60 — the total service life
         iRobot's own counter allots the part, independent of how much of
-        it has been used. None under the same conditions as
-        cloud_remaining_hours: no cloud record, a non-minute counter, or
-        either half of the sum missing/invalid.
+        it has been used. None without a cloud record, with a non-minute
+        counter, or with either half of the sum missing or invalid.
         """
         record = self.cloud_part_by_role(role)
         if record is None or record.get("count_type") != "minutes":
@@ -784,7 +762,7 @@ class MaintenanceStore:
         Every part is recorded in `cloud_parts` verbatim, keyed by id, with
         no interpretation — the per-part sensors read that and therefore
         never depend on the id->role guess. Every known role is additionally
-        mapped onto its own local slot (see IROBOT_PART_ROLE_TO_STORE_SLOT),
+        mapped onto its own local slot (see CONSUMABLE_ROLES),
         and only when the role is known; an unrecognised id updates
         `cloud_parts` and nothing else, so a mis-mapped id can never write
         a wrong baseline into the store.
@@ -1192,13 +1170,3 @@ class MaintenanceStore:
         return self._local_remaining(
             CONSUMABLE_ROLES[role].slot, self.hours(current_hr), threshold
         )
-
-    def filter_remaining(self, current_hr: int, threshold: int) -> int:
-        """Hours remaining until next filter replacement, local-only (no
-        cloud counter) — see _local_remaining()."""
-        return self.remaining_hours("filter", current_hr, threshold)
-
-    def brush_remaining(self, current_hr: int, threshold: int) -> int:
-        """Hours remaining until next brush/pad replacement, local-only (no
-        cloud counter) — see _local_remaining()."""
-        return self.remaining_hours("main_brush", current_hr, threshold)

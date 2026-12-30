@@ -45,7 +45,6 @@ from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .reported_state import roomba_reported_state
-from . import cloud_errors
 from .entity_cleanup import async_remove_stale_entities
 from .command_record import record_command
 from .commands import classic_region_start
@@ -62,7 +61,6 @@ from .const import (
     care_reminders_enabled,
     IROBOT_PART_ROLE_CLEAN_BASE_BAG,
     IROBOT_PART_ROLE_SIDE_BRUSH,
-    IROBOT_PART_ROLE_TO_STORE_SLOT,
     MAP_UPDATING_NOT_READY,
 )
 from .entity import IRobotEntity
@@ -736,84 +734,11 @@ class CliffSensorsCleaningResetButton(_CleaningTaskResetButton):
         self._attr_unique_id = f"{self.robot_unique_id}_reset_cliff_sensors_cleaning"
 
 
-class _CloudPartResetButton(_MaintenanceResetButton):
-    """Base for consumables that exist only as an iRobot cloud counter.
-
-    The cloud counter is the authoritative state; a successful press also
-    writes MaintenanceStore's own local slot for this role (mirroring
-    FilterResetButton/BrushResetButton), so wear-rate/days-until-due keep
-    a baseline through a later cloud outage instead of depending on the
-    next successful poll to re-hydrate it. Created only when the account
-    actually reports the part — see async_setup_entry.
-    """
-
-    _cloud_role: str = ""
-
-    async def async_press(self) -> None:
-        data = self._config_entry.runtime_data
-        store = self._maintenance_store()
-        cc = data.cloud_coordinator
-        if store is None or cc is None:
-            raise HomeAssistantError(
-                translation_domain=DOMAIN,
-                translation_key="cloud_part_reset_unavailable",
-            )
-        record = store.cloud_part_by_role(self._cloud_role)
-        part_id = record.get("part_id") if record is not None else None
-        if not part_id:
-            raise HomeAssistantError(
-                translation_domain=DOMAIN,
-                translation_key="cloud_part_unknown",
-                translation_placeholders={"part": str(self._cloud_role)},
-            )
-        try:
-            result = await cc.api.set_robot_part_counter(data.blid, str(part_id), 0)
-        except Exception as exc:  # noqa: BLE001
-            _LOGGER.warning(
-                "%s: could not record replacement with iRobot for part %s",
-                type(self).__name__, part_id, exc_info=True,
-            )
-            raise HomeAssistantError(
-                translation_domain=DOMAIN,
-                translation_key="cloud_part_reset_failed",
-                translation_placeholders={
-                    "reason": await cloud_errors.async_reason_text(self.hass, exc)
-                },
-            ) from exc
-        if not result.get("num_parts"):
-            _LOGGER.warning(
-                "%s: iRobot accepted the call but applied no part (part_id=%s)",
-                type(self).__name__, part_id,
-            )
-            raise HomeAssistantError(
-                translation_domain=DOMAIN,
-                translation_key="cloud_part_reset_not_confirmed",
-            )
-        _LOGGER.info(
-            "%s: recorded replacement with iRobot (part_id=%s)",
-            type(self).__name__, part_id,
-        )
-        slot = IROBOT_PART_ROLE_TO_STORE_SLOT[self._cloud_role]
-        getattr(store, f"reset_{slot}")(self._current_hr())
-        await self._save()
-        await cc.async_request_refresh()
-
-
 class SideBrushResetButton(_MaintenanceResetButton):
     """Button: mark the side brush as replaced → restart its countdown.
 
-    LOCAL FIRST, CLOUD AFTER — the same order as FilterResetButton, and
-    the reason it matters: this used to derive from
-    `_CloudPartResetButton`, which recorded the replacement with iRobot
-    and returned before touching the local store if that failed. The
-    platform did not even create the button without a cloud part record,
-    and Classic robots never get one: a fully working cloud connection
-    still returns no `consumable_parts` section for them. So a locally
-    operated robot had no way at all to reset this counter, and the
-    maintenance sensor stayed overdue for good after a replacement.
-
-    `_is_due()` already prefers the cloud's own minute counter where one
-    exists, so nothing is lost for robots that have it.
+    Local first, then the cloud, as FilterResetButton: a Classic robot can
+    have no cloud record of the part and still needs the reset.
     """
 
     _attr_translation_key = "reset_side_brush"
@@ -1017,8 +942,6 @@ class SkipRoomButton(IRobotEntity, ButtonEntity):
 
     def new_state_filter(self, new_state: dict[str, Any]) -> bool:
         return "cleanMissionStatus" in new_state
-
-
 
 
 class RecordDockButton(IRobotEntity, ButtonEntity):
@@ -1255,10 +1178,6 @@ class SmartZoneButton(IRobotEntity, ButtonEntity):
         # not, so a diagnostics download after a button press showed
         # the service's commands and not the button's (@Hardy-196).
         record_command(self._config_entry, "start (zone button)", params)
-
-
-
-
 
 
 class FavoriteButton(IRobotEntity, ButtonEntity):

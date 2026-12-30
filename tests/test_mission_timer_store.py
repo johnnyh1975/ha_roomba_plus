@@ -8,7 +8,6 @@ test files; see git history for provenance.
 from __future__ import annotations
 
 
-
 from tests.runtime_data import let_robot_report, runtime_data
 from tests.config_entries import make_entry
 from tests.clients import classic_client
@@ -86,7 +85,6 @@ def _make_mts(
     # Use sentinel to distinguish None (use default) from [] (empty list)
     mts.planned_rooms = ["Kitchen", "Hall", "Bedroom"] if planned_rooms is None else planned_rooms
     mts.current_room_idx = current_room_idx
-    mts.recharge_positions = []
     mts.snapshot_ts = time.time()
     mts._last_phase_ts = 0.0
     return mts
@@ -333,7 +331,6 @@ class TestMissionTimerStorePersist:
             "total_estimated_sec": 4200.0,
             "planned_rooms": ["Room1"],
             "current_room_idx": 0,
-            "recharge_positions": [],
             "snapshot_ts": stale_ts,
         }
 
@@ -3130,7 +3127,6 @@ class TestStoreEncapTimerApi:
         store.async_delay_save.assert_called_once()
 
 
-
 # ─────────────────────────────────────────────────────────────────────────────
 # v3.3.0 DELAY-SAVE — debounced persistence contracts
 # ─────────────────────────────────────────────────────────────────────────────
@@ -3431,16 +3427,6 @@ class TestMissionTimerStoreEdges:
         store = self._store_with(monkeypatch, {"snapshot_ts": time.time(), "run_sec": "garbage"})
         await store.async_load(hass, "e1")
         assert "load failed" in caplog.text
-
-    def test_a_recharge_is_noted_once_per_room(self, hass):
-        from custom_components.roomba_plus.mission_timer_store import MissionTimerStore
-
-        s = MissionTimerStore()
-        s._schedule_save = MagicMock()
-        s.current_room_idx = 2
-        s.on_recharge(hass, "e1")
-        s.on_recharge(hass, "e1")
-        assert s.recharge_positions == [2]
 
     def test_accessors_without_a_mission(self):
         from custom_components.roomba_plus.mission_timer_store import MissionTimerStore
@@ -3820,7 +3806,6 @@ class TestASkippedRoom:
         assert mts.room_progress_observed is True
         assert mts.room_entered_run_sec == 50.0
         assert mts.visited_rooms == [1]
-
 
 
 class TestLearnedRoomsOfTheMission:

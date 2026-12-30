@@ -628,8 +628,3 @@ def _robot_entity(hass: HomeAssistant, asset: str | None) -> str | None:
 def _lower(value: Any) -> str | None:
     value = getattr(value, "value", value)
     return str(value).lower() if value else None
-
-
-def find_schedule(payload: dict[str, Any], schedule_id: str) -> dict[str, Any] | None:
-    """The schedule with this id in a payload, or None."""
-    return next((s for s in payload.get("schedules", []) if s.get("id") == schedule_id), None)

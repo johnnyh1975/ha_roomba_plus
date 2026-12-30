@@ -28,7 +28,7 @@ almost nothing about how they get their data is shared.
 not None`, no SKU check at runtime. `check_capability_reads.py` counts the generation branches that
 remain and lets the count only go down.
 
-**SKU-based detection belongs to setup only.** `capabilities.generation_for_sku()` decides which
+**SKU-based detection belongs to setup only.** `config_flow._is_classic_sku()` decides which
 setup path a *new* config entry takes, and picks Prime when in doubt. After that, `connection_type`
 is authoritative.
 

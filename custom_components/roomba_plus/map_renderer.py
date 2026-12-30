@@ -494,7 +494,7 @@ class MapRenderer:
         self.requested_turn_rad: float | None = None
         self._fit_cx: int = self._cfg.size_px // 2
         self._fit_cy: int = self._cfg.size_px // 2
-        # v2.9.0 — see _MAX_POSE_JUMP_MM rationale below. Counts consecutive
+        # v2.9.0 — see _allowed_step_mm. Counts consecutive
         # rejected jumps so a real, sustained move isn't permanently stranded
         # behind one stale anchor point.
         # v3.2.1 LANDMARK-LOG — deliberately NOT cleared in reset(): the
@@ -526,13 +526,6 @@ class MapRenderer:
             self._last_png = None
         _LOGGER.debug("MapRenderer: mission reset")
 
-    # Maximum plausible displacement between two pose updates in mm.
-    # Roomba top speed is ~300 mm/s; pose updates arrive every 1-5 s.
-    # 500 mm covers normal movement. Anything larger is a bogus jump
-    # (stuck-recovery relocalisation, manual lift, firmware artifact)
-    # and would draw a line across the entire map if not rejected.
-    # Derived from NickWaterton/Roomba980-Python max_distance = 500.
-    _MAX_POSE_JUMP_MM: float = 500.0
     #: Fallback speed until enough steps have been seen to measure one
     #: (see _observed_speed_mm_s). Published figure for the chassis is
     #: ~300 mm/s; the margin here is for the bootstrap phase only.
@@ -560,7 +553,7 @@ class MapRenderer:
     def _allowed_step_mm(self, dt_s: float) -> float:
         """How far the robot could plausibly have moved in `dt_s`.
 
-        REPLACES A BORROWED CONSTANT. `_MAX_POSE_JUMP_MM = 500` was
+        REPLACES A BORROWED CONSTANT. A fixed limit of 500 mm was
         taken from another project, and the comment justifying it
         refutes itself: it cites ~300 mm/s and updates every 1-5 s,
         which is up to 1500 mm. Measured on a real 980 (coverage
@@ -668,7 +661,7 @@ class MapRenderer:
         the call site — confirmed via roombapy's own source, see
         _handle_pose()'s comment for the full rationale).
         Ignores (0, 0, any_theta) at mission start to avoid bogus dock point.
-        Rejects jumps > _MAX_POSE_JUMP_MM from the previous point — these
+        Marks jumps beyond _allowed_step_mm() from the previous point — these
         indicate stuck-recovery relocalisation or firmware bogus updates and
         would otherwise draw a line across the entire map. See
         the discontinuity marking above: the point is kept and only the

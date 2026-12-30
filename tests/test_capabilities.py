@@ -15,7 +15,6 @@ from typing import Any
 from unittest.mock import AsyncMock
 
 import pytest
-from roombapy_prime.auth import CLASSIC_SKU_PREFIXES, PRIME_SKU_PREFIXES
 
 from custom_components.roomba_plus import capabilities as caps_mod
 from custom_components.roomba_plus.capabilities import (
@@ -24,7 +23,6 @@ from custom_components.roomba_plus.capabilities import (
     changed_since_setup,
     clean_area_offer,
     compute,
-    generation_for_sku,
     local_map_tier,
     refresh,
 )
@@ -82,19 +80,6 @@ class TestItDecidesAsTheOldFunctionsDid:
 
 
 class TestEveryKnownSku:
-    """4.7-6: Classic only for an SKU known to be Classic."""
-
-    @pytest.mark.parametrize("prefix", sorted(CLASSIC_SKU_PREFIXES))
-    def test_a_classic_prefix_is_classic(self, prefix):
-        assert generation_for_sku(prefix + "0000") == "classic"
-
-    @pytest.mark.parametrize("prefix", sorted(PRIME_SKU_PREFIXES))
-    def test_a_prime_prefix_is_prime(self, prefix):
-        assert generation_for_sku(prefix + "0000") == "prime"
-
-    @pytest.mark.parametrize("sku", ["Z9X99999", "", None])
-    def test_unknown_or_missing_is_prime(self, sku):
-        assert generation_for_sku(sku) == "prime"
 
     @pytest.mark.parametrize(("sku", "family"), [
         ("R980040", "900-series"), ("i755840", "i-series"), ("j755020", "j-series"),
