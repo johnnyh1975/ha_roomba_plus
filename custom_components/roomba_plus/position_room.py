@@ -1,27 +1,9 @@
-"""Which room the robot is in, from where it is (4.4.0).
+"""Which room the robot is in, from where it is.
 
-THE ROOM FROM THE POSITION, WHERE THERE IS ONE (@frnchfrgg). Room
-tracking moves through the planned rooms on phase changes and drives,
-and decides whether a room is done from how long the robot has been in
-it against an estimate. A robot that cleans in another order, or a run
-whose rooms took longer or shorter than estimated, gives room changes
-that never happened.
+This module only decides; callbacks._apply_position_room() shows the room and
+fires the events.
 
-A robot that reports its position, or answers when asked for it, says
-where it is. Where that position can be placed in a room -- a Smart Map
-whose rooms the aligner has placed, or a 900-series whose floor Roomba+
-has divided into areas -- the room comes from there instead:
-
-  * A room counts once the robot has stayed in it for DWELL_SEC, with
-    at least MIN_SAMPLES positions. A robot crossing a doorway, or
-    passing through a hall, does not change the room.
-  * A position outside every room (a doorway, floor the map does not
-    cover) changes nothing.
-  * Positions that stop for STALE_SEC hand room tracking back to the
-    phase changes and estimates (callbacks.py).
-
-This module only decides. callbacks._apply_position_room() moves the
-room display and fires the room events.
+Why: docs/development/rooms.md#the-position-decides-where-there-is-one
 """
 
 from __future__ import annotations
@@ -44,8 +26,8 @@ DWELL_SEC = 15.0
 MIN_SAMPLES = 3
 #: Seconds without a position after which room tracking falls back.
 STALE_SEC = 60.0
-#: How recent a position must be to say the robot is still in a room
-#: it was told to skip (4.4.1).
+#: How recent a position must be to say that the robot is still in a room it
+#: was told to skip.
 SKIP_STILL_IN_SEC = 10.0
 
 #: Grid cell of the 900-series areas (room_seg_store.CELL_MM).
@@ -70,24 +52,19 @@ class PositionRoomTracker:
         #: When the last position arrived (clock), and its room.
         self.last_seen: float | None = None
         self.last_room: str | None = None
-        #: When a position last lay in a room (clock). Only these make
-        #: the tracker active: positions no room can be found for must
-        #: not switch off the phase-based room tracking.
+        #: When a position last lay in a room. Only these make the tracker active:
+        #: positions in no room must not stop drives and phases from counting.
         self.last_in_room: float | None = None
         #: Confirmed changes this mission (diagnostics).
         self.changes = 0
-        #: Every room confirmed since the reset, in order, each once
-        #: (4.5.0): the rooms a 900-series mission that cleaned the whole
-        #: floor actually went into.
+        #: Every room confirmed since the reset, each once: the rooms of a 900-series
+        #: mission of the whole floor.
         self.visited: list[str] = []
-        #: Positions this mission per room, None for those in no room
-        #: (4.4.1, diagnostics): a turn that puts the path beside the
-        #: floor plan shows as positions in no room, without a
-        #: coordinate leaving the house.
+        #: Positions per room, None for no room, for diagnostics: they tell whether
+        #: the path lies beside the floor plan without naming a coordinate.
         self.counts: dict[str | None, int] = {}
-        #: Per angle of "Align the path with the rooms", how many of this
-        #: mission's positions would lie in a room turned by it (4.4.2).
-        #: Counts only, like `counts`.
+        #: Per angle, how many positions would lie in a room turned by it.
+        #: Why: docs/development/rooms.md#the-path-shows-how-the-map-is-turned
         self.in_room_by_turn: dict[str, int] = {}
         self.turn_samples = 0
 
@@ -134,14 +111,7 @@ class PositionRoomTracker:
                 listener(previous, room)
 
     def observe_turns(self, in_room: dict[str, bool]) -> None:
-        """One position, tried at every angle the setting offers (4.4.2).
-
-        WHICH TURN PUTS THE PATH ON THE ROOMS. "Automatic" reads the turn
-        from the map's header, and that read wrong on @Thonno's i7+ and
-        @manni-72's j7 -- the same angles that were right for
-        @frnchfrgg's i-series. The share of positions inside a room at
-        each angle says which turn fits, from the robot's own path.
-        """
+        """Count one position at every angle it was tried at."""
         self.turn_samples += 1
         for angle, inside in in_room.items():
             if inside:
@@ -167,15 +137,12 @@ class PositionRoomTracker:
                 else None
             ),
             "changes_this_mission": self.changes,
-            # Room names and counts; "(none)" for positions in no room.
             "positions_by_room": {
                 ("(none)" if room is None else room): n
                 for room, n in sorted(
                     self.counts.items(), key=lambda kv: (kv[0] is None, kv[0] or "")
                 )
             },
-            # Positions in a room at each angle of "Align the path with
-            # the rooms", of `positions` tried (4.4.2). None without any.
             "in_room_by_turn": (
                 {
                     "positions": self.turn_samples,
@@ -206,10 +173,8 @@ TURN_ANGLES: tuple[str, ...] = tuple(a for a in LIVE_PATH_TURN_CHOICES if a != "
 def in_room_by_turn(data: RoombaData | None, x_mm: float, y_mm: float) -> dict[str, bool] | None:
     """Whether a requested position, turned by each angle, lies in a room.
 
-    `x_mm`, `y_mm` as the robot answered, before any turn: the same turn
-    image._handle_live_position applies, tried at every angle. None
-    where no room can be said at all (no aligner, no rooms), so that a
-    missing floor plan does not count as "in no room" at every angle.
+    `x_mm`, `y_mm` as the robot answered. None without a floor plan, so that a
+    missing one does not count as "in no room" at every angle.
     """
     aligner = data.umf_aligner if data is not None else None
     if aligner is None or not (math.isfinite(x_mm) and math.isfinite(y_mm)):
@@ -225,24 +190,17 @@ def in_room_by_turn(data: RoombaData | None, x_mm: float, y_mm: float) -> dict[s
     return result
 
 
-#: LEARNING THE TURN FROM THE PATH (4.5.0b3). "Automatic" took the turn
-#: from the header of the map the robot saved, and on two of three robots
-#: whose owners checked, that was wrong: @Thonno's i7+ (-90 read, 0
-#: right; his positions in no room fell from 1413 to 140) and @nareso's
-#: j7+ (180 read, 0 right). @frnchfrgg's i7+ is the one where it holds.
-#: The robot's own path says which turn fits: the counts of
-#: in_room_by_turn(), summed per map, decide once they are clear.
-#:
-#: Positions per map before the counts may overrule the header. A run
-#: answers about one a second while cleaning, so this is five minutes.
+#: Positions per map before the counts may decide: about five minutes of
+#: cleaning.
+#: Why: docs/development/rooms.md#the-path-shows-how-the-map-is-turned
 TURN_LEARN_MIN_POSITIONS = 300
 #: The winning angle must put at least this share of them in a room ...
 TURN_LEARN_MIN_SHARE = 0.5
-#: ... and this many times as many as the angle in force (the header's,
-#: or one learned before), so that two close angles do not take turns.
+#: ... and this many times as many as the angle in force, so that two close
+#: angles do not take turns.
 TURN_LEARN_MARGIN = 1.5
-#: Counts are halved above this, so a map that changed is relearned
-#: within a few runs rather than outvoted by months of old ones.
+#: Counts are halved above this, so that a changed map is learned within a few
+#: missions.
 TURN_LEARN_CAP = 20000
 _TURN_STORE_VERSION = 1
 _TURN_SAVE_DELAY_S = 300
@@ -263,12 +221,10 @@ def nearest_turn_angle(turn_rad: float) -> str:
 
 
 def turn_map_key(umf: Any, header_turn_rad: float) -> str | None:
-    """Which map the counts belong to: its id and the header's turn.
+    """Which map the counts belong to: its id and the turn in its header.
 
-    A map turned in the iRobot app gets a new header, and whether the
-    robot's answers turn with it is exactly what the header got wrong.
-    So a new header starts its counts afresh instead of inheriting a
-    verdict about the old one. None without a cloud map.
+    A map turned in the iRobot app gets a new header and starts afresh. None
+    without a cloud map.
     """
     if not isinstance(umf, dict) or not umf.get("pmap_id"):
         return None
@@ -276,9 +232,9 @@ def turn_map_key(umf: Any, header_turn_rad: float) -> str | None:
 
 
 class PathTurnLearner:
-    """Per map, how many positions each angle puts in a room, and the
-    angle those counts chose (4.5.0b3). Counts and map ids only: no
-    position is kept."""
+    """Per map, how many positions each angle puts in a room, and the angle they
+    chose. Counts and map ids only, no position.
+    """
 
     def __init__(self) -> None:
         self._maps: dict[str, dict[str, Any]] = {}
@@ -338,10 +294,8 @@ class PathTurnLearner:
         return {"maps": self._maps}
 
     async def async_flush(self) -> None:
-        """Write the counts now and drop the pending delayed write (4.6.13).
-
-        Called on unload: a reload could otherwise have the old learner's
-        delayed write (five minutes) land after the new one loaded.
+        """Save the counts now, at unload: a pending save could otherwise come after
+        the reloaded entry has read them.
         """
         if self._store is not None:
             await self._store.async_save(self._payload())
@@ -386,11 +340,8 @@ def fixed_live_path_turn(options: Any) -> float | None:
 
 
 def auto_position_turn(learner: Any, umf: Any) -> tuple[float, str | None]:
-    """What "Automatic" turns requested positions by (4.5.0b3).
-
-    The header's turn (cloud_coordinator.umf_position_turn), unless this
-    map's path has shown another angle clearly: source "learned" then.
-    The header's exact turn is kept where the counts agree with it.
+    """What "Automatic" turns requested positions by, and where that is from: the
+    map's header, or "learned" where the path has shown another angle.
     """
     from .cloud_coordinator import umf_position_turn
 
@@ -407,23 +358,18 @@ def auto_position_turn(learner: Any, umf: Any) -> tuple[float, str | None]:
 def room_at_position(
     data: RoombaData | None, x_mm: float, y_mm: float, *, frame: str, zones: Collection[str] = ()
 ) -> str | None:
-    """The room a position lies in, or None where none can be said.
+    """The room a position lies in, or None.
 
-    `zones`: the clean zones of the running clean (4.6.2, #252). A
-    position inside one of their outlines gives the zone, so a zone
-    clean moves from zone to zone as rooms do; anywhere else, the room.
+    `zones`: the zones being cleaned; inside one of them the zone is the answer.
 
-    `frame` "umf": a position requested from a Smart Map robot, turned
-    into the cloud map's own frame (image._handle_live_position) -- the
-    frame the aligner keeps the rooms in. "pose": the robot's own
-    position, converted by the aligner on a Smart Map robot, or looked
-    up in the areas Roomba+ divided a 900-series floor into.
+    `frame` "umf": a position asked for on a Smart Map robot, already in the frame
+    of the cloud's rooms. "pose": the robot's own position, converted on a Smart
+    Map robot, looked up in Roomba+'s areas on a 900 series.
     """
     if not (math.isfinite(x_mm) and math.isfinite(y_mm)):
         return None
     aligner = data.umf_aligner if data is not None else None
     if frame == "umf":
-        # Already in the rooms' frame: no alignment needed, only rooms.
         if aligner is None:
             return None
         return _place_at(aligner, x_mm, y_mm, zones)
@@ -448,11 +394,8 @@ def _place_at(
 
 
 def _seg_room_at(store: RoomSegStore | None, x_mm: float, y_mm: float) -> str | None:
-    """The 900-series area at a position: its cell, or one next to it.
-
-    The areas are cells the robot covered, so a position on an area's
-    edge can fall just outside; one cell around is searched, nearest
-    first. Hidden areas are not rooms anyone named or wants.
+    """The 900-series area at a position: its cell, or the nearest one beside it,
+    since the edge of an area can fall just outside. Hidden areas do not count.
     """
     rooms = store.rooms if store is not None else None
     if not rooms:

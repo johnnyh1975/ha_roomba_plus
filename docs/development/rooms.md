@@ -12,6 +12,7 @@ timeline it sends while it cleans (`_show_room` in [`prime_coordinator.py`](../.
 | change something: which function, which tests | [Before you change something](#before-you-change-something) |
 | see what a robot really sends | [One mission, room by room](#one-mission-room-by-room) |
 | know why the wrong room is shown | [The next room](#the-next-room) |
+| know which rooms a mission is planned to clean | [The plan](#the-plan) |
 | know why a room is or is not recorded as cleaned | [Which rooms were cleaned](#which-rooms-were-cleaned) |
 | know where the time of a room comes from | [How long a room takes](#how-long-a-room-takes) |
 
@@ -75,11 +76,39 @@ account the cloud's timeline puts the record right some minutes later.
 | when drives are ignored | `check` in [`travel_rooms.py`](../../custom_components/roomba_plus/travel_rooms.py) | `TestDrivesInsideARoomOnARobotWhoseTravelSignalDoesNotMatch` in [`test_callbacks.py`](../../tests/test_callbacks.py), [`test_travel_rooms.py`](../../tests/test_travel_rooms.py) | |
 | which rooms are recorded as cleaned | `_observed_rooms` in [`callbacks.py`](../../custom_components/roomba_plus/callbacks.py) | `TestAReachedRoomIsNotACleanedRoom`, `TestRoomsThatAreGuesses` in [`test_callbacks.py`](../../tests/test_callbacks.py) | [j7, a room it could not reach](../../tests/fixtures/recordings/classic_j7_clean_base_rooms_path_blocked_recharge_b4.json) |
 | the event for the last room | `_complete_the_last_room` in [`callbacks.py`](../../custom_components/roomba_plus/callbacks.py) | `TestTheLastRoomCompletes` in [`test_callbacks.py`](../../tests/test_callbacks.py) | [j7, rooms one by one](../../tests/fixtures/recordings/classic_j7_clean_base_rooms_one_by_one_rc3.json) |
+| when a mission gets a new plan | `update_room_progress` in [`room_plan.py`](../../custom_components/roomba_plus/room_plan.py) | `TestANewStartDuringTheMissionIsANewPlan` in [`test_mission_timer_store.py`](../../tests/test_mission_timer_store.py), [`test_room_plan.py`](../../tests/test_room_plan.py) | |
+| how the path is turned onto the rooms | `PathTurnLearner` in [`position_room.py`](../../custom_components/roomba_plus/position_room.py) | [`test_position_room.py`](../../tests/test_position_room.py) | |
+| how long the mission has run | `on_phase_run`, `effective_elapsed_min` in [`mission_timer_store.py`](../../custom_components/roomba_plus/mission_timer_store.py) | `TestElapsedTimeSurvivesAQuietRobot`, `TestTheTimeAMissionStandsStill` in [`test_mission_timer_store.py`](../../tests/test_mission_timer_store.py) | |
+| how long a room should take | `_estimates_for` in [`room_plan.py`](../../custom_components/roomba_plus/room_plan.py), `_compute_room_time_estimates` in [`sensor_rooms.py`](../../custom_components/roomba_plus/sensor_rooms.py) | `TestTheMissionsEstimate` in [`test_room_plan.py`](../../tests/test_room_plan.py), `TestTheEstimatesUseThem` in [`test_room_times.py`](../../tests/test_room_times.py) | |
+| which missions teach | `_nothing_reason`, `_timeline_rooms` in [`room_times.py`](../../custom_components/roomba_plus/room_times.py) | `TestWhyARoomTaughtNothing`, `TestOneMissionOutAndBack` in [`test_room_times.py`](../../tests/test_room_times.py) | |
 | what a room teaches | `_remember_measured_room_time` in [`callbacks.py`](../../custom_components/roomba_plus/callbacks.py), `remember` in [`room_times.py`](../../custom_components/roomba_plus/room_times.py) | `TestMeasuredRoomTimesAverage` in [`test_callbacks.py`](../../tests/test_callbacks.py), [`test_room_times.py`](../../tests/test_room_times.py) | |
 
 Then run [`tests/test_recorded_missions.py`](../../tests/test_recorded_missions.py) and [`tests/test_entity_values.py`](../../tests/test_entity_values.py):
 they play the recordings through the real integration. The second shows each entity value your change
 moves.
+
+## The plan
+
+### A command without rooms is a plan too
+
+It means the whole home. It has to replace the plan before it: if Roomba+ missed the end of the last
+mission, that mission's rooms would otherwise be shown for this one.
+
+**Code:** `_set_plan` in [`room_plan.py`](../../custom_components/roomba_plus/room_plan.py).
+
+### A new start during the mission is a new plan
+
+A robot that gets a start command while it cleans begins again with the first of the new rooms, and the
+mission goes on. Roomba+ does the same: new rooms, new times, the run time stays. The stored mission names
+the rooms of the new command as the ones asked for.
+
+Only a `start` counts, since `find`, `dock` and `stop` are commands as well and name no rooms. After a
+restart of Home Assistant the stored plan stands: the command found then is the one it was made from.
+
+**Seen on:** i7+: six rooms sent nine seconds after two; j7+, #286: the record named a room of the command
+before.
+
+**Code:** `update_room_progress` in [`room_plan.py`](../../custom_components/roomba_plus/room_plan.py), `set_mission_plan` in [`mission_timer_store.py`](../../custom_components/roomba_plus/mission_timer_store.py).
 
 ## The next room
 
@@ -94,6 +123,23 @@ room. A position outside every room changes nothing. After 60 seconds without a 
 and phases decide again.
 
 **Code:** `PositionRoomTracker` in [`position_room.py`](../../custom_components/roomba_plus/position_room.py), `_apply_position_room` in [`callbacks.py`](../../custom_components/roomba_plus/callbacks.py).
+
+### The path shows how the map is turned
+
+A Smart Map robot answers in the frame of its own map, which can be turned against the cloud's rooms by a
+quarter, a half or three quarters. The header of the saved map names a turn, but on two of three robots
+whose owners checked, it was wrong.
+
+So each position is tried at every angle, and the angle that puts most of them in a room wins. It must have
+at least 300 positions of this map to go by, half of them in a room, and 1.5 times as many as the angle in
+force. Until then the header counts. A map turned in the iRobot app gets a new header and starts afresh.
+
+The option **Align the path with the rooms** set to a fixed angle beats both.
+
+**Seen on:** i7+: the header said -90, 0 was right, and positions in no room fell from 1,413 to 140; j7+: 180
+instead of 0; another i7+: the header was right.
+
+**Code:** `PathTurnLearner`, `in_room_by_turn`, `auto_position_turn` in [`position_room.py`](../../custom_components/roomba_plus/position_room.py).
 
 ### A drive that ends is a room change
 
@@ -214,6 +260,66 @@ missions, and the estimate jumped with it.
 
 **Code:** `remember`, `trusted_room_seconds` in [`room_times.py`](../../custom_components/roomba_plus/room_times.py), `_remember_measured_room_time` in
 [`callbacks.py`](../../custom_components/roomba_plus/callbacks.py).
+
+### Only a mission that ran through teaches
+
+In a mission that was stuck, failed, was cancelled or paused, the clock ran while nothing was cleaned, and
+the waiting would count into some room. Such a mission teaches nothing.
+
+In the others a room counts when a pass in it was finished, at least a tenth of its floor was done, and it
+took between 30 seconds and 3 hours. The action **Get mission** gives the reason for every room that did not
+count.
+
+**Code:** `_nothing_reason`, `_timeline_rooms` in [`room_times.py`](../../custom_components/roomba_plus/room_times.py).
+
+### One mission can be taken out of the times
+
+A closed door or a robot that was held up can teach nonsense without any error. A mean cannot give one run
+back, so each run is logged beside it, with its mission. The action **Exclude mission from learning** takes
+the runs of a mission out of the means and can put them back.
+
+A run is taken out only where the rest still makes sense. Missions learned before there was a log are
+worked out again from their records; where a mean holds fewer runs than that finds, it is left alone.
+
+**Code:** `set_excluded`, `forget`, `seed_runs` in [`room_times.py`](../../custom_components/roomba_plus/room_times.py).
+
+### The expected time comes from the best source there is
+
+In this order, for each room:
+
+1. its own time, after three runs in this cleaning mode
+2. the cloud's time for one or two passes; there is none for automatic passes, since the robot decides
+   during the mission
+3. its own time from fewer runs, or from another mode
+4. the mean of all rooms this robot was measured in
+
+If no room has a time from any of these, the mission's time is the sum of the shortest times known for its
+rooms, and last the mean of whole missions. Both are too rough to forecast an end; they only answer whether
+the robot can be done with a room.
+
+The cloud's times may arrive after the start, so a mission without any asks again.
+
+**Seen on:** a Braava has neither passes nor drives. With the mean of whole missions it showed 99 % after one
+hour of a mission of two and a half.
+
+**Code:** `_estimates_for`, `_retry_estimates` in [`room_plan.py`](../../custom_components/roomba_plus/room_plan.py), `_compute_room_time_estimates` in [`sensor_rooms.py`](../../custom_components/roomba_plus/sensor_rooms.py).
+
+### Three clocks run during a mission
+
+| Clock | What it counts | Used for |
+|---|---|---|
+| `mission_duration_min` | everything since the start | the attribute of that name |
+| `effective_elapsed_min` | the same without recharging, pauses and being stuck | progress and time left |
+| `run_sec` | only `run` | the time in a room |
+
+`run_sec` adds the time from message to message. Between two `run` messages the robot ran, however quiet it
+was, up to half an hour; more than that is an outage. After another phase only gaps below two minutes count.
+
+**Tried before:** two minutes for every gap. A robot that cleans steadily has little to report, and much of
+its time was lost. For the progress `run_sec` was used as well; it stood still while the robot looked for its
+way.
+
+**Code:** `on_phase_run`, `on_phase_other`, `effective_elapsed_min` in [`mission_timer_store.py`](../../custom_components/roomba_plus/mission_timer_store.py).
 
 ---
 
