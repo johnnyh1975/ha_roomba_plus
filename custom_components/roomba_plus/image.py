@@ -110,7 +110,7 @@ from .geometry_utils import label_point
 from .live_position import requested_position_mm
 from .robot_on_map import vacuum_position
 from .room_cleaning import region_names_across_maps
-from .segment_anchoring import anchor_segment
+from .segment_anchoring import LearnedRun, anchor_segment
 from .trajectory_segments import split_into_segments
 from .grid_store import GridStore, CELL_SIZE_MM, DECAY, VISIT_INCREMENT, epoch_day
 from .map_renderer import (
@@ -519,10 +519,6 @@ MISSION_REPLAY_WINDOW_SECONDS = 120.0
 #: a robot that reports its way home needs no wait.
 DOCK_POSE_NEAR_MM = 500.0
 
-#: One stretch of a mission the grid learns from: points[start:end],
-#: shifted by (dx, dy) mm where anchoring placed it.
-LearnedRun = tuple[int, int, float, float]
-
 
 def _anchored_runs(
     points: list[tuple[float, float]],
@@ -548,7 +544,7 @@ def _anchored_runs(
     """
     segments = split_into_segments(points, breaks)
     if len(segments) < 2:
-        return [(0, len(points), 0.0, 0.0)] if points else []
+        return [LearnedRun(0, len(points))] if points else []
 
     known: set[tuple[int, int]] = set(grid_store.cells or {})
     # The final segment is dock-verified, so it joins the reference
@@ -566,20 +562,18 @@ def _anchored_runs(
                 seg.length, seg.path_mm / 1000,
             )
             continue
-        moved = [
-            (x + placement.dx_mm, y + placement.dy_mm) for x, y in seg.points
-        ]
         _LOGGER.info(
             "GridStore: anchored a %d-point segment at (%.0f, %.0f) mm, "
-            "%d cells overlap, margin %.2f",
-            seg.length, placement.dx_mm, placement.dy_mm,
+            "turned by %.0f degrees, %d cells overlap, margin %.2f",
+            seg.length, placement.dx_mm, placement.dy_mm, placement.rotation_deg,
             placement.overlap_cells, placement.margin,
         )
-        out.append((seg.start, seg.end, placement.dx_mm, placement.dy_mm))
-        known |= _cells_of_points(moved)
+        run = LearnedRun.of(seg.start, seg.end, points, placement)
+        out.append(run)
+        known |= _cells_of_points(run.placed(points))
 
     last = segments[-1]
-    out.append((last.start, last.end, 0.0, 0.0))
+    out.append(LearnedRun(last.start, last.end))
     return out
 
 
@@ -604,14 +598,14 @@ def _without_ranges(
     out = list(runs)
     for ex_start, ex_end in excluded:
         cut: list[LearnedRun] = []
-        for start, end, dx, dy in out:
-            if ex_end <= start or ex_start >= end:
-                cut.append((start, end, dx, dy))
+        for run in out:
+            if ex_end <= run.start or ex_start >= run.end:
+                cut.append(run)
                 continue
-            if start < ex_start:
-                cut.append((start, ex_start, dx, dy))
-            if ex_end < end:
-                cut.append((ex_end, end, dx, dy))
+            if run.start < ex_start:
+                cut.append(run._replace(end=ex_start))
+            if ex_end < run.end:
+                cut.append(run._replace(start=ex_end))
         out = cut
     return out
 
@@ -623,10 +617,10 @@ def _run_points(
     the grid does not join two runs with a line."""
     joined: list[tuple[float, float]] = []
     starts: set[int] = set()
-    for start, end, dx, dy in runs:
+    for run in runs:
         if joined:
             starts.add(len(joined))
-        joined.extend((x + dx, y + dy) for x, y in points[start:end])
+        joined.extend(run.placed(points))
     return joined, starts
 
 
@@ -2858,10 +2852,7 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
         #: This mission's learned stretches, for the doors (4.5.0).
         _learned_paths = [(
             _mission_key,
-            [
-                [(x + dx, y + dy) for x, y in self._mission_points[a:b]]
-                for a, b, dx, dy in _learned_runs
-            ],
+            [run.placed(self._mission_points) for run in _learned_runs],
         )] if _learned_runs else []
         if _points_for_grid:
             self._feed_grid(_gdata, renderer, _points_for_grid, _grid_breaks)

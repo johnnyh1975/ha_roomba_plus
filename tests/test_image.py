@@ -3036,9 +3036,9 @@ class TestAnchoringBeforeTheGrid:
         from custom_components.roomba_plus.image import _anchored_runs
 
         return [
-            (x + dx, y + dy)
-            for start, end, dx, dy in _anchored_runs(points, breaks, store)
-            for x, y in points[start:end]
+            point
+            for run in _anchored_runs(points, breaks, store)
+            for point in run.placed(points)
         ]
 
     def test_a_single_segment_passes_through_untouched(self):
@@ -3058,6 +3058,30 @@ class TestAnchoringBeforeTheGrid:
         # The dock-verified tail is untouched, and the head came back.
         assert out[-len(anchored):] == anchored
         assert out[0] == (0.0, 0.0)
+
+    def test_a_turned_segment_is_turned_back(self):
+        """A robot lifted and set down facing another way: the match finds the
+        turn, and the grid learns the floor that was driven, not a turned copy."""
+        import math
+
+        from custom_components.roomba_plus.image import _cells_of_points
+
+        floor = [(x + 75.0, y + 75.0) for x, y in self._distinctive()]
+        known = _cells_of_points(floor)
+        turn = math.radians(30)
+        turned = [
+            (x * math.cos(turn) - y * math.sin(turn),
+             x * math.sin(turn) + y * math.cos(turn))
+            for x, y in floor
+        ]
+        tail = [(-3000.0 - 150.0 * i, -3000.0) for i in range(5)]
+
+        out = self._learned(
+            turned + tail, {len(turned)}, self._store(dict.fromkeys(known, 1.0))
+        )
+
+        learned = _cells_of_points(out[: -len(tail)])
+        assert len(learned & known) >= 0.9 * len(learned)
 
     def test_an_unplaceable_segment_is_dropped(self):
         """Losing a segment's cells costs coverage the next mission
@@ -5684,10 +5708,13 @@ class TestARobotCarriedBackIsNotDrift:
 
     def test_learned_runs_leave_the_marked_stretch_out(self):
         from custom_components.roomba_plus.image import _run_points, _without_ranges
+        from custom_components.roomba_plus.segment_anchoring import LearnedRun
 
         points = [(float(i), 0.0) for i in range(10)]
-        runs = _without_ranges([(0, 6, 0.0, 0.0), (6, 10, 5.0, 0.0)], [[3, 8]])
-        assert runs == [(0, 3, 0.0, 0.0), (8, 10, 5.0, 0.0)]
+        runs = _without_ranges(
+            [LearnedRun(0, 6), LearnedRun(6, 10, 5.0, 0.0)], [[3, 8]]
+        )
+        assert runs == [LearnedRun(0, 3), LearnedRun(8, 10, 5.0, 0.0)]
         joined, starts = _run_points(points, runs)
         assert joined == [(0.0, 0.0), (1.0, 0.0), (2.0, 0.0), (13.0, 0.0), (14.0, 0.0)]
         assert starts == {3}
