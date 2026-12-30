@@ -20,6 +20,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
+from tests.clients import classic_client
 
 
 def _make_roomba(reported: dict) -> MagicMock:
@@ -374,7 +375,7 @@ def _bare_entity(vacuum_state=None, mission=None):
     from custom_components.roomba_plus.entity import IRobotEntity
 
     e = IRobotEntity.__new__(IRobotEntity)
-    e.vacuum = MagicMock()
+    e.vacuum = classic_client()
     e.vacuum_state = vacuum_state or {}
     e._blid = BLID
     if mission is not None:

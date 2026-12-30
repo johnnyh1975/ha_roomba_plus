@@ -924,6 +924,24 @@ def no_test_changes_a_class(modules: Modules) -> list[str]:
     ]
 
 
+def clients_have_real_names(modules: Modules) -> list[str]:
+    """A plain mock in place of a library's client answers any name and any
+    argument: a test asserted for months that `update_settings` is not
+    called, which no client has."""
+    names = re.compile(r"\w*(?:robot|roomba|client)|(?:\w*_)?(?:rest|api)|vacuum")
+    found = []
+    for name, node in _nodes(modules, ast.Assign, ast.keyword):
+        targets = node.targets if isinstance(node, ast.Assign) else [node]
+        called = {getattr(target, "attr", None) or getattr(target, "id", None) or getattr(target, "arg", None)
+                  for target in targets}
+        if (
+            _called(node.value) in ("MagicMock", "AsyncMock", "Mock")
+            and any(names.fullmatch(target or "") for target in called)
+        ):
+            found.append(f"{name}:{node.value.lineno}: use a stand-in of tests/clients.py")
+    return found
+
+
 def runtime_checks_exist(modules: Modules) -> list[str]:
     """Each target in FOLLOWED_AT_RUNTIME has the test it names."""
     tests = {node.name for _, node in _nodes(modules, *_FUNCTIONS)}
@@ -953,7 +971,7 @@ PACKAGE_RULES: tuple[Rule, ...] = (
 )
 TEST_RULES: tuple[Rule, ...] = (
     no_test_hides_another, no_import_through_init, runtime_checks_exist, tests_set_what_exists,
-    no_test_changes_a_class,
+    no_test_changes_a_class, clients_have_real_names,
 )
 
 

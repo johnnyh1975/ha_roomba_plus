@@ -13,7 +13,6 @@ from __future__ import annotations
 import datetime
 import pytest
 
-from tests.conftest import robot_mock
 import types
 import sys
 import os
@@ -64,6 +63,7 @@ from custom_components.roomba_plus.sensor import _channel_to_band
 import json
 from pathlib import Path
 from custom_components.roomba_plus.sensor import _parse_netinfo_addr
+from tests.clients import classic_client
 from tests.entities import built
 from tests.mission_records import archive_of, archived, cloud_missions, record_of
 from tests.runtime_data import runtime_data
@@ -196,7 +196,7 @@ def _entity(state: dict) -> MagicMock:
 def _mission_sensor(cycle="none", phase=""):
     """Build a minimal RoombaMissionActive with stubbed vacuum state."""
     from custom_components.roomba_plus.binary_sensor import RoombaMissionActive
-    roomba = robot_mock()
+    roomba = classic_client()
     roomba.master_state = {"state": {"reported": {
         "cleanMissionStatus": {"cycle": cycle, "phase": phase}
     }}}
@@ -213,7 +213,7 @@ def _boost_entity(carpet_boost=None, vac_high=None):
         state["carpetBoost"] = carpet_boost
     if vac_high is not None:
         state["vacHigh"] = vac_high
-    roomba = robot_mock()
+    roomba = classic_client()
     roomba.master_state = {"state": {"reported": state}}
     s = CarpetBoostSelect.__new__(CarpetBoostSelect)
     s.vacuum = roomba
@@ -246,7 +246,7 @@ def _make_entry(mission_store=None, cloud_coordinator=None, umf_aligner=None):
 
 
 def _make_sensor_v270_consolidated_sensors(cls, records=None, data=None, mission_store=None):
-    roomba = robot_mock()
+    roomba = classic_client()
     roomba.master_state = {"state": {"reported": {}}}
     cc = _make_coordinator(records=records, data=data)
     entry = _make_entry(mission_store=mission_store)
@@ -290,7 +290,7 @@ def _make_sensor_v280_bat_arch(cls, archive: MissionArchive | None, available: b
     sensor = object.__new__(cls)
     # IRobotEntity needs _blid and _roomba; robot_unique_id = f"roomba_plus_{_blid}"
     sensor._blid = "testblid"
-    sensor._roomba = MagicMock()
+    sensor._roomba = classic_client()
     sensor._attr_unique_id = f"roomba_plus_testblid_{cls.entity_description.key}"
 
     config_entry = MagicMock()
@@ -311,7 +311,7 @@ def _make_entity_v280_field_sensors(vacuum_state: dict):
     from custom_components.roomba_plus.entity import IRobotEntity
     entity = object.__new__(IRobotEntity)
     entity._blid = "test"
-    entity._roomba = MagicMock()
+    entity._roomba = classic_client()
     # vacuum_state is normally set in __init__ via roomba_reported_state(roomba).
     # Set it directly since we bypass __init__ with object.__new__.
     entity.vacuum_state = vacuum_state
@@ -1657,7 +1657,7 @@ class TestSensorSetupEntryCloud:
     def _make_entry(self, has_cloud: bool):
         entry = MagicMock()
         entry.options = {}
-        roomba = robot_mock()
+        roomba = classic_client()
         roomba.master_state = {"state": {"reported": {}}}
         cc = _make_history_coordinator(_make_history(sqft=500, hr=10, mn=0, n_mssn=50))
         runtime = MagicMock()
@@ -1773,7 +1773,7 @@ class TestPrimarySlim:
 def _make_reloc_sensor(rps=None):
     """Return a RoombaRelocalisationRateSensor backed by the given RobotProfileStore."""
     from custom_components.roomba_plus.sensor import RoombaRelocalisationRateSensor
-    roomba = robot_mock()
+    roomba = classic_client()
     roomba.master_state = {"state": {"reported": {}}}
     entry = MagicMock()
     rd = MagicMock()

@@ -12,7 +12,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from tests.conftest import robot_mock
+from tests.clients import classic_client, prime_client
 from tests.runtime_data import runtime_data
 
 
@@ -35,7 +35,7 @@ def _entry(favorites=None):
 
 
 def _make_roomba():
-    roomba = robot_mock()
+    roomba = classic_client()
     roomba.master_state = {"state": {"reported": {}}}
     return roomba
 
@@ -89,7 +89,7 @@ class TestPrimeFavorites:
     async def test_an_unreadable_favorite_list_reports_failure(self):
         from custom_components.roomba_plus.favorites import async_run_favorite
 
-        robot = MagicMock()
+        robot = prime_client()
         robot.get_favorites = AsyncMock(side_effect=RuntimeError("cloud down"))
         entry = SimpleNamespace(runtime_data=runtime_data(prime_robot=robot, prime_rest=robot))
         assert await async_run_favorite(entry, "Kitchen") is False

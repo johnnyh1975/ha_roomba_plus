@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import pytest
 
+from tests.clients import prime_client
 from tests.entities import built
 from tests.conftest import hass_mock, entry_mock
 from unittest.mock import MagicMock
@@ -64,7 +65,7 @@ def _prime_rooms(hass, monkeypatch, *, map_ids, current=None, chosen=None, versi
                  polygons=None, floor=None):
     entry = _real_entry(hass)
     entry.runtime_data.prime_selected_map_id = chosen
-    robot = MagicMock(get_active_map_versions=AsyncMock(return_value=versions or []))
+    robot = prime_client(get_active_map_versions=AsyncMock(return_value=versions or []))
     entry.runtime_data.prime_robot = robot
     entry.runtime_data.prime_rest = entry.runtime_data.prime_robot
     backend = MagicMock()
@@ -207,7 +208,7 @@ class TestPrimeMapImageBackgroundTask:
 
         entity = object.__new__(PrimeMapImage)
         entity._blid = "TESTBLID"
-        entity._prime_robot = MagicMock()
+        entity._prime_robot = prime_client()
         entity._config_entry = entry_mock()
         # async_create_background_task() receives the coroutine as an argument
         # but (being a MagicMock) never awaits/schedules it -- close it
@@ -550,7 +551,7 @@ def _prime_map(hass, monkeypatch, streams, *, status=200, decode=b"PNG"):
     entry = MagicMock()
     entry.entry_id = "e1"
     entry.runtime_data.prime_positions = []
-    robot = MagicMock()
+    robot = prime_client()
     it = iter(streams)
 
     def _watch():
@@ -1592,7 +1593,7 @@ class TestTheChosenMapIsShownAtOnce:
             get_map_region_ids=AsyncMock(side_effect=lambda m, _v: list(self.ROOMS[m])),
         )
         data = RoombaData(
-            blid="0123456789ABCDEF", prime_robot=MagicMock(), prime_rest=rest,
+            blid="0123456789ABCDEF", prime_robot=prime_client(), prime_rest=rest,
             connection_type=ConnectionType.CLOUD_ONLY)
         data.prime_status_coordinator = SimpleNamespace(
             async_add_listener=lambda _cb: lambda: None,

@@ -18,6 +18,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
+from tests.clients import classic_client
 from tests.replay import PrimeReplay
 
 from custom_components.roomba_plus import availability as av
@@ -151,7 +152,7 @@ class TestTheEntityRule:
 
     def _entity(self, cls, *, vacuum: Any = "classic"):
         e = cls.__new__(cls)
-        e.vacuum = MagicMock() if vacuum == "classic" else vacuum
+        e.vacuum = classic_client() if vacuum == "classic" else vacuum
         e._blid = BLID
         e._attr_available = True
         return e
@@ -315,7 +316,7 @@ class TestLiveEntitiesListenForTheSignal:
 
         monkeypatch.setattr(entity_mod, "async_dispatcher_connect", _connect)
         e = cls.__new__(cls)
-        e.vacuum = MagicMock()
+        e.vacuum = classic_client()
         e._blid = BLID
         e.hass = hass
         e._async_update_device_name = AsyncMock()
@@ -384,7 +385,7 @@ class TestEntitiesUnsubscribeOnRemoval:
 
         unsub = MagicMock(name="unsubscribe")
         e = RoombaMaintenanceDue.__new__(RoombaMaintenanceDue)
-        e.vacuum = MagicMock()
+        e.vacuum = classic_client()
         e.vacuum.register_on_message_callback.return_value = unsub
         e._blid = BLID
         e.hass = hass
@@ -406,7 +407,7 @@ class TestEntitiesUnsubscribeOnRemoval:
 
         unsub_msg, unsub_disc = MagicMock(name="msg"), MagicMock(name="disc")
         e = RoombaConnectionStatus.__new__(RoombaConnectionStatus)
-        e.vacuum = MagicMock()
+        e.vacuum = classic_client()
         e.vacuum.register_on_message_callback.return_value = unsub_msg
         e.vacuum.register_on_disconnect_callback.return_value = unsub_disc
         e._blid = BLID
@@ -631,7 +632,7 @@ class TestAvailabilityEdges:
     def test_a_stopped_watcher_ignores_late_transitions(self, hass):
         from custom_components.roomba_plus import availability as av
 
-        roomba = MagicMock()
+        roomba = classic_client()
         w = av.LocalAvailabilityWatcher(hass, roomba, BLID_m)
         w.start()
         w.stop()

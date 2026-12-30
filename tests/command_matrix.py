@@ -22,7 +22,7 @@ from homeassistant.helpers import entity_registry as er
 
 from custom_components.roomba_plus.const import DOMAIN
 from custom_components.roomba_plus.models import ConnectionType
-from tests.conftest import robot_mock
+from tests.clients import classic_client, prime_client
 
 BLID = "0123456789ABCDEF"
 MAP_A = "MAP-A"
@@ -94,7 +94,7 @@ def classic_entry(
     state_extra: dict[str, Any] | None = None, options: dict[str, Any] | None = None,
 ) -> tuple[Any, Any]:
     """A Classic entry with a local robot and cloud data for two maps."""
-    roomba = robot_mock()
+    roomba = classic_client()
     state: dict[str, Any] = {
         **ROBOT_SETTINGS[settings],
         "cap": {"oMode": 4, "pmaps": 1},
@@ -265,7 +265,7 @@ async def _classic_vacuum_cases(hass: Any, select: _Select) -> dict[str, Any]:
 
 def prime_entry(hass: Any) -> tuple[Any, Any]:
     """A Prime entry whose robot records what it is sent."""
-    robot = MagicMock()
+    robot = prime_client()
     robot.blid = BLID
     robot.send_routine_command_via_cmd_topic = AsyncMock(return_value=True)
     robot.send_simple_command = AsyncMock(return_value=True)

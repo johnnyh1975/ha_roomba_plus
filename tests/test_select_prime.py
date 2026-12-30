@@ -22,6 +22,7 @@ from custom_components.roomba_plus.entity import IRobotEntity
 from homeassistant.exceptions import ServiceValidationError
 import inspect
 from homeassistant.components.select import SelectEntity
+from tests.clients import prime_client
 from tests.entities import built
 from tests.runtime_data import runtime_data
 
@@ -950,7 +951,7 @@ class TestSuctionOnTheVacuumCard:
         from custom_components.roomba_plus.vacuum import IRobotVacuum
 
         entity = built(IRobotVacuum)
-        entity._prime_robot = MagicMock() if prime else None
+        entity._prime_robot = prime_client() if prime else None
         entry = MagicMock()
         entry.runtime_data = runtime_data(
             prime_robot=entity._prime_robot, prime_rest=entity._prime_robot,
@@ -1073,14 +1074,14 @@ class TestTheServiceFieldOutranksTheSelect:
 
 
 def _map_select(*, versions=None, selected=None, restore=None):
-    from unittest.mock import AsyncMock, MagicMock  # noqa: PLC0415
+    from unittest.mock import MagicMock  # noqa: PLC0415
 
     from custom_components.roomba_plus.select_prime import PrimeMapSelect
 
     entity = built(PrimeMapSelect)
     entity._blid = "BLID"
     entity._names = {}
-    robot = AsyncMock()
+    robot = prime_client()
     robot.get_active_map_versions.return_value = versions or []
     entry = MagicMock()
     entry.runtime_data = runtime_data(
@@ -1671,7 +1672,7 @@ class TestThePadWetnessIsAStartPick:
     def _select(last_command=None, values=None):
         from custom_components.roomba_plus.models import RoombaData
 
-        data = RoombaData(blid="0123456789ABCDEF", prime_robot=MagicMock())
+        data = RoombaData(blid="0123456789ABCDEF", prime_robot=prime_client())
         data.prime_status_coordinator = SimpleNamespace(
             data={"rw-software": {"lastCommand": last_command}} if last_command else {})
         entry = SimpleNamespace(runtime_data=data, entry_id="e", title="Robot")
@@ -1686,7 +1687,6 @@ class TestThePadWetnessIsAStartPick:
         await select.async_select_option("2")
         assert data.prime_wetness_pick == (2, 5)
         assert select.current_option == "2"
-        data.prime_robot.update_settings.assert_not_called()
         assert not data.prime_robot.mock_calls
 
     def test_without_a_pick_it_shows_the_last_start_s(self):
@@ -1728,7 +1728,7 @@ class TestSettingSelect:
 
     @pytest.mark.asyncio
     async def test_a_known_option_is_written_as_its_wire_value(self):
-        robot = MagicMock(set_setting=AsyncMock())
+        robot = prime_client(set_setting=AsyncMock())
         s = self._s(robot)
         await s.async_select_option("max")
         robot.set_setting.assert_awaited_once_with("cleanMode", 2)
@@ -1736,7 +1736,7 @@ class TestSettingSelect:
 
     @pytest.mark.asyncio
     async def test_an_unknown_option_or_no_robot_writes_nothing(self):
-        robot = MagicMock(set_setting=AsyncMock())
+        robot = prime_client(set_setting=AsyncMock())
         await self._s(robot).async_select_option("turbo")
         robot.set_setting.assert_not_awaited()
         await self._s(None).async_select_option("max")   # must not raise
@@ -1987,7 +1987,7 @@ class TestTheSuctionLevelGoesWithTheStart:
     def _select(self, last_command=None):
         from custom_components.roomba_plus.models import RoombaData
 
-        robot = MagicMock(set_setting=AsyncMock())
+        robot = prime_client(set_setting=AsyncMock())
         shadows = {"rw-settings": {"suctionLevel": 4}}
         if last_command is not None:
             shadows["rw-software"] = {"lastCommand": last_command}
@@ -2052,7 +2052,7 @@ def test_the_zone_select_names_each_zones_room():
     from custom_components.roomba_plus.select_prime import PrimeZoneSelect
 
     data = RoombaData(
-        blid="0123456789ABCDEF", prime_robot=MagicMock(),
+        blid="0123456789ABCDEF", prime_robot=prime_client(),
         connection_type=ConnectionType.CLOUD_ONLY,
     )
     data.prime_zone_rooms = {"MAP-1": {"Rug": "Living room", "Gone": "Hall"}}
@@ -2070,7 +2070,7 @@ def test_a_zone_takes_the_room_of_its_own_map():
     from custom_components.roomba_plus.select_prime import PrimeZoneSelect
 
     data = RoombaData(
-        blid="0123456789ABCDEF", prime_robot=MagicMock(),
+        blid="0123456789ABCDEF", prime_robot=prime_client(),
         connection_type=ConnectionType.CLOUD_ONLY,
     )
     data.prime_zone_rooms = {
@@ -2095,7 +2095,7 @@ async def test_a_zone_name_two_floors_share_keeps_its_room(monkeypatch):
     from custom_components.roomba_plus.select_prime import PrimeZoneSelect
 
     data = RoombaData(
-        blid="0123456789ABCDEF", prime_robot=MagicMock(),
+        blid="0123456789ABCDEF", prime_robot=prime_client(),
         connection_type=ConnectionType.CLOUD_ONLY,
     )
     data.prime_zone_rooms = {"MAP-1": {"Rug": "Living room"}, "MAP-2": {"Rug": "Bedroom"}}
@@ -2121,7 +2121,7 @@ async def test_a_new_zone_room_is_written_after_the_rooms_map_signals():
     from custom_components.roomba_plus.models import ConnectionType, RoombaData
     from custom_components.roomba_plus.select_prime import PrimeZoneSelect
 
-    data = RoombaData(blid="0123456789ABCDEF", prime_robot=MagicMock(),
+    data = RoombaData(blid="0123456789ABCDEF", prime_robot=prime_client(),
                       connection_type=ConnectionType.CLOUD_ONLY)
     entry = MagicMock(runtime_data=data, options={}, data={})
     select = PrimeZoneSelect("0123456789ABCDEF", entry)

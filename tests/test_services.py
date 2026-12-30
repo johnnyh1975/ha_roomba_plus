@@ -13,6 +13,7 @@ import json
 from pathlib import Path
 
 import pytest
+from tests.clients import classic_client, prime_client
 from tests.mission_records import cloud_missions, record_of
 from tests.runtime_data import runtime_data
 
@@ -28,7 +29,7 @@ def _instant_command_watch_sleep(monkeypatch):
 
     monkeypatch.setattr(command_watch, "sleep", _no_wait)
 
-from tests.conftest import entry_mock, hass_mock, robot_mock
+from tests.conftest import entry_mock, hass_mock
 from unittest.mock import AsyncMock, MagicMock, patch
 
 
@@ -348,7 +349,7 @@ class TestHandleSmartStartConnectionTypeBranching:
         entry = _make_config_entry(entry_id="entry1")
         entry.runtime_data.connection_type = ConnectionType.CLOUD_ONLY
         entry.runtime_data.blocking_manager = None
-        entry.runtime_data.prime_robot = AsyncMock()
+        entry.runtime_data.prime_robot = prime_client()
         entry.runtime_data.prime_rest = entry.runtime_data.prime_robot
         hass.config_entries.async_get_entry.return_value = entry
 
@@ -368,7 +369,7 @@ class TestHandleSmartStartConnectionTypeBranching:
         data = entry.runtime_data
         data.connection_type, data.roomba = ConnectionType.CLOUD_ONLY, None
         data.blocking_manager, data.sent_commands = None, []
-        data.prime_robot = AsyncMock()
+        data.prime_robot = prime_client()
         data.prime_status_coordinator.data = {"ro-currentstate": {"cleanMissionStatus": {"phase": "stop", "cycle": "clean"}}}
         hass.config_entries.async_get_entry.return_value = entry
         with self._patch_entity_registry("entry1"):
@@ -389,7 +390,7 @@ class TestHandleSmartStartConnectionTypeBranching:
         entry = _make_config_entry(entry_id="entry1")
         entry.runtime_data.connection_type = ConnectionType.CLOUD_ONLY
         entry.runtime_data.blocking_manager = None
-        entry.runtime_data.prime_robot = AsyncMock()
+        entry.runtime_data.prime_robot = prime_client()
         entry.runtime_data.prime_rest = entry.runtime_data.prime_robot
         entry.runtime_data.prime_robot.send_simple_command.return_value = False
         hass.config_entries.async_get_entry.return_value = entry
@@ -447,7 +448,7 @@ class TestHandleSmartStartConnectionTypeBranching:
         hass = hass_mock()
         entry = _make_config_entry(entry_id="entry1")
         entry.runtime_data.connection_type = ConnectionType.CLOUD_ONLY
-        entry.runtime_data.prime_robot = MagicMock()
+        entry.runtime_data.prime_robot = prime_client()
         entry.runtime_data.prime_rest = entry.runtime_data.prime_robot
         # No blocking manager: sends smart_start down the delegating
         # branch, which is the one this test is about.
@@ -547,7 +548,7 @@ class TestTheResetActionsAreMaintenanceDone:
 
         from tests.test_maintenance_store import _prime_part, _tracker
 
-        robot = MagicMock()
+        robot = prime_client()
         robot.reset_robot_parts = AsyncMock(return_value={"num_parts": 1})
         tracker = _tracker(hass, prime=True, robot=robot,
                            parts={pid: _prime_part(pid, used=10, left=0) for pid in brushes})
@@ -1344,7 +1345,7 @@ class TestAutoCleanDirtyRooms:
         data.prime_rest = data.prime_robot
         # And the local client is awaited since roombapy 2.x -- the same
         # kind of mismatch as the one above, one layer down.
-        data.roomba = robot_mock()
+        data.roomba = classic_client()
         data.map_capability = MapCapability.SMART
         ms = MissionStore(); ms._records = records
         data.mission_store = ms
@@ -1443,7 +1444,7 @@ class TestAutoCleanDirtyRooms:
         # avg index = 2.5 → Kitchen (4.0) and Hall (3.0) qualify, desc order;
         # Bedroom (0.5, below average) excluded despite 12 visits
         assert payload["room_name"] == ["Kitchen", "Hall"]
-        entry.runtime_data.roomba.start.assert_not_called()
+        entry.runtime_data.roomba.send_command.assert_not_called()
 
     @pytest.mark.asyncio
     async def test_max_rooms_caps_dirtiest_first(self):
@@ -1473,7 +1474,7 @@ class TestAutoCleanDirtyRooms:
         from custom_components.roomba_plus import services as svc_mod
 
         entry = self._entry([])
-        robot = MagicMock()
+        robot = prime_client()
         robot.get_clean_score_raw = AsyncMock(return_value=scores)
         robot.send_simple_command = AsyncMock(return_value=True)
         entry.runtime_data.prime_robot = robot
@@ -1877,9 +1878,8 @@ class TestPrimeBackupsCaptureTheCloud:
         return entry
 
     def _robot(self, **overrides):
-        from unittest.mock import AsyncMock
 
-        robot = AsyncMock()
+        robot = prime_client()
         robot.get_active_map_versions.return_value = [{"p2map_id": "M1"}]
         robot.get_favorites_raw.return_value = [{"favoriteid": "F1"}]
         robot.get_schedules.return_value = {"schedules": []}
@@ -2326,7 +2326,7 @@ class TestASwallowedCommandIsReported:
         )
 
         entry = MagicMock()
-        entry.runtime_data.roomba = MagicMock()
+        entry.runtime_data.roomba = classic_client()
         with patch(
             "custom_components.roomba_plus.command_watch.roomba_reported_state",
             return_value={"cleanMissionStatus": status},
@@ -2983,7 +2983,7 @@ class TestServiceGuard:
 def _robot_entity(hass, *, prime=True):
     entry = MockConfigEntry(domain=DOMAIN, data={"blid": "PB"})
     entry.add_to_hass(hass)
-    robot = MagicMock(set_dnd_settings=AsyncMock())
+    robot = prime_client(set_dnd_settings=AsyncMock())
     entry.runtime_data = runtime_data(prime_robot=robot, prime_rest=robot if prime else None,
                                          prime_household_id="h1" if prime else None)
     eid = er.async_get(hass).async_get_or_create("vacuum", DOMAIN, "PB_vac", config_entry=entry,
@@ -3312,7 +3312,7 @@ class TestMaintenanceChangeReachesTheEntities:
             def native_value(self):
                 return store["hours"]
 
-        roomba = MagicMock()
+        roomba = classic_client()
         roomba.master_state = {"state": {"reported": {}}}
         entry = MockConfigEntry(domain=DOMAIN, data={"blid": "B"})
         entry.add_to_hass(hass)
@@ -3995,7 +3995,7 @@ class TestCleanRoomTakesPrimeZones:
         kitchen = MagicMock(room_id="12", region_type="rid")
         kitchen.name = "Kitchen"
         map_data = MagicMock(rooms_metadata=[kitchen], zones_metadata=[])
-        robot = MagicMock()
+        robot = prime_client()
         robot.get_active_map_versions = AsyncMock(return_value=[{"p2map_id": "MAP-1"}])
         robot.get_map_metadata = AsyncMock(return_value=map_data)
         robot.get_map_region_names = AsyncMock(return_value={})

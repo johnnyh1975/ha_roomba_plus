@@ -28,6 +28,7 @@ from unittest.mock import MagicMock as _MM
 from custom_components.roomba_plus import mission_store as ms_mod
 from custom_components.roomba_plus.mission_record import MissionRecord
 from custom_components.roomba_plus.mission_store import MissionStore
+from tests.clients import cloud_client
 from tests.mission_records import archive_of, cloud_missions
 
 
@@ -1307,7 +1308,7 @@ def _archive():
 def _api(first=None, pages=None):
     """A cloud client: `first` answers get_mission_history() (the first
     page), `pages` answers get_mission_history_page() (paging back)."""
-    api = MagicMock()
+    api = cloud_client()
     api.get_mission_history = AsyncMock(return_value=[] if first is None else first)
     api.get_mission_history_page = AsyncMock(
         side_effect=list(pages) if pages is not None else [[]]

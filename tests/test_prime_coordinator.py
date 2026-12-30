@@ -29,6 +29,7 @@ from types import SimpleNamespace
 from homeassistant.helpers.update_coordinator import UpdateFailed
 from custom_components.roomba_plus import prime_coordinator as pc
 from custom_components.roomba_plus.prime_coordinator import add_prime_entities_when_available
+from tests.clients import prime_client
 from tests.conftest import hass_mock
 from tests.conftest import entry_tasks_via_hass
 from tests.runtime_data import runtime_data
@@ -45,7 +46,7 @@ def _make_coordinator() -> tuple[PrimeCoordinator, MagicMock, MagicMock]:
     config_entry.async_create_background_task.side_effect = (
         lambda hass, coro, name, **kw: coro.close()
     )
-    prime_robot = MagicMock()
+    prime_robot = prime_client()
     prime_robot.connect = AsyncMock()
     coordinator = PrimeCoordinator(
         hass, config_entry, blid="BLID123", prime_robot=prime_robot,
@@ -232,7 +233,7 @@ def _make_status_coordinator(
     config_entry.async_create_background_task.side_effect = (
         lambda hass, coro, name, **kw: coro.close()
     )
-    prime_robot = MagicMock()
+    prime_robot = prime_client()
     prime_robot.connect = AsyncMock()
     coordinator = PrimeStatusCoordinator(
         hass, config_entry, blid="BLID123", prime_robot=prime_robot,
@@ -632,7 +633,7 @@ class TestPrimePushFeedsTheFreshnessSignal:
         from custom_components.roomba_plus.prime_coordinator import PrimeCoordinator
 
         entry = self._entry()
-        robot = MagicMock()
+        robot = prime_client()
 
         async def _one_event():
             yield MagicMock(payload={"event": [{"type": "start", "ts": 1}]})
@@ -1015,7 +1016,7 @@ def _sched(hass, **runtime):
     c = pc.PrimeScheduleCoordinator.__new__(pc.PrimeScheduleCoordinator)
     c.hass = hass
     c.entry = MagicMock()
-    c.rest = MagicMock()
+    c.rest = prime_client()
     c.blid = "PRIMECOORD"
     c.weekday_names, c.room_names, c.quiet_hours = {}, {}, None
     for k, v in runtime.items():
@@ -1036,7 +1037,7 @@ class TestRejectedCommandWatch:
 
     def _coord(self, streams):
         c = pc.PrimeCoordinator.__new__(pc.PrimeCoordinator)
-        c.prime_robot = MagicMock()
+        c.prime_robot = prime_client()
         c.prime_rest = c.prime_robot
         it = iter(streams)
 
@@ -1097,7 +1098,7 @@ class TestPartsCoordinator:
 
     def _coord(self, parts=None, error=None, entry=True):
         c = pc.PrimePartsCoordinator.__new__(pc.PrimePartsCoordinator)
-        c.rest = MagicMock()
+        c.rest = prime_client()
         c.rest.get_robot_parts = AsyncMock(side_effect=error,
                                            return_value=SimpleNamespace(parts=parts or []))
         c.config_entry = MagicMock() if entry else None
@@ -1227,7 +1228,7 @@ class TestScheduleCoordinator:
         from custom_components.roomba_plus import prime_coordinator as _pc_mod
 
         shared = ["old"]
-        c = _sched(hass, prime_robot=MagicMock(), prime_favorites=shared)
+        c = _sched(hass, prime_robot=prime_client(), prime_favorites=shared)
         monkeypatch.setattr(_pc_mod, "async_favorites_attribute", AsyncMock(return_value=["a", "b"]))
         await c._async_refresh_favourites()
         assert shared == ["a", "b"], "the same list object other code holds"
@@ -1237,7 +1238,7 @@ class TestScheduleCoordinator:
         from custom_components.roomba_plus import prime_coordinator as _pc_mod
 
         shared = ["old"]
-        c = _sched(hass, prime_robot=MagicMock(), prime_favorites=shared)
+        c = _sched(hass, prime_robot=prime_client(), prime_favorites=shared)
         monkeypatch.setattr(_pc_mod, "async_favorites_attribute", AsyncMock(side_effect=RuntimeError()))
         await c._async_refresh_favourites()
         assert shared == ["old"]
@@ -1245,9 +1246,9 @@ class TestScheduleCoordinator:
     @pytest.mark.asyncio
     async def test_quiet_hours_need_a_robot_and_a_household(self, hass):
         assert await _sched(hass, prime_robot=None, prime_rest=None, prime_household_id="h")._async_read_quiet_hours() is None
-        robot = MagicMock(get_dnd_settings=AsyncMock(side_effect=RuntimeError()))
+        robot = prime_client(get_dnd_settings=AsyncMock(side_effect=RuntimeError()))
         assert await _sched(hass, prime_robot=robot, prime_rest=robot, prime_household_id="h")._async_read_quiet_hours() is None
-        robot = MagicMock(get_dnd_settings=AsyncMock(return_value="dnd"))
+        robot = prime_client(get_dnd_settings=AsyncMock(return_value="dnd"))
         assert await _sched(hass, prime_robot=robot, prime_rest=robot, prime_household_id="h")._async_read_quiet_hours() == "dnd"
 
 

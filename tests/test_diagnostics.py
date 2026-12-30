@@ -15,20 +15,18 @@ import logging
 import time
 import pytest
 
-from tests.conftest import robot_mock
+from tests.clients import classic_client, prime_client
 from tests.mission_records import iso, record_of, records_of
 from tests.runtime_data import runtime_data
 
 
 def _make_roomba(reported: dict) -> MagicMock:
     """Minimal roomba mock whose master_state returns the given reported dict."""
-    roomba = robot_mock()
+    roomba = classic_client()
     roomba.master_state = {"state": {"reported": reported}}
     roomba.connected = True
     roomba.current_state = "Charging"
     roomba.client_error = None
-    roomba.continuous = True
-    roomba.delay = 1
     roomba.error_code = 0
     roomba.error_message = ""
     return roomba
@@ -806,9 +804,8 @@ class TestThePrimeScheduleProbe:
 
     def _data(self, raw=None, household_id="HH-1"):
         from types import SimpleNamespace
-        from unittest.mock import AsyncMock
 
-        robot = AsyncMock()
+        robot = prime_client()
         robot.get_schedules_raw.return_value = self._RAW if raw is None else raw
         return SimpleNamespace(prime_robot=robot, prime_rest=robot, prime_household_id=household_id)
 
@@ -890,13 +887,12 @@ class TestThePrimeScheduleProbeSurvivesAnUnexpectedShape:
     def _run(self, raw):
         import asyncio
         from types import SimpleNamespace
-        from unittest.mock import AsyncMock
 
         from custom_components.roomba_plus.diagnostics import (
             _prime_schedule_summary,
         )
 
-        robot = AsyncMock()
+        robot = prime_client()
         robot.get_schedules_raw.return_value = raw
         return asyncio.run(_prime_schedule_summary(
             SimpleNamespace(prime_robot=robot, prime_rest=robot, prime_household_id="HH-1")

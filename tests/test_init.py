@@ -22,6 +22,7 @@ from typing import Any
 from custom_components.roomba_plus import _SetupContext
 from custom_components.roomba_plus import _phase_spatial
 from custom_components.roomba_plus.models import MapCapability
+from tests.clients import classic_client, prime_client
 from tests.mission_records import archive_of, cloud_missions, cloud_with_maps, iso, record_of
 from tests.replay import Replay
 from tests.runtime_data import runtime_data
@@ -352,7 +353,7 @@ def _cloud_ctx(hass, monkeypatch, *, fail=None):
     ctx = _ctx(hass, _STATE_POSE_ONLY)
     ctx.config_entry.data = {"blid": "BLID_TEST", "irobot_username": "u@x.invalid",
                              "irobot_password": "pw"}
-    ctx.roomba = MagicMock()
+    ctx.roomba = classic_client()
     ctx.roomba.master_state = {"state": {"reported": {**_STATE_POSE_ONLY, "bbrun": {"hr": 120}}}}
     ctx.state = {**_STATE_POSE_ONLY, "bbrun": {"hr": 120}}
     ms = MagicMock()
@@ -713,7 +714,7 @@ class TestSmallModuleHelpers:
     async def test_time_estimates_need_a_robot_and_survive_a_failure(self):
         entry = SimpleNamespace(runtime_data=runtime_data(prime_robot=None, prime_rest=None))
         await init_mod._async_fetch_prime_time_estimates(entry)
-        robot = MagicMock(get_time_estimates=AsyncMock(side_effect=RuntimeError("cloud")))
+        robot = prime_client(get_time_estimates=AsyncMock(side_effect=RuntimeError("cloud")))
         entry = SimpleNamespace(runtime_data=runtime_data(prime_robot=robot, prime_rest=robot, prime_time_estimates=None))
         await init_mod._async_fetch_prime_time_estimates(entry)
         assert entry.runtime_data.prime_time_estimates is None
@@ -757,7 +758,7 @@ class TestLastErrorAtStartup:
         from custom_components.roomba_plus.mission_store import MissionStore
 
         ctx = _ctx(hass, _STATE_POSE_ONLY)
-        ctx.roomba = MagicMock()
+        ctx.roomba = classic_client()
         ctx.roomba.master_state = {"state": {"reported": _STATE_POSE_ONLY}}
         await _phase_spatial(ctx)
 
@@ -782,7 +783,7 @@ class TestTimeEstimatesStored:
         monkeypatch.setattr(models.TimeEstimates, "from_json", staticmethod(lambda raw: ("parsed", raw)))
         remembered = MagicMock(return_value=3)
         monkeypatch.setattr(sensor_rooms, "remember_confident_estimates", remembered)
-        robot = MagicMock(get_time_estimates=AsyncMock(return_value={"x": 1}))
+        robot = prime_client(get_time_estimates=AsyncMock(return_value={"x": 1}))
         entry = SimpleNamespace(runtime_data=runtime_data(prime_robot=robot, prime_rest=robot, prime_time_estimates=None))
         await init_mod._async_fetch_prime_time_estimates(entry)
         assert entry.runtime_data.prime_time_estimates == ("parsed", {"x": 1})
@@ -1999,7 +2000,7 @@ _STATE_NEITHER: dict[str, Any] = {"cap": {}}
 def _ctx_for_finalize(hass: Any) -> _SetupContext:
     """A context populated as phases 1-4 would leave it."""
     ctx = _ctx(hass, _STATE_POSE_ONLY)
-    ctx.roomba = MagicMock()
+    ctx.roomba = classic_client()
     ctx.roomba.master_state = {"state": {"reported": _STATE_POSE_ONLY}}
     ctx.map_capability = MapCapability.EPHEMERAL
     ctx.cloud_coordinator = None
@@ -2122,7 +2123,7 @@ class TestPhaseDataLoadsTheStoresItPromises:
         from custom_components.roomba_plus import _phase_data
 
         ctx = _ctx(hass, _STATE_POSE_ONLY)
-        ctx.roomba = MagicMock()
+        ctx.roomba = classic_client()
         ctx.roomba.master_state = {"state": {"reported": _STATE_POSE_ONLY}}
 
         await _phase_data(ctx)
@@ -2137,7 +2138,7 @@ class TestPhaseDataLoadsTheStoresItPromises:
         from custom_components.roomba_plus import _phase_data
 
         ctx = _ctx(hass, _STATE_NEITHER)
-        ctx.roomba = MagicMock()
+        ctx.roomba = classic_client()
         ctx.roomba.master_state = {"state": {"reported": _STATE_NEITHER}}
 
         await _phase_data(ctx)
@@ -2172,7 +2173,7 @@ class TestBuildRuntimeDataCarriesEveryPhaseResult:
         from custom_components.roomba_plus import _build_runtime_data, _phase_data
 
         ctx = _ctx(hass, _STATE_POSE_ONLY)
-        ctx.roomba = MagicMock()
+        ctx.roomba = classic_client()
         ctx.roomba.master_state = {"state": {"reported": _STATE_POSE_ONLY}}
         await _phase_spatial(ctx)
         await _phase_data(ctx)
@@ -2203,7 +2204,7 @@ class TestBuildRuntimeDataCarriesEveryPhaseResult:
         from custom_components.roomba_plus import _build_runtime_data, _phase_data
 
         ctx = _ctx(hass, _STATE_POSE_ONLY)
-        ctx.roomba = MagicMock()
+        ctx.roomba = classic_client()
         ctx.roomba.master_state = {"state": {"reported": _STATE_POSE_ONLY}}
         await _phase_spatial(ctx)
         await _phase_data(ctx)
@@ -2234,7 +2235,7 @@ class TestPhaseCloudGatesOnCredentialsAndCapability:
                 "irobot_username": "user@example.invalid",
                 "irobot_password": "secret",
             }
-        ctx.roomba = MagicMock()
+        ctx.roomba = classic_client()
         ctx.roomba.master_state = {"state": {"reported": state}}
         return ctx
 
@@ -2303,7 +2304,7 @@ class TestUnloadFlushesAndDisconnects:
         data.presence_manager = MagicMock()
         data.mission_timer_store = MagicMock()
         data.mission_timer_store.async_save = AsyncMock()
-        data.roomba = MagicMock()
+        data.roomba = classic_client()
         # disconnect() is awaited under an asyncio.timeout — a plain
         # MagicMock returns something unawaitable and the teardown dies
         # before it reaches the stores.
@@ -2604,7 +2605,7 @@ class TestPhaseConnectFailureIsRetryable:
 
         from unittest.mock import AsyncMock as _AsyncMock
 
-        client = MagicMock()
+        client = classic_client()
         client.master_state = {"state": {"reported": _STATE_POSE_ONLY}}
         # The phase registers a shutdown listener that disconnects; the
         # HA test harness runs it when it stops the loop.
@@ -2638,7 +2639,7 @@ class TestPhaseCloudWithCredentials:
             "irobot_username": "user@example.invalid",
             "irobot_password": "secret",
         }
-        ctx.roomba = MagicMock()
+        ctx.roomba = classic_client()
         ctx.roomba.master_state = {"state": {"reported": _STATE_POSE_ONLY}}
         return ctx
 
@@ -2792,7 +2793,7 @@ class TestPhaseDataSeedsAndWiresManagers:
         if hours:
             state["bbrun"] = {"hr": hours}
         ctx = _ctx(hass, state, **options)
-        ctx.roomba = MagicMock()
+        ctx.roomba = classic_client()
         ctx.roomba.master_state = {"state": {"reported": state}}
         return ctx
 

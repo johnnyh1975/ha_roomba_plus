@@ -20,11 +20,11 @@
 
 
 from unittest.mock import MagicMock
+from tests.clients import classic_client
 from tests.mission_records import archive_of, cloud_mission, cloud_missions, record_of, records_of
 
 import pytest
 
-from tests.conftest import robot_mock
 
 # IMPORTED FROM sensor_cloud DIRECTLY, not through the sensor.py facade
 # as they were in test_sensors.py. All six are defined in this module;
@@ -442,7 +442,7 @@ def _make_coordinator(records=None, data=None):
 
 
 def _make_sensor_v270_consolidated_sensors(cls, records=None, data=None, mission_store=None):
-    roomba = robot_mock()
+    roomba = classic_client()
     roomba.master_state = {"state": {"reported": {}}}
     cc = _make_coordinator(records=records, data=data)
     entry = _make_entry(mission_store=mission_store)
@@ -618,7 +618,7 @@ def _make_sensor_v280_bat_arch(cls, archive: MissionArchive | None, available: b
     sensor = object.__new__(cls)
     # IRobotEntity needs _blid and _roomba; robot_unique_id = f"roomba_plus_{_blid}"
     sensor._blid = "testblid"
-    sensor._roomba = MagicMock()
+    sensor._roomba = classic_client()
     sensor._attr_unique_id = f"roomba_plus_testblid_{cls.entity_description.key}"
 
     config_entry = MagicMock()
@@ -944,7 +944,7 @@ def _make_health_trend_sensor(rps):
     """Return a RoombaHealthScoreTrendSensor with the given robot_profile_store
     (or None) wired into runtime_data."""
     from custom_components.roomba_plus.sensor import RoombaHealthScoreTrendSensor
-    roomba = robot_mock()
+    roomba = classic_client()
     roomba.master_state = {"state": {"reported": {}}}
     entry = MagicMock()
     entry.runtime_data.robot_profile_store = rps

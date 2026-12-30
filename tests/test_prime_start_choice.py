@@ -9,6 +9,7 @@ import pytest
 
 from custom_components.roomba_plus import prime_start_choice as choice
 from custom_components.roomba_plus.models import RoombaData
+from tests.clients import classic_client
 
 BLID = "0123456789ABCDEF"
 
@@ -31,7 +32,7 @@ class TestTheLastStart:
 
     def test_a_classic_robot_keeps_it_in_its_state(self):
         entry = _entry(shadows=False)
-        entry.runtime_data.roomba = MagicMock()
+        entry.runtime_data.roomba = classic_client()
         with patch.object(choice, "roomba_reported_state",
                           return_value={"lastCommand": {"command": "start", "time": 3}}):
             assert choice.start_marker(entry) == 3

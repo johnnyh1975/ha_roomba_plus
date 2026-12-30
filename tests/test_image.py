@@ -19,8 +19,9 @@ import datetime as dt
 
 import pytest
 
+from tests.clients import classic_client, prime_client
 from tests.entities import built
-from tests.conftest import robot_mock, hass_mock, entry_mock
+from tests.conftest import hass_mock, entry_mock
 from unittest.mock import MagicMock
 from custom_components.roomba_plus.entity import IRobotEntity
 from unittest.mock import AsyncMock
@@ -64,7 +65,7 @@ def _floor_plan(options=None, *, plan=None, version="v1", pmap_id="map-up"):
     cloud.floor_plan_version = MagicMock(return_value=version)
     cloud.async_floor_plan = AsyncMock(return_value=plan)
     entry.runtime_data.cloud_coordinator = cloud
-    roomba = MagicMock(master_state={"state": {"reported": {}}})
+    roomba = classic_client(master_state={"state": {"reported": {}}})
     entity = img.RoombaFloorPlanImage(
         roomba, "0123456789ABCDEF", entry, pmap_id=pmap_id, map_name="Upstairs",
     )
@@ -80,7 +81,7 @@ def _make_entity(cell_count: int = 5, stuck_count: int = 2):
     gs._cells = {(i, 0): 0.5 for i in range(cell_count)}
     gs._stuck = {(0, 0): {"count": stuck_count, "times": []}}
 
-    roomba = robot_mock()
+    roomba = classic_client()
     roomba.master_state = {"state": {"reported": {}}}
     config_entry = entry_mock()
     config_entry.runtime_data = MagicMock()
@@ -386,7 +387,7 @@ class TestRoombaMapImageAttrs:
 class TestRoombaRoomsImage:
     def _entity(self, aligner=None):
         from custom_components.roomba_plus.image import RoombaRoomsImage
-        roomba = robot_mock()
+        roomba = classic_client()
         roomba.master_state = {"state": {"reported": {}}}
         entity = RoombaRoomsImage(roomba, "0123456789ABCDEF", entry_mock())
         entity._config_entry.runtime_data.umf_aligner = aligner
@@ -634,7 +635,7 @@ class TestZoneOverlayAndFurnitureRoombaRoomsImage:
 
     def _entity(self, aligner=None, aligned_render=True):
         from custom_components.roomba_plus.image import RoombaRoomsImage
-        roomba = robot_mock()
+        roomba = classic_client()
         roomba.master_state = {"state": {"reported": {}}}
         entity = RoombaRoomsImage(roomba, "0123456789ABCDEF", entry_mock())
         entity._config_entry.runtime_data.umf_aligner = aligner
@@ -960,7 +961,7 @@ def _make_map_entity():
     """
     from custom_components.roomba_plus.image import RoombaMapImage
 
-    roomba = robot_mock()
+    roomba = classic_client()
     roomba.master_state = {"state": {"reported": {}}}
 
     entity = built(RoombaMapImage)
@@ -3076,7 +3077,7 @@ def _drive_segmentation(scheduled):
 
 
 def _map(capability, entry, renderer=None):
-    roomba = MagicMock()
+    roomba = classic_client()
     roomba.master_state = {"state": {"reported": {"bbmssn": {"nMssn": 7}}}}
     m = img.RoombaMapImage(roomba, "B", renderer, capability, entry)
     m.hass = MagicMock()
@@ -3168,7 +3169,7 @@ def _image_map(hass, *, renderer, capability=MapCapability.SMART, aligned=True, 
 
 
 def _build_all(hass):
-    roomba = MagicMock()
+    roomba = classic_client()
     roomba.master_state = {"state": {"reported": {}}}
     entry = _real_entry(hass, grid_store=GridStore())
     built = [
@@ -3215,7 +3216,7 @@ def _rooms_attrs(hass, *, aligned=True, rendered=True, polygons=None, aligner=Tr
         SimpleNamespace(id="d1", cx=1.0, cy=2.0, label="Door", mission_count=4)])
     data.grid_store = MagicMock()
     data.grid_store.furniture_candidates.return_value = [{"x_mm": 5.0, "y_mm": 6.0, "extra": 1}]
-    roomba = MagicMock()
+    roomba = classic_client()
     roomba.master_state = {"state": {"reported": {}}}
     r = img.RoombaRoomsImage(roomba, "B", entry)
     r.hass = hass
@@ -3486,7 +3487,7 @@ class TestRoomsImage:
                      "r2": SimpleNamespace(name=None, confirmed=False, cells=[(1, 1)], area_m2=3.0)}
         seg.unconfirmed_rooms = ["r2"]
         entry.runtime_data.room_seg_store = seg
-        roomba = MagicMock()
+        roomba = classic_client()
         roomba.master_state = {"state": {"reported": {}}}
         r = img.RoombaRoomsImage(roomba, "B", entry)
         r.hass = hass
@@ -3505,7 +3506,7 @@ class TestImageSetup:
         data.grid_store = d.get("grid")
         data.room_seg_store = d.get("seg")
         data.renderer = _renderer()
-        data.roomba = MagicMock(master_state={"state": {"reported": {}}})
+        data.roomba = classic_client(master_state={"state": {"reported": {}}})
         data.blid = "B"
         added = []
         await img.async_setup_entry(hass, entry, lambda ents, *a, **k: added.extend(ents))
@@ -3513,7 +3514,7 @@ class TestImageSetup:
 
     @pytest.mark.asyncio
     async def test_prime_with_a_robot_gets_its_images(self, hass):
-        names = await self._run(hass, conn=ConnectionType.CLOUD_ONLY, prime_robot=MagicMock())
+        names = await self._run(hass, conn=ConnectionType.CLOUD_ONLY, prime_robot=prime_client())
         assert "PrimeMapImage" in names
 
     @pytest.mark.asyncio
@@ -3681,7 +3682,7 @@ class TestImageDelivery:
     async def test_the_coverage_heatmap_or_a_blank_image(self, hass, rendered, expected):
         grid = MagicMock()
         grid.render_heatmap.return_value = rendered
-        roomba = MagicMock()
+        roomba = classic_client()
         roomba.master_state = {"state": {"reported": {}}}
         c = img.RoombaCoverageImage(roomba, "B", grid, _real_entry(hass))
         c.hass = hass
@@ -3777,7 +3778,7 @@ def _make_entity_m(
     entity = built(RoombaMapImage)
     entity.hass = MagicMock()
     entity.hass.async_add_executor_job = AsyncMock(side_effect=_run_executor)
-    entity.vacuum = MagicMock()
+    entity.vacuum = classic_client()
     # The implementation resolves capabilities through
     # roomba_reported_state(self.vacuum), i.e. master_state["state"]["reported"]
     # — the same shape the MQTT layer delivers and that test_image.py builds.
@@ -4546,7 +4547,7 @@ class TestRequestedPositionsOnTheCleaningMap:
         from custom_components.roomba_plus.live_position import LivePositionStream
 
         m, _r, entry, _s = self._entity()
-        robot = MagicMock()
+        robot = prime_client()
         stream = LivePositionStream(hass, robot, enabled=lambda: True)
         entry.runtime_data.live_position = stream
         m.async_update_token = MagicMock()
@@ -6003,7 +6004,7 @@ class TestTheFloorPlansAreSetUp:
         data.map_capability = cap
         data.grid_store = None
         data.renderer = _renderer()
-        data.roomba = MagicMock(master_state={"state": {"reported": {}}})
+        data.roomba = classic_client(master_state={"state": {"reported": {}}})
         data.blid = "0123456789ABCDEF"
         data.has_cloud = has_cloud
         data.cloud_coordinator = MagicMock(data=cloud_data)
@@ -6312,7 +6313,7 @@ def test_the_coverage_map_says_its_frame():
     from custom_components.roomba_plus.image import RoombaCoverageImage
 
     entry = entry_mock()
-    entity = RoombaCoverageImage(robot_mock(), "0123456789ABCDEF", GridStore(), entry)
+    entity = RoombaCoverageImage(classic_client(), "0123456789ABCDEF", GridStore(), entry)
 
     assert entity.extra_state_attributes["frame"] == "pose"
 
@@ -6352,7 +6353,7 @@ class TestTheRoomsMapOfA900WithoutCloud:
         data.geometry_store = None
         data.grid_store = None
         data.room_map_extent_mm = None
-        roomba = robot_mock()
+        roomba = classic_client()
         roomba.master_state = {"state": {"reported": {}}}
         entity = RoombaRoomsImage(roomba, "0123456789ABCDEF", entry)
         entity._refresh_local_attributes()
@@ -6624,7 +6625,7 @@ async def test_a_900_without_cloud_but_with_areas_gets_a_rooms_map(hass):
     data.umf_aligner = None
     data.room_seg_store = RoomSegStore()
     data.renderer = _renderer()
-    data.roomba = MagicMock(master_state={"state": {"reported": {}}})
+    data.roomba = classic_client(master_state={"state": {"reported": {}}})
     data.blid = "0123456789ABCDEF"
     added = []
     await img.async_setup_entry(hass, entry, lambda ents, *a, **k: added.extend(ents))

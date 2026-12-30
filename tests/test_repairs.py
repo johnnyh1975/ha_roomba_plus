@@ -15,7 +15,6 @@ import pytest
 import voluptuous as vol
 from homeassistant.config_entries import ConfigEntryDisabler
 
-from tests.conftest import robot_mock
 import uuid
 from unittest.mock import AsyncMock, MagicMock
 from unittest.mock import patch
@@ -39,6 +38,7 @@ from custom_components.roomba_plus import repairs as rp
 from custom_components.roomba_plus.const import CONF_SMART_ZONE_HIDDEN
 from custom_components.roomba_plus.const import DOMAIN
 from homeassistant.helpers import issue_registry as ir
+from tests.clients import classic_client
 from tests.mission_records import archive_of, archived, record_of
 from tests.runtime_data import runtime_data
 
@@ -139,7 +139,7 @@ def _make_runtime_data(
 def _make_entity(vacuum_state: dict):
     entity = object.__new__(IRobotEntity)
     entity._blid = "test"
-    entity._roomba = MagicMock()
+    entity._roomba = classic_client()
     entity.vacuum_state = vacuum_state
     return entity
 
@@ -1949,7 +1949,7 @@ class TestRoombaCloudConnected:
 
     def _make_sensor(self, wifistat=None):
         from custom_components.roomba_plus.binary_sensor import RoombaCloudConnected
-        roomba = robot_mock()
+        roomba = classic_client()
         reported = {}
         if wifistat is not None:
             reported["wifistat"] = wifistat
@@ -1985,7 +1985,7 @@ class TestRoombaFirmwareUpdated:
 
     def _make_sensor(self, last_fw=None, updated_at=None):
         from custom_components.roomba_plus.binary_sensor import RoombaFirmwareUpdated
-        roomba = robot_mock()
+        roomba = classic_client()
         roomba.master_state = {"state": {"reported": {}}}
         entry = MagicMock()
         entry.runtime_data.last_firmware_version = last_fw
@@ -2268,7 +2268,7 @@ def _parse_zone_input(raw: str, unlabelled: list[str]) -> dict[str, str]:
     """The names the dialog saves for what was typed into its text box."""
     entry = MagicMock(options={"discovered_zone_ids": unlabelled}, title="Robbie")
     entry.runtime_data = runtime_data(
-        roomba=MagicMock(master_state={"state": {"reported": {"lastCommand": {"pmap_id": "p1"}}}}))
+        roomba=classic_client(master_state={"state": {"reported": {"lastCommand": {"pmap_id": "p1"}}}}))
     flow = rp.SmartZoneNamingRepairFlow(entry)
     flow.hass, flow.flow_id, flow.handler, flow._dismiss = MagicMock(), "f1", DOMAIN, MagicMock()
     asyncio.run(flow.async_step_init({"zones": raw}))
@@ -2621,7 +2621,7 @@ class TestIntegrationHealthPlainStatus:
         status_text/recommendation alongside the existing breakdown fields.
         """
         from custom_components.roomba_plus.sensor import RoombaIntegrationHealthSensor
-        roomba = robot_mock()
+        roomba = classic_client()
         roomba.master_state = {"state": {"reported": {}}}
         entry = self._make_entry()
         sensor = RoombaIntegrationHealthSensor.__new__(RoombaIntegrationHealthSensor)
@@ -3266,7 +3266,7 @@ class TestTheZoneFormIsRecognisableAsAForm:
 def _flow(hass, *, options=None, state=None):
     entry = MockConfigEntry(domain=DOMAIN, data={"blid": "B"}, options=options or {})
     entry.add_to_hass(hass)
-    roomba = MagicMock()
+    roomba = classic_client()
     roomba.master_state = {"state": {"reported": state or {}}}
     entry.runtime_data = runtime_data(roomba=roomba)
     f = rp.SmartZoneNamingRepairFlow(entry)

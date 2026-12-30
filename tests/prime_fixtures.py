@@ -26,6 +26,7 @@ from __future__ import annotations
 
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
+from tests.clients import prime_client
 
 # ── the server's side of the wire ────────────────────────────────────────
 
@@ -156,7 +157,7 @@ def schedule_containers():
 
 def prime_robot() -> AsyncMock:
     """A robot double whose methods return what the library returns."""
-    robot = AsyncMock()
+    robot = prime_client()
     robot.blid = "TESTBLID"
     robot.robot_id = "TESTBLID"
     robot.get_schedules.return_value = schedules_response()

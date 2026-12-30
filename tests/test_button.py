@@ -9,7 +9,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 
-from tests.conftest import entry_tasks_via_hass, robot_mock
+from tests.clients import classic_client
+from tests.conftest import entry_tasks_via_hass
 
 from custom_components.roomba_plus.button import FavoriteButton
 from custom_components.roomba_plus.room_seg_store import RoomSegStore, SegRoom
@@ -176,7 +177,7 @@ def _make_config_entry(has_cloud: bool = False, favorites=None, pmaps=None):
 
 
 def _make_roomba():
-    r = robot_mock()
+    r = classic_client()
     r.master_state = {"state": {"reported": {}}}
     return r
 
@@ -374,7 +375,7 @@ def _zone_button(monkeypatch, *, pickers=(), state=None, options=None, pmapv="v7
     b._blid = "B"
     b._config_entry = MagicMock()
     b._config_entry.options = options or {}
-    b.vacuum = MagicMock(send_command=AsyncMock())
+    b.vacuum = classic_client(send_command=AsyncMock())
     b.vacuum_state = state or {}
     monkeypatch.setattr(btn.SmartZoneButton, "robot_unique_id", property(lambda _s: "roomba_B"))
     monkeypatch.setattr(ep, "async_get_platforms",
@@ -545,7 +546,7 @@ class TestRepeatLastMission:
 
     def _b(self, state, monkeypatch, fresh="v9"):
         b = btn.RepeatLastMissionButton.__new__(btn.RepeatLastMissionButton)
-        b.vacuum = MagicMock(send_command=AsyncMock())
+        b.vacuum = classic_client(send_command=AsyncMock())
         b.vacuum_state = state
         b._config_entry = None
         monkeypatch.setattr(room_cleaning, "resolve_user_pmapv_id", lambda _s, _c, _p: fresh)
@@ -639,7 +640,7 @@ class TestClassicButtonSetup:
     @pytest.mark.asyncio
     async def test_buttons_follow_the_state_and_favourites_only_this_robots(self, hass, monkeypatch):
         state = {"lastCommand": {"command": "start"}, "cap": {"pmaps": 1}, "pmaps": [{"p1": "v1"}]}
-        roomba = MagicMock()
+        roomba = classic_client()
         roomba.master_state = {"state": {"reported": state}}
         entry = MagicMock()
         entry.options = {}
@@ -868,7 +869,7 @@ def _robot(*, braava: bool = False, clean_base: bool = True) -> MagicMock:
     the cloud has no part record — a bare MagicMock would answer "yes"
     to every `.get()` and make that fallback untestable.
     """
-    robot = MagicMock()
+    robot = classic_client()
     state: dict = {"sku": "m612000" if braava else "i755840"}
     if clean_base:
         state["dock"] = {"fwVer": "1.0"}
@@ -881,7 +882,7 @@ def _button(cls, entry: MagicMock):
     button._config_entry = entry
     button._blid = "BLID1"          # set by the real constructor
     button.hass = MagicMock()
-    button.vacuum = MagicMock()
+    button.vacuum = classic_client()
     button.vacuum_state = {"bbrun": {"hr": 300}}
     button.schedule_update_ha_state = MagicMock()
     button._maintenance_store = lambda: entry.runtime_data.maintenance_store
@@ -1175,7 +1176,7 @@ def _j_button(cls: type, store: MaintenanceStore) -> object:
     button._config_entry = _j_entry(store)
     button._blid = "BLID1"
     button.hass = MagicMock()
-    button.vacuum = MagicMock()
+    button.vacuum = classic_client()
     button.vacuum_state = dict(_J_SERIES_STATE)
     button.schedule_update_ha_state = MagicMock()
     button._maintenance_store = lambda: store
@@ -1215,7 +1216,7 @@ class TestCareCleaningButtons:
 
     async def _names(self, hass, monkeypatch, sku, care=True):
         state = {"sku": sku}
-        roomba = MagicMock()
+        roomba = classic_client()
         roomba.master_state = {"state": {"reported": state}}
         entry = MagicMock()
         entry.options = {"care_reminders": True} if care else {}
@@ -1289,7 +1290,7 @@ class TestPadButtonOnlyWithAPad:
 
     async def _names(self, hass, sku):
         state = {"sku": sku}
-        roomba = MagicMock()
+        roomba = classic_client()
         roomba.master_state = {"state": {"reported": state}}
         entry = MagicMock()
         entry.options = {}

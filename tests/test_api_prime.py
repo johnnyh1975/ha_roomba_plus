@@ -26,6 +26,7 @@ from custom_components.roomba_plus import api_views
 from custom_components.roomba_plus.const import DOMAIN
 from custom_components.roomba_plus.mission_store import MissionStore
 from custom_components.roomba_plus.models import ConnectionType, RoombaData
+from tests.clients import prime_client
 from tests.mission_records import record_of
 
 ENTRY_ID = "prime_entry"
@@ -69,7 +70,7 @@ def _prime_entry(records=()):
         blid="PRIMEBLID",
         roomba=None,
         connection_type=ConnectionType.CLOUD_ONLY,
-        prime_robot=MagicMock(),
+        prime_robot=prime_client(),
         mission_store=store,
     )
     entry.runtime_data.prime_room_names = {"7": "Kitchen", "9": "Hall"}

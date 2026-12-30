@@ -14,6 +14,7 @@ from roombapy_prime.models import MissionImageReview
 
 from custom_components.roomba_plus import obstacle_review as orv
 from custom_components.roomba_plus.const import EVENT_MISSION_COMPLETED
+from tests.clients import cloud_client
 from tests.mission_records import record_of
 
 #: The shape of @Jamd-PT's answer for a j9+ mission (30 Nov 2026),
@@ -114,7 +115,7 @@ async def _minutes_later(hass: Any, minutes: float) -> None:
 class TestTheReviewIsFetchedAfterTheMission:
     @pytest.mark.asyncio
     async def test_fetched_at_two_and_fifteen_minutes_until_images_come(self, hass: Any) -> None:
-        api = MagicMock(get_mission_image_review=AsyncMock(side_effect=[_review(None), _review()]))
+        api = cloud_client(get_mission_image_review=AsyncMock(side_effect=[_review(None), _review()]))
         checker = orv.ObstacleReviewChecker(hass, _entry(hass, api=api))
         seen: list[int] = []
         checker.add_listener(lambda: seen.append(1))
@@ -138,7 +139,7 @@ class TestTheReviewIsFetchedAfterTheMission:
 
     @pytest.mark.asyncio
     async def test_without_images_all_three_attempts_run(self, hass: Any) -> None:
-        api = MagicMock(get_mission_image_review=AsyncMock(return_value=_review(None)))
+        api = cloud_client(get_mission_image_review=AsyncMock(return_value=_review(None)))
         checker = orv.ObstacleReviewChecker(hass, _entry(hass, api=api))
         checker.start()
 
@@ -151,7 +152,7 @@ class TestTheReviewIsFetchedAfterTheMission:
 
     @pytest.mark.asyncio
     async def test_a_cloud_failure_keeps_the_last_result_and_raises_nothing(self, hass: Any) -> None:
-        api = MagicMock(get_mission_image_review=AsyncMock(
+        api = cloud_client(get_mission_image_review=AsyncMock(
             side_effect=CloudError("down", reason=CloudErrorReason.CONNECTION_FAILED)
         ))
         checker = orv.ObstacleReviewChecker(hass, _entry(hass, api=api))
@@ -167,7 +168,7 @@ class TestTheReviewIsFetchedAfterTheMission:
 
     @pytest.mark.asyncio
     async def test_another_robots_mission_is_not_this_ones(self, hass: Any) -> None:
-        api = MagicMock(get_mission_image_review=AsyncMock(return_value=_review()))
+        api = cloud_client(get_mission_image_review=AsyncMock(return_value=_review()))
         checker = orv.ObstacleReviewChecker(hass, _entry(hass, api=api))
         checker.start()
 
@@ -179,7 +180,7 @@ class TestTheReviewIsFetchedAfterTheMission:
 
     @pytest.mark.asyncio
     async def test_a_mission_without_a_number_is_not_asked_for(self, hass: Any) -> None:
-        api = MagicMock(get_mission_image_review=AsyncMock(return_value=_review()))
+        api = cloud_client(get_mission_image_review=AsyncMock(return_value=_review()))
         checker = orv.ObstacleReviewChecker(hass, _entry(hass, api=api, n_mssn=None))
         checker.start()
 
@@ -195,7 +196,7 @@ class TestTheReviewIsFetchedAfterTheMission:
         `nMssn` yet -- the cloud history brings it later -- so the review
         of mission 693 was never asked for. The robot still reports the
         finished mission's number."""
-        api = MagicMock(get_mission_image_review=AsyncMock(return_value=_review(None)))
+        api = cloud_client(get_mission_image_review=AsyncMock(return_value=_review(None)))
         entry = _entry(hass, api=api, n_mssn=None)
         entry.runtime_data.roomba.master_state = {
             "state": {"reported": {"cleanMissionStatus": {"nMssn": 693, "phase": "charge"}}}
@@ -212,7 +213,7 @@ class TestTheReviewIsFetchedAfterTheMission:
 
     @pytest.mark.asyncio
     async def test_the_records_number_comes_first(self, hass: Any) -> None:
-        api = MagicMock(get_mission_image_review=AsyncMock(return_value=_review(None)))
+        api = cloud_client(get_mission_image_review=AsyncMock(return_value=_review(None)))
         entry = _entry(hass, api=api, n_mssn=685)
         entry.runtime_data.roomba.master_state = {
             "state": {"reported": {"cleanMissionStatus": {"nMssn": 686}}}
@@ -228,7 +229,7 @@ class TestTheReviewIsFetchedAfterTheMission:
 
     @pytest.mark.asyncio
     async def test_stop_cancels_what_is_pending(self, hass: Any) -> None:
-        api = MagicMock(get_mission_image_review=AsyncMock(return_value=_review()))
+        api = cloud_client(get_mission_image_review=AsyncMock(return_value=_review()))
         checker = orv.ObstacleReviewChecker(hass, _entry(hass, api=api))
         checker.start()
         await _mission_ends(hass)
@@ -241,7 +242,7 @@ class TestTheReviewIsFetchedAfterTheMission:
 
 class TestTheSensor:
     def _sensor(self, hass: Any, latest: dict[str, Any] | None) -> orv.RoombaObstacleReviewSensor:
-        checker = orv.ObstacleReviewChecker(hass, _entry(hass, api=MagicMock()))
+        checker = orv.ObstacleReviewChecker(hass, _entry(hass, api=cloud_client()))
         checker.latest = latest
         return orv.RoombaObstacleReviewSensor(None, "0123456789ABCDEF", checker._entry, checker)
 
@@ -275,7 +276,7 @@ class TestTheSensorAcrossARestart:
             "mission_number": 685, "image_count": 1, "categories": {"shoes": 1},
             "expires_at": expires.isoformat(), "checked_at": CREATED.isoformat(),
         })])
-        checker = orv.ObstacleReviewChecker(hass, _entry(hass, api=MagicMock()))
+        checker = orv.ObstacleReviewChecker(hass, _entry(hass, api=cloud_client()))
         sensor = orv.RoombaObstacleReviewSensor(None, "0123456789ABCDEF", checker._entry, checker)
         sensor.hass = hass
         sensor.entity_id = "sensor.robot_obstacle_review"
@@ -300,7 +301,7 @@ class TestTheSensorAcrossARestart:
 class TestWhatTheCheckerLeavesAlone:
     @pytest.mark.asyncio
     async def test_a_mission_number_that_is_not_a_number(self, hass: Any) -> None:
-        api = MagicMock(get_mission_image_review=AsyncMock(return_value=_review()))
+        api = cloud_client(get_mission_image_review=AsyncMock(return_value=_review()))
         checker = orv.ObstacleReviewChecker(hass, _entry(hass, api=api, n_mssn="abc"))
         checker.start()
 
@@ -328,7 +329,7 @@ class TestWhatTheCheckerLeavesAlone:
             checker._mission = 686  # the next mission ended meanwhile
             return _review()
 
-        api = MagicMock(get_mission_image_review=AsyncMock(side_effect=_answer))
+        api = cloud_client(get_mission_image_review=AsyncMock(side_effect=_answer))
         checker = orv.ObstacleReviewChecker(hass, _entry(hass, api=api))
         checker._mission = 685
 
@@ -337,7 +338,7 @@ class TestWhatTheCheckerLeavesAlone:
         assert checker.latest is None
 
     def test_a_removed_listener_is_not_called(self, hass: Any) -> None:
-        checker = orv.ObstacleReviewChecker(hass, _entry(hass, api=MagicMock()))
+        checker = orv.ObstacleReviewChecker(hass, _entry(hass, api=cloud_client()))
         seen: list[int] = []
         remove = checker.add_listener(lambda: seen.append(1))
 

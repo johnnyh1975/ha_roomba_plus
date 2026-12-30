@@ -8,11 +8,12 @@ import pytest
 
 from custom_components.roomba_plus import command_watch as cw
 from custom_components.roomba_plus.models import ConnectionType
+from tests.clients import classic_client
 
 
 def _classic_entry(reported):
     entry = MagicMock()
-    entry.runtime_data.roomba = MagicMock()
+    entry.runtime_data.roomba = classic_client()
     entry.runtime_data.connection_type = ConnectionType.LOCAL_PUSH
     entry.runtime_data.frozen_state = cw.FrozenStateDetector()
     return entry, patch(

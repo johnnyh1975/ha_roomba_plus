@@ -13,9 +13,9 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from tests.conftest import robot_mock
 
 from custom_components.roomba_plus.button import pick_zone_selection
+from tests.clients import classic_client, prime_client
 from tests.runtime_data import runtime_data
 
 
@@ -132,7 +132,7 @@ class TestFavouritesReachAnyMap:
         coordinator.data = {"favorites": favorites}
         return SimpleNamespace(
             runtime_data=runtime_data(
-                roomba=robot_mock(),
+                roomba=classic_client(),
                 cloud_coordinator=coordinator,
                 blid="BLID123",
             )
@@ -292,7 +292,7 @@ class TestARoomAndAZoneWithTheSameId:
         backend._pmap_by_region = {}
         backend._type_by_region = {}
         backend._hass = MagicMock()
-        backend._roomba = MagicMock()
+        backend._roomba = classic_client()
         return backend
 
     async def _sent(self, backend, name):
@@ -521,7 +521,7 @@ class TestAShortListDoesNotLookComplete:
         from custom_components.roomba_plus.select_prime import PrimeZoneSelect
 
         data = RoombaData(
-            blid="0123456789ABCDEF", prime_robot=MagicMock(),
+            blid="0123456789ABCDEF", prime_robot=prime_client(),
             connection_type=ConnectionType.CLOUD_ONLY,
         )
         select = PrimeZoneSelect(
@@ -689,7 +689,7 @@ class TestARoomOnAnotherMapKeepsItsMap:
         backend._pmap_by_region = {}
         backend._type_by_region = {}
         backend._hass = MagicMock()
-        backend._roomba = MagicMock()
+        backend._roomba = classic_client()
         return backend
 
     async def _sent(self, backend, names):

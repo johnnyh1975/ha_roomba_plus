@@ -28,6 +28,7 @@ import pytest
 from roombapy_prime.models.schedules_dnd import SchedulesResponse
 from types import SimpleNamespace
 from homeassistant.exceptions import HomeAssistantError
+from tests.clients import prime_client
 from tests.runtime_data import runtime_data
 
 
@@ -1323,7 +1324,7 @@ class TestScheduleContainers:
 
         monkeypatch.setattr(schedules_dnd.HouseholdSchedule, "from_json",
                             staticmethod(lambda raw: ("parsed", raw)))
-        robot = MagicMock()
+        robot = prime_client()
         robot.get_schedules = AsyncMock(return_value=SimpleNamespace(household_schedules=[
             SimpleNamespace(household_schedule_id=None, schedules=[{"x": 1}]),
             SimpleNamespace(household_schedule_id="c1", schedules=[{"y": 2}]),
@@ -1416,7 +1417,7 @@ class TestAChangeReachesHomeAssistant:
             async_read_schedule_containers,
         )
 
-        rest = MagicMock()
+        rest = prime_client()
         rest.get_schedules = AsyncMock(return_value=_response([
             ("c1", [_schedule_json("s1"), _schedule_json("s2")]),
             ("c2", [_schedule_json("s3")]),

@@ -19,6 +19,7 @@ import pytest
 
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
+from tests.clients import prime_client
 from tests.runtime_data import runtime_data
 from custom_components.roomba_plus.prime_room_map import (
     SIGNAL_PRIME_ROOM_NAMES,
@@ -33,7 +34,7 @@ _ROOMS = {"features": [
 
 def _entry(hass):
     """A config entry the way Home Assistant builds one: no `hass`."""
-    robot = MagicMock()
+    robot = prime_client()
     robot.get_map_geojson_link = AsyncMock(return_value={"map_url": "https://x"})
     robot.download_map_bundle = AsyncMock(return_value=b"tgz")
     runtime = runtime_data(

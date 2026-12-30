@@ -30,6 +30,7 @@ from custom_components.roomba_plus.mission_store import MissionStore
 from custom_components.roomba_plus.const import SQFT_TO_M2
 from types import SimpleNamespace
 from custom_components.roomba_plus.mission_record import MissionRecord
+from tests.clients import classic_client, prime_client
 from tests.mission_records import cloud_mission, cloud_missions, record_of
 
 
@@ -809,7 +810,7 @@ class TestDirtThresholdPrime:
     async def test_no_backend_does_nothing(self, hass, monkeypatch, caplog):
         from custom_components.roomba_plus import dirt_threshold_manager as dtm
 
-        robot = MagicMock()
+        robot = prime_client()
         robot.get_clean_score_raw = AsyncMock()
         m = _dtm(hass, _enabled(), presence_manager=None, blocking_manager=None, prime_robot=robot)
         monkeypatch.setattr(dtm, "async_get_room_cleaning_backend", lambda *_a: None)
@@ -821,7 +822,7 @@ class TestDirtThresholdPrime:
     async def test_no_resolvable_map_does_nothing(self, hass, monkeypatch, caplog):
         from custom_components.roomba_plus import dirt_threshold_manager as dtm
 
-        robot = MagicMock()
+        robot = prime_client()
         robot.get_clean_score_raw = AsyncMock()
         backend = MagicMock()
         backend._current_map_id = AsyncMock(side_effect=RuntimeError("no map"))
@@ -836,7 +837,7 @@ class TestDirtThresholdPrime:
     async def test_a_failing_clean_score_is_recorded(self, hass, monkeypatch):
         from custom_components.roomba_plus import dirt_threshold_manager as dtm
 
-        robot = MagicMock()
+        robot = prime_client()
         robot.get_clean_score_raw = AsyncMock(side_effect=RuntimeError("cloud down"))
         m = _dtm(hass, _enabled(), presence_manager=None, blocking_manager=None,
                  prime_robot=robot, prime_selected_map_id="m1")
@@ -869,7 +870,7 @@ class TestDemandCleanIsWatched:
         from custom_components.roomba_plus import services as svc
 
         seen = _watched(monkeypatch, svc)
-        roomba = MagicMock(send_command=AsyncMock())
+        roomba = classic_client(send_command=AsyncMock())
         m = _dtm(hass, _enabled(), roomba=roomba)
         monkeypatch.setattr(m, "should_trigger", lambda *_a, **_k: (True, "dirty"))
         monkeypatch.setattr(m, "gate_blocked", lambda: (False, ""))

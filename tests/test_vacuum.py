@@ -14,8 +14,9 @@ from unittest.mock import MagicMock
 from unittest.mock import patch
 import pytest
 
+from tests.clients import classic_client, prime_client
 from tests.entities import built
-from tests.conftest import close_entry_tasks, robot_mock
+from tests.conftest import close_entry_tasks
 from custom_components.roomba_plus.umf_aligner import UmfAligner
 import json
 from pathlib import Path
@@ -80,7 +81,7 @@ def _make_runtime_data(
 
 
 def _make_roomba(state: dict | None = None):
-    r = robot_mock()
+    r = classic_client()
     r.master_state = {"state": {"reported": state or {}}}
     r.current_state = "Charging"
     r.error_code = 0
@@ -99,7 +100,7 @@ def _make_smart_data(regions=None, has_data=True):
     data = MagicMock()
     # The room-cleaning backend reaches the client through here, and it
     # is awaited since roombapy 2.x.
-    data.roomba = robot_mock()
+    data.roomba = classic_client()
     data.map_capability = MapCapability.SMART
     data.cloud_coordinator = coord
     data.has_cloud = has_data
@@ -154,7 +155,7 @@ def _make_vacuum_entity_v270_ia74_zone(coordinator=None, vacuum_state=None):
     """Create a minimal RoombaVacuum-like object for testing."""
     from custom_components.roomba_plus.vacuum import RoombaVacuum
 
-    roomba = robot_mock()
+    roomba = classic_client()
     roomba.master_state = {"state": {"reported": vacuum_state or {}}}
 
     entry = MagicMock()
@@ -1233,7 +1234,7 @@ def _make_prime_vacuum_entity() -> IRobotVacuum:
     v._cap_position = False
     v._segment_mismatch_streak = 0
     v._connection_type = ConnectionType.CLOUD_ONLY
-    v._prime_robot = MagicMock()
+    v._prime_robot = prime_client()
     v._prime_robot.send_simple_command = AsyncMock()
     v._prime_robot.poll_echo_value = AsyncMock()
     v._blid = "PRIMEBLID"   # set by IRobotEntity.__init__, which __new__ skips
@@ -1683,13 +1684,13 @@ class TestSendVerbIsSharedByTheUniformActions:
 
         v = built(IRobotVacuum)
         v._connection_type = connection_type
-        v._prime_robot = AsyncMock()
+        v._prime_robot = prime_client()
         v._config_entry = MagicMock()
         # Both clients are async now -- the Prime one always was, the
         # local one since roombapy 2.x. A MagicMock here made the two
         # branches of this very test behave differently for a reason
         # that has nothing to do with what it checks.
-        v.vacuum = robot_mock()
+        v.vacuum = classic_client()
         v.hass = MagicMock()
         v.hass.async_add_executor_job = AsyncMock()
         return v
@@ -2212,14 +2213,14 @@ class TestReturnToBaseGoesThroughTheDockGuard:
 
     def _entity(self, *, dock, cycle="clean"):
         from types import SimpleNamespace
-        from unittest.mock import AsyncMock, MagicMock
+        from unittest.mock import MagicMock
 
         from custom_components.roomba_plus.models import ConnectionType
         from custom_components.roomba_plus.vacuum import IRobotVacuum
 
         entity = built(IRobotVacuum)
         entity._connection_type = ConnectionType.CLOUD_ONLY
-        entity._prime_robot = AsyncMock()
+        entity._prime_robot = prime_client()
         entry = MagicMock()
         coordinator = MagicMock()
         coordinator.data = {"ro-currentstate": {}}
@@ -2293,13 +2294,12 @@ class TestUndeliveredCommandsAreReported:
 
     @pytest.mark.asyncio
     async def test_an_unacknowledged_command_raises(self):
-        from unittest.mock import AsyncMock
 
         from homeassistant.exceptions import HomeAssistantError
 
         from custom_components.roomba_plus.prime_commands import _send_confirmed
 
-        robot = AsyncMock()
+        robot = prime_client()
         robot.send_simple_command.return_value = False
 
         with pytest.raises(HomeAssistantError, match="not confirmed"):
@@ -2320,11 +2320,10 @@ class TestUndeliveredCommandsAreReported:
 
     @pytest.mark.asyncio
     async def test_an_acknowledged_command_is_silent(self):
-        from unittest.mock import AsyncMock
 
         from custom_components.roomba_plus.prime_commands import _send_confirmed
 
-        robot = AsyncMock()
+        robot = prime_client()
         robot.send_simple_command.return_value = True
 
         await _send_confirmed(robot, "start")
@@ -2334,11 +2333,10 @@ class TestUndeliveredCommandsAreReported:
         """Only an explicit False means "not delivered". A library that
         returns None has not reported a failure, and turning that into
         one would break every command against an older version."""
-        from unittest.mock import AsyncMock
 
         from custom_components.roomba_plus.prime_commands import _send_confirmed
 
-        robot = AsyncMock()
+        robot = prime_client()
         robot.send_simple_command.return_value = None
 
         await _send_confirmed(robot, "start")
@@ -2704,14 +2702,14 @@ class TestClassicSuctionSendsBooleans:
 
     @staticmethod
     async def _set(fan_speed):
-        from unittest.mock import AsyncMock, MagicMock
+        from unittest.mock import AsyncMock
 
         from custom_components.roomba_plus.vacuum import (
             RoombaVacuumCarpetBoost,
         )
 
         entity = built(RoombaVacuumCarpetBoost)
-        entity.vacuum = MagicMock()
+        entity.vacuum = classic_client()
         entity.vacuum.set_preferences = AsyncMock()
         await entity.async_set_fan_speed(fan_speed)
         return entity.vacuum.set_preferences
@@ -2851,7 +2849,7 @@ def _attrs(state, **kw):
 
 def _braava():
     b = built(vac.BraavaJet)
-    b.vacuum = MagicMock(set_preference=AsyncMock())
+    b.vacuum = classic_client(set_preference=AsyncMock())
     b.vacuum_state = {}
     return b
 
@@ -3276,7 +3274,7 @@ class TestWhichVacuumClass:
         reported = {"sku": "m613840"} if braava else {}
         if boost:
             reported["cap"] = {"carpetBoost": 1}
-        roomba = MagicMock()
+        roomba = classic_client()
         roomba.master_state = {"state": {"reported": reported}}
         entry = MagicMock()
         entry.options = {}
@@ -3808,7 +3806,7 @@ class TestSkipTheCurrentRoom:
         self._timers(monkeypatch)
         v, data = self._vacuum()
         v._connection_type = ConnectionType.CLOUD_ONLY
-        v._prime_robot = MagicMock()
+        v._prime_robot = prime_client()
         v._prime_robot.send_simple_command = AsyncMock(return_value=True)
         data.prime_status_coordinator.data = {"ro-currentstate": {
             "cleanMissionStatus": {"cycle": "clean", "phase": "run"}}}

@@ -12,6 +12,7 @@ succeeded -- and that is a defect, not a hiccup.
 """
 
 import pytest
+from tests.clients import prime_client
 from tests.runtime_data import runtime_data
 
 
@@ -147,14 +148,14 @@ class TestTheSitesThatWereActuallyBroken:
         """Observed, not read out of the source: a call that always
         raises must end up in the diagnostics."""
         import asyncio
-        from unittest.mock import AsyncMock, MagicMock
+        from unittest.mock import MagicMock
 
         from custom_components.roomba_plus import prime_mission_sync
         from custom_components.roomba_plus.structural_failures import (
             diagnostic_info,
         )
 
-        robot = AsyncMock()
+        robot = prime_client()
         robot.blid = "B"
         robot.get_mission_history.side_effect = TypeError("missing argument")
 
@@ -169,14 +170,14 @@ class TestTheSitesThatWereActuallyBroken:
         """The success side, which matters as much: without it a healthy
         path would be reported broken after two slow cloud calls."""
         import asyncio
-        from unittest.mock import AsyncMock, MagicMock
+        from unittest.mock import MagicMock
 
         from custom_components.roomba_plus import prime_mission_sync
         from custom_components.roomba_plus.structural_failures import (
             diagnostic_info,
         )
 
-        robot = AsyncMock()
+        robot = prime_client()
         robot.blid = "B"
         robot.get_mission_history.return_value = []
 
@@ -188,7 +189,7 @@ class TestTheSitesThatWereActuallyBroken:
 
     def test_a_broken_favourite_read_is_reported(self):
         import asyncio
-        from unittest.mock import AsyncMock, MagicMock
+        from unittest.mock import MagicMock
 
         from custom_components.roomba_plus.button_prime import (
             async_favorites_attribute,
@@ -197,7 +198,7 @@ class TestTheSitesThatWereActuallyBroken:
             diagnostic_info,
         )
 
-        robot = AsyncMock()
+        robot = prime_client()
         robot.get_favorites.side_effect = KeyError("favoriteid")
         entry = MagicMock()
         entry.runtime_data = runtime_data(prime_robot=robot, prime_rest=robot, blid="B")

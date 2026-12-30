@@ -19,7 +19,7 @@ from unittest.mock import MagicMock
 from unittest.mock import patch
 import pytest
 
-from tests.conftest import robot_mock
+from tests.clients import classic_client, cloud_client
 from tests.mission_records import archive_of, archived, cloud_missions, iso
 from custom_components.roomba_plus.mission_archive import MissionArchive
 import asyncio
@@ -61,7 +61,7 @@ def _make_entry(mts: MissionTimerStore) -> MagicMock:
     entry.runtime_data.presence_manager = None
     entry.runtime_data.demand_triggered_ts = None
     entry.runtime_data.robot_profile_store = None
-    entry.runtime_data.roomba = MagicMock()
+    entry.runtime_data.roomba = classic_client()
     entry.runtime_data.roomba.master_state = {
         "state": {"reported": {
             "lastCommand": {"regions": [
@@ -105,7 +105,7 @@ def _make_entry_v280_bug_hunt_r5(mts) -> MagicMock:
     entry.runtime_data.presence_manager = None
     entry.runtime_data.demand_triggered_ts = None
     entry.runtime_data.robot_profile_store = None
-    entry.runtime_data.roomba = MagicMock()
+    entry.runtime_data.roomba = classic_client()
     entry.runtime_data.roomba.master_state = {"state": {"reported": {
         "lastCommand": {"regions": [{"region_name": "Kitchen", "region_id": "19"}]}
     }}}
@@ -132,7 +132,7 @@ def _make_entry_v280_bug_hunt_r6(mts: MissionTimerStore, last_command_value) -> 
     entry.runtime_data.presence_manager = None
     entry.runtime_data.demand_triggered_ts = None
     entry.runtime_data.robot_profile_store = None
-    entry.runtime_data.roomba = MagicMock()
+    entry.runtime_data.roomba = classic_client()
     entry.runtime_data.roomba.master_state = {
         "state": {"reported": {"lastCommand": last_command_value}}
     }
@@ -169,7 +169,7 @@ def _make_coordinator_with_archive(mission_archive) -> IrobotCloudCoordinator:
         MagicMock(), MagicMock(entry_id="test_entry_id"), "0123456789ABCDEF",
         "user@example.com", "secret", mission_archive=mission_archive,
     )
-    coord._api = AsyncMock()
+    coord._api = cloud_client()
     coord.api.get_pmaps = AsyncMock(return_value=[])
     coord.api.get_favorites = AsyncMock(return_value=[])
     coord.api.get_automations = AsyncMock(return_value={})
@@ -348,7 +348,7 @@ class TestEntityStatsNoneGuard:
         from custom_components.roomba_plus.entity import IRobotEntity
         e = object.__new__(IRobotEntity)
         e._blid = "test"
-        e._roomba = MagicMock()
+        e._roomba = classic_client()
         e.vacuum_state = state
         return e
 
@@ -979,7 +979,7 @@ class TestCallbacksLastCommandNoneGuard:
         entry.runtime_data.presence_manager = None
         entry.runtime_data.demand_triggered_ts = None
         entry.runtime_data.robot_profile_store = None
-        entry.runtime_data.roomba = MagicMock()
+        entry.runtime_data.roomba = classic_client()
         entry.runtime_data.roomba.master_state = {
             "state": {"reported": {
                 "lastCommand": {"regions": [
@@ -1026,7 +1026,7 @@ class TestCallbacksLastCommandNoneGuard:
         entry.runtime_data.presence_manager = None
         entry.runtime_data.demand_triggered_ts = None
         entry.runtime_data.robot_profile_store = None
-        entry.runtime_data.roomba = MagicMock()
+        entry.runtime_data.roomba = classic_client()
         entry.runtime_data.roomba.master_state = {
             "state": {"reported": {
                 "lastCommand": {"regions": [
@@ -1687,7 +1687,7 @@ class TestRoombaReportedStateNullSafety:
     def _call(self, master_state):
         from unittest.mock import MagicMock
         from custom_components.roomba_plus import roomba_reported_state
-        roomba = robot_mock()
+        roomba = classic_client()
         roomba.master_state = master_state
         return roomba_reported_state(roomba)
 
@@ -1714,7 +1714,7 @@ class TestRoombaReportedStateNullSafety:
         from unittest.mock import MagicMock
         from custom_components.roomba_plus.models import RoombaData
         obj = MagicMock(spec=RoombaData)
-        obj.roomba = MagicMock()
+        obj.roomba = classic_client()
         obj.roomba.master_state = {"state": None}
         result = RoombaData.roomba_reported_state(obj)
         assert result == {}

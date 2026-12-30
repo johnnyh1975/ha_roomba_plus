@@ -94,7 +94,10 @@ versions, the supported minimum (2025.5, Python 3.13) and a current one
    account, and accepts only names and arguments the real
    `PrimeRobot`, `PrimeRestClient` and `CloudAccount` take. A mock takes any
    name and any argument, which is how a wrong id or a renamed attribute
-   passed before. The fakes answer only what a recording or capture
+   passed before. Where a test needs no more than a client to hand over,
+   it takes `classic_client()`, `prime_client()`, `rest_client()` or
+   `cloud_client()` (`tests/clients.py`): they have only the real names
+   and refuse a call the real method would refuse. The fakes answer only what a recording or capture
    shows, and say where it comes from; what none shows is not answered,
    and a test that needs it sends it itself.
    What an entity shows for a mission is tested from the recording to
