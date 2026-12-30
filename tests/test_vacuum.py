@@ -469,21 +469,6 @@ class TestAsyncCleanSegments:
         await v.async_clean_segments(["MAP001_19"])
 
 
-class TestGetTwoPass:
-
-    def test_false_when_key_absent(self):
-        v = _make_vacuum_entity(state={})
-        assert v._get_two_pass() is False
-
-    def test_false_when_explicitly_false(self):
-        v = _make_vacuum_entity(state={"twoPass": False})
-        assert v._get_two_pass() is False
-
-    def test_true_when_explicitly_true(self):
-        v = _make_vacuum_entity(state={"twoPass": True})
-        assert v._get_two_pass() is True
-
-
 class TestChangeDetection:
 
     def test_no_issue_when_last_seen_none(self):

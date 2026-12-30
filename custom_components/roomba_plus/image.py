@@ -382,32 +382,6 @@ async def async_setup_entry(
     async_add_entities(entities)
 
 
-
-
-def _check_dock_drift(final_position_mm: tuple[float, float]) -> tuple[float, float]:
-    """Detect coordinate drift by comparing final position to dock origin.
-
-    The Roomba always returns to the dock (0,0) after a successful mission.
-    If final_position_mm significantly differs from origin, this is drift.
-    Returns a (dx, dy) correction offset; (0,0) if within threshold.
-
-    ROOM-SEG Stage 6 — relocated from ZoneStore.check_dock_drift() (deleted
-    along with the rest of ZoneStore). Always was a pure function of its
-    one argument with no dependency on ZoneStore's own state; only ever
-    called from this module, so it lives here now rather than anywhere
-    that needs a ZoneStore instance just to reach it.
-    """
-    dx, dy = final_position_mm
-    threshold = 300.0  # mm — 30 cm drift is detectable
-    if abs(dx) > threshold or abs(dy) > threshold:
-        _LOGGER.debug(
-            "Map: dock drift detected — final pos (%.0f, %.0f), threshold %.0f mm",
-            dx, dy, threshold,
-        )
-        return (-dx, -dy)
-    return (0.0, 0.0)
-
-
 def _is_disabled(hass: HomeAssistant, unique_id: str | None) -> bool:
     """Whether the user disabled this robot's image entity of that id."""
     registry = er.async_get(hass)
@@ -427,9 +401,8 @@ def _compute_dock_correction(
 
     Automatic v1→v2 upgrade, no manual switch: dock_theta_baseline is
     None until RobotProfileStore.dock_theta_baseline_ready — until then
-    this returns rotation_rad=0.0 (pure translation, same as the
-    existing _check_dock_drift, just restructured to also carry a
-    rotation component once available). See Dock_Anchor_Korrektur_Plan.md
+    this returns rotation_rad=0.0 (pure translation, without the
+    rotation component). See Dock_Anchor_Korrektur_Plan.md
     for why rotation cannot safely start from an unvalidated first
     theta observation.
     """
@@ -561,19 +534,6 @@ DOCK_POSE_NEAR_MM = 500.0
 #: One stretch of a mission the grid learns from: points[start:end],
 #: shifted by (dx, dy) mm where anchoring placed it.
 LearnedRun = tuple[int, int, float, float]
-
-
-def _anchored_mission_points(
-    points: list[tuple[float, float]],
-    breaks: set[int],
-    grid_store: GridStore,
-) -> list[tuple[float, float]]:
-    """The points of _anchored_runs(), joined."""
-    return [
-        (x + dx, y + dy)
-        for start, end, dx, dy in _anchored_runs(points, breaks, grid_store)
-        for x, y in points[start:end]
-    ]
 
 
 def _anchored_runs(
@@ -866,8 +826,8 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
         # mission_points[i]). Kept SEPARATE rather than widening
         # _mission_points itself to (x,y,theta): that list is consumed
         # in many places as strict (x,y) pairs (GridStore.
-        # update_from_mission, _check_dock_drift's final-position check,
-        # etc.) — changing its shape would ripple through all of them.
+        # update_from_mission, the dock correction, etc.) — changing its
+        # shape would ripple through all of them.
         # Additive, no behaviour change: existing consumers are
         # untouched, new consumers (MissionTrajectoryStore, future
         # Dock-Anchor-Korrektur rotation math) read this list alongside.
@@ -1647,10 +1607,7 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
                 # Record stuck position in mm for GridStore
                 if self._mission_points:
                     self._stuck_mission_points.append(self._mission_points[-1])
-                # v3.2.1 DOCK-ANCHOR — EPHEMERAL only, matching the old
-                # _check_dock_drift block's own established scoping
-                # (field-confirmed gap: this check was originally
-                # missing entirely). SMART robots get authoritative room
+                # v3.2.1 DOCK-ANCHOR — EPHEMERAL only. SMART robots get authoritative room
                 # data from the cloud's own persistent, self-correcting
                 # map — GridStore/RoomSegStore/OutlineStore (the actual
                 # beneficiaries of this correction) are themselves
@@ -2590,12 +2547,10 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
                 if is_clean_contact and robot_profile_store is not None:
                     robot_profile_store.update_dock_theta_baseline(measured_final_theta)
 
-                # v3.2.1 DOCK-ANCHOR — consolidates the old, disconnected
-                # _check_dock_drift()-only diagnostic (pure logging, no
-                # correction applied) into this single place that now both
-                # detects AND corrects. GeometryStore.record_drift() keeps
-                # its existing Repair-Issue-triggering behaviour, fed from
-                # the SAME correction vector this method just applied.
+                # v3.2.1 DOCK-ANCHOR — this single place detects drift AND
+                # corrects it. GeometryStore.record_drift(), which leads to
+                # the repair issue, gets the SAME correction vector this
+                # method just applied.
                 if self._config_entry is not None:
                     data = loaded_data(self._config_entry)
                     geometry_store = data.geometry_store if data else None
@@ -2613,12 +2568,8 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
                             self._config_entry.async_create_task(
                                 self.hass, self._trigger_drift_issue_enriched(dx, dy)
                             )
-                        # v3.2.1 field-fix — this save call was missing
-                        # entirely in the first version: the old
-                        # _check_dock_drift block always persisted
-                        # geometry_store after recording a drift sample, and
-                        # this new mechanism must too, or a HA restart right
-                        # after a correction would silently lose the
+                        # Saved after each drift sample, or a HA restart
+                        # right after a correction would silently lose the
                         # updated cumulative_drift_mm/recent_drifts_mm.
                         self._config_entry.async_create_task(
                             self.hass, geometry_store.async_save(self.hass, self._config_entry.entry_id)
@@ -2775,21 +2726,9 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
                 )
             return
 
-        # v3.2.1 DOCK-ANCHOR — CONSOLIDATED (previously a KNOWN
-        # REDUNDANCY, see Dock_Anchor_Korrektur_Plan.md Abschnitt 7
-        # Punkt 1). This block used to independently recompute a drift
-        # vector via _check_dock_drift() and call record_drift() —
-        # exactly what _handle_dock_contact_confirmed() now does, and
-        # (since the ordering fix) already does BEFORE this method runs.
-        # By the time we reach here, self._mission_points[-1] is already
-        # corrected (pulled to ~(0,0)) whenever a dock-anchor correction
-        # applied — recomputing drift on that already-corrected point
-        # would almost always find nothing (redundant at best). Detection
-        # + correction + Repair-Issue-triggering is now solely
-        # _handle_dock_contact_confirmed()'s responsibility. What remains
-        # genuinely independent — and is kept — is the periodic
-        # self-healing check below: it reads geometry_store's own
-        # accumulated history, not anything this block itself computes.
+        # Drift is detected and corrected at the dock contact, before this
+        # method runs (_handle_dock_contact_confirmed). What remains here is
+        # the self-healing check below, on geometry_store's own history.
         _dock_return = ending_phase in {"charge", "hmPostMsn"}
 
         if (self._map_capability == MapCapability.EPHEMERAL

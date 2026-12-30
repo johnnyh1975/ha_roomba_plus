@@ -1174,18 +1174,6 @@ class RoomSegStore:
             _LOGGER.warning("RoomSegStore: failed to load data for %s: %s", entry_id, exc)
             self._reset()
 
-    def _boundary_stability(self, room_a: str, room_b: str) -> float:
-        """v3.2.1 — fraction of the boundary-history window in which
-        (room_a, room_b) appeared as an adjacent (door-connected) pair.
-        1.0 if history is empty (nothing to contradict stability yet).
-        Not yet consumed anywhere — scaffolding, see MAX_BOUNDARY_HISTORY.
-        """
-        if not self._boundary_history:
-            return 1.0
-        key = list(_unordered_key(room_a, room_b))
-        hits = sum(1 for entry in self._boundary_history if key in entry)
-        return hits / len(self._boundary_history)
-
     async def async_save(self, hass: HomeAssistant, entry_id: str) -> None:
         store: Store[dict[str, Any]] = Store(hass, _HA_STORE_VERSION, f"{STORAGE_KEY_PREFIX}_{entry_id}")
         await store.async_save({

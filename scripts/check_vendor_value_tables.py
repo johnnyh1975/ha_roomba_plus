@@ -71,9 +71,6 @@ NO_VENDOR_ENUM: dict[str, str] = {
         "against the vendor enum by tests/test_prime_setup.py; the "
         "values are English prose and have no vendor counterpart."
     ),
-    "const.CYCLE_LABELS": (
-        "Display strings keyed on MissionCycle, same as PHASE_LABELS."
-    ),
     "sensor_prime._PART_COUNT_UNITS": (
         "Display units keyed on asset_health_enum's count types. The "
         "keys come from the vendor; the units are prose."
@@ -156,8 +153,6 @@ NO_VENDOR_ENUM: dict[str, str] = {
         "the Prime app normalises, APK_MODUS_RECHERCHE F8); the VALUES "
         "follow from the mode names, not from a vendor table."
     ),
-    "const.BIN_LABELS": "Two display strings over a boolean.",
-    "const.YES_NO_LABELS": "Two display strings over a boolean.",
 }
 
 

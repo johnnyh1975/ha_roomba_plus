@@ -122,9 +122,6 @@ SUPPORT_IROBOT = (
     | VacuumEntityFeature.LOCATE
 )
 
-SUPPORT_ROOMBA_CARPET_BOOST = SUPPORT_IROBOT | VacuumEntityFeature.FAN_SPEED
-SUPPORT_BRAAVA = SUPPORT_IROBOT | VacuumEntityFeature.FAN_SPEED
-
 
 async def async_setup_entry(
     hass: HomeAssistant,
@@ -2116,23 +2113,6 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
                 self.async_create_segments_issue()  # type: ignore[attr-defined]
         else:
             self._segment_mismatch_streak = 0
-
-    def _get_two_pass(self) -> bool:
-        """Read twoPass preference from live robot state.
-
-        Mirrors what CleaningPassesSelect reads -- no entity lookup needed.
-        Returns False when the preference is absent (Auto/One-pass modes).
-
-        UNCALLED BY PRODUCTION CODE, and kept anyway. `select.py` reads
-        the same preference itself, so this is a second reader with no
-        consumer -- but it has its own tests, and deleting a tested
-        helper to satisfy a "nothing calls this" check would trade a
-        harmless duplicate for a lost intent.
-
-        If a caller ever needs the preference in `vacuum.py`, this is
-        it. If none appears, it costs four lines.
-        """
-        return bool(self.vacuum_state.get("twoPass", False))
 
     def _handle_prime_coordinator_update(self) -> None:
         """NEW (V4/Prime). Registered as prime_coordinator's listener in

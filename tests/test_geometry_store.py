@@ -20,7 +20,6 @@ from unittest.mock import MagicMock
 from unittest.mock import patch
 import os
 import pytest
-from custom_components.roomba_plus.geometry_store import DEFAULT_DRIFT_THRESHOLD_MM
 from custom_components.roomba_plus.geometry_store import DEFAULT_WALL_OFFSET_MM
 from custom_components.roomba_plus.geometry_store import DOOR_CLUSTER_TOL_MM
 from custom_components.roomba_plus.geometry_store import MAX_MARKER_OBSERVATIONS

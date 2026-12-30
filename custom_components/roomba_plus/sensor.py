@@ -806,7 +806,6 @@ _PRIME_SHADOW_SENSOR_FIELDS: dict[str, tuple[str, str]] = {
     # state (4.6.0); empty on the one Prime dock seen so far.
     "dock_firmware_version": ("dock", "fwVer"),
 }
-_PRIME_SHADOW_SENSOR_KEYS: frozenset[str] = frozenset(_PRIME_SHADOW_SENSOR_FIELDS)
 
 
 def _add_prime_shared_sensors(

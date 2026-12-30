@@ -2642,9 +2642,7 @@ class TestMissionStartDockThetaBaselineCapture:
 class TestDockAnchorSmartRobotExclusion:
     """v3.2.1 DOCK-ANCHOR — field-confirmed gap: the whole mechanism
     (buffering, dock-contact debounce, mission-start baseline capture)
-    originally had NO map_capability gate at all, unlike the old
-    _check_dock_drift block it's meant to consolidate with (which was
-    always EPHEMERAL-only). SMART robots get authoritative room data
+    originally had NO map_capability gate at all. SMART robots get authoritative room data
     from the cloud's own persistent map — GridStore/RoomSegStore/
     OutlineStore (the actual beneficiaries) are themselves EPHEMERAL-
     only constructs, so this must not run for SMART at all.
@@ -3006,21 +3004,28 @@ class TestAnchoringBeforeTheGrid:
         store.cells = cells or {}
         return store
 
-    def test_a_single_segment_passes_through_untouched(self):
-        from custom_components.roomba_plus.image import _anchored_mission_points
+    @staticmethod
+    def _learned(points, breaks, store):
+        """The points the grid learns from, each run moved where it was placed."""
+        from custom_components.roomba_plus.image import _anchored_runs
 
+        return [
+            (x + dx, y + dy)
+            for start, end, dx, dy in _anchored_runs(points, breaks, store)
+            for x, y in points[start:end]
+        ]
+
+    def test_a_single_segment_passes_through_untouched(self):
         pts = self._distinctive()
 
-        assert _anchored_mission_points(pts, set(), self._store()) == pts
+        assert self._learned(pts, set(), self._store()) == pts
 
     def test_a_displaced_segment_is_moved_back(self):
-        from custom_components.roomba_plus.image import _anchored_mission_points
-
         anchored = self._distinctive()
         displaced = self._distinctive(ox=450.0, oy=300.0)
         combined = displaced + anchored
 
-        out = _anchored_mission_points(
+        out = self._learned(
             combined, {len(displaced)}, self._store()
         )
 
@@ -3032,25 +3037,21 @@ class TestAnchoringBeforeTheGrid:
         """Losing a segment's cells costs coverage the next mission
         re-drives. Writing it at the wrong offset costs data nothing
         repairs."""
-        from custom_components.roomba_plus.image import _anchored_mission_points
-
         anchored = self._distinctive()
         # Two points cannot carry a pattern.
         combined = [(9e5, 9e5), (9e5 + 10, 9e5)] + anchored
 
-        out = _anchored_mission_points(combined, {2}, self._store())
+        out = self._learned(combined, {2}, self._store())
 
         assert out == anchored
 
     def test_the_dock_verified_tail_is_always_kept(self):
         """Whatever happens to the rest, the segment the dock measured
         must reach the grid."""
-        from custom_components.roomba_plus.image import _anchored_mission_points
-
         anchored = self._distinctive()
         combined = [(9e5, 9e5), (9e5 + 10, 9e5)] + anchored
 
-        out = _anchored_mission_points(combined, {2}, self._store())
+        out = self._learned(combined, {2}, self._store())
 
         assert out[-len(anchored):] == anchored
 
@@ -3319,7 +3320,6 @@ class TestGridAtMissionEnd:
         m._mission_points = _path(5)
         m._stuck_mission_points = [(100.0, 0.0)]
         m._mission_start_ts = "2026-09-21T07:30:00+00:00"
-        monkeypatch.setattr(img, "_anchored_mission_points", lambda pts, *_a, **_k: pts)
         m._handle_mission_end("charge")
         args, kwargs = grid.update_from_mission.call_args
         assert args[1] == [(100.0, 0.0)] and kwargs["stuck_wh"] is not None
@@ -3355,7 +3355,6 @@ class TestGridAtMissionEnd:
         entry, scheduled = _entry(drive=False, grid_store=grid, room_seg_store=seg, outline_store=outline)
         m = _map(MapCapability.EPHEMERAL, entry, renderer=MagicMock(has_data=False, _breaks=[]))
         m._mission_points = _path(5)
-        monkeypatch.setattr(img, "_anchored_mission_points", lambda pts, *_a, **_k: pts)
         m._handle_mission_end("charge")
         outline.recompute_sync.assert_called_once()
         # Saved, not computed again: that would count the mission twice.
@@ -3587,18 +3586,6 @@ class TestMapStateAcrossRestarts:
         store.async_save.assert_awaited_once()
 
 
-class TestDockDrift:
-
-    @pytest.mark.parametrize("final,correction", [
-        ((0.0, 0.0), (0.0, 0.0)),
-        ((250.0, -299.0), (0.0, 0.0)),          # within 30 cm: no drift
-        ((450.0, 10.0), (-450.0, -10.0)),        # beyond: correct by the reverse
-        ((0.0, -800.0), (-0.0, 800.0)),
-    ])
-    def test_a_mission_ending_away_from_the_dock_is_drift(self, final, correction):
-        assert img._check_dock_drift(final) == correction
-
-
 class TestAfterARoomRecompute:
 
     def _run(self, monkeypatch, *, snapshot_due, start_ts="2026-09-21T07:30:00+00:00"):
@@ -3617,7 +3604,6 @@ class TestAfterARoomRecompute:
         m = _map(MapCapability.EPHEMERAL, entry, renderer=MagicMock(has_data=False, _breaks=[]))
         m._mission_points = _path(5)
         m._mission_start_ts = start_ts
-        monkeypatch.setattr(img, "_anchored_mission_points", lambda pts, *_a, **_k: pts)
         m._handle_mission_end("stuck")
         return grid, geo, freeze
 

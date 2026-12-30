@@ -64,8 +64,6 @@ from .const import (
 from .entity import IRobotEntity, mission_in_progress
 from .models import RoombaConfigEntry
 from .schedule_parser import (
-    occurrences_from_schedule2,
-    occurrences_from_schedule_v1,
     parse_schedule_occurrences,
 )
 from .sensor_helpers import (
@@ -166,7 +164,7 @@ class RoombaSensorDescription(SensorEntityDescription):
     )
 
 def _clean_mode_slug(entity: Any) -> str:
-    """Slug counterpart of sensor_helpers._clean_mode, for translation_key."""
+    """The cleaning passes the robot is set to, as a state slug."""
     no_auto = entity.vacuum_state.get("noAutoPasses")
     two_pass = entity.vacuum_state.get("twoPass")
     if no_auto is None or two_pass is None:
@@ -179,7 +177,7 @@ def _clean_mode_slug(entity: Any) -> str:
 
 
 def _carpet_boost_mode_slug(entity: Any) -> str:
-    """Slug counterpart of sensor_helpers._carpet_boost_mode, for translation_key."""
+    """The carpet boost setting, as a state slug."""
     vac_high = entity.vacuum_state.get("vacHigh")
     carpet_boost = entity.vacuum_state.get("carpetBoost")
     if vac_high is None or carpet_boost is None:
@@ -2375,27 +2373,3 @@ class RoombaSensor(IRobotEntity, RestoreSensor):
         )
         strictly_future = [start for start, _end in occurrences if start > now]
         return min(strictly_future) if strictly_future else None
-
-    def _next_from_schedule2(self, entries: list[Any]) -> StateType | dt_stdlib.datetime:
-        """Back-compat wrapper (v3.4.0 CAL extraction) — the actual
-        per-format parsing now lives in schedule_parser.py, shared
-        with calendar.py. Kept here, delegating, so existing call
-        sites (and their tests) that ask "what's the single next
-        occurrence from these raw cleanSchedule2 entries" keep working
-        unchanged."""
-        now = dt_util.now()
-        occurrences = occurrences_from_schedule2(
-            entries, now, now + dt_stdlib.timedelta(weeks=2)
-        )
-        future = [o for o in occurrences if o > now]
-        return min(future) if future else None
-
-    def _next_from_schedule_v1(self, schedule: dict[str, Any]) -> StateType | dt_stdlib.datetime:
-        """Back-compat wrapper — see _next_from_schedule2()'s docstring."""
-        now = dt_util.now()
-        occurrences = occurrences_from_schedule_v1(
-            schedule, now, now + dt_stdlib.timedelta(weeks=2)
-        )
-        future = [o for o in occurrences if o > now]
-        return min(future) if future else None
-

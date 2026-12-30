@@ -43,9 +43,6 @@ WAITING_DOCK: Final = "dock"
 WAITING_MAP: Final = "map"
 WAITING_ROBOT: Final = "robot"
 WAITING_SETTLE: Final = "settle"
-WAITING_FOR: Final = (
-    WAITING_MISSION, WAITING_DOCK, WAITING_MAP, WAITING_ROBOT, WAITING_SETTLE,
-)
 
 
 class ReadyForMission:
@@ -103,7 +100,7 @@ class ReadyForMission:
         self._not_ready = not_ready
 
     def waiting_for(self, now: float) -> str | None:
-        """None when ready, else what it waits for (WAITING_FOR)."""
+        """None when ready, else what it waits for (a WAITING_* value)."""
         if self._cycle != "none":
             return WAITING_MISSION
         if self._phase != "charge":

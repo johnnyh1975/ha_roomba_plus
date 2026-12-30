@@ -370,7 +370,6 @@ ROOMBA_DISCOVERY_LOCK = "roomba_plus_discovery_lock"
 ALL_ATTEMPTS = 2
 HOST_ATTEMPTS = 6
 ROOMBA_WAKE_TIME = 6
-MAX_NUM_DEVICES_TO_DISCOVER = 25
 
 AUTH_HELP_URL_KEY = "auth_help_url"
 AUTH_HELP_URL_VALUE = (
@@ -3660,17 +3659,8 @@ class RoombaPlusOptionsFlow(OptionsFlow):
 def _async_get_roomba_discovery() -> RoombaDiscovery:
     """Create a RoombaDiscovery instance.
 
-    NO LONGER CAPPED, because there is nothing to cap. roombapy 1.x
-    exposed `amount_of_broadcasted_messages`, the number of UDP
-    broadcasts it sent before giving up, and this set it to
-    MAX_NUM_DEVICES_TO_DISCOVER -- which conflated "how many probes" with
-    "how many robots", and had been that way long enough that nobody
-    noticed the two are unrelated.
-
-    2.x replaces it with a plain `timeout` on `get_all()`, which is the
-    honest control: discovery listens for that long and returns whatever
-    answered. A household with more robots than the old cap now finds
-    all of them.
+    `get_all()` takes a `timeout`: discovery listens for that long and
+    returns every robot that answered, without a limit on their number.
     """
     return RoombaDiscovery()
 

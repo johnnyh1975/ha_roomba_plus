@@ -1,11 +1,8 @@
 """Schedule parsing for the Roomba+ integration.
 
-v3.4.0 CAL — extracted from sensor_core.py's _calc_next_clean()/
-_next_from_schedule2()/_next_from_schedule_v1(), which computed only
-the single next occurrence for the existing sensor.*_next_clean
-sensor. Generalised here to return ALL recurring occurrences within an
-arbitrary [start, end) range, which is what a calendar.py
-RoombaScheduleCalendar entity needs (HA's async_get_events() interface)
+Returns ALL recurring occurrences within an arbitrary [start, end)
+range, which is what the calendar.py RoombaScheduleCalendar entity needs
+(HA's async_get_events() interface)
 — the sensor keeps working via a thin wrapper around this module (see
 sensor_core.py::_calc_next_clean()).
 
@@ -79,68 +76,6 @@ def _weekly_occurrences(
     while current < end:
         occurrences.append(current)
         current += datetime.timedelta(days=7)
-    return occurrences
-
-
-def _biweekly_occurrences(
-    roomba_day: Any,
-    hour: Any,
-    minute: Any,
-    anchor_date: datetime.date,
-    start: datetime.datetime,
-    end: datetime.datetime,
-) -> list[datetime.datetime]:
-    """All bi-weekly occurrences of one (day, hour, minute) recurring
-    slot within [start, end), anchored to anchor_date.
-
-    UNCONFIRMED HYPOTHESIS, not settled data (see
-    parse_prime_schedule_occurrences()'s own caller-side docstring for
-    the full reasoning): anchor_date is meant to come from
-    ScheduleOptions.after, a full calendar date. That field's own
-    class docstring describes it as a schedule's "start date" -- which
-    COULD mean "the first actual occurrence" (making it usable as a
-    cadence anchor the way this function assumes), or could just be a
-    validity lower-bound unrelated to which specific week the pattern
-    started on. Never confirmed against a real captured BI_WEEKLY
-    schedule. If a real one is ever captured and this turns out wrong,
-    this function (not the callers) is where to fix the assumption.
-
-    Same day-numbering caveat as _weekly_occurrences() (Roomba/Prime
-    day numbering assumed 0=Sunday, not separately confirmed for
-    Prime's own ScheduleTime -- see this function's own caller)."""
-    try:
-        roomba_day = int(roomba_day)
-        hour = int(hour)
-        minute = int(minute)
-    except (TypeError, ValueError):
-        return []
-
-    py_wd = (roomba_day - 1) % 7
-    # tzinfo matched to `start`'s own -- anchor_date itself carries no
-    # timezone, and comparing a naive datetime against aware start/end
-    # below would raise TypeError otherwise.
-    anchor_dt = datetime.datetime.combine(anchor_date, datetime.time(), tzinfo=start.tzinfo)
-    days_ahead = (py_wd - anchor_dt.weekday()) % 7
-    try:
-        # "Week 0": the first real occurrence of this weekday on or
-        # after anchor_date -- every subsequent occurrence is exactly
-        # 14 days after this one, not just any matching weekday.
-        week_zero = anchor_dt.replace(hour=hour, minute=minute) + datetime.timedelta(days=days_ahead)
-    except ValueError:
-        return []
-
-    occurrences: list[datetime.datetime] = []
-    current = week_zero
-    # Fast-forward to the first occurrence >= start without a per-step
-    # loop from anchor_date (which could be years in the past).
-    if current < start:
-        periods_behind = (start - current).days // 14
-        current += datetime.timedelta(days=14 * periods_behind)
-        while current < start:
-            current += datetime.timedelta(days=14)
-    while current < end:
-        occurrences.append(current)
-        current += datetime.timedelta(days=14)
     return occurrences
 
 
@@ -343,9 +278,9 @@ def parse_prime_schedule_occurrences(
 
     ONLY ScheduleFrequency.WEEKLY is computed, deliberately, for now.
     BI_WEEKLY/MONTHLY/ONCE are skipped -- not because a reasonable
-    hypothesis doesn't exist (see _biweekly_occurrences()'s own
-    docstring: options.after, a full calendar date, is a plausible
-    cadence anchor for BI_WEEKLY specifically), but because there is no
+    hypothesis doesn't exist (options.after, a full calendar date, is a
+    plausible cadence anchor for BI_WEEKLY specifically: every 14 days
+    from the first matching weekday on or after it), but because there is no
     way to VERIFY any such hypothesis without a real device test that
     waits days/weeks to observe whether the robot actually fires when
     expected -- a materially different risk profile than every other
@@ -356,10 +291,8 @@ def parse_prime_schedule_occurrences(
     ScheduleFrequency only has Invalid/Once/Weekly; the richer REST
     enum and ScheduleOptions itself have zero consumers anywhere else),
     suggesting these may be legacy-only and rarely if ever encountered
-    on a real, actively-used account -- the decision for now is to
-    skip both rather than ship an unverified guess. _biweekly_occurrences()
-    itself is kept, tested, and ready to wire back in if a future
-    session decides the long-duration verification is worth doing.
+    on a real, actively-used account -- both are skipped rather
+    than shipping an unverified guess.
 
     MONTHLY has the added, independent problem that even a confirmed
     anchor wouldn't resolve: options.start.day is a WEEKDAY list

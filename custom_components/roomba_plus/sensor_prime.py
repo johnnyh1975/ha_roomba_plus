@@ -1923,10 +1923,8 @@ _PART_COUNT_UNITS: dict[str, str | None] = {
     # `pad_washes_used` side by side -- only the snake_case form was
     # here, so a robot reporting the camelCase one showed a bare number.
     #
-    # Exactly the shape of the `reusablewet`/`reusableWet` bug in
-    # ZONE_TYPE_ICONS' neighbour table, found the same way: by reading
-    # the vendor's own list rather than the one capture we happened to
-    # have.
+    # Two spellings of one value, like `reusablewet`/`reusableWet` in
+    # const.MOP_PAD_SLUGS.
     "padWashesUsed": "pad washes",
 }
 
