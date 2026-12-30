@@ -2097,8 +2097,8 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X252', 'a robot that drove home after its stuck is abandoned (@msva17, #286)',
         'callbacks.py',
-        '                True if ms.finished_by_robot\n',
-        '                True if False\n',
+        '                else True if ms.finished_by_robot\n',
+        '                else True if False\n',
         ('tests/test_recorded_missions.py',),
     ),
     Mutation(
