@@ -59,7 +59,7 @@ class _FakeEntity:
 
 def _make_entry(mission_store=None, maintenance_store=None):
     entry = entry_mock()
-    data = MagicMock()
+    data = runtime_data()
     data.mission_store = mission_store or MissionStore()
     data.maintenance_store = maintenance_store or MaintenanceStore()
     # Only the two fields that are actually read remain here. Four

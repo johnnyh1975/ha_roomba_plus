@@ -8,6 +8,7 @@ test files; see git history for provenance.
 from __future__ import annotations
 
 
+from tests.runtime_data import runtime_data as make_runtime_data
 from tests.config_entries import make_entry
 import datetime
 import collections
@@ -85,7 +86,7 @@ def _make_entity(cell_count: int = 5, stuck_count: int = 2):
     roomba = classic_client()
     roomba.master_state = {"state": {"reported": {}}}
     config_entry = entry_mock()
-    config_entry.runtime_data = MagicMock()
+    config_entry.runtime_data = runtime_data()
     config_entry.entry_id = "test_entry"
 
     entity = RoombaCoverageImage.__new__(RoombaCoverageImage)
@@ -124,7 +125,7 @@ def _make_runtime_data(
     map_capability=None,
     geometry_store=None,
 ):
-    data = MagicMock()
+    data = runtime_data()
     data.umf_aligner    = aligner
     data.has_cloud      = has_cloud
     data.mission_store  = mission_store
@@ -173,7 +174,7 @@ def _make_callback_env():
     mission_store.async_save = AsyncMock()
     mission_store.consecutive_skips = 0
 
-    runtime_data = MagicMock()
+    runtime_data = make_runtime_data()
     runtime_data.mission_store = mission_store
     runtime_data.maintenance_store = None
     runtime_data.demand_triggered_ts = None
@@ -742,7 +743,7 @@ class TestTerminalMissionImageRefresh:
 
         entry = entry_mock()
         entry.entry_id = "test_entry"
-        entry.runtime_data = MagicMock()
+        entry.runtime_data = runtime_data()
         entry.runtime_data.grid_store = GridStore()
         entry.runtime_data.umf_aligner = None
         hass = hass_mock()
@@ -858,7 +859,7 @@ class TestTerminalMissionImageRefresh:
 
         entry = entry_mock()
         entry.entry_id = "test_entry"
-        entry.runtime_data = MagicMock()
+        entry.runtime_data = runtime_data()
         gs = GridStore()
         entry.runtime_data.grid_store = gs
         entry.runtime_data.umf_aligner = None
@@ -5131,7 +5132,7 @@ class TestAMissionThatStartedOffTheDockIsNotLearnedFrom:
 
         entry = entry_mock()
         entry.entry_id = "test_entry"
-        entry.runtime_data = MagicMock()
+        entry.runtime_data = runtime_data()
         entry.runtime_data.grid_store = MagicMock()
         entry.runtime_data.umf_aligner = None
         entry.runtime_data.missions_kept_out_of_grid = 0
@@ -5185,8 +5186,9 @@ class TestAMissionThatStartedOffTheDockIsNotLearnedFrom:
         empty (a tester's backup)."""
         entry = entry_mock()
         entry.entry_id = "test_entry"
-        entry.runtime_data = MagicMock()
+        entry.runtime_data = runtime_data()
         entry.runtime_data.grid_store = MagicMock()
+        entry.runtime_data.trajectory_store = MagicMock()
         entry.runtime_data.room_seg_store = None
         entry.runtime_data.outline_store = None
         entry.runtime_data.geometry_store = None
@@ -5689,14 +5691,13 @@ class TestARobotCarriedBackIsNotDrift:
 
         entry = entry_mock()
         entry.entry_id = "test_entry"
-        entry.runtime_data = MagicMock()
+        entry.runtime_data = runtime_data()
         entry.runtime_data.grid_store = GridStore()
         entry.runtime_data.trajectory_store = MissionTrajectoryStore()
-        entry.runtime_data.room_seg_store = MagicMock()
-        entry.runtime_data.room_seg_store.unconfirmed_rooms = []
-        entry.runtime_data.room_seg_store.driven_doors = []
-        entry.runtime_data.room_seg_store.maybe_recompute.return_value = False
-        _wire_async_recompute(entry.runtime_data.room_seg_store)
+        seg = MagicMock(unconfirmed_rooms=[], driven_doors=[])
+        seg.maybe_recompute.return_value = False
+        _wire_async_recompute(seg)
+        entry.runtime_data.room_seg_store = seg
         entry.runtime_data.outline_store = None
         entry.runtime_data.geometry_store = None
         entry.runtime_data.freeze_snapshot_store = None

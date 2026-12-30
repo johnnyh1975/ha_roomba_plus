@@ -6,8 +6,8 @@ from tests.runtime_data import let_robot_report, prime_data, runtime_data, set_c
 
 def _make_entry(mission_store=None, cloud_coordinator=None, umf_aligner=None):
     entry = make_entry()
-    rd = MagicMock()
-    rd.has_cloud = cloud_coordinator is not None
+    rd = runtime_data()
+    set_cloud(rd, cloud_coordinator is not None)
     rd.cloud_coordinator = cloud_coordinator
     rd.umf_aligner = umf_aligner
     rd.mission_store = mission_store
@@ -449,7 +449,7 @@ def _make_room_areas_sensor(umf_aligner=None, regions=None):
     roomba = classic_client()
     roomba.master_state = {"state": {"reported": {}}}
     entry = make_entry()
-    rd = MagicMock()
+    rd = runtime_data()
     cc = MagicMock()
     cc.regions = regions or []
     rd.umf_aligner = umf_aligner
@@ -595,7 +595,7 @@ def _make_room_accessibility_sensor(
     roomba = classic_client()
     roomba.master_state = {"state": {"reported": {}}}
     entry = make_entry()
-    rd = MagicMock()
+    rd = runtime_data()
     cc = MagicMock()
     cc.regions = regions or []
     rd.umf_aligner = umf_aligner
@@ -1055,9 +1055,10 @@ class TestSuggestedIntervalsResolveAcrossMaps:
         sensor._config_entry = entry
         sensor.vacuum = classic_client()
 
-        data = MagicMock()
+        data = runtime_data()
         rps = MagicMock()
         rps.room_dirt.suggested_days.return_value = suggested
+        data.cloud_coordinator = MagicMock()
         data.cloud_coordinator.active_pmap_id = "MAP-A"
         data.robot_profile_store = rps
         ms = MagicMock()

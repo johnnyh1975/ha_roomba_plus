@@ -16,6 +16,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from typing import Any
+from tests.runtime_data import let_robot_report, runtime_data
 
 from custom_components.roomba_plus import (
     _async_setup_entry_prime,
@@ -848,10 +849,8 @@ class TestClassicShapedReadsOnPrime:
     @staticmethod
     def _prime_entry(**shadows):
         from types import SimpleNamespace
-        from unittest.mock import MagicMock
 
-        data = MagicMock()
-        data.roomba_reported_state.return_value = {}
+        data = runtime_data()
         data.prime_status_coordinator = SimpleNamespace(data=shadows)
         return data
 
@@ -870,16 +869,15 @@ class TestClassicShapedReadsOnPrime:
         assert prime_mission_cycle(data) == "clean"
 
     def test_classic_still_wins_and_the_fallback_is_untouched(self):
-        from unittest.mock import MagicMock
 
         from custom_components.roomba_plus.prime_coordinator import (
             prime_mission_cycle,
         )
 
-        data = MagicMock()
-        data.roomba_reported_state.return_value = {
+        data = runtime_data()
+        let_robot_report(data, {
             "cleanMissionStatus": {"cycle": "quick"}
-        }
+        })
         data.prime_status_coordinator = None
 
         assert prime_mission_cycle(data) == "quick"

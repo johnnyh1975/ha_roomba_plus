@@ -285,7 +285,7 @@ class TestARoomAndAZoneWithTheSameId:
 
         backend = ClassicRoomCleaning.__new__(ClassicRoomCleaning)
         backend._config_entry = SimpleNamespace(options=options or {})
-        backend._data = MagicMock()
+        backend._data = runtime_data()
         backend._data.blid = "BLID1"
         backend._data.cloud_coordinator = coordinator
         backend._data.roomba_reported_state = MagicMock(return_value={})
@@ -596,7 +596,7 @@ class TestKnowingWhichFloorTheRobotIsOn:
         )
 
         backend = PrimeRoomCleaning.__new__(PrimeRoomCleaning)
-        backend._data = MagicMock()
+        backend._data = runtime_data()
         backend._data.blid = "BLID1"
         backend._data.last_known_map_id = None
         coordinator = MagicMock()
@@ -682,7 +682,7 @@ class TestARoomOnAnotherMapKeepsItsMap:
 
         backend = ClassicRoomCleaning.__new__(ClassicRoomCleaning)
         backend._config_entry = SimpleNamespace(options={})
-        backend._data = MagicMock()
+        backend._data = runtime_data()
         backend._data.blid = "BLID1"
         backend._data.cloud_coordinator = coordinator
         backend._data.roomba_reported_state = MagicMock(return_value={})

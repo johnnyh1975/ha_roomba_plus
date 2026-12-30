@@ -54,7 +54,7 @@ def _make_entry(mission_store=None, maintenance_store=None):
     # repairs.py can leak between tests if entry_id is left to MagicMock's
     # default object-identity representation).
     entry.entry_id = f"test_entry_{uuid.uuid4().hex}"
-    data = MagicMock()
+    data = runtime_data()
     data.mission_store = mission_store or MissionStore()
     data.maintenance_store = maintenance_store or MaintenanceStore()
     # Only the two fields that are actually read remain here. Four
@@ -117,7 +117,7 @@ def _make_runtime_data(
     map_capability=None,
     geometry_store=None,
 ):
-    data = MagicMock()
+    data = runtime_data()
     data.umf_aligner    = aligner
     data.has_cloud      = has_cloud
     data.mission_store  = mission_store

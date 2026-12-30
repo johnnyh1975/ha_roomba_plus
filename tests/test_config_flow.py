@@ -9,7 +9,7 @@ from __future__ import annotations
 
 
 from tests.config_entries import make_entry
-from tests.runtime_data import set_cloud
+from tests.runtime_data import runtime_data, set_cloud
 import asyncio
 import logging
 from pathlib import Path
@@ -2588,14 +2588,14 @@ class TestZoneIndexOptions:
     def _data(self, *, cloud_regions=None):
         from custom_components.roomba_plus.models import MapCapability
 
-        data = MagicMock()
+        data = runtime_data()
         data.map_capability = MapCapability.SMART
         data.room_seg_store = None
         if cloud_regions is None:
-            data.has_cloud = False
+            set_cloud(data, False)
             data.cloud_coordinator = None
         else:
-            data.has_cloud = True
+            set_cloud(data, True)
             data.cloud_coordinator.regions = cloud_regions
         return data
 

@@ -11,6 +11,7 @@ daredevil+2.6.0) — see tests/fixtures/irobot_parts_i3plus.json.
 """
 from __future__ import annotations
 
+from tests.runtime_data import runtime_data
 from tests.config_entries import make_entry
 import json
 from pathlib import Path
@@ -224,10 +225,11 @@ class TestSetRobotPartCounter:
 
 class TestPushResetToCloud:
     def _data(self, store: MaintenanceStore | None, *, cloud: bool = True):
-        data = MagicMock()
+        data = runtime_data()
         data.blid = "BLID1"
         data.maintenance_store = store
         if cloud:
+            data.cloud_coordinator = MagicMock()
             data.cloud_coordinator.api.set_robot_part_counter = AsyncMock(
                 return_value={"num_parts": 1}
             )
@@ -324,7 +326,8 @@ class TestAResetTheAppWillNotShow:
 
         store = MaintenanceStore()
         store.hydrate_from_cloud_parts(parts, 300)
-        data = MagicMock(blid="BLID1", maintenance_store=store)
+        data = runtime_data(blid="BLID1", maintenance_store=store)
+        data.cloud_coordinator = MagicMock()
         data.cloud_coordinator.api.set_robot_part_counter = AsyncMock(
             return_value=result, side_effect=error)
         data.cloud_coordinator.async_request_refresh = AsyncMock()

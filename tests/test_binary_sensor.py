@@ -10,7 +10,7 @@ from __future__ import annotations
 
 
 from tests.config_entries import make_entry
-from tests.runtime_data import prime_data
+from tests.runtime_data import prime_data, runtime_data
 import pytest
 
 from tests.clients import classic_client
@@ -1614,8 +1614,9 @@ class TestTankSensorGatedOnTheField:
     def _entities_for(self, raw_state):
         from unittest.mock import MagicMock
 
-        data = MagicMock()
+        data = runtime_data()
         data.blid = "BLID"
+        data.prime_status_coordinator = MagicMock()
         data.prime_status_coordinator.data = {"ro-currentstate": raw_state}
         return data
 

@@ -933,11 +933,11 @@ def clients_have_real_names(modules: Modules) -> list[str]:
 
 
 def entries_have_real_names(modules: Modules) -> list[str]:
-    """A plain mock in place of a config entry hands out runtime data with
+    """A plain mock in place of a config entry or its runtime data has
     every field filled, whatever the robot is: checks that exist for a
     missing coordinator or store never ran."""
-    names = re.compile(r"_?(?:config_)?entry")
-    return [f"{at}: use make_entry() of tests/config_entries.py"
+    names = re.compile(r"_?(?:config_)?entry|runtime_data")
+    return [f"{at}: use make_entry() of tests/config_entries.py or runtime_data() of tests/runtime_data.py"
             for at in _plain_mocks({n: t for n, t in modules.items() if n != "config_entries.py"}, names)]
 
 

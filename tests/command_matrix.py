@@ -12,6 +12,7 @@ leaves the comparing to the test.
 
 from __future__ import annotations
 
+from tests.runtime_data import runtime_data as make_runtime_data, set_cloud
 import json
 from collections.abc import Awaitable, Callable
 from types import SimpleNamespace
@@ -113,12 +114,12 @@ def classic_entry(
         active_user_pmapv_id=VERSION_A if VERSIONS[versions] == "cloud" else None,
         async_refresh=AsyncMock(),
     )
-    data = MagicMock()
+    data = make_runtime_data()
     data.blid = BLID
     data.roomba = roomba
     data.prime_robot = None
     data.cloud_coordinator = cloud
-    data.has_cloud = True
+    set_cloud(data, True)
     data.hass_ref = hass
     data.connection_type = ConnectionType.LOCAL_PUSH
     data.roomba_reported_state = MagicMock(return_value=state)
@@ -269,7 +270,7 @@ def prime_entry(hass: Any) -> tuple[Any, Any]:
     robot.blid = BLID
     robot.send_routine_command_via_cmd_topic = AsyncMock(return_value=True)
     robot.send_simple_command = AsyncMock(return_value=True)
-    data = MagicMock()
+    data = make_runtime_data()
     data.blid = BLID
     data.roomba = None
     data.prime_robot = robot

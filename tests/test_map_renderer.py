@@ -9,6 +9,7 @@ from __future__ import annotations
 
 
 
+from tests.runtime_data import runtime_data
 import struct
 import sys
 import pytest
@@ -107,7 +108,7 @@ def _make_runtime_data(
     map_capability=None,
     geometry_store=None,
 ):
-    data = MagicMock()
+    data = runtime_data()
     data.umf_aligner    = aligner
     data.has_cloud      = has_cloud
     data.mission_store  = mission_store

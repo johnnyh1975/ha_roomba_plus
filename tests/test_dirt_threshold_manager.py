@@ -10,7 +10,7 @@ from __future__ import annotations
 
 
 from tests.config_entries import make_entry
-from tests.runtime_data import prime_data, runtime_data
+from tests.runtime_data import let_robot_report, prime_data, runtime_data
 from datetime import UTC
 from datetime import datetime
 from datetime import timedelta
@@ -52,10 +52,10 @@ def _make_manager(options: dict | None = None) -> DirtThresholdManager:
     entry = make_entry()
     entry.options = options if options is not None else {CONF_DEMAND_CLEANING_ENABLED: True}
     entry.entry_id = "test_entry"
-    entry.runtime_data = MagicMock()
-    entry.runtime_data.roomba_reported_state.return_value = {
+    entry.runtime_data = runtime_data()
+    let_robot_report(entry.runtime_data, {
         "cleanMissionStatus": {"cycle": "none"}
-    }
+    })
     entry.runtime_data.blocking_manager = None
     entry.runtime_data.presence_manager = None
     mgr = DirtThresholdManager(hass, entry)

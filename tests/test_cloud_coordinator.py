@@ -8,6 +8,7 @@ test files; see git history for provenance.
 from __future__ import annotations
 
 
+from tests.runtime_data import let_robot_report, runtime_data, set_cloud
 from tests.config_entries import make_entry
 import sys
 import os
@@ -124,12 +125,12 @@ def _make_manager(options: dict | None = None) -> DirtThresholdManager:
     entry = entry_mock()
     entry.options = options if options is not None else {CONF_DEMAND_CLEANING_ENABLED: True}
     entry.entry_id = "test_entry"
-    entry.runtime_data = MagicMock()
+    entry.runtime_data = runtime_data()
     # The client is awaited since roombapy 2.x.
     entry.runtime_data.roomba = classic_client()
-    entry.runtime_data.roomba_reported_state.return_value = {
+    let_robot_report(entry.runtime_data, {
         "cleanMissionStatus": {"cycle": "none"}
-    }
+    })
     entry.runtime_data.blocking_manager = None
     entry.runtime_data.presence_manager = None
     mgr = DirtThresholdManager(hass, entry)
@@ -627,9 +628,9 @@ class TestAsyncEvaluate:
         mgr = _make_manager(options={CONF_DEMAND_CLEANING_ENABLED: False})
         coord = MagicMock()
         coord.missions = coord.cloud_missions = cloud_missions(_records([(10, 100)] * 6))
-        mgr._entry.runtime_data.roomba_reported_state.return_value = {
+        let_robot_report(mgr._entry.runtime_data, {
             "cleanMissionStatus": {"cycle": "none"}
-        }
+        })
         # Should return without calling roomba.send_command
         await mgr.async_evaluate(coord, "test_entry")
         mgr._entry.runtime_data.roomba.send_command.assert_not_called()
@@ -640,9 +641,9 @@ class TestAsyncEvaluate:
         coord = MagicMock()
         coord.missions = coord.cloud_missions = cloud_missions(_records([(10, 100)] * 6))
         # Robot is actively cleaning
-        mgr._entry.runtime_data.roomba_reported_state.return_value = {
+        let_robot_report(mgr._entry.runtime_data, {
             "cleanMissionStatus": {"cycle": "clean"}
-        }
+        })
         await mgr.async_evaluate(coord, "test_entry")
         mgr._entry.runtime_data.roomba.send_command.assert_not_called()
 
@@ -664,9 +665,9 @@ class TestAsyncEvaluate:
         # 5 baseline records + 1 hot record (2× density)
         baseline = _records([(5, 100)] * MIN_RECORDS)
         coord.missions = coord.cloud_missions = cloud_missions([_make_record(10, 100)] + baseline)
-        mgr._entry.runtime_data.roomba_reported_state.return_value = {
+        let_robot_report(mgr._entry.runtime_data, {
             "cleanMissionStatus": {"cycle": "none"}
-        }
+        })
 
         with patch.object(mgr, 'async_save', new_callable=AsyncMock):
             await mgr.async_evaluate(coord, "test_entry")
@@ -682,9 +683,9 @@ class TestAsyncEvaluate:
         coord = MagicMock()
         baseline = _records([(5, 100)] * MIN_RECORDS)
         coord.missions = coord.cloud_missions = cloud_missions([_make_record(10, 100)] + baseline)
-        mgr._entry.runtime_data.roomba_reported_state.return_value = {
+        let_robot_report(mgr._entry.runtime_data, {
             "cleanMissionStatus": {"cycle": "none"}
-        }
+        })
 
         assert mgr._last_trigger_time is None
         with patch.object(mgr, 'async_save', new_callable=AsyncMock):
@@ -951,7 +952,7 @@ class TestCleanRoomPmapSelection:
 
         # Config entry
         from custom_components.roomba_plus.models import MapCapability
-        data = MagicMock()
+        data = runtime_data()
         data.map_capability = MapCapability.SMART
         data.has_cloud = True
         # Cloud coordinator returns WRONG map (pmap_b) — second map first in API
@@ -1005,20 +1006,20 @@ class TestCleanRoomPmapSelection:
         from custom_components.roomba_plus.models import MapCapability
         from custom_components.roomba_plus.const import CONF_SMART_ZONE_DATA
 
-        data = MagicMock()
+        data = runtime_data()
         data.map_capability = MapCapability.SMART
-        data.has_cloud = True
+        set_cloud(data, True)
         data.cloud_coordinator.active_pmap_id = pmap_stale   # wrong map from cloud
         data.cloud_coordinator.regions = []
         data.cloud_coordinator.zones = []
         # Local MQTT reports correct (active) map only
-        data.roomba_reported_state.return_value = {
+        let_robot_report(data, {
             "pmaps": [{pmap_active: "pmapv_active"}],
             "cleanMissionStatus": {"notReady": 0},
             "lastCommand": {},
             "noAutoPasses": False,
             "twoPass": False,
-        }
+        })
 
         config_entry = entry_mock()
         config_entry.runtime_data = data
@@ -1075,20 +1076,20 @@ class TestCleanRoomPmapSelection:
             ATTR_ORDERED: False,
         }
 
-        data = MagicMock()
+        data = runtime_data()
         data.map_capability = MapCapability.SMART
-        data.has_cloud = True
+        set_cloud(data, True)
         data.cloud_coordinator.active_pmap_id = pmap_cloud
         data.cloud_coordinator.regions = []
         data.cloud_coordinator.zones = []
         # Local MQTT has no pmaps field
-        data.roomba_reported_state.return_value = {
+        let_robot_report(data, {
             "pmaps": [],   # empty — no local pmap available
             "cleanMissionStatus": {"notReady": 0},
             "lastCommand": {},
             "noAutoPasses": False,
             "twoPass": False,
-        }
+        })
 
         config_entry = entry_mock()
         config_entry.runtime_data = data
@@ -1224,10 +1225,10 @@ class TestCleanRoomCloudPmapvFirst:
             ATTR_ORDERED: True,
         }
 
-        data = MagicMock()
+        data = runtime_data()
         data.roomba = classic_client()   # awaited since roombapy 2.x
         data.map_capability = MapCapability.SMART
-        data.has_cloud = True
+        set_cloud(data, True)
         data.cloud_coordinator.active_pmap_id = pmap_id
         data.cloud_coordinator.active_user_pmapv_id = cloud_pmapv  # ← cloud value
         # What the version is read from since 4.2.13: the map's own cloud
@@ -1237,14 +1238,14 @@ class TestCleanRoomCloudPmapvFirst:
         }}}]}
         data.cloud_coordinator.regions = []
         data.cloud_coordinator.zones = []
-        data.roomba_reported_state.return_value = {
+        let_robot_report(data, {
             "pmaps": [{pmap_id: live_pmapv}],       # ← wrong live value
             # A dock replaced lastCommand -- the case #183 described.
             "lastCommand": {"command": "dock"},
             "cleanMissionStatus": {"notReady": 0},
             "noAutoPasses": False,
             "twoPass": False,
-        }
+        })
 
         config_entry = entry_mock()
         config_entry.runtime_data = data

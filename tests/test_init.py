@@ -1970,7 +1970,7 @@ def _entry(**options: Any) -> MagicMock:
     entry.title = "Test Robot"
     entry.options = dict(options)
     entry.data = {"blid": "BLID_TEST"}
-    entry.runtime_data = MagicMock()
+    entry.runtime_data = runtime_data()
     return entry
 
 
@@ -3557,3 +3557,13 @@ async def test_the_log_of_a_prime_setup_does_not_name_the_account(
     logged = [r.getMessage() for r in caplog.records if "roomba_plus" in r.name]
     assert any("connected to the cloud" in line for line in logged)
     assert not [line for line in logged if entry.data[CONF_IROBOT_USERNAME] in line]
+
+
+async def test_maintenance_entries_that_fail_do_not_stop_the_setup(hass, monkeypatch):
+    entry = make_entry()
+    entry.runtime_data.maintenance_store = MagicMock()
+    broken = MagicMock(side_effect=ValueError)
+    monkeypatch.setattr(init_mod.MaintenanceTracker, "prime_items_now", broken)
+    init_mod._attach_maintenance(hass, entry)
+    broken.assert_called_once()
+    assert isinstance(entry.runtime_data.maintenance, init_mod.MaintenanceTracker)
