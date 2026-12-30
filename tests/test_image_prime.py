@@ -2,10 +2,7 @@
 and the floor plan of each Prime map."""
 
 
-
-
 from __future__ import annotations
-
 
 
 import pytest
@@ -549,154 +546,6 @@ def test_prime_rooms_map_uses_stable_ids_for_generated_room_config():
     assert rooms["10"]["room_id"] == "10"
 
 
-class TestRoomLabelsAreNotGatedOnTheMapSplit:
-    """Splitting the two Prime maps gave the rooms map plain outlines,
-    on the reasoning that xiaomi-vacuum-map-card draws its own overlay.
-    Defensible for the FILLS.
-
-    Carrying it to the labels disabled an explicit user option on
-    exactly the entity the code's own comment says the option exists
-    for: "a plain picture-entity shows an image and nothing else, so for
-    them the names have to be in the picture or they do not exist".
-
-    @chairstacker: "no room shading colors and no names at all (even
-    room names are gone)". The shading is deliberate; the names were
-    not.
-    """
-
-    def test_the_label_branch_does_not_consult_show_room_fills(self):
-        import inspect
-
-        from custom_components.roomba_plus import image_prime as image
-
-        source = inspect.getsource(image)
-        idx = source.find("CONF_MAP_ROOM_LABELS, DEFAULT_MAP_ROOM_LABELS")
-        assert idx > 0
-        guard = source[max(0, idx - 200):idx]
-
-        assert "show_room_fills and" not in guard, (
-            "room labels are gated on the map split again -- the option "
-            "belongs to the user, not to which of the two maps this is"
-        )
-
-    def test_fills_are_still_split(self):
-        """The other half stays: the card draws its own room overlay,
-        and both at once doubles them up."""
-        import inspect
-
-        from custom_components.roomba_plus import image_prime as image
-
-        source = inspect.getsource(image)
-
-        assert 'show_room_fills = self._include_live' in source
-        assert "if show_room_fills:" in source
-
-
-class TestZonesAreDrawnAndNamed:
-    """`_zone_polygons` was initialised to an empty dict and never
-    filled, while three separate passes read it -- the bounding box, the
-    outline pass, and the label pass. All three had been working on
-    nothing since they were written.
-
-    So zones were not drawn at all, which is the stronger version of
-    "zone names are not visible on the map" (@chairstacker). The data
-    was there the whole time: the floor-plan build parses `cleanZones`
-    into `zone_polygons` and nothing collected it.
-
-    SAME SHAPE AS TWO OTHER FAULTS THIS WEEK: a value declared, read,
-    and never assigned. It is worth checking that a write exists before
-    trusting a read.
-    """
-
-    def test_the_zone_polygons_are_collected(self) -> None:
-        import ast
-        import inspect
-
-        from custom_components.roomba_plus import image_prime as image
-
-        tree = ast.parse(inspect.getsource(image))
-        assigned = [
-            node for node in ast.walk(tree)
-            if isinstance(node, ast.Assign)
-            for target in node.targets
-            if isinstance(target, ast.Attribute)
-            and target.attr == "_zone_polygons"
-        ]
-
-        assert assigned, (
-            "_zone_polygons is read but never assigned -- every pass "
-            "that uses it works on an empty dict"
-        )
-
-    def test_it_comes_from_the_floor_plan(self) -> None:
-        import inspect
-
-        from custom_components.roomba_plus import image_prime as image
-
-        assert 'floor_plan.zone_polygons' in (
-            inspect.getsource(image)
-        )
-
-    def test_zones_get_labels_as_well_as_outlines(self) -> None:
-        import inspect
-
-        from custom_components.roomba_plus import image_prime as image
-
-        source = inspect.getsource(image)
-
-        # The label pass walks both collections, not just rooms.
-        assert "_labelled = [" in source
-        assert "self._polygons, (230, 230, 230)" in source
-
-
-class TestUnnamedZonesShowTheirNumber:
-    """The repair notice asks you to name zones by number, and the map
-    skipped them for having no name — so the only place that could show
-    you where zone 23 is was the one place refusing to draw it.
-
-    A tester, twice: "Nothing shows me where these new zones might be
-    relative to existing landmarks that I would recognize on a map."
-
-    Drawing the bare id closes the loop: the notice names a number, the
-    map shows that number in a room you recognise.
-    """
-
-    @staticmethod
-    def _label(region_id, names):
-        """The derivation the renderer now uses."""
-        name = names.get(region_id)
-        if not name:
-            name = str(region_id).rsplit("/", 1)[-1]
-            if name.startswith("zid_"):
-                name = name[4:]
-        return name
-
-    def test_an_unnamed_zone_shows_its_number(self) -> None:
-        assert self._label("MAP-A/zid_23", {}) == "23"
-
-    def test_the_type_marker_is_not_shown(self) -> None:
-        """`zid_23` is an internal id shape; the notice says 23."""
-        assert "zid" not in self._label("MAP-A/zid_23", {})
-
-    def test_a_named_zone_keeps_its_name(self) -> None:
-        assert self._label(
-            "MAP-A/zid_23", {"MAP-A/zid_23": "Foyer Zone"}
-        ) == "Foyer Zone"
-
-    def test_a_bare_id_works_too(self) -> None:
-        assert self._label("23", {}) == "23"
-
-    def test_the_renderer_no_longer_skips_unnamed(self) -> None:
-        import inspect
-
-        from custom_components.roomba_plus import image_prime as image
-
-        source = inspect.getsource(image)
-
-        assert "if not name or not ring:" not in source
-        assert "if not ring:" in source
-
-
 def _prime_map(hass, monkeypatch, streams, *, status=200, decode=b"PNG"):
     entry = MagicMock()
     entry.entry_id = "e1"
@@ -771,7 +620,9 @@ class TestPrimeLiveMap:
         m, entry = _prime_map(hass, monkeypatch, [[msg], asyncio.CancelledError()])
         with pytest.raises(asyncio.CancelledError):
             await m._async_watch_live_map()
-        assert entry.runtime_data.prime_positions[0][:2] == (1000.0, 2000.0)
+        x, y, heading = entry.runtime_data.prime_positions[0]
+        assert (x, y) == (1000.0, 2000.0), "metres on the wire"
+        assert heading == pytest.approx(28.648, abs=0.001), "0.5 radians on the wire"
         stats = m._live_map_stats()
         assert stats["trail_points_added"] == 1
         assert stats["trail_skipped_no_point"] == 1 and stats["trail_skipped_no_xy"] == 2
@@ -1132,6 +983,39 @@ class TestPrimeRoomsRefresh:
         assert r._png == b"PNG"
 
 
+class TestTheNamesInThePicture:
+    """"Draw room names": off by default, because the map card draws its
+    own; a plain picture card has only what is in the picture."""
+
+    _ZONE = "MAP-A/zid_23"
+
+    def _drawn(self, names, *, labels=True, fills=True):
+        from custom_components.roomba_plus.const import CONF_MAP_ROOM_LABELS
+
+        r = _rooms_image()
+        r._include_live = fills
+        r._zone_polygons = {self._ZONE: _square(500, 500, 400)}
+        r._names = {"3": "Kitchen", "5": "Hall", **names}
+        r._config_entry.options = {CONF_MAP_ROOM_LABELS: True} if labels else {}
+        return r._render_png()
+
+    def test_without_the_option_no_name_is_drawn(self):
+        assert self._drawn({}, labels=False) == self._drawn({"3": "Study"}, labels=False)
+
+    @pytest.mark.parametrize("fills", [True, False])
+    def test_a_room_carries_its_name_on_both_maps(self, fills):
+        assert self._drawn({}, fills=fills) != self._drawn({"3": "Study"}, fills=fills)
+        assert self._drawn({}, fills=fills) != self._drawn({}, fills=fills, labels=False)
+
+    def test_a_zone_carries_its_name(self):
+        assert self._drawn({self._ZONE: "Foyer"}) != self._drawn({self._ZONE: "Sofa"})
+
+    def test_an_unnamed_zone_carries_the_number_the_notice_names(self):
+        """The repair notice asks to name zone 23; the map shows where it is."""
+        assert self._drawn({}) == self._drawn({self._ZONE: "23"})
+        assert self._drawn({}) != self._drawn({self._ZONE: "zid_23"})
+
+
 class TestZoneLayer:
 
     def test_zones_are_outlined_never_filled(self):
@@ -1165,6 +1049,39 @@ class TestPrimeRoomsStart:
         assert r._stored_live_bundle == {"bundle": {"coverage": None}, "plan": "x"}
         r._async_refresh_rooms.assert_awaited_once()
         assert r.async_on_remove.call_count >= 2
+
+    @pytest.mark.asyncio
+    async def test_live_bundles_and_positions_redraw_the_map_until_it_is_removed(
+        self, hass, monkeypatch
+    ):
+        from homeassistant.helpers.dispatcher import async_dispatcher_send
+
+        monkeypatch.setattr(IRobotEntity, "async_added_to_hass", AsyncMock())
+        monkeypatch.setattr(img, "Store", lambda *a, **k: MagicMock(
+            async_load=AsyncMock(return_value=None), async_save=AsyncMock()))
+        entry = _real_entry(hass)
+        r = img.PrimeRoomsImage("PB", entry, hass, include_live=True)
+        r.hass = hass
+        r._async_refresh_rooms = AsyncMock()
+        r.async_write_ha_state = MagicMock()
+        await r.async_added_to_hass()
+
+        bundle = {"coverage": {"features": []}}
+        async_dispatcher_send(hass, img._SIGNAL_PRIME_LIVE_BUNDLE.format(entry.entry_id), bundle)
+        await hass.async_block_till_done()
+        assert r._live_bundle is bundle and r._live_dirty
+
+        r._live_dirty = False
+        async_dispatcher_send(hass, img._SIGNAL_PRIME_LIVE_POSITION.format(entry.entry_id))
+        await hass.async_block_till_done()
+        assert r._live_dirty
+
+        r._live_dirty = False
+        r._call_on_remove_callbacks()
+        async_dispatcher_send(hass, img._SIGNAL_PRIME_LIVE_BUNDLE.format(entry.entry_id), {})
+        async_dispatcher_send(hass, img._SIGNAL_PRIME_LIVE_POSITION.format(entry.entry_id))
+        await hass.async_block_till_done()
+        assert r._live_bundle is bundle and not r._live_dirty
 
 
 class TestPrimeRoomsFlushOnRemove:
@@ -1242,6 +1159,8 @@ class TestLiveBundleFetch:
             await m._async_watch_live_map()
         bundle_signals = [a for s, a in sent if "bundle" in s]
         assert bundle_signals and bundle_signals[0][0] == parsed
+        # The bundle, not the occupancy grid that comes beside it.
+        m._prime_robot.download_map_bundle.assert_awaited_once_with("https://x/bundle")
 
     @pytest.mark.asyncio
     async def test_a_failing_bundle_download_is_recorded_and_the_stream_goes_on(self, hass, monkeypatch):
@@ -1434,7 +1353,6 @@ class TestTheFloorPlanOfEachPrimeMap:
 
         from PIL import Image
 
-        from custom_components.roomba_plus import prime_room_map
         from custom_components.roomba_plus.prime_room_map import PrimeFloorPlan
 
         entry = self._entry([{"p2map_id": "MAP-1", "name": "Ground floor", "active_p2mapv_id": "V1"}])
@@ -1605,7 +1523,6 @@ class TestPrimeRoomsDelivery:
         else:
             assert await entity.async_image() == b"image"
         assert entity._live_dirty
-
 
 
 @pytest.mark.asyncio

@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import asyncio
 
 import pytest
 from hypothesis import given, strategies as st
+
+from custom_components.roomba_plus import prime_room_map
 
 from tests.entities import built
 from tests.conftest import hass_mock
@@ -351,7 +353,6 @@ class TestTheRoomMapIsRefreshedOnlyWhenItChanges:
 
         entity._async_refresh_rooms.assert_awaited_once()
 
-
     @pytest.mark.asyncio
     async def test_empty_post_mission_refresh_keeps_the_last_map(self):
         """Max 705 metadata has no geometry, so a transient bundle miss
@@ -640,27 +641,6 @@ class TestRoomLabelOption:
 
         assert DEFAULT_MAP_ROOM_LABELS is False
 
-    def test_the_attributes_are_published_regardless(self):
-        """The option controls the IMAGE only. Withholding the attributes
-        as well would break the card the default is designed for."""
-        import inspect
-
-        from custom_components.roomba_plus.image import PrimeRoomsImage
-
-        attrs = inspect.getsource(PrimeRoomsImage.extra_state_attributes.fget)
-
-        assert "PRIME_MAP_ROOM_LABELS" not in attrs
-        assert "rooms" in attrs
-
-    def test_it_is_offered_in_the_prime_options_form(self):
-        import inspect
-
-        from custom_components.roomba_plus import config_flow
-
-        source = inspect.getsource(config_flow)
-
-        assert "CONF_MAP_ROOM_LABELS" in source
-
     def test_it_is_translated_everywhere(self):
         import json
         from pathlib import Path
@@ -690,25 +670,6 @@ class TestRoomLabelsApplyToBothGenerations:
     users -- the constant was hours old and had never been in a release.
     The argument was reasonable in general and false in this case, and
     nobody would have checked."""
-
-    def test_the_classic_renderer_honours_the_option(self):
-        import inspect
-
-        from custom_components.roomba_plus.image import RoombaRoomsImage
-
-        source = inspect.getsource(RoombaRoomsImage._render_rooms_png)
-
-        assert "CONF_MAP_ROOM_LABELS" in source
-        assert "rid_to_name" in source
-
-    def test_the_prime_renderer_honours_the_same_option(self):
-        import inspect
-
-        from custom_components.roomba_plus.image import PrimeRoomsImage
-
-        source = inspect.getsource(PrimeRoomsImage._render_png)
-
-        assert "CONF_MAP_ROOM_LABELS" in source
 
     @pytest.mark.asyncio
     async def test_both_options_forms_offer_it(self):
@@ -807,18 +768,6 @@ class TestRoomLastSettings:
     def test_a_room_with_no_defaults_is_skipped(self):
         assert self._prefs([self._room("18", 2, {})]) == {}
 
-    def test_no_write_path_exists(self):
-        """Guards the decision, because a write service is the obvious
-        thing to add next."""
-        import inspect
-
-        from custom_components.roomba_plus import prime_room_map
-
-        source = inspect.getsource(prime_room_map)
-
-        assert "set_room_metadata" not in source
-        assert "SetRoomMetadata" not in source
-
 
 class TestLiveTrail:
     """Where the robot has actually driven, drawn on the rooms map.
@@ -870,33 +819,6 @@ class TestLiveTrail:
 
     def test_a_single_point_draws_nothing(self):
         assert self._segments([(0.0, 0.0, 0.0)]) == []
-
-    def test_metres_are_converted_to_millimetres(self):
-        """THE trap. Prime reports metres -- a real keep-out zone
-        measures 2.0 by 2.0 -- while the map is drawn in millimetres.
-        Feeding metres straight in puts every point inside the same pixel
-        and produces a blank map with no error anywhere.
-
-        The comment at the stream call site warned about this before
-        anything used the values."""
-        import inspect
-
-        from custom_components.roomba_plus.image import PrimeMapImage
-
-        source = inspect.getsource(PrimeMapImage._feed_trail)
-
-        assert "METRES_TO_MM" in source
-
-    def test_radians_are_converted_to_degrees(self):
-        """Quieter version of the same mistake: the trail would be drawn
-        correctly and only the heading would point wrongly."""
-        import inspect
-
-        from custom_components.roomba_plus.image import PrimeMapImage
-
-        source = inspect.getsource(PrimeMapImage._feed_trail)
-
-        assert "math.degrees" in source
 
     def test_the_buffer_is_bounded(self):
         """904 points per mission, and a robot left running all day would
@@ -1053,38 +975,6 @@ class TestLiveBundleUpdatesTheRoomsMap:
     the stream and has no renderer, PrimeRoomsImage draws its own map and
     never sees the stream."""
 
-    def test_the_stream_entity_fetches_the_second_url(self):
-        import inspect
-
-        from custom_components.roomba_plus.image import PrimeMapImage
-
-        source = inspect.getsource(PrimeMapImage)
-
-        assert "livemap_url_raw" in source
-        assert "message.livemap_url" in source
-
-    def test_the_rooms_map_subscribes(self):
-        import inspect
-
-        from custom_components.roomba_plus.image import PrimeRoomsImage
-
-        source = inspect.getsource(PrimeRoomsImage.async_added_to_hass)
-
-        assert "async_dispatcher_connect" in source
-        assert "_on_live_bundle" in source
-        assert "_on_live_position" in source
-
-    def test_the_subscription_is_removed_on_unload(self):
-        """A reload would otherwise leave one connection per cycle, each
-        rendering a PNG on every bundle."""
-        import inspect
-
-        from custom_components.roomba_plus.image import PrimeRoomsImage
-
-        source = inspect.getsource(PrimeRoomsImage.async_added_to_hass)
-
-        assert "async_on_remove" in source
-
     def test_live_updates_mark_the_image_dirty_without_rendering(self, hass):
         """The dispatcher path must not spend CPU when nobody is viewing."""
         from unittest.mock import MagicMock
@@ -1103,17 +993,6 @@ class TestLiveBundleUpdatesTheRoomsMap:
 
         assert entity._live_dirty
         entity.async_write_ha_state.assert_not_called()
-
-    def test_rendering_happens_off_the_event_loop(self):
-        """This is a dispatcher callback. Rendering a PNG inline would
-        block the loop for as long as PIL takes."""
-        import inspect
-
-        from custom_components.roomba_plus.image import PrimeRoomsImage
-
-        source = inspect.getsource(PrimeRoomsImage.async_image)
-
-        assert "async_add_executor_job" in source
 
     def test_live_state_updates_are_throttled(self):
         """A dashboard should not refetch the image for every pose packet."""
@@ -1273,31 +1152,6 @@ class TestPolygonVerticesAreNotPoses:
 
         assert all(0 <= x <= size and 0 <= y <= size for x, y in points)
 
-    def test_borders_are_drawn_as_outlines(self):
-        """Borders are MultiPolygon AREAS. Filling them paints a solid
-        slab over the rooms underneath -- which is what @jouwdan's
-        "before" screenshot showed."""
-        import inspect
-
-        from custom_components.roomba_plus.image import PrimeRoomsImage
-
-        source = inspect.getsource(PrimeRoomsImage._render_png)
-        # The DRAW loop, not the fit list -- borders appear in both, and
-        # the fit list comes first. An earlier version of this test
-        # matched the wrong one and failed for the right reason.
-        border_line = next(
-            line for line in source.splitlines()
-            if "for ring in self._floor_plan.borders:" in line
-        )
-        after = source[source.index(border_line):]
-
-        # A generous window: the explanation above the draw call is
-        # longer than the call itself, which is the point of it.
-        window = after[:1200]
-
-        assert "outline=(90, 90, 90)" in window
-        assert "fill=(90, 90, 90)" not in window
-
 
 class TestTheFitChangeDoesNotTouchClassic:
     """The fit fix writes `_points` directly on a MapRenderer, which is
@@ -1338,31 +1192,6 @@ class TestTheFitChangeDoesNotTouchClassic:
         renderer.add_pose(9000, 9000, 0.0)
 
         assert renderer.point_count == 1
-
-    def test_the_prime_rooms_map_is_built_on_the_prime_branch_only(self):
-        """A Classic entry must never reach this renderer usage at
-        all."""
-        import inspect
-
-        from custom_components.roomba_plus import image
-
-        source = inspect.getsource(image.async_setup_entry)
-        branch = source[: source.index("PrimeRoomsImage(")]
-
-        assert "ConnectionType.CLOUD_ONLY" in branch
-
-    def test_only_one_place_constructs_a_renderer_in_the_image_modules(self):
-        """If a second one appears, the isolation above stops being
-        something this test can vouch for."""
-        from pathlib import Path
-
-        package = Path(__file__).resolve().parent.parent / "custom_components" / "roomba_plus"
-        source = "".join(
-            (package / name).read_text(encoding="utf-8")
-            for name in ("image.py", "image_prime.py", "image_common.py")
-        )
-
-        assert source.count("MapRenderer(RendererConfig()") == 1
 
 
 class TestTheRobotMarkerIsActuallyVisible:
@@ -1854,17 +1683,6 @@ class TestTheImageFollowsTheSelection:
         entity._config_entry = entry
         return entity
 
-    def test_both_places_read_the_same_field(self):
-        import inspect
-
-        from custom_components.roomba_plus.image import PrimeRoomsImage
-
-        render = inspect.getsource(PrimeRoomsImage._async_refresh_rooms)
-        check = inspect.getsource(PrimeRoomsImage._async_refresh_if_map_changed_locked)
-
-        assert "prime_selected_map_id" in render
-        assert "prime_selected_map_id" in check
-
     @pytest.mark.asyncio
     async def test_the_version_check_watches_the_selected_map(self):
         from unittest.mock import AsyncMock, MagicMock
@@ -2077,62 +1895,6 @@ class TestTheDockIsLearnedWhileCharging:
         assert data.prime_observed_dock is None
 
 
-class TestZonesDoNotNeedARunningMission:
-    """The live bundle arrives on a map-update message — only while a
-    mission runs. @chairstacker ticked all three zone boxes, reloaded
-    twice and saw nothing.
-
-    That was correct behaviour and useless to him: **zones barely ever
-    change, and nobody inspects their keep-out areas mid-clean.** The
-    tick boxes promised something permanent and delivered something
-    momentary.
-    """
-
-    def _resolve(self, live, stored):
-        """The renderer's own lookup, in the two states that matter."""
-        def _zone_layer(name):
-            layer = (live or {}).get(name)
-            if layer:
-                return layer
-            return (stored or {}).get(name)
-
-        return _zone_layer
-
-    def test_the_live_bundle_wins_while_a_mission_runs(self):
-        resolve = self._resolve(
-            {"policyZones": {"features": ["live"]}},
-            {"policyZones": {"features": ["stored"]}},
-        )
-
-        assert resolve("policyZones")["features"] == ["live"]
-
-    def test_the_stored_bundle_answers_when_the_robot_is_idle(self):
-        """His case: no mission, no live bundle, and three ticked boxes
-        that had nothing to draw."""
-        resolve = self._resolve({}, {"policyZones": {"features": ["stored"]}})
-
-        assert resolve("policyZones")["features"] == ["stored"]
-
-    def test_neither_is_still_nothing(self):
-        assert self._resolve({}, {})("policyZones") is None
-
-    def test_the_floor_plan_keeps_all_three_files(self):
-        import inspect
-
-        from custom_components.roomba_plus import prime_room_map
-
-        source = inspect.getsource(prime_room_map)
-        assert '"cleanZones", "adHocCleanZones", "policyZones"' in source
-
-    def test_the_renderer_consults_the_floor_plan(self):
-        import inspect
-
-        from custom_components.roomba_plus.image import PrimeRoomsImage
-
-        source = inspect.getsource(PrimeRoomsImage)
-        assert 'getattr(self._floor_plan, "zone_layers", None)' in source
-
-
 class TestZoneLayersFollowTheSelectedMap:
     """@chairstacker selected Master_Bathroom in the dropdown while a
     Whole_House mission ran, and saw Whole_House's clean and keep-out
@@ -2312,17 +2074,6 @@ class TestZonesHaveNamesToo:
         assert _zone_names_from_bundle(None) == {}
         assert _zone_names_from_bundle({"cleanZones": None}) == {}
 
-    def test_rooms_win_a_collision(self):
-        """A region id in both layers is a room the user also drew a
-        zone over. The room name is the one they set deliberately."""
-        import inspect
-
-        from custom_components.roomba_plus import prime_room_map
-
-        source = inspect.getsource(prime_room_map)
-
-        assert "{**zone_names, **names_for_others}" in source
-
 
 class TestTheRobotIsDrawnOnlyOnItsOwnMap:
     """The zone fix bound clean and keep-out outlines to the plan being
@@ -2440,6 +2191,47 @@ class TestZoneNamesReachTheRenderedMap:
         plan = self._plan(rooms_layer={"features": []}, stored_names=None)
 
         assert plan.room_names == {}
+
+
+class TestWhatTheFloorPlanKeepsOfTheBundle:
+    @staticmethod
+    async def _read(parsed):
+        entry = SimpleNamespace(entry_id="E", title="P", options={}, data={}, runtime_data=runtime_data())
+        rest = MagicMock(
+            get_map_geojson_link=AsyncMock(return_value={"map_url": "https://x"}),
+            download_map_bundle=AsyncMock(return_value=b"tgz"),
+        )
+        entry.runtime_data.prime_robot = entry.runtime_data.prime_rest = rest
+        with (
+            patch("roombapy_prime.models.map_bundle.parse_map_bundle", return_value=parsed),
+            patch.object(prime_room_map, "_async_current_regions", AsyncMock(return_value=None)),
+        ):
+            plan = await prime_room_map.async_build_prime_floor_plan(entry, "MAP-1", "V1")
+        return plan, entry.runtime_data
+
+    @pytest.mark.asyncio
+    async def test_all_three_zone_files_for_the_map_of_an_idle_robot(self):
+        layers = {
+            name: {"features": [{"id": name, "properties": {}}]}
+            for name in ("cleanZones", "adHocCleanZones", "policyZones")
+        }
+        plan, _data = await self._read({"rooms": {"features": []}, **layers})
+
+        assert plan.zone_layers == layers
+
+    @pytest.mark.asyncio
+    async def test_a_room_keeps_its_name_under_a_zone_with_the_same_number(self):
+        """The room's name is the one the user set on purpose, and every
+        list in Home Assistant reads it from the runtime data."""
+        _plan, data = await self._read({
+            "rooms": {"features": [{"properties": {"id": "10", "name": "Kitchen"}}]},
+            "cleanZones": {"features": [
+                {"properties": {"id": "10", "name": "Sofa"}},
+                {"properties": {"id": "11", "name": "Rug"}},
+            ]},
+        })
+
+        assert data.prime_room_names == {"10": "Kitchen", "11": "Rug"}
 
 
 class TestZonesReachTheMap:

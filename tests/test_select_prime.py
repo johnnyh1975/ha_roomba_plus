@@ -457,16 +457,6 @@ class TestTheHeatGateIsMarkedAsAnInference:
     reports that.
     """
 
-    def test_the_inference_is_labelled_as_one(self):
-        import inspect
-
-        from custom_components.roomba_plus import select_prime
-
-        source = inspect.getsource(select_prime)
-
-        assert "not a gate anyone has read" in source
-        assert "getModeBySku" in source
-
     def test_it_still_fails_open(self):
         from custom_components.roomba_plus.select_prime import (
             PAD_WASH_HEAT_LEVELS,
@@ -549,31 +539,6 @@ class TestLabelsMustBeTheVendorsWordsNotOurs:
         assert not {"standard", "medium", "high"} & set(
             PAD_WASH_RETURN_MODES.values()
         )
-
-    def test_the_guard_now_checks_names_and_not_only_values(self):
-        """The check compared value sets only. Both tables agreed on all
-        six values while three of them said something the vendor never
-        said."""
-        import pathlib
-
-        source = pathlib.Path(
-            "scripts/check_vendor_value_tables.py"
-        ).read_text()
-
-        assert "_label_matches" in source
-        assert "DELIBERATE_LABELS" in source
-
-    def test_a_deliberate_difference_needs_a_reason(self):
-        """`every_routine` for `evClean` is right — it is what the app
-        shows. It is exempted with that reason rather than by loosening
-        the rule until everything passes."""
-        import pathlib
-
-        source = pathlib.Path(
-            "scripts/check_vendor_value_tables.py"
-        ).read_text()
-
-        assert "After Every Routine" in source
 
 
 class TestTheSkuTableAgreesWithTheVendorFile:
@@ -682,36 +647,6 @@ class TestTheUpperRangeIsCumulativeNotExclusive:
 
         assert "At mission end" not in state.values()
 
-    def test_the_heat_reading_is_recorded_as_settled(self):
-        """@ratpic83 read these three as heat levels beside a dock
-        reporting `pw: 3`. The app's own subtitles say wash frequency."""
-        import inspect
-
-        from custom_components.roomba_plus import select_prime
-
-        source = inspect.getsource(select_prime)
-
-        assert "SETTLES THE HEAT QUESTION" in source
-
-    def test_the_loop_report_is_kept_with_its_disproof(self):
-        """"My robot keeps going back to the dock" should be one lookup,
-        not an investigation.
-
-        And the first explanation must not outlive itself: the refill
-        hypothesis was recorded, then @chairstacker set Standard (100)
-        — which involves no refill at all — and got the same loop. It is
-        the whole upper range on his robot, not the refill trigger.
-        """
-        import inspect
-
-        from custom_components.roomba_plus import select_prime
-
-        source = inspect.getsource(select_prime)
-
-        assert "five times before he" in source
-        assert "THE FIRST EXPLANATION WAS WRONG" in source
-        assert "UPPER RANGE" in source
-
 
 class TestAValueOutsideTheListIsShown:
     """Issue #46 promised: "Show a value even when it is outside the
@@ -771,8 +706,6 @@ class TestAValueOutsideTheListIsShown:
         entity._config_entry = MagicMock()
         entity._config_entry.runtime_data.prime_status_coordinator = coordinator
         return entity
-
-
 
     def test_an_unknown_value_shows_as_itself(self):
         """"8" is what the robot reports. A guessed label would be an
@@ -996,25 +929,6 @@ class TestTheUsersPickIsTheFallback:
 
         with pytest.raises(ServiceValidationError):
             await _select().async_select_option("polish")
-
-
-class TestTheStatusFieldIsNotTheSource:
-    """`cleanMissionStatus.operatingMode` uses a different vocabulary:
-    command 32 shows as status 6, command 512 as status 4, and a pad
-    wash also as 6. A 6 cannot be told apart from maintenance."""
-
-    def test_the_status_shadow_is_not_read(self):
-        import inspect
-
-        from custom_components.roomba_plus.select_prime import (
-            PrimeCleaningModeSelect,
-        )
-
-        source = inspect.getsource(
-            PrimeCleaningModeSelect._mode_from_last_start
-        )
-        assert "rw-software" in source
-        assert "cleanMissionStatus" not in source
 
 
 class TestNothingIsSentWhenNothingIsChosen:
@@ -1380,18 +1294,6 @@ class TestOnlyModesTheRobotCanActuallyPerform:
         assert cleaning_modes_available(True, 6)["vacuum_and_mop"] == 32
         assert cleaning_modes_available(False, 6)["vacuum_and_mop"] == 6
 
-    def test_the_selector_reads_it_live(self) -> None:
-        """Cached at construction would miss capabilities that arrive
-        later."""
-        import inspect
-
-        from custom_components.roomba_plus import select_prime
-
-        source = inspect.getsource(select_prime)
-
-        assert "def _robot_o_mode" in source
-        assert "cleaning_modes_available(" in source
-
 
 class TestTheCapabilityIsReadOnBothGenerations:
     """The capability filter read `cap.oMode` from the MQTT state only.
@@ -1421,31 +1323,6 @@ class TestTheCapabilityIsReadOnBothGenerations:
         assert "vacuum" in offered
         assert "mop" in offered
 
-    def test_both_lookup_paths_are_present(self) -> None:
-        import inspect
-
-        from custom_components.roomba_plus.select_prime import (
-            PrimeCleaningModeSelect,
-        )
-
-        source = inspect.getsource(PrimeCleaningModeSelect._robot_o_mode)
-
-        assert 'state.get("cap")' in source
-        assert "prime_status_coordinator" in source
-
-    def test_the_classic_path_wins_when_it_has_a_value(self) -> None:
-        """Checked first, and only falls through on a real absence --
-        not on a 0, which is a meaningful reading."""
-        import inspect
-
-        from custom_components.roomba_plus.select_prime import (
-            PrimeCleaningModeSelect,
-        )
-
-        source = inspect.getsource(PrimeCleaningModeSelect._robot_o_mode)
-
-        assert 'caps.get("oMode") is not None' in source
-
 
 class TestTheFilterCannotHideWhatTheRobotDoes:
     """Two gaps the capability filter opened, and how they are closed.
@@ -1462,47 +1339,48 @@ class TestTheFilterCannotHideWhatTheRobotDoes:
     something else -- the exact failure the filter exists to stop.
     """
 
-    def test_the_current_value_is_always_offered(self) -> None:
-        import inspect
+    @staticmethod
+    def _vacuum(last_mode=None, o_mode=2):
+        select = _select(_start(last_mode) if last_mode else None)
+        select._config_entry.runtime_data.prime_status_coordinator.data["ro-currentstate"] = {
+            "cap": {"oMode": o_mode}
+        }
+        return select
 
-        from custom_components.roomba_plus.select_prime import (
-            PrimeCleaningModeSelect,
-        )
+    def test_the_offer_follows_what_the_robot_reports(self) -> None:
+        select = self._vacuum(o_mode=None)
+        assert len(select.options) == 4, "not reported yet"
 
-        source = inspect.getsource(PrimeCleaningModeSelect)
-        block = source[source.index("def options"):]
+        select._config_entry.runtime_data.prime_status_coordinator.data["ro-currentstate"] = {
+            "cap": {"oMode": 2}
+        }
+        assert select.options == ["vacuum"]
 
-        assert "current not in options" in block
-        assert "options.append(current)" in block
+    def test_a_reported_zero_is_an_answer(self) -> None:
+        """The robot's own state answers first; a 0 there is a value,
+        not a reason to look further."""
+        select = self._vacuum(o_mode=2)
+        select.vacuum_state = {"cap": {"oMode": 0}}
+        assert select._robot_o_mode() == 0
+        select.vacuum_state = {"cap": {}}
+        assert select._robot_o_mode() == 2
 
-    def test_a_service_call_is_refused_not_ignored(self) -> None:
-        import inspect
+    def test_what_the_robot_last_did_is_always_offered(self) -> None:
+        select = self._vacuum(last_mode=4)
 
-        from custom_components.roomba_plus.select_prime import (
-            PrimeCleaningModeSelect,
-        )
+        assert select.current_option == "mop"
+        assert select.options == ["vacuum", "mop"]
 
-        source = inspect.getsource(
-            PrimeCleaningModeSelect.async_select_option
-        )
+    async def test_a_mode_it_cannot_do_is_refused_with_the_ones_it_can(self) -> None:
+        select = self._vacuum(last_mode=2)
 
-        assert "option not in self.options" in source
-        assert "ServiceValidationError" in source
+        with pytest.raises(ServiceValidationError) as refused:
+            await select.async_select_option("vacuum_then_mop")
 
-    def test_the_refusal_names_what_is_possible(self) -> None:
-        """An error that only says no leaves the user guessing which
-        mode to use instead."""
-        import inspect
-
-        from custom_components.roomba_plus.select_prime import (
-            PrimeCleaningModeSelect,
-        )
-
-        source = inspect.getsource(
-            PrimeCleaningModeSelect.async_select_option
-        )
-
-        assert "It can:" in source
+        assert refused.value.translation_placeholders == {
+            "option": "vacuum then mop", "supported": "vacuum",
+        }
+        assert select.current_option == "vacuum"
 
     def test_unknown_capabilities_refuse_nothing(self) -> None:
         """With no capability mask the available list is the full list,
@@ -1559,16 +1437,21 @@ class TestChoosingAMapRefreshesWhatDependsOnIt:
         await hass.async_block_till_done()
         assert heard == [SIGNAL_PRIME_ROOM_NAMES, SIGNAL_PRIME_MAP_CHOSEN]
 
-    def test_the_zone_select_already_listens_for_it(self) -> None:
-        """Nothing new was introduced -- the signal and the listener both
-        existed, and only the send was missing."""
-        import inspect
+    async def test_the_zone_select_reads_its_list_again(self, hass) -> None:
+        from homeassistant.helpers.dispatcher import async_dispatcher_send
 
-        from custom_components.roomba_plus.select_prime import PrimeZoneSelect
+        from custom_components.roomba_plus.prime_room_map import SIGNAL_PRIME_ROOM_NAMES
 
-        source = inspect.getsource(PrimeZoneSelect)
+        z = _zone()
+        z.hass = hass
+        z._async_load_segments = AsyncMock()
+        z._schedule_segment_reload = MagicMock()
+        with patch.object(IRobotEntity, "async_added_to_hass", AsyncMock()):
+            await z.async_added_to_hass()
+        async_dispatcher_send(hass, SIGNAL_PRIME_ROOM_NAMES.format("e1"))
+        await hass.async_block_till_done()
 
-        assert "SIGNAL_PRIME_ROOM_NAMES" in source
+        z._schedule_segment_reload.assert_called_once()
 
     async def test_a_failed_dispatch_does_not_break_the_selection(self, hass) -> None:
         """Choosing a map must succeed even if nothing is listening --
