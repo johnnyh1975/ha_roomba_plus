@@ -144,7 +144,7 @@ KNOWN: dict[str, Counts] = {
     "room_segmentation.py": Counts(0, 1),
     "room_times.py": Counts(0, 2),
     "schedule_ownership.py": Counts(0, 3),
-    "schedule_parser.py": Counts(8, 8),
+    "schedule_parser.py": Counts(7, 8),
     "schedules.py": Counts(3, 5),
     "select.py": Counts(19, 7),
     "select_prime.py": Counts(28, 20),

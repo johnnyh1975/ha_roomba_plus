@@ -1668,7 +1668,7 @@ async def _prime_diagnostics(
         "room_last_settings": _prime_room_last_settings(config_entry, hass),
         # What the marker is drawn from; `live_map` counts what arrived.
         "trail_points": len(data.prime_positions),
-        "trail_last_point": (
+        "trail_last_point": _withheld_unless_debug(
             data.prime_positions[-1] if data.prime_positions else None
         ),
         "capabilities": _prime_capability_report(config_entry),
