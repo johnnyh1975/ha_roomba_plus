@@ -1,34 +1,7 @@
-"""Local availability of a Classic robot, with a short grace period.
+"""Whether a robot is reachable, for the entities that show what it does now.
 
-WHY THIS EXISTS. @mdarocha: the robot ran its battery flat and dropped off
-the network. Roomba+ noticed — the Connected sensor went off within a
-minute — and then reported the robot as cleaning, ready, at 1 % battery
-and 99 % through its mission for three and a half hours, until it came
-back. No entity went unavailable, because none was ever told to:
-`IRobotEntity` never overrode `available`, so Home Assistant's default of
-"always available" applied to every one of them. Only the Connected
-sensor read the connection at all.
-
-WHAT IS UNAVAILABLE. Only LIVE state — what the robot is doing and
-reporting right now: the vacuum, phase, readiness, battery, signal,
-tracker, mission progress and the active mission's times. History,
-counters, configuration and the last mission keep their values, because
-those are still true while the robot is away. Each entity opts in with
-`_live_state = True`; see IRobotEntity.
-
-WHY A GRACE PERIOD. roombapy reconnects on its own after a Wi-Fi blip.
-Marking a hundred entities unavailable for a few seconds on every blip
-would fill the history with gaps and trip automations for nothing. The
-Connected sensor still reports the drop immediately; the live entities
-follow only if it lasts LOCAL_UNAVAILABLE_GRACE_SEC.
-
-CLASSIC ONLY. Prime robots are cloud-only and have no local connection;
-their entities pass `roomba=None` and are never affected.
-
-THE SIGNAL CARRIES THE STATE, because many Classic entities are
-constructed without a config entry and cannot reach runtime data. A
-module-level registry keyed by BLID answers the question for an entity
-added while the robot is already away.
+A module-level table by robot id: many Classic entities have no entry to ask.
+Why: docs/development/vacuum.md#only-what-is-true-now-becomes-unavailable
 """
 
 from __future__ import annotations
@@ -51,9 +24,7 @@ if TYPE_CHECKING:
 
 _LOGGER = logging.getLogger(__name__)
 
-#: How long the local connection may be down before live entities go
-#: unavailable. Long enough to ride out a Wi-Fi blip and roombapy's own
-#: reconnect; short against the hours a flat battery lasts.
+#: Longer than a short loss of Wi-Fi.
 LOCAL_UNAVAILABLE_GRACE_SEC = 60
 
 _SIGNAL = f"{DOMAIN}_local_availability_{{blid}}"
@@ -62,22 +33,17 @@ _AVAILABLE: dict[str, bool] = {}
 
 
 def local_availability_signal(blid: str) -> str:
-    """Dispatcher signal name for one robot."""
+    """The signal for one robot."""
     return _SIGNAL.format(blid=blid)
 
 
 def is_locally_available(blid: str) -> bool:
-    """Whether the robot's live state may be shown as current.
-
-    True until a disconnect has lasted the grace period. Unknown robots
-    — nothing registered — count as available, so an entity is never
-    made unavailable by the absence of a watcher.
-    """
+    """Whether its live values are current. A robot nobody watches counts as available."""
     return _AVAILABLE.get(blid, True)
 
 
 class LocalAvailabilityWatcher:
-    """Turns roombapy's connection transitions into entity availability."""
+    """For a Classic robot: from the state of its local connection."""
 
     def __init__(self, hass: HomeAssistant, roomba: Any, blid: str) -> None:
         self._hass = hass
@@ -88,12 +54,11 @@ class LocalAvailabilityWatcher:
         self._stopped = False
 
     def start(self) -> None:
-        """Subscribe to the client's connection-state transitions."""
+        """Follow the connection."""
         _AVAILABLE[self._blid] = True
         register = getattr(self._roomba, "register_on_connection_state_callback", None)
         if register is None:
-            # A roombapy without it cannot tell us; leave everything
-            # available rather than guess.
+            # Without it, everything stays available.
             _LOGGER.debug(
                 "Roomba+: client has no connection-state callback; "
                 "live entities will not follow the local connection"
@@ -103,7 +68,7 @@ class LocalAvailabilityWatcher:
 
     @callback
     def stop(self) -> None:
-        """Detach and forget this robot. Safe to call more than once."""
+        """Stop, and forget the robot. Can be called twice."""
         self._stopped = True
         self._cancel_pending()
         if self._unsubscribe is not None:
@@ -113,7 +78,7 @@ class LocalAvailabilityWatcher:
 
     @callback
     def _on_connection_state(self, state: str, _error: str | None = None) -> None:
-        """roombapy calls this on the event loop, on every transition."""
+        """roombapy calls this in the event loop."""
         if self._stopped:
             return
         if state == "connected":
@@ -122,8 +87,7 @@ class LocalAvailabilityWatcher:
                 _LOGGER.info("Roomba+: %s reconnected; live state is current again", self._blid)
                 self._set(True)
             return
-        # Disconnected: start the grace period once; a second disconnect
-        # notice while it runs must not restart it.
+        # A second message must not start the minute again.
         if self._cancel_timer is None and _AVAILABLE.get(self._blid, True):
             self._cancel_timer = async_call_later(
                 self._hass, LOCAL_UNAVAILABLE_GRACE_SEC, self._grace_expired
@@ -141,7 +105,7 @@ class LocalAvailabilityWatcher:
         self._set(False)
 
     def _currently_connected(self) -> bool:
-        """Checked when the grace period ends: still disconnected?"""
+        """Asked when the minute is over."""
         return bool(getattr(self._roomba, "connected", False))
 
     @callback
@@ -157,36 +121,15 @@ class LocalAvailabilityWatcher:
 
 
 class PrimeAvailabilityWatcher(LocalAvailabilityWatcher):
-    """The same grace period, signal and logging, fed from Prime's signals.
+    """For a Prime robot: our own connection and the robot's, both must stand.
 
-    QUALITY SCALE, entity-unavailable and log-when-unavailable, for Prime.
-    Until 4.2.11 only Classic followed its connection; a Prime robot that
-    went offline kept showing its last state, as @mdarocha's Classic did.
-
-    Prime has no local MQTT client. Its live state is current when BOTH
-    hold:
-      - this integration's own connection works — the mission-timeline
-        watch, `prime_coordinator.last_update_success`;
-      - the robot reports itself connected to the iRobot cloud — the
-        `rw-constatus` shadow, via `prime_status_coordinator`.
-    Either failing makes the state stale. The second alone is not enough:
-    if our own connection drops, no messages arrive, and `rw-constatus`
-    would keep saying "connected" for ever.
-
-    Unknown is not a failure: with no `rw-constatus` received yet, the
-    robot counts as connected, so absence of data never hides entities.
-
-    AN UNAVAILABLE ROBOT IS ASKED AGAIN (#328). Both signals are
-    pushed, and a push that went by while our own connection was down
-    never comes again: the robot would stay unavailable until a reload.
-    Found while looking into #326, whose robot had really lost the cloud.
-    So the shadows are read again while the robot is unavailable, less
-    often the longer it lasts.
+    While it is unavailable its shadows are read again, less and less often.
+    Why: docs/development/prime-robots.md#after-an-outage-the-state-is-read-again
     """
 
-    #: Seconds before each re-read; the last one repeats.
+    #: Seconds before each reading. The last one repeats.
     REREAD_DELAYS_SEC = (0, 60, 120, 240, 480, 900)
-    #: One re-read may take this long before it counts as failed.
+    #: After this a reading has failed.
     REREAD_TIMEOUT_SEC = 120
 
     def __init__(
@@ -203,7 +146,7 @@ class PrimeAvailabilityWatcher(LocalAvailabilityWatcher):
         self._reread_task: asyncio.Task[None] | None = None
 
     def start(self) -> None:
-        """Listen to both coordinators and take the current reading."""
+        """Follow both coordinators."""
         _AVAILABLE[self._blid] = True
         for coordinator in (self._prime, self._status):
             if coordinator is not None:
@@ -230,13 +173,12 @@ class PrimeAvailabilityWatcher(LocalAvailabilityWatcher):
     @callback
     def _stop_rereading(self) -> None:
         task, self._reread_task = self._reread_task, None
-        # A re-read that finds the robot back ends here itself, and has
-        # nothing left to do but return.
+        # A reading that finds the robot back ends here by itself.
         if task is not None and task is not asyncio.current_task():
             task.cancel()
 
     async def _async_reread(self) -> None:
-        """Ask for the robot's state until it is available again."""
+        """Read the state again until the robot is available."""
         status = self._status
         if status is None:
             return
@@ -269,10 +211,7 @@ class PrimeAvailabilityWatcher(LocalAvailabilityWatcher):
             connected = ConnectionStatusShadow.from_json(raw).connected
         except (TypeError, ValueError, KeyError, AttributeError):
             return True
-        # `from_json` does not raise on unreadable data — it returns
-        # connected=None. `bool(None)` read that as DISCONNECTED, so a
-        # shadow without the field would have hidden every live entity
-        # after the grace period. Only an explicit False is an outage.
+        # None is unknown. Only False is an outage.
         return connected is not False
 
     @callback
