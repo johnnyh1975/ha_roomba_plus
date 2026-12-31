@@ -9,6 +9,7 @@ from __future__ import annotations
 
 
 
+from roombapy_prime import CloudError
 from tests.builders import watch_sends
 from tests.clients import stand_in
 from custom_components.roomba_plus.robot_profile_store import RobotProfileStore
@@ -833,7 +834,7 @@ class TestDirtThresholdPrime:
         from custom_components.roomba_plus import dirt_threshold_manager as dtm
 
         robot = prime_client()
-        robot.get_clean_score_raw = AsyncMock(side_effect=RuntimeError("cloud down"))
+        robot.get_clean_score_raw = AsyncMock(side_effect=CloudError("cloud down"))
         m = _dtm(hass, _enabled(), presence_manager=None, blocking_manager=None,
                  prime_robot=robot, prime_selected_map_id="m1")
         backend = stand_in(RoomCleaningBackend)

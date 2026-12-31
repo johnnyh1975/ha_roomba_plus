@@ -20,6 +20,7 @@ if TYPE_CHECKING:
     from .mission_store import MissionStore
     from .models import RoombaConfigEntry, RoombaData
 
+from .expected_errors import CLOUD_ERRORS, FORM_ERRORS, STORE_ERRORS, log_unexpected
 from .mission_record import MissionRecord
 from .const import EVENT_MISSION_COMPLETED, RESULT_EVAC_ONLY, mission_store_changed_signal
 from .mission_result import note_last_error
@@ -328,7 +329,7 @@ async def _async_sync_locked(
         history = _parsed(raw_history)
         # Without this, two timeouts would report a working import as broken.
         record_success("mission history import")
-    except Exception:  # noqa: BLE001
+    except (*CLOUD_ERRORS, *FORM_ERRORS):
         # Counted, so that a call that fails every time is reported.
         record_failure("mission history import", "reading the history")
         _LOGGER.debug("roomba_plus: could not read mission history", exc_info=True)
@@ -388,7 +389,7 @@ async def _async_sync_locked(
         # Rooms only: nothing for the statistics, just the store to keep.
         try:
             await store.async_save(_hass_of(config_entry), config_entry.entry_id)
-        except Exception:  # noqa: BLE001
+        except STORE_ERRORS:
             _LOGGER.debug(
                 "roomba_plus: could not persist room data for %d record(s)",
                 backfilled, exc_info=True,
@@ -405,7 +406,7 @@ async def _async_sync_locked(
         try:
             if archive.add(read):
                 await archive.async_save(_hass_of(config_entry), config_entry.entry_id)
-        except Exception:  # noqa: BLE001 -- history, not a reason to stop the sync
+        except STORE_ERRORS:  # history, not a reason to stop the sync
             _LOGGER.debug("roomba_plus: could not update the mission archive", exc_info=True)
     if added:
         # Before the entities read again below.
@@ -439,13 +440,11 @@ async def _async_sync_locked(
             # Closed, or it would end as "coroutine was never awaited".
             if backfill is not None:
                 backfill.close()
-            _LOGGER.debug(
-                "roomba_plus: statistics backfill after sync failed", exc_info=True
-            )
+            log_unexpected(_LOGGER, "roomba_plus: statistics backfill after sync failed")
 
         try:
             await store.async_save(_hass_of(config_entry), config_entry.entry_id)
-        except Exception:  # noqa: BLE001
+        except STORE_ERRORS:
             robot_logger(_LOGGER, config_entry).warning(
                 "roomba_plus: could not persist %d new mission record(s); they "
                 "will be re-read from the cloud next time",
@@ -529,7 +528,7 @@ async def _async_update_profile(
                 _hass_of(config_entry),
                 config_entry.entry_id,
             )
-    except Exception:  # noqa: BLE001
+    except STORE_ERRORS:
         _LOGGER.debug("roomba_plus: profile statistics update failed", exc_info=True)
 
 

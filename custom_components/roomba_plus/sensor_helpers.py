@@ -12,6 +12,7 @@ from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.typing import StateType
 from homeassistant.util import dt as dt_util
 
+from .expected_errors import log_unexpected
 from .mission_status import MissionStatus
 from . import capabilities, mission_statistics
 from .const import (
@@ -333,7 +334,7 @@ def _mission_store_value(
     try:
         return cast('str | int | float | None', fn(store))
     except Exception:  # noqa: BLE001 -- raised here, it would stop the entities after this one
-        _LOGGER.debug("roomba_plus: no figure from the mission store", exc_info=True)
+        log_unexpected(_LOGGER, "roomba_plus: no figure from the mission store")
         return None
 
 

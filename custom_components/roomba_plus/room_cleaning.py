@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING, Any, NamedTuple
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 
+from .expected_errors import CLOUD_ERRORS, FORM_ERRORS, log_unexpected
 from .mission_status import MissionStatus
 from .command_record import record_command
 from .commands import ZID_PREFIX as ZID_PREFIX  # re-exported, see below
@@ -46,7 +47,6 @@ from .const import (
 )
 from .mission_handoff import NOT_READY_MAP_WORK
 from .mission_rules import prime_start_refusal
-from .structural_failures import record_failure, record_success
 from .zone_naming import classic_region_names, map_room_label
 from .models import (
     ConnectionType,
@@ -324,7 +324,7 @@ def raise_if_prime_start_blocked(
         return
     try:
         status = CurrentStateShadow.from_json(raw).clean_mission_status
-    except Exception:  # noqa: BLE001
+    except FORM_ERRORS:
         _LOGGER.debug(
             "%s: Prime start check: current state unreadable, not refusing",
             robot_name or "unknown robot", exc_info=True,
@@ -403,7 +403,7 @@ class PrimeRoomCleaning(RoomCleaningBackend):
         """Every visible map; the order means nothing."""
         try:
             versions = await the_prime_rest(self._data).get_active_map_versions()
-        except Exception:  # noqa: BLE001
+        except CLOUD_ERRORS:
             _LOGGER.warning(
                 "roomba_plus: could not read map versions for %s",
                 self._data.blid, exc_info=True,
@@ -456,7 +456,7 @@ class PrimeRoomCleaning(RoomCleaningBackend):
         for p2map_id in await self._all_map_ids():
             try:
                 map_data = await self._map_metadata(p2map_id)
-            except Exception:  # noqa: BLE001
+            except CLOUD_ERRORS:
                 _LOGGER.warning(
                     "roomba_plus: could not read rooms from map %s for %s",
                     p2map_id, self._data.blid, exc_info=True,
@@ -490,7 +490,7 @@ class PrimeRoomCleaning(RoomCleaningBackend):
             return []
         try:
             map_data = await self._map_metadata(current)
-        except Exception:  # noqa: BLE001
+        except CLOUD_ERRORS:
             _LOGGER.warning(
                 "roomba_plus: could not read the rooms of map %s for %s",
                 current, self._data.blid, exc_info=True,
@@ -526,7 +526,7 @@ class PrimeRoomCleaning(RoomCleaningBackend):
             seen_map_ids.append(p2map_id)
             try:
                 map_data = await self._map_metadata(p2map_id)
-            except Exception:  # noqa: BLE001
+            except CLOUD_ERRORS:
                 _LOGGER.warning(
                     "roomba_plus: could not read rooms from map %s for %s",
                     p2map_id, self._data.blid, exc_info=True,
@@ -675,7 +675,7 @@ class PrimeRoomCleaning(RoomCleaningBackend):
         for p2map_id in await self._all_map_ids():
             try:
                 map_data = await self._map_metadata(p2map_id)
-            except Exception:  # noqa: BLE001
+            except CLOUD_ERRORS:
                 robot_logger(_LOGGER, self._config_entry).debug(
                     "Zone names: one map unreadable, its zones stay unnamed",
                     exc_info=True,
@@ -698,7 +698,7 @@ class PrimeRoomCleaning(RoomCleaningBackend):
                 continue
             try:
                 found = await self._version_regions(p2map_id, version)
-            except Exception:  # noqa: BLE001
+            except CLOUD_ERRORS:
                 # A warning, since the list looks complete without these zones.
                 _LOGGER.warning(
                     "roomba_plus: could not read region names from map %s "
@@ -747,7 +747,7 @@ class PrimeRoomCleaning(RoomCleaningBackend):
             return entries
         try:
             current = await self._version_region_ids(p2map_id, version)
-        except Exception:  # noqa: BLE001 -- the metadata alone, as before
+        except CLOUD_ERRORS:  # the metadata alone, as before
             _LOGGER.debug(
                 "roomba_plus: could not read the regions of map %s", p2map_id,
                 exc_info=True,
@@ -767,7 +767,7 @@ class PrimeRoomCleaning(RoomCleaningBackend):
             return {}
         try:
             versions = await rest.get_active_map_versions()
-        except Exception:  # noqa: BLE001
+        except CLOUD_ERRORS:
             _LOGGER.debug(
                 "roomba_plus: could not read map names for %s",
                 self._data.blid, exc_info=True,
@@ -1173,9 +1173,7 @@ class PrimeRoomCleaning(RoomCleaningBackend):
                 room_estimates_sec=per_room,
             )
         except Exception:  # noqa: BLE001
-            _LOGGER.debug(
-                "roomba_plus: could not record the mission plan", exc_info=True
-            )
+            log_unexpected(_LOGGER, "roomba_plus: could not record the mission plan")
 
 
 class ClassicRoomCleaning(RoomCleaningBackend):
@@ -1746,13 +1744,8 @@ class ClassicRoomCleaning(RoomCleaningBackend):
         )
         if cloud is None:
             return
-        # To show the new state sooner; may fail.
-        try:
-            await cloud.async_refresh()
-            record_success("post-command cloud refresh")
-        except Exception:  # noqa: BLE001
-            record_failure("post-command cloud refresh")
-            _LOGGER.debug("async_clean_segments: post-command cloud refresh failed (non-fatal)")
+        # To show the new state sooner. A failure is the coordinator's to log.
+        await cloud.async_refresh()
 
 def _classic_has_room_data(data: RoombaData, config_entry: RoombaConfigEntry) -> bool:
     """Whether there are any room names, given in Roomba+ or in the account."""

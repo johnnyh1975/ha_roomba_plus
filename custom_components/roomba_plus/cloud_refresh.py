@@ -20,6 +20,7 @@ from .const import (
     door_width_mm,
     mission_store_changed_signal,
 )
+from .expected_errors import CLOUD_ERRORS, log_unexpected
 from .grid_store import epoch_day
 from .map_renderer import ROBOT_DIAMETER_MM_ISJ_SERIES
 from .mission_archive import mission_from_history
@@ -161,9 +162,7 @@ async def _async_update_robot_profile_store(
                 changed = True
         except Exception:  # noqa: BLE001
             # What follows must still be stored. The log says why a figure is missing.
-            _LOGGER.debug(
-                "Roomba+: coverage baseline update failed", exc_info=True
-            )
+            log_unexpected(_LOGGER, "Roomba+: coverage baseline update failed")
 
     area = RunCounters.of(roomba_reported_state(entry.runtime_data.roomba)).area
     if area is not None and robot_profile_store.update_lifetime_sqft_tracking(float(area)):
@@ -246,7 +245,7 @@ async def _async_bootstrap_umf_aligner(
                     positions = _extract_traversal_umf_positions(
                         [mission_from_history(r) for r in older if isinstance(r, dict)], aligner
                     )
-            except Exception as exc:  # noqa: BLE001
+            except CLOUD_ERRORS as exc:
                 _LOGGER.debug("GS-SMART-UMF: paginated fetch failed — %s", exc)
 
     if not positions:
@@ -287,7 +286,7 @@ def _gs_coverage_mission_start_weekday_hour(started_at: Any) -> tuple[int, int] 
             return None
         local = dt_util.as_local(parsed)
         return (local.weekday(), local.hour)
-    except Exception:  # noqa: BLE001
+    except (OverflowError, TypeError, ValueError):
         # A time is not private.
         _LOGGER.debug("Coverage: mission start %r unreadable", started_at, exc_info=True)
         return None
@@ -388,7 +387,7 @@ async def _async_update_gs_smart_coverage(
             gs.record_processed_nmssn(record_nmssn)
             changed = True
             continue
-        except Exception as exc:  # noqa: BLE001 — one bad mission must not abort the batch
+        except CLOUD_ERRORS as exc:  # one bad mission must not abort the batch
             robot_logger(_LOGGER, entry).warning(
                 "GS-SMART-COVERAGE: fetch failed for nMssn=%s — %s",
                 record_nmssn, exc,

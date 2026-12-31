@@ -34,6 +34,7 @@ here go into detail.
 | [The iRobot account](account.md) | when a login is made, what a rejected one does, where a robot's local password comes from |
 | [Dialogs](dialogs.md) | which way a robot takes into Home Assistant, what a new password changes, what an option needs |
 | [Home Assistant](home-assistant.md) | how an entry is set up, reloaded and removed |
+| [Errors](errors.md) | which errors are caught by name, what happens with one nobody expected |
 | [Migrations](migrations.md) | what an update does with an existing entry and its entities |
 | [Tests](tests.md) | what stands in for a robot and for the cloud in the tests, and what each can prove |
 

@@ -1,6 +1,7 @@
 """What a refresh of the cloud's data sets off (cloud_refresh.py)."""
 from __future__ import annotations
 
+from roombapy_prime import CloudError
 import datetime
 import logging
 from types import SimpleNamespace
@@ -666,7 +667,7 @@ class TestGsSmartCoverageDispatchFunction:
         ])
         with patch(
             "custom_components.roomba_plus.cloud_refresh.async_fetch_mission_map",
-            AsyncMock(side_effect=Exception("cloud transport error")),
+            AsyncMock(side_effect=CloudError("cloud transport error")),
         ):
             await _async_update_gs_smart_coverage(hass, entry, MagicMock())
         gs.record_processed_nmssn.assert_not_called()

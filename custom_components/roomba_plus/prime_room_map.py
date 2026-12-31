@@ -9,6 +9,7 @@ from __future__ import annotations
 import dataclasses
 
 import logging
+from .expected_errors import CLOUD_ERRORS, FORM_ERRORS, STORE_ERRORS
 from .models import prime_names_by_map, prime_names_on_map
 from .prime_coordinator import prime_region_names_from_command
 from .structural_failures import record_failure, record_success
@@ -62,7 +63,7 @@ async def async_restore_prime_room_names(hass: Any, config_entry: RoombaConfigEn
         return
     try:
         stored = await _room_names_store(hass, config_entry.entry_id).async_load()
-    except Exception:  # noqa: BLE001
+    except STORE_ERRORS:
         _LOGGER.debug("roomba_plus: could not read the saved room names", exc_info=True)
         return
     if not isinstance(stored, dict):
@@ -105,7 +106,7 @@ async def _async_save_prime_room_names(hass: Any, config_entry: RoombaConfigEntr
             "map_ids": dict(runtime.prime_room_map_ids or {}),
             "former": dict(runtime.prime_former_room_names or {}),
         })
-    except Exception:  # noqa: BLE001
+    except STORE_ERRORS:
         _LOGGER.debug("roomba_plus: could not save the room names", exc_info=True)
 
 
@@ -126,7 +127,7 @@ async def _async_current_regions(rest: Any, p2map_id: str, p2mapv_id: str) -> se
     """
     try:
         return {str(rid) for rid in await rest.get_map_region_ids(p2map_id, p2mapv_id) or []}
-    except Exception:  # noqa: BLE001 -- then nothing is dropped
+    except CLOUD_ERRORS:  # then nothing is dropped
         _LOGGER.debug(
             "roomba_plus: could not read the regions of map %s", p2map_id, exc_info=True
         )
@@ -281,7 +282,7 @@ async def async_read_prime_map_names(config_entry: RoombaConfigEntry, versions: 
             continue
         try:
             names = await rest.get_map_region_names(p2map_id, version)
-        except Exception:  # noqa: BLE001 -- the names it had stay
+        except CLOUD_ERRORS:  # the names it had stay
             _LOGGER.debug(
                 "roomba_plus: could not read the names of map %s", p2map_id, exc_info=True
             )
@@ -302,7 +303,7 @@ async def async_read_prime_room_settings(
         return {}
     try:
         return room_last_settings((await rest.get_map_metadata(p2map_id)).rooms_metadata)
-    except Exception:  # noqa: BLE001
+    except CLOUD_ERRORS:
         robot_logger(_LOGGER, config_entry).warning(
             "roomba_plus: could not read the room settings of map %s", p2map_id,
             exc_info=True,
@@ -552,7 +553,7 @@ async def async_build_prime_floor_plan(
             return empty
         parsed = parse_map_bundle(await rest.download_map_bundle(url))
         record_success("map bundle read")
-    except Exception:  # noqa: BLE001
+    except (*CLOUD_ERRORS, *FORM_ERRORS):
         record_failure("map bundle read", "downloading the bundle")
         _LOGGER.debug(
             "roomba_plus: could not read the map bundle for %s", p2map_id, exc_info=True

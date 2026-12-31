@@ -9,6 +9,7 @@ from __future__ import annotations
 
 
 
+from roombapy_prime import CloudError
 import json
 from datetime import UTC
 from datetime import datetime
@@ -1353,7 +1354,7 @@ class TestInitialLoad:
 
     @pytest.mark.asyncio
     async def test_a_failing_page_keeps_what_was_fetched_and_resumes_next_start(self):
-        api = _api(first=[_raw_m(3, 300)], pages=[[_raw_m(2, 200)], RuntimeError("cloud")])
+        api = _api(first=[_raw_m(3, 300)], pages=[[_raw_m(2, 200)], CloudError("cloud")])
         a = _archive()
         await a.async_initial_load(api, "B", MagicMock(), "e1")
         assert [d.number for d in a._records] == [3, 2]
@@ -1443,7 +1444,7 @@ class TestInitialLoad:
     @pytest.mark.asyncio
     async def test_a_failing_first_page_marks_the_load_done_but_not_the_paging(self):
         api = _api()
-        api.get_mission_history = AsyncMock(side_effect=RuntimeError("cloud"))
+        api.get_mission_history = AsyncMock(side_effect=CloudError("cloud"))
         a = _archive()
         await a.async_initial_load(api, "B", MagicMock(), "e1")
         assert a.initial_load_done and a._records == []

@@ -3,6 +3,7 @@ that, and async_set_updated_data() and async_set_update_error() need what the
 constructor sets up."""
 from __future__ import annotations
 
+from roombapy_prime import CloudError
 from tests.config_entries import make_entry
 from tests.entities import built
 import contextlib
@@ -1004,7 +1005,7 @@ class TestPartsCoordinator:
     @pytest.mark.asyncio
     async def test_a_cloud_error_is_an_update_failure(self):
         with pytest.raises(UpdateFailed):
-            await self._coord(error=RuntimeError("down"))._async_update_data()
+            await self._coord(error=CloudError("down"))._async_update_data()
 
     @pytest.mark.asyncio
     async def test_parts_without_an_id_are_dropped_and_history_is_synced(self, monkeypatch):
@@ -1102,7 +1103,7 @@ class TestScheduleCoordinator:
 
         c = _sched(hass)
         c.room_names = {"3": "Kitchen"}
-        c.rest.get_active_map_versions = AsyncMock(side_effect=RuntimeError())
+        c.rest.get_active_map_versions = AsyncMock(side_effect=CloudError())
         await c._async_refresh_room_names()
         assert c.room_names == {"3": "Kitchen"}
         c.rest.get_active_map_versions = AsyncMock(return_value=[])
@@ -1127,14 +1128,14 @@ class TestScheduleCoordinator:
 
         shared = ["old"]
         c = _sched(hass, prime_robot=prime_client(), prime_favorites=shared)
-        monkeypatch.setattr(_pc_mod, "async_favorites_attribute", AsyncMock(side_effect=RuntimeError()))
+        monkeypatch.setattr(_pc_mod, "async_favorites_attribute", AsyncMock(side_effect=CloudError()))
         await c._async_refresh_favourites()
         assert shared == ["old"]
 
     @pytest.mark.asyncio
     async def test_quiet_hours_need_a_robot_and_a_household(self, hass):
         assert await _sched(hass, prime_robot=None, prime_rest=None, prime_household_id="h")._async_read_quiet_hours() is None
-        robot = prime_client(get_dnd_settings=AsyncMock(side_effect=RuntimeError()))
+        robot = prime_client(get_dnd_settings=AsyncMock(side_effect=CloudError()))
         assert await _sched(hass, prime_robot=robot, prime_rest=robot, prime_household_id="h")._async_read_quiet_hours() is None
         robot = prime_client(get_dnd_settings=AsyncMock(return_value="dnd"))
         assert await _sched(hass, prime_robot=robot, prime_rest=robot, prime_household_id="h")._async_read_quiet_hours() == "dnd"

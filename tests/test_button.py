@@ -4,6 +4,7 @@ No test_button.py existed before this; button.py had zero test coverage
 across the project. Scoped here to the one class touched by the
 ZoneStore -> RoomSegStore swap, not a full audit of every button class.
 """
+from roombapy_prime import CloudError
 from tests.builders import make_config_entry
 from tests.entities import built
 from tests.config_entries import make_entry
@@ -901,7 +902,7 @@ class TestPressFailureHandling:
     async def test_cloud_outage_still_records_the_reset_locally(self):
         entry = _entry(_store())
         entry.runtime_data.cloud_coordinator.api.set_robot_part_counter = AsyncMock(
-            side_effect=RuntimeError("cloud down")
+            side_effect=CloudError("cloud down")
         )
         store = entry.runtime_data.maintenance_store
 
@@ -917,7 +918,7 @@ class TestPressFailureHandling:
         a traceback."""
         entry = _entry(_store())
         entry.runtime_data.cloud_coordinator.api.set_robot_part_counter = AsyncMock(
-            side_effect=RuntimeError("cloud down")
+            side_effect=CloudError("cloud down")
         )
         await _maintenance("reset_clean_base_bag", entry).async_press()
 

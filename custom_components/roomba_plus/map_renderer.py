@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING, Any
 from PIL import Image, ImageDraw, ImageFont
 
 from .const import MAX_PLAUSIBLE_STEP_MM
+from .expected_errors import FORM_ERRORS
 from .room_layout import CELL_MM as LAYOUT_CELL_MM
 
 if TYPE_CHECKING:
@@ -834,7 +835,7 @@ class MapRenderer:
             )
             return True
 
-        except Exception as exc:  # noqa: BLE001
+        except FORM_ERRORS as exc:
             _LOGGER.warning("MapRenderer: restore_state failed: %s", exc)
             return False
 

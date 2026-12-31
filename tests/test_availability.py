@@ -3,6 +3,7 @@ goes on reporting "cleaning, 99 %"."""
 
 from __future__ import annotations
 
+from roombapy_prime import CloudError
 from tests.config_entries import make_entry
 from tests.entities import built
 import asyncio
@@ -562,7 +563,7 @@ class TestAnUnavailablePrimeRobotIsAskedAgain:
         async def fails_first():
             await answer()
             if status.rereads == 1:
-                raise RuntimeError("unexpected")
+                raise CloudError("unexpected")
             if status.rereads == 2:
                 raise TimeoutError
             return False

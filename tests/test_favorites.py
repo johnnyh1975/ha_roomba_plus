@@ -7,6 +7,7 @@ run_favorite action reaches them without a platform module.
 
 from __future__ import annotations
 
+from roombapy_prime import CloudError
 from tests.config_entries import make_entry
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
@@ -93,7 +94,7 @@ class TestPrimeFavorites:
         from custom_components.roomba_plus.favorites import async_run_favorite
 
         robot = prime_client()
-        robot.get_favorites = AsyncMock(side_effect=RuntimeError("cloud down"))
+        robot.get_favorites = AsyncMock(side_effect=CloudError("cloud down"))
         entry = make_entry(runtime_data=runtime_data(prime_robot=robot, prime_rest=robot))
         assert await async_run_favorite(entry, "Kitchen") is False
 

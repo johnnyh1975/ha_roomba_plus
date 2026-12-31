@@ -7,10 +7,12 @@ from __future__ import annotations
 from collections.abc import Mapping
 import logging
 import math
+from pathlib import Path
 
 import time as _time_mod
 
 import dataclasses
+import traceback
 from datetime import date, datetime
 from typing import TYPE_CHECKING, Any, Final
 
@@ -22,6 +24,7 @@ from . import travel_rooms
 from .prime_coordinator import prime_reported_state as _state_from_shadows
 from .redaction import _MAC_PATTERN, _SECRET_SUBSTRINGS, _is_secret_key  # noqa: F401 - re-exported
 from .position_room import auto_position_turn, turn_map_key
+from .expected_errors import log_unexpected
 from .structural_failures import diagnostic_info
 from .prime_parts import prime_part_role
 from .prime_favorites import _raw_favorite_is_for
@@ -66,6 +69,8 @@ if TYPE_CHECKING:
     from .cloud_coordinator import IrobotCloudCoordinator
     from .mission_store import MissionStore
     from .models import RoombaData
+
+_LOGGER = logging.getLogger(__name__)
 
 _CLOUD_REDACT = DIAG_REDACT_KEYS | {"irobot_username", "irobot_password"}
 
@@ -118,10 +123,7 @@ def _umf_zone_shapes(cc: IrobotCloudCoordinator) -> dict[str, Any]:
                 geometry.get("type") if isinstance(geometry, dict) else None
             ),
         }
-    try:
-        shapes["observed_zone_centroids_read"] = len(cc.observed_zone_centroids)
-    except Exception:  # noqa: BLE001
-        shapes["observed_zone_centroids_read"] = None
+    shapes["observed_zone_centroids_read"] = len(cc.observed_zone_centroids)
     return shapes
 
 
@@ -400,15 +402,10 @@ async def _favourites_diagnostics(data: RoombaData | None, config_entry: RoombaC
     result["count_for_account"] = len(favourites)
 
     # The cloud answers for the account, the buttons are for this robot.
-    try:
-        
-        blid = (data.blid if data is not None else None) or ""
-        matched = [f for f in favourites if _raw_favorite_is_for(f, blid)]
-        result["count"] = len(matched)
-        result["filtered_out_for_other_robots"] = len(favourites) - len(matched)
-    except Exception as err:  # noqa: BLE001
-        result["count"] = len(favourites)
-        result["filter_error"] = f"{type(err).__name__}: {err}"
+    blid = (data.blid if data is not None else None) or ""
+    matched = [f for f in favourites if _raw_favorite_is_for(f, blid)]
+    result["count"] = len(matched)
+    result["filtered_out_for_other_robots"] = len(favourites) - len(matched)
 
     return result
 
@@ -788,10 +785,7 @@ def _last_mission_room_events(data: RoombaData) -> dict[str, Any]:
     Why: docs/development/diagnostics.md#how-to-read-it
     """
     store: MissionStore | None = data.mission_store
-    try:
-        rec = store.latest() if store is not None else None
-    except Exception:  # noqa: BLE001
-        rec = None
+    rec = store.latest() if store is not None else None
     if rec is None:
         return {"available": False, "reason": "no mission record"}
 
@@ -923,55 +917,52 @@ def _prime_store_summary(data: RoombaData) -> dict[str, Any]:
     if store is None:
         summary["mission_store"] = "not created"
     else:
-        try:
-            records = store.query(days=3650)
-            # The newest one, and the newest with an area: a missing area is then seen as always
-            # or only lately.
-            latest = records[-1] if records else None
-            with_area = next(
-                (r for r in reversed(records) if r.area_sqft is not None),
-                None,
-            )
-            summary["mission_store"] = {
-                "record_count": len(records),
-                "records_with_room_data": sum(
-                    1 for r in records if isinstance(r.rooms_cleaned, list)
-                ),
-                "records_without_room_data": sum(
-                    1 for r in records if not isinstance(r.rooms_cleaned, list)
-                ),
-                "latest_id": latest.id if latest else None,
-                "latest_record": latest.to_dict() if latest else None,
-                # Side by side, since one mission stored twice has two ids.
-                "recent": [
-                    {
-                        "id": r.id,
-                        "started_at": r.started_at,
-                        "ended_at": r.ended_at,
-                        "result": r.result,
-                        "duration_min": r.duration_min,
-                        "area_sqft": r.area_sqft,
-                        # Why: docs/development/diagnostics.md#how-to-read-it
-                        "has_timeline": isinstance(r.timeline, dict),
-                        "room_event_count": len(
-                            (r.timeline or {}).get("finEvents") or []
-                        ) if isinstance(r.timeline, dict) else 0,
-                    }
-                    for r in records[-10:]
-                ],
-                "records_with_area": sum(
-                    1 for r in records if r.area_sqft is not None
-                ),
-                "records_with_result": sum(
-                    1 for r in records if r.result not in (None, "unknown")
-                ),
-                "latest_record_with_area": with_area.to_dict() if with_area else None,
-                "result_values": sorted(
-                    {str(r.result) for r in records}
-                )[:12],
-            }
-        except Exception:  # noqa: BLE001
-            summary["mission_store"] = "unreadable"
+        records = store.query(days=3650)
+        # The newest one, and the newest with an area: a missing area is then seen as always
+        # or only lately.
+        latest = records[-1] if records else None
+        with_area = next(
+            (r for r in reversed(records) if r.area_sqft is not None),
+            None,
+        )
+        summary["mission_store"] = {
+            "record_count": len(records),
+            "records_with_room_data": sum(
+                1 for r in records if isinstance(r.rooms_cleaned, list)
+            ),
+            "records_without_room_data": sum(
+                1 for r in records if not isinstance(r.rooms_cleaned, list)
+            ),
+            "latest_id": latest.id if latest else None,
+            "latest_record": latest.to_dict() if latest else None,
+            # Side by side, since one mission stored twice has two ids.
+            "recent": [
+                {
+                    "id": r.id,
+                    "started_at": r.started_at,
+                    "ended_at": r.ended_at,
+                    "result": r.result,
+                    "duration_min": r.duration_min,
+                    "area_sqft": r.area_sqft,
+                    # Why: docs/development/diagnostics.md#how-to-read-it
+                    "has_timeline": isinstance(r.timeline, dict),
+                    "room_event_count": len(
+                        (r.timeline or {}).get("finEvents") or []
+                    ) if isinstance(r.timeline, dict) else 0,
+                }
+                for r in records[-10:]
+            ],
+            "records_with_area": sum(
+                1 for r in records if r.area_sqft is not None
+            ),
+            "records_with_result": sum(
+                1 for r in records if r.result not in (None, "unknown")
+            ),
+            "latest_record_with_area": with_area.to_dict() if with_area else None,
+            "result_values": sorted(
+                {str(r.result) for r in records}
+            )[:12],
+        }
 
     maintenance = data.maintenance_store
     summary["maintenance_store"] = "not created" if maintenance is None else {
@@ -1128,10 +1119,7 @@ def _push_freshness(data: RoombaData) -> dict[str, Any]:
 
     Why: docs/development/diagnostics.md#how-to-read-it
     """
-    try:
-        ts = float(data.last_mqtt_message_ts or 0.0)
-    except (TypeError, ValueError):
-        return {"last_message_ts": None, "seconds_ago": None, "note": "unreadable"}
+    ts = float(data.last_mqtt_message_ts or 0.0)
 
     if ts <= 0:
         # No verdict: a robot on its dock may have nothing to say.
@@ -1235,16 +1223,11 @@ def _prime_mission_status(config_entry: RoombaConfigEntry) -> dict[str, Any] | N
     }
 
 
-def _safe_region_names_from_command(data: RoombaData) -> dict[str, str]:
+def _region_names_from_command(data: RoombaData) -> dict[str, str]:
     """Region names the last command carried, or {} if unreadable."""
-    try:
-        from .prime_coordinator import (  # noqa: PLC0415
-            prime_region_names_from_command,
-        )
+    from .prime_coordinator import prime_region_names_from_command  # noqa: PLC0415
 
-        return prime_region_names_from_command(data)
-    except Exception:  # noqa: BLE001
-        return {}
+    return prime_region_names_from_command(data)
 
 
 def _field_evidence(data: RoombaData) -> dict[str, Any]:
@@ -1409,7 +1392,7 @@ def _prime_region_names(data: RoombaData) -> dict[str, Any]:
         "merged": dict(data.prime_room_names or {}),
         # By number, as a map id holds the robot's.
         "by_map": dict(enumerate(prime_names_by_map(data).values(), 1)),
-        "from_last_command": _safe_region_names_from_command(data),
+        "from_last_command": _region_names_from_command(data),
         "former": dict(data.prime_former_room_names or {}),
     }
 
@@ -1793,6 +1776,18 @@ async def _build_diagnostics(
             },
         }
 
-    if data.connection_type is ConnectionType.CLOUD_ONLY:
-        return await _prime_diagnostics(hass, config_entry, data)
-    return await _classic_diagnostics(hass, config_entry, data)
+    try:
+        if data.connection_type is ConnectionType.CLOUD_ONLY:
+            return await _prime_diagnostics(hass, config_entry, data)
+        return await _classic_diagnostics(hass, config_entry, data)
+    except Exception as exc:  # noqa: BLE001
+        # Someone downloads this because something is wrong: say what, and where.
+        log_unexpected(_LOGGER, "roomba_plus: the diagnostics could not be put together")
+        return {
+            "setup": "loaded, but the diagnostics failed",
+            "error": f"{type(exc).__name__}: {exc}",
+            "at": [
+                f"{Path(frame.filename).name}:{frame.lineno} {frame.name}"
+                for frame in traceback.extract_tb(exc.__traceback__)
+            ],
+        }

@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, Any
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
 
+from .expected_errors import FORM_ERRORS
 from .room_layout import AreaInput, DoorInput
 from .room_segmentation import RoomSegmentationResult, find_doors, segment_rooms
 
@@ -862,7 +863,7 @@ class RoomSegStore:
                 "RoomSegStore: loaded %d rooms, %d doors for %s",
                 len(self.rooms), len(self.doors), entry_id,
             )
-        except Exception as exc:  # noqa: BLE001
+        except FORM_ERRORS as exc:
             _LOGGER.warning("RoomSegStore: failed to load data for %s: %s", entry_id, exc)
             self._reset()
 

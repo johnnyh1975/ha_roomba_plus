@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Any
 
 from homeassistant.core import HomeAssistant
 
+from .expected_errors import STORE_ERRORS
 from .mission_record import MissionRecord
 from .const import CONF_CORRELATION_ENTITIES
 from .reported_state import loaded_data
@@ -63,5 +64,5 @@ def pair_with_record(entry: Any, record: MissionRecord) -> bool:
 async def _async_save(hass: HomeAssistant, entry: Any, store: Any) -> None:
     try:
         await store.async_save(hass, entry.entry_id)
-    except Exception:  # noqa: BLE001 -- a lost snapshot only delays the statistic
+    except STORE_ERRORS:  # a lost snapshot only delays the statistic
         _LOGGER.debug("roomba_plus: could not save the correlation snapshot", exc_info=True)

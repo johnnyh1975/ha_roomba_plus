@@ -14,17 +14,16 @@ import logging
 import re
 from typing import TYPE_CHECKING, Any, Final
 
-import aiohttp
 from homeassistant.components.sensor import RestoreSensor, SensorDeviceClass
 from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant, callback
 from homeassistant.helpers.event import async_call_later, async_track_point_in_utc_time
 from homeassistant.util import dt as dt_util
-from roombapy_prime import CloudError
 from roombapy_prime.models import MissionImageReview, ReviewStatus
 
 from .mission_status import MissionStatus
 from .const import CONF_OBSTACLE_REVIEW, DEFAULT_OBSTACLE_REVIEW, EVENT_MISSION_COMPLETED
 from .entity import IRobotEntity
+from .expected_errors import CLOUD_ERRORS
 from .reported_state import roomba_reported_state
 
 if TYPE_CHECKING:
@@ -202,7 +201,7 @@ class ObstacleReviewChecker:
                 return
             self.requests += 1
             review = await api.get_mission_image_review(blid, number)
-        except (CloudError, aiohttp.ClientError, TimeoutError, RuntimeError) as exc:
+        except (*CLOUD_ERRORS, RuntimeError) as exc:
             self.last_error = type(exc).__name__
             _LOGGER.debug(
                 "Roomba+ obstacle review of mission %s not fetched: %s",

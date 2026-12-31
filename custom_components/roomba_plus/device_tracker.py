@@ -12,6 +12,7 @@ from homeassistant.components.device_tracker import SourceType, TrackerEntity
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
+from .expected_errors import CLOUD_ERRORS
 from .mission_status import MissionStatus, tells_mission
 from .reported_state import loaded_data, roomba_reported_state
 from .const import (
@@ -272,7 +273,7 @@ class RoombaDeviceTracker(IRobotEntity, TrackerEntity):
                 self._seen_region_ids |= {str(r) for r in zones}
 
                 record_success("prime room names")
-        except Exception:  # noqa: BLE001
+        except CLOUD_ERRORS:
             record_failure("prime room names", "refreshing room names")
             _LOGGER.debug("roomba_plus: could not refresh Prime room names", exc_info=True)
 

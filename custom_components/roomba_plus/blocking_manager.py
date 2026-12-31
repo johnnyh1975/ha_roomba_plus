@@ -16,6 +16,7 @@ from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.util import dt as dt_util
 
 from .battery_wait import GIVEN_UP_FAILED
+from .expected_errors import log_unexpected
 from .mission_status import MissionStatus
 from .command_record import record_command
 from .services import async_send_watched
@@ -84,8 +85,9 @@ class BlockingManager:
                 cb()
             except Exception:  # noqa: BLE001
                 # One that fails must not keep it from the others.
-                robot_logger(_LOGGER, self._entry).debug(
-                    "BlockingManager: a state listener failed", exc_info=True,
+                log_unexpected(
+                    robot_logger(_LOGGER, self._entry),
+                    "BlockingManager: a state listener failed",
                 )
 
     @property
@@ -380,12 +382,7 @@ class BlockingManager:
     def cancel_queue(self) -> None:
         """Stop waiting. May be called at any time."""
         for unsub in self._cancel_listeners:
-            try:
-                unsub()
-            except Exception:  # noqa: BLE001
-                robot_logger(_LOGGER, self._entry).debug(
-                    "BlockingManager: a listener could not be cancelled", exc_info=True,
-                )
+            unsub()
         self._cancel_listeners.clear()
         self._queued_since = None
         self._timeout_at = None

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from roombapy_prime import CloudError
 from tests.builders import pixels_of
 from tests.clients import stand_in
 from custom_components.roomba_plus.room_cleaning import RoomCleaningBackend
@@ -30,7 +31,7 @@ def _entry(rooms=(), raises=False):
     entry.runtime_data.prime_rest = entry.runtime_data.prime_robot
     entry.runtime_data.prime_robot.get_map_metadata = AsyncMock(
         return_value=P2MapData(rooms_metadata=list(rooms)),
-        side_effect=RuntimeError("boom") if raises else None,
+        side_effect=CloudError("boom") if raises else None,
     )
     return entry
 
@@ -354,7 +355,7 @@ class TestFloorPlanFromTheMapBundle:
         entry = make_entry()
         entry.runtime_data.prime_rest = prime_client()
         entry.runtime_data.prime_rest.get_map_geojson_link = AsyncMock(
-            side_effect=RuntimeError("boom")
+            side_effect=CloudError("boom")
         )
 
         plan = await async_build_prime_floor_plan(entry, "MAP-1", "V1")
@@ -1562,12 +1563,13 @@ class TestZoneNamesReachTheRenderedMap:
             async_build_prime_floor_plan,
         )
 
-        entry = make_entry(runtime_data=prime_data())
+        entry = make_entry(runtime_data=prime_data(hass_ref=None))
         entry.runtime_data.prime_room_names = stored_names
         robot = entry.runtime_data.prime_robot
         entry.runtime_data.prime_rest = robot
         robot.get_map_geojson_link = AsyncMock(return_value={"map_url": "https://x"})
         robot.download_map_bundle = AsyncMock(return_value=b"tgz")
+        robot.get_map_region_ids = AsyncMock(return_value=[])
 
         parsed = {"rooms": rooms_layer}
         with patch(
@@ -1973,7 +1975,7 @@ class TestARoomTheMapHasLost:
             async def get_map_version(self, map_id, map_version):
                 assert (map_id, map_version) == ("MAP-1", "V2")
                 if regions is None:
-                    raise OSError("cloud away")
+                    raise CloudError("cloud away")
                 return {"geojson_details": {"regions": [
                     {"id": rid, "name": name} for rid, name in regions.items()
                 ]}}
@@ -2128,6 +2130,7 @@ class TestTwoMapsWithTheSameNumbers:
                 "geojson_details": {"regions": [
                     {"id": rid, "name": name} for rid, name in maps[map_id].items()
                 ]}}),
+            get_map_metadata=AsyncMock(return_value=P2MapData()),
         )
         rest = PrimeRest(cloud, "0123456789ABCDEF")
         rest.download_map_bundle = AsyncMock(return_value=b"tgz")
@@ -2237,7 +2240,7 @@ class TestTwoMapsWithTheSameNumbers:
 
         entry, cloud = self._entry(hass)
         answer = cloud.get_map_version.side_effect
-        cloud.get_map_version.side_effect = OSError("cloud away")
+        cloud.get_map_version.side_effect = CloudError("cloud away")
         await async_read_prime_map_names(entry, self.VERSIONS)
         assert entry.runtime_data.prime_room_names_by_map == {}
         cloud.get_map_version.side_effect = answer

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from roombapy_prime import CloudError
 from tests.clients import prime_client
 from tests.clients import stand_in
 from custom_components.roomba_plus.robot_profile_store import RobotProfileStore
@@ -317,7 +318,7 @@ class TestReconciliation:
 
         entry, store = self._config_entry([])
         entry.runtime_data.prime_rest.get_mission_history = AsyncMock(
-            side_effect=RuntimeError("boom")
+            side_effect=CloudError("boom")
         )
 
         assert await async_sync_prime_missions(entry) == 0
@@ -371,6 +372,7 @@ class TestFallbackMissionIdentity:
         entry = close_entry_tasks(MagicMock())
         entry.runtime_data.mission_store = store
         entry.runtime_data.robot_profile_store = None
+        entry.runtime_data.prime_mission_archive = None
         entry.runtime_data.prime_rest.get_mission_history = AsyncMock(
             return_value=[self._payload()]
         )

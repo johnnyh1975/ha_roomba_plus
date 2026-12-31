@@ -1,5 +1,6 @@
 """Prime select entities (`select_prime.py`)."""
 
+from roombapy_prime import CloudError
 from tests.config_entries import make_entry
 from tests.clients import stand_in
 from custom_components.roomba_plus.room_cleaning import RoomCleaningBackend
@@ -1232,7 +1233,7 @@ class TestZoneLoading:
     @pytest.mark.asyncio
     async def test_a_cloud_error_keeps_the_known_rooms(self, monkeypatch):
         monkeypatch.setattr(room_cleaning, "async_get_room_cleaning_backend",
-                            lambda *_a: _backend(seg_error=RuntimeError("cloud")))
+                            lambda *_a: _backend(seg_error=CloudError("cloud")))
         z = _zone({"Kitchen": "m1/3"})
         await z._async_load_segments()
         assert z._segments == {"Kitchen": "m1/3"}
@@ -1266,7 +1267,7 @@ class TestZoneLoading:
     @pytest.mark.asyncio
     async def test_a_failing_map_lookup_keeps_the_rooms(self, monkeypatch):
         monkeypatch.setattr(room_cleaning, "async_get_room_cleaning_backend",
-                            lambda *_a: _backend(segments=SEGS, map_error=RuntimeError("cloud")))
+                            lambda *_a: _backend(segments=SEGS, map_error=CloudError("cloud")))
         z = _zone()
         await z._async_load_segments()
         assert set(z._segments) == {"Kitchen", "Hall"}

@@ -15,6 +15,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.storage import Store
 
+from .expected_errors import RESTORE_ERRORS, STORE_ERRORS
 from .mission_status import MissionStatus
 from .const import (
     model_number,
@@ -404,7 +405,7 @@ def _idle_on_the_dock(reported: Mapping[str, Any]) -> bool:
 async def _async_note(hass: HomeAssistant, entry_id: str) -> None:
     try:
         await CapabilityStore(hass, entry_id).async_note_clean_base()
-    except Exception:  # noqa: BLE001 - a memory is best effort
+    except STORE_ERRORS:  # a memory is best effort
         _LOGGER.debug("Capabilities: could not keep the Clean Base", exc_info=True)
 
 
@@ -431,7 +432,7 @@ async def async_check_classification(hass: HomeAssistant, entry: RoombaConfigEnt
         return
     try:
         await CapabilityStore(hass, entry.entry_id).async_check(entry, caps)
-    except Exception:  # noqa: BLE001 - a classification note must not fail a setup
+    except RESTORE_ERRORS:  # a classification note must not fail a setup
         _LOGGER.debug("Capabilities: classification check failed", exc_info=True)
 
 
@@ -541,7 +542,7 @@ async def async_recall_clean_base(
             reported[CLEAN_BASE_SEEN_KEY] = True
         elif await store.async_clean_base_seen():
             reported[CLEAN_BASE_SEEN_KEY] = True
-    except Exception:  # noqa: BLE001 - a memory must not fail a setup
+    except RESTORE_ERRORS:  # a memory must not fail a setup
         _LOGGER.debug("Capabilities: Clean Base memory unavailable", exc_info=True)
 
 

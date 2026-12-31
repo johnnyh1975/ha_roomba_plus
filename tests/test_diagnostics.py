@@ -8,6 +8,7 @@ test files; see git history for provenance.
 from __future__ import annotations
 
 
+from roombapy_prime import CloudError
 from custom_components.roomba_plus.robot_command import RobotCommand
 from custom_components.roomba_plus.models import MapCapability
 from tests.config_entries import make_entry
@@ -367,17 +368,6 @@ class TestPushFreshnessInDiagnostics:
         assert result["seconds_ago"] > 7000
         assert "stale" in result["note"]
 
-    def test_an_unreadable_value_does_not_raise(self):
-        """Diagnostics must never be the thing that breaks. Someone
-        downloading it is already trying to work out why something is
-        wrong; a traceback here replaces their answer with a second
-        problem."""
-        # Not a MagicMock: float(MagicMock()) is 1.0. This is what a damaged store entry
-        # looks like.
-        assert self._freshness("not a timestamp")["note"] == "unreadable"
-        assert self._freshness(object())["note"] == "unreadable"
-        assert self._freshness(None)["seconds_ago"] is None
-
 
 class TestPrimeConnectionDiagnostics:
     """Two fields about the connection. Diagnostics are read when something is already
@@ -526,16 +516,6 @@ class TestPrimeStoreSummary:
 
         assert result["record_count"] == 2
         assert result["latest_id"] == "p_b"
-
-    def test_an_unreadable_store_does_not_break_the_download(self):
-        """Diagnostics are read when something is already wrong; failing
-        to produce them is the worst possible moment to fail."""
-        from unittest.mock import MagicMock
-
-        store = MagicMock()
-        store.query = MagicMock(side_effect=RuntimeError("corrupt"))
-
-        assert self._summary(mission_store=store)["mission_store"] == "unreadable"
 
     def test_the_timer_reports_elapsed_time(self):
         """Zero elapsed on a robot that has run is the signal that phase
@@ -2017,18 +1997,6 @@ class TestUmfZoneShapes:
         assert shapes["observed_zones"]["count"] == 0
         assert shapes["keepoutzones"]["count"] == 0
 
-    def test_a_reader_that_fails_does_not_cost_the_download(self) -> None:
-        from custom_components.roomba_plus.diagnostics import _umf_zone_shapes
-
-        class _Broken:
-            umf_data = {"observed_zones": [{"cx": 1}]}
-
-            @property
-            def observed_zone_centroids(self):
-                raise RuntimeError("boom")
-
-        assert _umf_zone_shapes(_Broken())["observed_zone_centroids_read"] is None
-
 
 class TestTheFloorPlansMapIsReported:
     """4.5.4: with more than one Smart Map the floor plan follows the last
@@ -2815,6 +2783,22 @@ class TestTheWholeDownload:
         said there was no rooms map (@theChef163, @mrsnyds)."""
         file = await self._prime(hass, monkeypatch, freezer, platforms=("image",))
         assert file["room_last_settings"] != {"note": "no rooms map entity"}
+
+    async def test_a_section_that_fails_leaves_a_file_that_says_where(
+        self, hass, monkeypatch, freezer, aioclient_mock, enable_custom_integrations,
+    ):
+        """Diagnostics are read when something is already wrong; failing
+        to produce them is the worst possible moment to fail."""
+        from custom_components.roomba_plus import diagnostics
+
+        def corrupt(_data):
+            raise RuntimeError("corrupt")
+
+        monkeypatch.setattr(diagnostics, "_push_freshness", corrupt)
+        file = await self._classic(hass, monkeypatch, freezer, aioclient_mock)
+        assert file["error"] == "RuntimeError: corrupt"
+        assert file["at"][-1].startswith("test_diagnostics.py:")
+        assert "recent_log" in file
 
     def test_the_results_of_many_missions_stay_a_short_list(self):
         from custom_components.roomba_plus.diagnostics import _prime_store_summary

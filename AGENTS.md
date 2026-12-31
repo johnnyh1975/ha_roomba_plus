@@ -61,9 +61,10 @@ versions, the supported minimum (2025.5, Python 3.13) and a current one
 4. **A task started with `async_create_task` catches what it can
    expect**, such as an unreachable robot. Otherwise the error surfaces only
    as "Task exception was never retrieved".
-   `except Exception` stands only where something from outside comes in: a
-   network call, a file, another integration. It logs what it caught
-   (`scripts/check_silent_excepts.py`). A field of a typed object is read as
+   Expected errors are caught by name (`expected_errors.py`).
+   `except Exception` is only for a border that a mistake of ours must not
+   cross, and logs with `log_unexpected`
+   ([Errors](docs/development/errors.md), `scripts/check_silent_excepts.py`). A field of a typed object is read as
    an attribute; `getattr` is for names that come from a table. A default
    hides a field that does not exist.
 5. **No private data**, not in code, tests, fixtures or docs. Use

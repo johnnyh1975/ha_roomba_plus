@@ -18,6 +18,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import async_call_later
 
 from .const import DOMAIN
+from .expected_errors import CLOUD_ERRORS
 
 if TYPE_CHECKING:
     from .prime_coordinator import PrimeCoordinator, PrimeStatusCoordinator
@@ -190,7 +191,7 @@ class PrimeAvailabilityWatcher(LocalAvailabilityWatcher):
                     answered = await status.async_reread()
             except TimeoutError:
                 answered = False
-            except Exception:  # noqa: BLE001 -- the next attempt may work
+            except CLOUD_ERRORS:  # the next attempt may work
                 _LOGGER.warning(
                     "Roomba+: re-reading the state of %s failed", self._blid, exc_info=True
                 )

@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, Any
 from homeassistant.util import dt as dt_util
 from homeassistant.core import HomeAssistant, callback
 
+from .expected_errors import STORE_ERRORS, log_unexpected
 from .mission_status import MissionStatus, tells_mission
 from .mission_request import (
     cached_last_command,
@@ -55,7 +56,6 @@ from .reported_state import loaded_data, merged_top_level
 from .robot_command import RobotCommand, tells_command
 from .robot_counters import MISSIONS_KEY, MissionCounts, RUN_KEYS, RunCounters
 from .room_plan import update_room_progress
-from .structural_failures import record_failure, record_success
 from .stuck import fire_stuck
 from .robot_log import robot_logger
 from .robot_map import robot_maps, user_map_versions
@@ -292,8 +292,9 @@ def _remember_measured_room_time(
         )
     except Exception:  # noqa: BLE001
         # Learning is a bonus; the mission goes on without it.
-        robot_logger(_LOGGER, entry).debug(
-            "AUTO-ADVANCE-ROOM: measured room time not kept", exc_info=True,
+        log_unexpected(
+            robot_logger(_LOGGER, entry),
+            "AUTO-ADVANCE-ROOM: measured room time not kept",
         )
         return
 
@@ -459,7 +460,7 @@ def _keep_battery_clock(entry: RoombaConfigEntry, clock: Any) -> None:
     async def _save() -> None:
         try:
             await store.async_save(hass, entry.entry_id)
-        except Exception:  # noqa: BLE001
+        except STORE_ERRORS:
             # A failed save loses only what one report taught.
             _LOGGER.debug("Roomba+: battery clock not saved", exc_info=True)
 
@@ -633,10 +634,7 @@ def _handle_mission_start(
             except Exception:  # noqa: BLE001
                 # Logged, because a clean missing from the counts is seen nowhere
                 # else.
-                _LOGGER.debug(
-                    "Roomba+: PresenceManager clean event not recorded",
-                    exc_info=True,
-                )
+                log_unexpected(_LOGGER, "Roomba+: PresenceManager clean event not recorded")
 
         # The outside sensors at the start, if any are chosen; saved at once, so
         # a restart during the mission keeps them.
@@ -669,7 +667,7 @@ def _handle_mission_start(
                             name="roomba_plus_corr_snapshot_save",
                         )
                 except Exception:  # noqa: BLE001
-                    _LOGGER.debug("CROSS-CORR snapshot failed", exc_info=True)
+                    log_unexpected(_LOGGER, "CROSS-CORR snapshot failed")
             _capture_corr_snapshot()
 
         # Started by Roomba+ for the dirt within the last 30 seconds: "demand".
@@ -1634,18 +1632,6 @@ def make_map_retrain_callback(
     """
     last_pmapv: dict[str, str] = {}  # pmap_id → last seen pmapv_id
 
-    async def _refresh(pids: list[str]) -> None:
-        try:
-            await cloud_coordinator.async_request_refresh()
-            record_success("map version refresh")
-        except Exception:  # noqa: BLE001
-            record_failure("map version refresh", "refreshing after a new map version")
-            _LOGGER.debug(
-                "Roomba+ cloud: refresh after a new map version failed for pmap(s) %s",
-                [p[:12] for p in pids],
-                exc_info=True,
-            )
-
     def _on_roomba_message(json_data: dict[str, Any]) -> None:
         reported = json_data.get("state", {}).get("reported", {})
         changed_pids: list[str] = []
@@ -1659,7 +1645,8 @@ def make_map_retrain_callback(
                 changed_pids.append(pid)
             last_pmapv[pid] = pmapv
         if changed_pids:
-            entry.async_create_task(hass, _refresh(changed_pids))
+            # A failure is the coordinator's to log.
+            entry.async_create_task(hass, cloud_coordinator.async_request_refresh())
 
     return _on_roomba_message
 

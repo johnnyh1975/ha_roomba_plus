@@ -12,6 +12,8 @@ from dataclasses import dataclass
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
 
+from .expected_errors import FORM_ERRORS
+
 _LOGGER = logging.getLogger(__name__)
 
 # Must match the OLD zone_store.py exactly, or this can't read installations
@@ -72,7 +74,7 @@ async def async_load_legacy_zones(
             "legacy_zone_migration: read %d old zone(s) for %s", len(zones), entry_id
         )
         return zones
-    except Exception as exc:  # noqa: BLE001
+    except FORM_ERRORS as exc:
         _LOGGER.warning(
             "legacy_zone_migration: failed to read old ZoneStore data for %s: %s",
             entry_id, exc,

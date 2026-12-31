@@ -19,6 +19,7 @@ from homeassistant.util import dt as dt_util
 from .const import DOMAIN
 from . import capabilities
 from .debug_capture import redact_text
+from .expected_errors import log_unexpected
 from .redaction import _is_secret_key
 from .reported_state import loaded_data, roomba_reported_state
 
@@ -333,4 +334,4 @@ def note(hass: Any, entry_id: str, source: str, payload: Any, shadow: str | None
         else:
             recording.add_payload(source, payload)
     except Exception:  # noqa: BLE001 - a recording must never break the robot
-        _LOGGER.debug("Mission recording: a %s message was not kept", source, exc_info=True)
+        log_unexpected(_LOGGER, "Mission recording: a %s message was not kept", source)

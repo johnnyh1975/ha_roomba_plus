@@ -77,12 +77,12 @@ MUTATIONS: tuple[Mutation, ...] = (
         "        mts = config_entry.runtime_data.mission_timer_store\n"
         "        if mts is not None:\n            try:\n"
         "                await mts.async_save(hass, config_entry.entry_id)\n"
-        "            except Exception:  # noqa: BLE001\n                _LOGGER.debug(\n"
+        "            except STORE_ERRORS:\n                _LOGGER.debug(\n"
         "                    # Not counted by record_failure",
         "        mts = None\n"
         "        if mts is not None:\n            try:\n"
         "                await mts.async_save(hass, config_entry.entry_id)\n"
-        "            except Exception:  # noqa: BLE001\n                _LOGGER.debug(\n"
+        "            except STORE_ERRORS:\n                _LOGGER.debug(\n"
         "                    # Not counted by record_failure",
         ("tests/test_init.py", "tests/test_prime_setup.py"),
     ),
@@ -156,8 +156,9 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         "R6", "a failing start-condition listener is silent again (4.7-10)",
         "blocking_manager.py",
-        '                robot_logger(_LOGGER, self._entry).debug(\n'
-        '                    "BlockingManager: a state listener failed", exc_info=True,\n'
+        "                log_unexpected(\n"
+        "                    robot_logger(_LOGGER, self._entry),\n"
+        '                    "BlockingManager: a state listener failed",\n'
         "                )",
         "                pass",
         ("tests/test_blocking_manager.py",),

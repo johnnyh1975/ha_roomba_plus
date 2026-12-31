@@ -1,3 +1,4 @@
+from roombapy_prime import CloudError
 from tests.builders import archive_with, derived
 from tests.clients import stand_in
 from custom_components.roomba_plus.grid_store import GridStore
@@ -670,7 +671,7 @@ class TestSmallModuleHelpers:
     async def test_time_estimates_need_a_robot_and_survive_a_failure(self):
         entry = make_entry(runtime_data=runtime_data(prime_robot=None, prime_rest=None))
         await init_mod._async_fetch_prime_time_estimates(entry)
-        robot = prime_client(get_time_estimates=AsyncMock(side_effect=RuntimeError("cloud")))
+        robot = prime_client(get_time_estimates=AsyncMock(side_effect=CloudError("cloud")))
         entry = make_entry(runtime_data=runtime_data(prime_robot=robot, prime_rest=robot, prime_time_estimates=None))
         await init_mod._async_fetch_prime_time_estimates(entry)
         assert entry.runtime_data.prime_time_estimates is None
@@ -2887,7 +2888,7 @@ class TestMapFontsFromTheConfigFolder:
         from custom_components.roomba_plus import map_renderer as mr
 
         def broken(_folder):
-            raise ValueError("a font the system cannot read")
+            raise OSError("a font folder the system cannot read")
 
         monkeypatch.setattr("custom_components.roomba_plus.find_fallback_fonts", broken)
         await _async_setup_map_fonts(hass)
@@ -2945,7 +2946,7 @@ class TestTheReloadBaselineIsSeeded:
         hass.config_entries.async_reload.assert_not_awaited()
 
     @pytest.mark.asyncio
-    async def test_setup_seeds_it_on_both_generations(self):
+    async def test_setup_seeds_it_on_both_generations(self, hass):
         import custom_components.roomba_plus as pkg
         from custom_components.roomba_plus.const import CONF_CONNECTION_TYPE
         from custom_components.roomba_plus.models import ConnectionType
@@ -2954,7 +2955,7 @@ class TestTheReloadBaselineIsSeeded:
         entry.data = {CONF_CONNECTION_TYPE: ConnectionType.CLOUD_ONLY.value}
         with patch.object(pkg, "_seed_reload_baseline") as seed, \
                 patch.object(pkg, "_async_setup_entry_prime", AsyncMock(return_value=True)):
-            assert await pkg.async_setup_entry(MagicMock(), entry) is True
+            assert await pkg.async_setup_entry(hass, entry) is True
         seed.assert_called_once()
 
 

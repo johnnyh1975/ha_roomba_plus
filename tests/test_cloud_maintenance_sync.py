@@ -4,6 +4,7 @@ here is reported to iRobot. Payloads are real, from an i3+:
 tests/fixtures/irobot_parts_i3plus.json."""
 from __future__ import annotations
 
+from roombapy_prime import CloudError
 from tests.runtime_data import runtime_data
 from tests.entities import built
 from tests.config_entries import make_entry
@@ -270,7 +271,7 @@ class TestPushResetToCloud:
         )
         data = self._data(_hydrated())
         data.cloud_coordinator.api.set_robot_part_counter = AsyncMock(
-            side_effect=RuntimeError("cloud down")
+            side_effect=CloudError("cloud down")
         )
         await _async_push_part_reset_to_cloud(MagicMock(), data, "filter")
         data.cloud_coordinator.async_request_refresh.assert_not_awaited()
@@ -312,7 +313,7 @@ class TestAResetTheAppWillNotShow:
         unknown = {"part_id": "901", "count_type": "minutes", "counter_category": "replacement"}
         [line] = await self._reset(caplog, [unknown])
         assert "901" in line and "filter" in line
-        assert len(await self._reset(caplog, _parts(), error=RuntimeError("down"))) == 1
+        assert len(await self._reset(caplog, _parts(), error=CloudError("down"))) == 1
         assert len(await self._reset(caplog, _parts(), result={"num_parts": 0})) == 1
 
     @pytest.mark.asyncio

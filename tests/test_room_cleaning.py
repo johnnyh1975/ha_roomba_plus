@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from roombapy_prime import CloudError
 from tests.runtime_data import let_robot_report, runtime_data as make_runtime_data, set_cloud
 from tests.clients import stand_in
 from custom_components.roomba_plus.cloud_coordinator import IrobotCloudCoordinator
@@ -24,6 +25,11 @@ from custom_components.roomba_plus.robot_command import Region
 from custom_components.roomba_plus import room_cleaning as rc
 from tests.runtime_data import prime_data, runtime_data
 from tests.robot_maps import rooms_of, zones_of
+
+
+def no_maps():
+    """The account's calls of a robot without a map."""
+    return prime_client(get_active_map_versions=AsyncMock(return_value=[]))
 
 
 class TestBackendSelection:
@@ -151,7 +157,7 @@ class TestPrimeRoomCleaning:
         import logging
 
         backend, _robot = self._backend(maps=[{"p2map_id": "MAP-1"}, {"p2map_id": "MAP-2"}])
-        backend._version_regions = AsyncMock(side_effect=[{"9": "Rug"}, OSError("down")])
+        backend._version_regions = AsyncMock(side_effect=[{"9": "Rug"}, CloudError("down")])
         with caplog.at_level(logging.WARNING):
             assert await backend._named_regions_across_maps() == {"9": "Rug"}
         assert "region names from map MAP-2" in caplog.text
@@ -229,6 +235,7 @@ class TestPrimeRoomCleaning:
         robot = SimpleNamespace(
             send_routine_command_via_cmd_topic=AsyncMock(return_value=True),
             get_active_map_versions=AsyncMock(return_value=[{"p2map_id": "MAP-1"}]),
+            get_map_metadata=AsyncMock(return_value=P2MapData()),
         )
         data = RoombaData(
             blid="0123456789ABCDEF", prime_robot=robot, prime_rest=robot,
@@ -815,7 +822,7 @@ class TestPrimeRoomCleaning:
         """Enrichment, not a hard dependency — a cloud hiccup should not
         take down whatever asked for the room list."""
         backend, robot = self._backend()
-        robot.get_map_metadata = AsyncMock(side_effect=RuntimeError("boom"))
+        robot.get_map_metadata = AsyncMock(side_effect=CloudError("boom"))
 
         assert await backend.available_rooms() == {}
 
@@ -1093,7 +1100,7 @@ class TestPrimeSegmentsForHomeAssistantAreaMapping:
 
         from custom_components.roomba_plus.room_cleaning import PrimeRoomCleaning
 
-        backend = PrimeRoomCleaning(MagicMock(blid="BLID"))
+        backend = PrimeRoomCleaning(runtime_data(prime_robot=prime_client(), prime_rest=no_maps()))
         backend.available_rooms = AsyncMock(return_value=rooms)
         backend.clean_rooms = AsyncMock()
         return backend
@@ -1824,7 +1831,8 @@ class TestPrimeOffersZonesForAreaMapping:
         from custom_components.roomba_plus.room_cleaning import PrimeRoomCleaning
 
         entry = entry_mock()
-        entry.runtime_data = runtime_data(prime_robot=prime_client(), prime_room_names=names)
+        entry.runtime_data = runtime_data(
+            prime_robot=prime_client(), prime_rest=no_maps(), prime_room_names=names)
         backend = PrimeRoomCleaning(entry.runtime_data, entry)
         backend.available_rooms = AsyncMock(return_value=rooms)
         return backend
@@ -1996,7 +2004,7 @@ class TestEveryRoomWasAlsoOfferedAsAZone:
         )
 
         backend = PrimeRoomCleaning(MagicMock())
-        backend._data = runtime_data()
+        backend._data = runtime_data(prime_rest=no_maps())
         backend._data.blid = "BLID1"
         backend.available_rooms = AsyncMock(return_value=rooms)
         backend._named_regions_across_maps = AsyncMock(return_value={})
@@ -3288,6 +3296,7 @@ def _classic(*, regions=None, by_pmap=None, active="p1", pmapv="v7", labels=None
         data={"pmaps": [
             {"active_pmapv_details": {"active_pmapv": {"pmap_id": active, "pmapv_id": pmapv}}}
         ] if pmapv and active else []},
+        async_refresh=AsyncMock(),
     )
     b._config_entry = make_entry()
     b._config_entry.options = {"smart_zone_labels": labels or {}}
@@ -3315,14 +3324,14 @@ def _prime(*, versions, metadata=None, region_names=None, meta_error=None, names
 
     async def _meta(mid):
         if meta_error and mid in meta_error:
-            raise RuntimeError("cloud")
+            raise CloudError("cloud")
         return (metadata or {}).get(mid)
 
     robot.get_map_metadata = AsyncMock(side_effect=_meta)
 
     async def _names(mid, _version):
         if names_error and mid in names_error:
-            raise RuntimeError("cloud")
+            raise CloudError("cloud")
         return (region_names or {}).get(mid, {})
 
     robot.get_map_region_names = AsyncMock(side_effect=_names)
@@ -3437,7 +3446,7 @@ class TestPrimeRegionNames:
     @pytest.mark.asyncio
     async def test_an_unreadable_map_list_gives_no_names(self):
         b = _prime(versions=[])
-        b._robot.get_active_map_versions = AsyncMock(side_effect=RuntimeError("cloud"))
+        b._robot.get_active_map_versions = AsyncMock(side_effect=CloudError("cloud"))
         assert await b.map_names() == {}
         assert await b._all_map_ids() == []
 
@@ -4283,7 +4292,7 @@ class TestSilentFailuresSayWhichRobot:
         robot.get_active_map_versions = AsyncMock(
             return_value=[{"p2map_id": "MAP-1"}, {"p2map_id": "MAP-2"}]
         )
-        robot.get_map_metadata = AsyncMock(side_effect=[RuntimeError("boom"), good])
+        robot.get_map_metadata = AsyncMock(side_effect=[CloudError("boom"), good])
         entry = SimpleNamespace(title="Upstairs", entry_id="e1")
         backend = PrimeRoomCleaning(MagicMock(blid="BLID", prime_robot=robot, prime_rest=robot), entry)
         caplog.set_level("DEBUG", logger="custom_components.roomba_plus.room_cleaning")
@@ -4415,7 +4424,7 @@ class TestRoomsMergedAwayAreNotOffered:
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize(
-        "version_regions", [{"return_value": {}}, {"side_effect": RuntimeError("boom")}]
+        "version_regions", [{"return_value": {}}, {"side_effect": CloudError("boom")}]
     )
     async def test_an_unreadable_version_leaves_the_metadata_alone(self, version_regions):
         backend, _robot = self._backend(version_regions)

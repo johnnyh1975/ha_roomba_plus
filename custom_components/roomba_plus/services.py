@@ -24,6 +24,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.storage import Store
 from homeassistant.loader import async_get_integration
 
+from .expected_errors import CLOUD_ERRORS
 from .mission_status import MissionStatus
 from .mission_record import MissionRecord
 from .command_record import record_command
@@ -657,7 +658,7 @@ async def _matched_rooms(
         # Why: docs/development/room-commands.md#a-zone-goes-out-as-a-zone
         try:
             zones = await backend.zones_by_name()
-        except Exception:  # noqa: BLE001
+        except CLOUD_ERRORS:
             _LOGGER.debug("clean_room: no zones for %s", entity_id, exc_info=True)
             zones = {}
         if zones:
@@ -1483,7 +1484,7 @@ async def _async_push_part_reset_to_cloud(
         return
     try:
         result = await cc.api.set_robot_part_counter(data.blid, str(part_id), 0)
-    except Exception:  # noqa: BLE001
+    except CLOUD_ERRORS:
         _LOGGER.warning(
             "The %s reset is saved in Home Assistant but did not reach iRobot "
             "(part %s). Reset the part in the iRobot app too",
@@ -2453,7 +2454,7 @@ async def _async_prime_snapshot(config_entry: RoombaConfigEntry) -> dict[str, An
     async def _capture(name: str, coro: Any) -> None:
         try:
             snapshot[name] = await coro
-        except Exception:  # noqa: BLE001
+        except CLOUD_ERRORS:
             failed.append(name)
             _LOGGER.debug("roomba_plus: backup could not read %s", name, exc_info=True)
 

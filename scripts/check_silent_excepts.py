@@ -1,22 +1,17 @@
-"""No new `except Exception` that swallows an error without a word.
+"""Every `except Exception` says loudly what happened.
 
 WHY.
 
-A broad `except` that only passes, continues or returns keeps a failure
-out of every log, the debug capture included. A mission recording
-replays the same code, so the failure stays silent in the replay too:
-nothing in a report can point at it. The review of 28.11. named the four
-modules of the mission path; 4.7.0b1 gave their seven silent broad
-handlers a debug line naming the robot (plan 4.7-10).
+A broad `except` catches the errors that belong to the operation and our
+own mistakes alike. With a debug line it hid that the dock buttons read a
+field no robot has, and a refresh that counted as good whatever came back.
 
-A RATCHET, NOT A CLEAN-UP (guideline 10). The rest of the package keeps
-the count it has in `KNOWN`; a module may only go down. A narrow
-`except (TypeError, ValueError)` around a conversion is not counted:
-that is a value that is not a number, not a failure.
-
-WHAT COUNTS AS SILENT. A handler for `Exception`, `BaseException` or
-anything (bare `except:`) that neither logs, raises, counts the failure
-nor uses the exception, and `with suppress(Exception)`.
+THE RULE. Errors that belong to an operation are caught by name
+(`expected_errors.py`). A handler for `Exception`, `BaseException` or
+anything (bare `except:`) is for a border our own mistakes must not
+cross, and it raises, logs as a warning or an error, calls
+`log_unexpected`, or hands the exception on, as the diagnostics do.
+`with suppress(Exception)` never passes.
 """
 
 from __future__ import annotations
@@ -27,17 +22,15 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 PACKAGE = ROOT / "custom_components" / "roomba_plus"
 
-#: Silent broad handlers each module still has (28.11.). Lower a number
-#: when you give one a log line; a module at zero leaves the table.
+#: Quiet ones with a reason; the count may only go down.
 KNOWN: dict[str, int] = {
-    "command_record.py": 1,
-    "diagnostics.py": 4,
-    "image_prime.py": 1,
+    # Closes a session that is broken already.
     "mqtt_session.py": 1,
 }
 
 _BROAD = {"Exception", "BaseException"}
-_LOGS = {"debug", "info", "warning", "error", "exception", "handleError"}
+_LOUD = {"warning", "error", "exception", "handleError"}
+_QUIET = {"debug", "info"}
 
 
 def _is_broad(handler: ast.ExceptHandler) -> bool:
@@ -48,17 +41,24 @@ def _is_broad(handler: ast.ExceptHandler) -> bool:
 
 
 def _is_silent(handler: ast.ExceptHandler) -> bool:
-    """Neither raises, nor logs, nor hands the exception on, nor counts the failure."""
+    """Neither raises, nor logs loudly, nor hands the exception on."""
+    calls = [n for n in ast.walk(handler) if isinstance(n, ast.Call)]
+    quiet = {
+        id(part) for call in calls
+        if isinstance(call.func, ast.Attribute) and call.func.attr in _QUIET
+        for part in ast.walk(call)
+    }
     for node in ast.walk(handler):
         if isinstance(node, ast.Raise):
             return False
-        if isinstance(node, ast.Call):
-            called = node.func
-            if isinstance(called, ast.Attribute) and called.attr in _LOGS:
-                return False
-            if isinstance(called, ast.Name) and called.id == "record_failure":
-                return False
-        if handler.name and isinstance(node, ast.Name) and node.id == handler.name:
+        if isinstance(node, ast.Attribute) and node.attr in _LOUD:
+            return False
+        if isinstance(node, ast.Name) and node.id == "log_unexpected":
+            return False
+        if (
+            handler.name and isinstance(node, ast.Name)
+            and node.id == handler.name and id(node) not in quiet
+        ):
             return False
     return True
 
@@ -112,16 +112,15 @@ def problems(package: Path) -> list[str]:
 def main() -> int:
     found = problems(PACKAGE)
     if not found:
-        print("No new silent broad except.")
+        print("No silent broad except.")
         return 0
     print("Silent broad except handlers:\n")
     for line in found:
         print(f"  {line}")
     print(
-        "\nA broad except that only passes, continues or returns hides the"
-        "\nfailure from every log and every replay. Log it at debug with the"
-        "\nrobot's name (robot_log.robot_logger), catch the narrow exception"
-        "\nyou expect, or -- for a count that went down -- lower KNOWN."
+        "\nCatch the errors that belong to the operation by name"
+        "\n(expected_errors.py). Where our own mistakes must not cross,"
+        "\nkeep the broad except and call log_unexpected in it."
     )
     return 1
 

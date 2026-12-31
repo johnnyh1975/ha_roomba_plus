@@ -4,6 +4,7 @@ nothing here" when it is only logged."""
 
 from tests.config_entries import make_entry
 import pytest
+from roombapy_prime import CloudError
 from tests.clients import prime_client
 from tests.runtime_data import runtime_data
 
@@ -174,7 +175,7 @@ class TestTheSitesThatWereActuallyBroken:
         )
 
         robot = prime_client()
-        robot.get_favorites.side_effect = KeyError("favoriteid")
+        robot.get_favorites.side_effect = CloudError("favoriteid")
         entry = make_entry()
         entry.runtime_data = runtime_data(prime_robot=robot, prime_rest=robot, blid="B")
 

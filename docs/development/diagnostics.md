@@ -79,7 +79,7 @@ while. Lines are cleaned like the rest of the file: by key, and by value for ids
 ### What has never worked is a fault
 
 A cloud that does not answer once is no reason for a warning, so such failures go to the debug log. That also hides a wrong name in our own
-code: it fails every time and looks like "there is nothing here". So places that catch everything count their failures. One that has failed
+code: it fails every time and looks like "there is nothing here". So the places that read from the cloud count their failures. One that has failed
 twice and never worked writes a warning, once, and is in the diagnostics.
 
 **Seen on:** six faults in four days, each found by a user who missed something: empty sensors, no buttons for favorites, an empty calendar.

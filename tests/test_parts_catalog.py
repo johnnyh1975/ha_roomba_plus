@@ -1,6 +1,7 @@
 """iRobot's parts catalogue and the guide link per part (I4)."""
 from __future__ import annotations
 
+import aiohttp
 from tests.config_entries import make_entry
 from tests.entities import built
 from types import SimpleNamespace
@@ -80,7 +81,7 @@ class TestFetch:
         assert parsed["67"]["guide_url"].endswith("/filter")
 
     @pytest.mark.asyncio
-    @pytest.mark.parametrize("kwargs", [{"status": 404}, {"raises": OSError("down")}])
+    @pytest.mark.parametrize("kwargs", [{"status": 404}, {"raises": aiohttp.ClientError("down")}])
     async def test_a_failed_read_costs_the_links_only(self, kwargs):
         hass = SimpleNamespace(config=SimpleNamespace(language="en", country="US"))
         with patch.object(pc, "async_get_clientsession", return_value=self._session(**kwargs)):
@@ -218,7 +219,7 @@ class TestTheHelpCatalogue:
         assert parsed["error2"].endswith("/8957.html")
 
     @pytest.mark.asyncio
-    @pytest.mark.parametrize("kwargs", [{"status": 404}, {"raises": OSError("down")}])
+    @pytest.mark.parametrize("kwargs", [{"status": 404}, {"raises": aiohttp.ClientError("down")}])
     async def test_a_failed_read_costs_the_links_only(self, kwargs):
         hass = SimpleNamespace(config=SimpleNamespace(language="en", country="US"))
         with patch.object(pc, "async_get_clientsession", return_value=TestFetch()._session(**kwargs)):
