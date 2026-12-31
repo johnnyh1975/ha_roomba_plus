@@ -1,6 +1,6 @@
-[Roomba+](../../README.md) › [Documentation](../README.md) › [Development](README.md) › Switches and buttons
+[Roomba+](../../README.md) › [Documentation](../README.md) › [Development](README.md) › Switches, selects and buttons
 
-# Switches and buttons
+# Switches, selects and buttons
 
 Which settings and commands get an entity, when it can be used, and how it knows what the robot does.
 
@@ -10,6 +10,7 @@ Which settings and commands get an entity, when it can be used, and how it knows
 |---|---|
 | change something: which function, which tests | [Before you change something](#before-you-change-something) |
 | add a setting | [Settings](#settings) |
+| change what a select offers | [Selects](#selects) |
 | know when a dock control can be pressed | [The dock of a Prime robot](#the-dock-of-a-prime-robot) |
 | know why an entity comes or goes by itself | [Entities that follow a list](#entities-that-follow-a-list) |
 | change a button that starts a clean | [Buttons that start a clean](#buttons-that-start-a-clean) |
@@ -21,6 +22,9 @@ Which settings and commands get an entity, when it can be used, and how it knows
 | a setting on Classic | `SETTING_SWITCHES`, `GentleModeSwitch` in [`switch.py`](../../custom_components/roomba_plus/switch.py) | `TestSettingSwitches`, `TestGentleModeAnswersToTwoNames` in [`test_switch.py`](../../tests/test_switch.py) |
 | a setting on Prime | `PRIME_SETTING_SWITCHES`, `_capability_permits` in [`switch.py`](../../custom_components/roomba_plus/switch.py) | `TestPrimeSettingSwitches`, `TestSettingSwitchesGateOnTheDockToo`, `TestSettingSwitchesFollowKeyPresenceToo` in [`test_switch.py`](../../tests/test_switch.py) |
 | the dock's controls | `PRIME_DOCK_COMMANDS`, `PrimeDockButton` in [`button_prime.py`](../../custom_components/roomba_plus/button_prime.py), `PrimePadDrySwitch` in [`switch.py`](../../custom_components/roomba_plus/switch.py) | `TestDockButtonAvailability`, `TestDockButtonLifecycle` in [`test_button_prime.py`](../../tests/test_button_prime.py) |
+| the options of a Prime select | the tables and `_autoevac_options`, `_sku_narrowed`, `_pad_wash_heat_options` in [`select_prime.py`](../../custom_components/roomba_plus/select_prime.py) | `TestTheValueSetsMatchTheDartEnums`, `TestOptionListsNarrowByProductMode`, `TestLabelsMustBeTheVendorsWordsNotOurs` in [`test_select_prime.py`](../../tests/test_select_prime.py) |
+| what a start takes along | `PrimeCleaningModeSelect`, `PrimeSuctionLevelSelect`, `PrimePadWetnessSelect` in [`select_prime.py`](../../custom_components/roomba_plus/select_prime.py) | `TestThePickHoldsUntilTheRobotStartsAgain`, `TestThePadWetnessIsAStartPick` in [`test_select_prime.py`](../../tests/test_select_prime.py) |
+| the list of rooms and zones | `PrimeZoneSelect` in [`select_prime.py`](../../custom_components/roomba_plus/select_prime.py), `CloudSmartZoneSelect` in [`select.py`](../../custom_components/roomba_plus/select.py) | `TestZoneLoading`, `TestTheZoneListIsReadWhenAMapChanges` in [`test_select_prime.py`](../../tests/test_select_prime.py), [`test_select.py`](../../tests/test_select.py) |
 | a favorite's button | `build_prime_favorite_buttons` in [`button_prime.py`](../../custom_components/roomba_plus/button_prime.py), `FavoriteButton` in [`button.py`](../../custom_components/roomba_plus/button.py) | `TestFavouriteButtonsFollowTheList`, `TestBothFavouritePathsFilterByRobot` in [`test_button_prime.py`](../../tests/test_button_prime.py) |
 | a maintenance button | `PART_RESETS`, `CLEANING_TASKS` in [`button.py`](../../custom_components/roomba_plus/button.py) | `TestMaintenanceResetButtons`, `TestButtonCreationIsGatedOnTheReportedPart` in [`test_button.py`](../../tests/test_button.py) |
 
@@ -75,6 +79,108 @@ otherwise.
 Every command button sends the same way. A command that never left would look like one the robot ignored.
 
 **Code:** `PrimeQuietHoursSwitch` in [`switch.py`](../../custom_components/roomba_plus/switch.py), `_send_confirmed` in [`vacuum.py`](../../custom_components/roomba_plus/vacuum.py).
+
+## Selects
+
+### The values are iRobot's, and so are their names
+
+**Applies to:** Prime.
+
+Each table of values is one of the app's own lists, and `VENDOR_ENUM_SOURCES` names it. `scripts/check_vendor_value_tables.py`
+compares them. A value the app knows and shows nowhere is in `VENDOR_VALUES_NOT_OFFERED`, with the reason.
+
+The app shows some models fewer values than its lists hold. Our select offers them all, because a robot can have a value its own app does not
+show. A value outside the table is shown as the number it is.
+
+| The list gets shorter by | For | Unknown means |
+|---|---|---|
+| the robot's ability, `cap.autoevac` | how often the bin is emptied | all |
+| the dock's ability, `dock.cap.pw` | heat of the water: none below 2, no high heat below 3 | all |
+| the robot's count, `cap.suctionLvl`, `cap.ppWetLvl` | suction and wetness, from 1 up | all |
+| the model, by its part number | three intervals, only where two sources of the app agree | all |
+
+A list without a choice makes no select. A value left out by mistake cannot be seen by anyone, one too many is refused by the
+robot. So in doubt it is offered.
+
+**Tried before:** own names. "Standard, medium, high" for when the pad is washed was read as heat.
+
+**Seen on:** a 515 with an interval that belongs to another model; the app showed "not set". A 405 whose app shows
+0, 1 and 2 for emptying, as its ability says, and not the list for its model.
+
+**Code:** the tables in [`select_prime.py`](../../custom_components/roomba_plus/select_prime.py).
+
+### When the pad is washed has two scales in one field
+
+**Applies to:** Prime.
+
+`pwReturn` says when the robot goes to the dock to have its pad washed:
+
+| Value | When |
+|---|---|
+| 0, 1, 2 | after each room, by time (`pwTimeInterval`), by area (`pwAreaInterval`) |
+| 100 | before and after a mission |
+| 101 | as 100, and whenever the tank is filled |
+| 102 | as 101, and between rooms |
+
+It is one entity, because it is one field. The app shows some homes only the upper values and others only areas.
+
+On one 405 the upper values do not work: with 100 and with 101 the robot started, went back to have its pad washed, and started again, until it was
+stopped. With 2 it cleaned. When a robot keeps going back to its dock while it mops, look at this value. Nothing known
+tells such a robot from others, so all values are offered.
+
+**Code:** `PAD_WASH_RETURN_MODES` in [`select_prime.py`](../../custom_components/roomba_plus/select_prime.py).
+
+### What a start takes along is not a setting
+
+Cleaning mode, suction level and pad wetness go with a start, as in iRobot's app. Nothing is written to the robot when one is picked.
+
+- A pick holds until the robot starts again, from anywhere, and across a restart of Home Assistant.
+- Without a pick the select shows what the last `start` had. Other commands, such as drying the pad, carry a mode too and do not
+  count.
+- The state of the robot is no source: it reports 6 for vacuuming and mopping, and for a wash of the pad as well.
+- The modes offered are those in `cap.oMode`, and the one the robot has just used. An action with another one is refused.
+
+**Tried before:** writing the level to the robot's settings. It came back one step higher. And letting the last start
+win over the pick: the pick jumped back at once.
+
+**Code:** `PrimeCleaningModeSelect`, `PrimeSuctionLevelSelect`, `PrimePadWetnessSelect` in [`select_prime.py`](../../custom_components/roomba_plus/select_prime.py).
+
+### Two values in one message
+
+**Applies to:** Classic.
+
+The robot reads the two halves of a setting together and drops a message with only one: `noAutoPasses` with `twoPass`,
+`carpetBoost` with `vacHigh`. So both are sent with `set_preferences()`.
+
+| | `carpetBoost` | `vacHigh` |
+|---|---|---|
+| automatic | true | false |
+| performance | false | true |
+| eco | false | false |
+
+**Seen on:** an i3; the same is in the firmware of two families.
+
+**Code:** `_select_cleaning_passes`, `_select_carpet_boost` in [`select.py`](../../custom_components/roomba_plus/select.py).
+
+### The list of rooms follows the map
+
+**Applies to:** the select for rooms and zones on Prime.
+
+The rooms and zones of all maps are in one list. An id holds its map, so one select is enough. Two rooms with the same name get
+their floor behind it. The one chosen is kept by its id, as its name in the list can change.
+
+The list comes from the cloud. It is read at the start, when the names of the rooms arrive with the map picture, when a map has a new
+version, and at least every 15 minutes. Not with each message: a cleaning robot sends one every few seconds.
+
+A room on a floor where the robot is not would end in error 69. The attributes say which floor each room and the robot is on,
+and whether the robot says so now or said so last. The start is [not refused](room-commands.md#the-wrong-floor-is-a-warning-not-a-refusal).
+
+On Classic there is one select for each map, because its ids do not hold the map. Without an account the ids come from the robot's
+schedules and last command, and the user is asked for names. With an account never, not even while the cloud has not answered yet.
+
+**Tried before:** `async_update()`, which Home Assistant does not call for these entities. The list stayed empty.
+
+**Code:** `PrimeZoneSelect` in [`select_prime.py`](../../custom_components/roomba_plus/select_prime.py), `SmartZoneSelect`, `CloudSmartZoneSelect` in [`select.py`](../../custom_components/roomba_plus/select.py).
 
 ## The dock of a Prime robot
 

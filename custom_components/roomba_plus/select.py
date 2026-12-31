@@ -1,11 +1,6 @@
-"""Select platform for Roomba+.
+"""The selects of a Classic robot, and the setup of all selects.
 
-Dropdown settings that map to set_preference() delta commands:
-
-  CleaningPassesSelect — auto / one_pass / two_passes (shown as Auto,
-                         One pass, Two passes) via noAutoPasses + twoPass
-
-Only created when the robot supports multi-pass (cap.multiPass present).
+Why: docs/development/controls.md#selects
 """
 from __future__ import annotations
 
@@ -34,38 +29,24 @@ from .zone_naming import (
 )
 
 
-
-
 _LOGGER = logging.getLogger(__name__)
 PARALLEL_UPDATES = 0
 
-# OPTION KEYS, NOT ENGLISH TEXTS (4.8, Card I26). Until 4.8 the options
-# were "Auto", "One pass" and "Two passes": shown as they were in every
-# language, next to translated names, and a card had to compare English
-# words. The keys are the states of the `clean_mode` sensor, so both
-# translate alike. Home Assistant refuses an option outside the list
-# before the select sees it (`async_handle_select_option` is final), so
-# an automation with the old text has to change (docs/UPGRADING.md).
+# The states of the `clean_mode` sensor, so both are translated alike.
 OPT_AUTO = "auto"
 OPT_ONE = "one_pass"
 OPT_TWO = "two_passes"
 
 _PAD_WET_OPTIONS: list[str] = ["1", "2", "3"]  # Braava wetness levels (disposable + reusable)
 
-# Preference payloads per option
-# noAutoPasses=False → auto decide; True → manual control
-# twoPass=False → one pass; True → two passes
+# (noAutoPasses, twoPass). False for the first: the robot decides.
 _OPTION_TO_PREFS: dict[str, tuple[bool, bool]] = {
     OPT_AUTO: (False, False),
     OPT_ONE:  (True,  False),
     OPT_TWO:  (True,  True),
 }
 
-# OBSTACLE DETECTION (odoaMode). j7+ PrecisionVision avoidance. The
-# iRobot app offers only Automatic and "Off", but the robot keeps three
-# raw values, all captured and written back on a j7+ (SKU j7): 0 detects
-# everything, 1 only the dock, 2 nothing. The app's "Off" writes 1, so it
-# still avoids the dock; a true off needs 2, which the robot accepts.
+# `odoaMode`: 0 avoids everything, 1 only the dock, 2 nothing. The app's "off" is 1.
 OPT_OBST_AUTO = "automatic"
 OPT_OBST_DOCK = "dock_only"
 OPT_OBST_OFF = "off"
@@ -76,9 +57,7 @@ _OBST_OPTION_TO_MODE: dict[str, int] = {
 }
 _OBST_MODE_TO_OPTION: dict[int, str] = {v: k for k, v in _OBST_OPTION_TO_MODE.items()}
 
-# STATUS LIGHT (chrgLrPtrn). The ring/light pattern the robot shows.
-# Captured on a j7+: 0 = docking & charging status, 1 = docking status,
-# 2 = no status light.
+# `chrgLrPtrn`: 0 shows docking and charging, 1 docking, 2 nothing.
 OPT_SL_DOCK_CHARGE = "dock_and_charge"
 OPT_SL_DOCK = "dock_only"
 OPT_SL_NONE = "none"
@@ -91,31 +70,12 @@ async def async_setup_entry(
     config_entry: RoombaConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    """Set up select entities."""
+    """Add the selects of this robot."""
     data = config_entry.runtime_data
 
-    # BOTH BRANCHES USE THIS, so it cannot live inside one of them.
-    #
-    # @utkjmitch (#79): importing it inside the CLOUD_ONLY branch binds
-    # the name as local to the WHOLE function. On a Classic entry that
-    # branch never runs, so the name is local-but-unbound and the
-    # mopping append below raises UnboundLocalError -- taking every
-    # select on that robot with it, including the cleaning-mode select
-    # the append was adding.
-    #
-    # It needed a Classic robot that reports `padWetness` to surface:
-    # cloud-only households never reach the append, and a vac-only
-    # Classic robot never passes the gate. He had one of each on the
-    # same install.
-    #
-    # Still function-scoped, so the no-top-level-Prime-imports rule
-    # holds. His diagnosis and his fix, verbatim.
+    # Here and not in a branch: Python would not know the name in the other one.
     from .select_prime import PrimeCleaningModeSelect  # noqa: PLC0415
 
-    # PRIME BRANCH. Everything below reads roomba_reported_state(), which
-    # a Prime robot has no equivalent for -- the Classic descriptions
-    # would all evaluate against an empty dict and either all appear or
-    # none would.
     if data.connection_type is ConnectionType.CLOUD_ONLY:
         from .prime_coordinator import get_prime_capability_flags  # noqa: PLC0415
         from .select_prime import (  # noqa: PLC0415
@@ -140,84 +100,50 @@ async def async_setup_entry(
         from .prime_start_choice import suction_levels_of  # noqa: PLC0415
 
         cap, dock_cap = get_prime_capability_flags(config_entry)
-        # WHICH SETTINGS THIS ROBOT ACTUALLY HAS, read from its own
-        # rw-settings key list rather than inferred from a table.
-        #
-        # @utkjmitch's Y351020 has auto-evac hardware and NO
-        # `autoevacFreq` key, and the iRobot app offers him no
-        # frequency control either. His reading is the one that fits:
-        # the key set tracks what is USER-CONFIGURABLE on the SKU, not
-        # what is installed. A capability flag cannot answer this.
-        #
-        # None means the shadow has not arrived -- offer everything, the
-        # same fail-open contract used for capabilities. An empty set
-        # would hide every control on a slow first connection.
+        # Why: docs/development/controls.md#a-setting-needs-an-ability-and-a-key
         present = _settings_keys(config_entry)
         sku = _robot_sku(config_entry)
 
         selects: list[SelectEntity] = []
         for description in PRIME_SELECTS:
-            # Same "None means unknown, only an explicit 0 means absent"
-            # contract the switches use: a robot that has not reported
-            # its capabilities yet should get the entity, not lose it.
             if not (
                 description.cap_attr is None
                 or cap is None
                 or getattr(cap, description.cap_attr, None) != 0
             ):
-                # The robot says it has no such thing: an old record goes.
                 forget_withheld_entity(hass, "select", data.blid, description.key)
                 continue
-            # A START CHOICE IS NO SETTING (4.9.0b3): the wetness is sent
-            # with each start, and its dotted key matched no top-level
-            # settings key, so the select never appeared once the
-            # settings had arrived (independent review 8.12.).
+            # The wetness goes with a start, so the robot need not have the key.
             if (
                 present is not None and description.wire_key not in present
                 and description.key != "prime_pad_wetness"
             ):
                 continue
-            # TWO CONTROLS HAVE DOCK- OR ROBOT-DEPENDENT OPTION SETS.
-            # Everything else offers its full map.
             if description.wire_key == "autoevacFreq":
                 values: dict[int, str] | None = _autoevac_options(cap)
             elif description.wire_key == "pwHeat":
                 values = _pad_wash_heat_options(dock_cap)
             elif description.wire_key == "padWetness.padPlate":
-                # 1 up to the robot's count, at most 3; all three while it
-                # has not said (APK_WISCHNAESSE_RECHERCHE).
                 values = _wetness_options(_wetness_levels(cap))
             elif description.wire_key == "suctionLevel":
-                # THE ROBOT'S OWN RANGE (4.9): 1 up to `cap.suctionLvl`.
                 values = suction_levels_of(cap)
             else:
-                # THREE CONTROLS ARE NARROWED BY PRODUCT MODE. Five SKUs
-                # see shorter interval and duration lists than the enums
-                # declare, and two of those five -- V1 and Z1 -- only
-                # became recognisable as Prime in the same session these
-                # controls were built.
                 narrowed = _sku_narrowed(
                     description.wire_key, sku, description.values
                 )
                 values = (
                     narrowed if narrowed != description.values else None
                 )
-            # A capability level can narrow the set to nothing --
-            # `taskEndOnly` offers no choice at all. A select with no
-            # options is worse than no select.
+            # No choice, no select.
             if values is not None and not values:
-                # No choice to offer, on the robot's own count (one
-                # suction level, a wetness count of 1): an old record goes.
                 forget_withheld_entity(hass, "select", data.blid, description.key)
                 continue
             if description.key == "prime_suction_level":
-                # Sent with each start since 4.8, not written (#279).
                 selects.append(
                     PrimeSuctionLevelSelect(data.blid, config_entry, description, values)
                 )
                 continue
             if description.key == "prime_pad_wetness":
-                # Sent with each start since 4.9.0b3, as the suction level.
                 selects.append(
                     PrimePadWetnessSelect(data.blid, config_entry, description, values)
                 )
@@ -226,18 +152,9 @@ async def async_setup_entry(
                 PrimeSettingSelect(data.blid, config_entry, description, values)
             )
         async_add_entities(selects)
-        # Always, even on a single-map account: an entity that appears
-        # and disappears as maps come and go is worse than a select with
-        # one option, because an automation pointing at a vanished entity
-        # fails for a reason unrelated to automations.
         async_add_entities([
             PrimeMapSelect(data.blid, config_entry),
-            # Rooms and zones in one list, with the companion clean
-            # button -- the pair Classic has and Prime did not.
             PrimeZoneSelect(data.blid, config_entry),
-            # Asked for by a user: the app offers vacuum / mop / both
-            # when starting a clean, and this had a suction control and
-            # nothing for the mode.
             PrimeCleaningModeSelect(data.blid, config_entry),
         ])
         return
@@ -249,19 +166,13 @@ async def async_setup_entry(
 
     entities: list[Any] = []
 
-    # Cleaning passes: present when noAutoPasses is in state
     if "noAutoPasses" in state:
         entities.append(CleaningPassesSelect(roomba, blid))
 
-    # v2.2.0 — Carpet boost select (card fix P2)
     if capabilities.of_state(state).carpet_boost:
         entities.append(CarpetBoostSelect(roomba, blid))
     elif isinstance(state.get("cap"), dict) and state["cap"]:
-        # 4.2.15: until 4.2.14 this select and the carpet boost sensor
-        # were also created on robots whose capability block has no
-        # carpet boost (why: has_carpet_boost). Their registry rows would
-        # stay as "unavailable" forever. Removed only when the robot's
-        # capability block is actually here to say so.
+        # Older versions made it on robots without carpet boost. Only when the robot has said so.
         async_remove_entities_by_suffix(
             hass,
             config_entry,
@@ -269,30 +180,8 @@ async def async_setup_entry(
             "this robot has no carpet boost (cap.carpetBoost is not 1)",
         )
 
-    # v3.2.1 REMOVED — ZoneSelect used to be created for EPHEMERAL
-    # (900-series) robots too. Confirmed dead weight, not just
-    # incomplete: its only consumer anywhere in this codebase was
-    # ZoneCleanButton, which read the selection purely to log it, then
-    # sent the exact same plain "start" command regardless of what was
-    # selected (the 900-series MQTT API has no coordinate/region
-    # targeting at all — confirmed independently via rest980's docs,
-    # via this project's own mission_archive data showing pmap_id=None
-    # on every EPHEMERAL mission ever recorded, and via ZoneCleanButton's
-    # own implementation). No automation, template sensor, or other
-    # entity in this integration reads zone_select's state either. A
-    # selector with zero functional consumers and a button that ignores
-    # it is worse than no control at all — it suggests targeted-room
-    # cleaning is possible on hardware that architecturally cannot do
-    # it. See ZoneCleanButton's removal below for the matching half of
-    # this fix.
-    #
-    # SMART-tier robots (i/s/j/m with pmaps) are unaffected — see
-    # SmartZoneSelect / CloudSmartZoneSelect below, which DO have a real
-    # region-targeting command path.
+    # No select for zones on a 900: it takes no rooms and would clean everything.
 
-    # Smart Zone select: for Smart Map robots (i/s/j/m) with pmaps.
-    # When cloud is active, cloud-sourced selects replace the repair-flow
-    # based SmartZoneSelect — the repair issue is suppressed in that case.
     if capabilities.of_state(state).has_smart_map:
         if data.has_cloud:
             cc = data.cloud_coordinator
@@ -319,50 +208,21 @@ async def async_setup_entry(
             smart_zone_select = SmartZoneSelect(roomba, blid, config_entry)
             entities.append(smart_zone_select)
 
-    # v1.9.0 — Braava Pad Wetness selects
     if "padWetness" in state:
         entities.append(DisposablePadWetnessSelect(roomba, blid))
         entities.append(ReusablePadWetnessSelect(roomba, blid))
 
-        # AND THE CLEANING MODE, which Classic never had.
-        #
-        # A user asked how to start mopping a Classic robot and could
-        # not find a way.
-        # The send path was already there -- ClassicRoomCleaning puts
-        # `operatingMode` in a region command's params when a caller
-        # names one -- but the select that names one sat in the
-        # CLOUD_ONLY branch, so a Classic user had nowhere to say it.
-        # The wire was connected at one end.
-        #
-        # Gated on the same signal as the wetness selects above: a
-        # robot that reports `padWetness` is a robot that mops. Better
-        # than a capability flag we would have to guess at, and it is
-        # the gate this file already trusts for exactly this question.
-        #
-        # His own capture is what makes the values safe: the iRobot app
-        # sends `operatingMode: 6` with `padWetness` for vacuum-and-mop
-        # on a Classic robot -- not the 32 that is field-verified on
-        # Prime. `cleaning_modes_for()` keeps the two apart.
+        # A robot that reports `padWetness` mops.
         entities.append(PrimeCleaningModeSelect(blid, config_entry))
 
-    # Obstacle detection (odoaMode): j7+ PrecisionVision avoidance,
-    # Automatic or Off. Gated on the robot reporting the key.
     if "odoaMode" in state:
         entities.append(ObstacleDetectionSelect(roomba, blid))
 
-    # Status light pattern (chrgLrPtrn): what the robot's light ring
-    # shows when docked. Gated on the robot reporting the key.
     if "chrgLrPtrn" in state:
         entities.append(StatusLightSelect(roomba, blid))
 
     async_add_entities(entities)
 
-
-# ── F-RB-6 (v3.0.0) — Descriptor pattern for simple MQTT-backed selects ──────
-#
-# Replaces CleaningPassesSelect, DisposablePadWetnessSelect,
-# ReusablePadWetnessSelect, CarpetBoostSelect with a single generic class
-# + four frozen dataclass descriptors.
 
 from dataclasses import dataclass
 from typing import Callable, Coroutine
@@ -371,7 +231,7 @@ from homeassistant.components.select import SelectEntityDescription
 
 @dataclass(frozen=True, kw_only=True)
 class RoombaPlusSelectDescription(SelectEntityDescription):
-    """Descriptor for a simple MQTT-backed select entity (F-RB-6)."""
+    """A select for one setting of a Classic robot."""
     unique_id_suffix: str
     options: list[str]
     current_option_fn: Callable[[dict[str, Any]], str | None]
@@ -380,12 +240,7 @@ class RoombaPlusSelectDescription(SelectEntityDescription):
 
 
 class SimpleRoombaSelect(IRobotEntity, SelectEntity):
-    """Generic MQTT-backed select — driven by RoombaPlusSelectDescription.
-
-    Replaces the four separate simple select classes (F-RB-6, v3.0.0):
-    CleaningPassesSelect, DisposablePadWetnessSelect,
-    ReusablePadWetnessSelect, CarpetBoostSelect.
-    """
+    """A select made from a RoombaPlusSelectDescription."""
     _live_state = True   # shows a setting the robot reports; stale when unreachable
 
     entity_description: RoombaPlusSelectDescription
@@ -408,8 +263,6 @@ class SimpleRoombaSelect(IRobotEntity, SelectEntity):
         return any(k in new_state for k in self.entity_description.state_filter_keys)
 
 
-# ── select_fn helpers (named coroutines — can't be lambdas) ──────────────────
-
 async def _select_cleaning_passes(entity: SimpleRoombaSelect, option: str) -> None:
     prefs = _OPTION_TO_PREFS.get(option)
     if prefs is None:
@@ -419,17 +272,7 @@ async def _select_cleaning_passes(entity: SimpleRoombaSelect, option: str) -> No
     _LOGGER.debug(
         "CleaningPasses: option=%r → noAutoPasses=%s twoPass=%s", option, no_auto, two_pass
     )
-    # ONE MESSAGE, BOTH KEYS. The firmware reads this pair in a single
-    # handler that looks up both members and takes an early exit if
-    # either is missing -- so two separate writes were accepted with a
-    # 200 and did nothing at all. Confirmed in two firmware families
-    # (lewis `ctv_common_get_num_passes_flags`, ruby
-    # `ctv_common_get_pass_preference`), measured on the wire on an i3,
-    # and matched by dorita980, which has never sent these any other
-    # way.
-    #
-    # `set_preferences()` is roombapy 2.0.2 and later; this project
-    # contributed it for exactly this reason.
+    # Why: docs/development/controls.md#two-values-in-one-message
     await entity.vacuum.set_preferences(
         {"noAutoPasses": no_auto, "twoPass": two_pass}
     )
@@ -448,34 +291,9 @@ async def _select_reusable_wetness(entity: SimpleRoombaSelect, option: str) -> N
 
 
 async def _select_carpet_boost(entity: SimpleRoombaSelect, option: str) -> None:
-    """Writes the Classic suction pair, the way cleaning passes does.
+    """Write the suction, both keys in one message.
 
-    THIS USED TO CALL `vacuum.set_fan_speed`, and two things were wrong
-    with that at once.
-
-    It looked the vacuum entity up by the bare blid, while the vacuum
-    registers as `roomba_plus_<blid>` -- so the lookup missed on every
-    robot and logged an error nobody was reading. And had it found the
-    entity, `async_set_fan_speed()` writes `suctionLevel` through the
-    PRIME robot object and returns silently when there is none. This
-    select only exists on CLASSIC robots -- it is filtered on
-    `carpetBoost`/`vacHigh`, which Prime does not report -- so the call
-    could never have done anything.
-
-    @ScenicSystemsLLC reproduced it three times on an S9+: the dropdown
-    flashed the chosen value and snapped back to "automatic".
-
-    The pair is written directly, exactly as `_select_cleaning_passes`
-    does, and mirrors this descriptor's own read function above:
-
-        automatic    carpetBoost True,  vacHigh False
-        performance  carpetBoost False, vacHigh True
-        eco          carpetBoost False, vacHigh False
-
-    Both halves in one call, because the firmware reads them as a pair
-    and drops both when they arrive separately -- the same fault that
-    kept cleaning passes from working on i/s robots until roombapy
-    2.0.2.
+    Why: docs/development/controls.md#two-values-in-one-message
     """
     canonical = option.strip().lower()
     if canonical not in FAN_SPEEDS:
@@ -510,8 +328,6 @@ async def _select_status_light(entity: SimpleRoombaSelect, option: str) -> None:
     _LOGGER.debug("StatusLightSelect: option=%r → chrgLrPtrn=%s", option, pattern)
     await entity.vacuum.set_preference("chrgLrPtrn", pattern)
 
-
-# ── Descriptor instances ──────────────────────────────────────────────────────
 
 _CLEANING_PASSES_DESC = RoombaPlusSelectDescription(
     key="cleaning_passes",
@@ -599,68 +415,48 @@ _STATUS_LIGHT_DESC = RoombaPlusSelectDescription(
 )
 
 
-# ── Compatibility subclasses ──────────────────────────────────────────────────
-# Thin subclasses keep the original class names so that async_setup_entry
-# and existing tests continue to work without changes.
-
 class CleaningPassesSelect(SimpleRoombaSelect):
-    """Descriptor-backed CleaningPassesSelect (F-RB-6)."""
+    """Cleaning passes."""
     def __init__(self, roomba: Any, blid: str) -> None:
         super().__init__(roomba, blid, _CLEANING_PASSES_DESC)
 
 
 class DisposablePadWetnessSelect(SimpleRoombaSelect):
-    """Descriptor-backed DisposablePadWetnessSelect (F-RB-6)."""
+    """Wetness of a disposable pad."""
     def __init__(self, roomba: Any, blid: str) -> None:
         super().__init__(roomba, blid, _DISPOSABLE_PAD_DESC)
 
 
 class ReusablePadWetnessSelect(SimpleRoombaSelect):
-    """Descriptor-backed ReusablePadWetnessSelect (F-RB-6)."""
+    """Wetness of a washable pad."""
     def __init__(self, roomba: Any, blid: str) -> None:
         super().__init__(roomba, blid, _REUSABLE_PAD_DESC)
 
 
 class CarpetBoostSelect(SimpleRoombaSelect):
-    """Descriptor-backed CarpetBoostSelect (F-RB-6)."""
+    """Suction."""
     def __init__(self, roomba: Any, blid: str) -> None:
         super().__init__(roomba, blid, _CARPET_BOOST_DESC)
 
 
 class ObstacleDetectionSelect(SimpleRoombaSelect):
-    """Obstacle detection (odoaMode): Automatic / Docks only / Off. j7+ and later."""
+    """What the robot avoids: everything, the dock, or nothing."""
     def __init__(self, roomba: Any, blid: str) -> None:
         super().__init__(roomba, blid, _OBSTACLE_DETECTION_DESC)
 
 
 class StatusLightSelect(SimpleRoombaSelect):
-    """Status light pattern (chrgLrPtrn): docking & charging / docking / none."""
+    """What the light on the robot shows in the dock."""
     def __init__(self, roomba: Any, blid: str) -> None:
         super().__init__(roomba, blid, _STATUS_LIGHT_DESC)
 
 
-
-
-
 class SmartZoneSelect(IRobotEntity, SelectEntity):
-    """Zone selector for Smart Map robots (i/s/j/m-series).
+    """The rooms and zones of a Smart Map robot without an account.
 
-    Collects known region_ids from two local sources:
-      1. cleanSchedule2 — regions used in scheduled missions
-      2. lastCommand    — region used in the last mission
-
-    Region names are not available locally (they live in cloud pmaps).
-    User-assigned names are stored in the config entry options under
-    'smart_zone_labels' (dict mapping region_id → label).
-
-    When new region_ids are discovered that have no user label yet, a
-    HA Repair Issue ('smart_zones_need_naming') is raised. The fix flow
-    opens the Options Flow async_step_smart_zones step where the user
-    can assign names. The issue is automatically dismissed once all
-    known region_ids have labels.
-
-    Selecting a zone and pressing the companion SmartZoneCleanButton
-    (button.py) starts a targeted clean of that region.
+    The ids come from its schedules and its last command. They have no names, so a repair
+    notice asks for them.
+    Why: docs/development/controls.md#the-list-of-rooms-follows-the-map
     """
 
     _attr_translation_key = "smart_zone_select"
@@ -675,24 +471,14 @@ class SmartZoneSelect(IRobotEntity, SelectEntity):
         super().__init__(roomba, blid, config_entry)
         self._attr_unique_id = f"{self.robot_unique_id}_smart_zone_select"
         self._selected: str | None = None
-        # Track which region_ids we have already raised an issue for so we
-        # don't fire async_create_issue on every subsequent MQTT message.
+        # The ids the notice was made for.
         self._known_unlabelled: set[str] = set()
 
     async def async_added_to_hass(self) -> None:
-        """Run initial unlabelled check once the entity is registered.
-
-        on_message() only fires on MQTT delta updates, never for the
-        initial state loaded at startup. Region IDs already in
-        cleanSchedule2 at startup would not trigger the Repair Issue
-        until the robot sends a cleanSchedule2 delta. This check
-        ensures the issue fires on every HA startup when needed.
-        """
+        """Check for ids without a name. The state at the start is no message."""
         await super().async_added_to_hass()
         if self._config_entry.runtime_data.cloud_coordinator is not None:
-            # A notice from an earlier start, when the cloud had not
-            # answered yet (see _async_raise_naming_issue). Home Assistant
-            # keeps it across restarts.
+            # Home Assistant keeps a notice across restarts.
             await self._async_dismiss_naming_issue()
         unlabelled = set(self._unlabelled_region_ids())
         if unlabelled:
@@ -704,27 +490,17 @@ class SmartZoneSelect(IRobotEntity, SelectEntity):
             )
             await self._async_raise_naming_issue(sorted(unlabelled))
 
-    # ── Region ID collection ──────────────────────────────────────────────────
 
     def _collect_region_ids(self) -> list[str]:
-        """Back-compat wrapper (v3.4.0 TODO extraction) — see
-        zone_naming.py::collect_region_ids() for the actual logic,
-        shared with the new todo.py platform."""
+        """The ids, from zone_naming."""
         return collect_region_ids(self.vacuum_state, self._config_entry.options)
 
     def _unlabelled_region_ids(self) -> list[str]:
-        """Back-compat wrapper — see zone_naming.py::unlabelled_zone_ids()."""
+        """The ids without a name, from zone_naming."""
         return unlabelled_zone_ids(self.vacuum_state, self._config_entry.options)
 
     def _region_label(self, region_id: str) -> str:
-        """Return display name using 5-level priority chain (v1.7.0 L7).
-
-        1. User alias (CONF_SMART_ZONE_ALIASES)
-        2. Cloud name (not available in SmartZoneSelect — cloud path uses CloudSmartZoneSelect)
-        3. smart_zone_data name (manual entry)
-        4. smart_zone_labels (legacy fallback)
-        5. Auto-generated "Zone {id}"
-        """
+        """The name: the user's alias, then the name typed in, then an old label, else "Zone <id>"."""
         from .const import CONF_SMART_ZONE_ALIASES
         options = self._config_entry.options
         aliases: dict[str, Any] = options.get(CONF_SMART_ZONE_ALIASES, {})
@@ -733,11 +509,10 @@ class SmartZoneSelect(IRobotEntity, SelectEntity):
         local_name = zone_data.get(region_id, {}).get("name") if region_id in zone_data else None
         return resolve_zone_name(region_id, aliases, None, local_name, labels)
 
-    # ── SelectEntity interface ────────────────────────────────────────────────
 
     @property
     def options(self) -> list[str]:
-        """Return labelled options list, excluding hidden zones."""
+        """The names, without hidden ones."""
         from .const import CONF_SMART_ZONE_HIDDEN
         hidden_ids: list[Any] = self._config_entry.options.get(CONF_SMART_ZONE_HIDDEN, [])
         return [
@@ -756,12 +531,12 @@ class SmartZoneSelect(IRobotEntity, SelectEntity):
 
     @property
     def region_ids(self) -> list[str]:
-        """Return raw region_ids in same order as options."""
+        """The ids, in the order of the options."""
         return self._collect_region_ids()
 
     @property
     def selected_region_id(self) -> str | None:
-        """Return the region_id for the currently selected option."""
+        """The id of the chosen one."""
         ids = self._collect_region_ids()
         labels = [self._region_label(rid) for rid in ids]
         if self._selected in labels:
@@ -771,15 +546,13 @@ class SmartZoneSelect(IRobotEntity, SelectEntity):
 
     @property
     def selected_pmap_info(self) -> dict[str, Any]:
-        """Return pmap_id and user_pmapv_id from the most recent known source."""
-        # Try lastCommand first (most recent)
+        """Map and version, from the last command or else a schedule."""
         last = self.vacuum_state.get("lastCommand", {})
         if last.get("pmap_id"):
             return {
                 "pmap_id": last["pmap_id"],
                 "user_pmapv_id": last.get("user_pmapv_id", ""),
             }
-        # Fall back to cleanSchedule2
         for entry in self.vacuum_state.get("cleanSchedule2", []):
             cmd = entry.get("cmd", {})
             if cmd.get("pmap_id"):
@@ -797,19 +570,12 @@ class SmartZoneSelect(IRobotEntity, SelectEntity):
     def available(self) -> bool:
         return bool(self._collect_region_ids())
 
-    # ── Push update wiring ────────────────────────────────────────────────────
 
     def new_state_filter(self, new_state: dict[str, Any]) -> bool:
         return "cleanSchedule2" in new_state or "lastCommand" in new_state
 
     def on_message(self, json_data: dict[str, Any]) -> None:
-        """Handle MQTT update — check for newly discovered region_ids.
-
-        When new region_ids appear that have no user label yet, a HA Repair
-        Issue is raised to prompt the user to name them. The issue is only
-        created when the set of unlabelled IDs actually grows, so it fires
-        at most once per newly discovered region rather than on every message.
-        """
+        """Take a message. New ids without a name raise the notice, once for each."""
         state = json_data.get("state", {}).get("reported", {})
         if not self.new_state_filter(state):
             return
@@ -817,7 +583,6 @@ class SmartZoneSelect(IRobotEntity, SelectEntity):
         self.vacuum_state = roomba_reported_state(self.vacuum)
         self.schedule_update_ha_state()
 
-        # Check for newly unlabelled region_ids
         unlabelled = set(self._unlabelled_region_ids())
         new_unlabelled = unlabelled - self._known_unlabelled
         if new_unlabelled:
@@ -827,21 +592,12 @@ class SmartZoneSelect(IRobotEntity, SelectEntity):
                 len(new_unlabelled),
                 sorted(new_unlabelled),
             )
-            # Capture the IDs NOW while vacuum_state is fresh — by the time
-            # the async task runs the MQTT connection may have dropped and
-            # vacuum_state may no longer contain the regions.
+            # Now: when the task runs, the state may be another one.
             captured = sorted(new_unlabelled)
-            # Straight to the config entry: this runs on the event loop
-            # (roombapy 2.x dispatches callbacks there), so the old
-            # call_soon_threadsafe wrapper around hass.async_create_task
-            # was working around a thread that no longer exists. Going
-            # through the entry also means the task is cancelled on
-            # unload and its exceptions are logged.
             self._config_entry.async_create_task(
                 self.hass, self._async_raise_naming_issue(captured)
             )
 
-        # Dismiss issue when all region_ids have been labelled
         elif self._known_unlabelled and not unlabelled:
             self._known_unlabelled = set()
             self._config_entry.async_create_task(
@@ -849,21 +605,13 @@ class SmartZoneSelect(IRobotEntity, SelectEntity):
             )
 
     async def _async_raise_naming_issue(self, region_ids: list[str]) -> None:
-        """Create (or update) the smart_zones_need_naming Repair Issue.
-
-        Suppressed when the cloud coordinator is active — the cloud provides
-        authoritative region names so the manual naming flow is not needed.
-        """
+        """Raise the notice, or bring it up to date. Not with an account, which has the names."""
         from homeassistant.helpers import issue_registry as ir
 
         if not region_ids:
             return
 
-        # WITH AN ACCOUNT, THE NAMES COME FROM IT -- even before it has
-        # answered. This asked whether cloud data had arrived, so a start
-        # whose first cloud fetch failed (a network not up yet at boot)
-        # asked @liblit to name seven zones his account had named long
-        # ago, and the notice stayed after the data came (4.3.3).
+        # Asks for the account, not for its data: the cloud may not have answered yet.
         if self._config_entry.runtime_data.cloud_coordinator is not None:
             _LOGGER.debug(
                 "SmartZoneSelect: iRobot account configured — suppressing "
@@ -871,16 +619,14 @@ class SmartZoneSelect(IRobotEntity, SelectEntity):
             )
             return
 
-        # Persist discovered IDs to options so the repair fix flow can
-        # read them even when live MQTT state no longer has regions.
+        # For the dialog, when the state no longer has them.
         new_options = dict(self._config_entry.options)
         existing_ids = set(new_options.get("discovered_zone_ids", []))
         new_options["discovered_zone_ids"] = sorted(existing_ids | set(region_ids))
         self.hass.config_entries.async_update_entry(
             self._config_entry, options=new_options
         )
-        # Exclude hidden zone IDs from the repair issue — users have explicitly
-        # chosen to hide these zones and should not be prompted to name them.
+        # Hidden ones need no name.
         from .const import CONF_SMART_ZONE_HIDDEN
         hidden_ids: set[Any] = set(new_options.get(CONF_SMART_ZONE_HIDDEN, []))
         unlabelled = [
@@ -890,7 +636,6 @@ class SmartZoneSelect(IRobotEntity, SelectEntity):
         if not unlabelled:
             return  # All remaining zones are hidden — no issue needed
 
-        # Issue ID includes entry_id so multi-robot setups open the correct fix flow.
         issue_id = f"smart_zones_need_naming_{self._config_entry.entry_id}"
         ir.async_create_issue(
             self.hass,
@@ -902,14 +647,7 @@ class SmartZoneSelect(IRobotEntity, SelectEntity):
             translation_placeholders={
                 "zone_count": str(len(unlabelled)),
                 "zone_ids": ", ".join(unlabelled),
-                # THE CARD HAS TO NAME THE ROBOT TOO.
-                #
-                # With two robots the repairs list showed two cards with
-                # the same generic title, and the only way to tell them
-                # apart was to open one. A tester: "Nothing tells me
-                # which of my two Roomba devices this repair relates
-                # to." The form was fixed first and the card left
-                # generic, which is half an answer.
+                # With two robots the notices would look the same.
                 "robot": (
                     getattr(self._config_entry, "title", None)
                     or "this robot"
@@ -922,7 +660,7 @@ class SmartZoneSelect(IRobotEntity, SelectEntity):
         )
 
     async def _async_dismiss_naming_issue(self) -> None:
-        """Dismiss the smart_zones_need_naming issue once all IDs are labelled."""
+        """Clear the notice."""
         from homeassistant.helpers import issue_registry as ir
 
         issue_id = f"smart_zones_need_naming_{self._config_entry.entry_id}"
@@ -931,23 +669,10 @@ class SmartZoneSelect(IRobotEntity, SelectEntity):
 
 
 class CloudSmartZoneSelect(IRobotEntity, SelectEntity):
-    """Zone selector for Smart Map robots populated from the iRobot cloud.
+    """The rooms and zones of one map, with the names of the account.
 
-    Replaces SmartZoneSelect when cloud credentials are configured.
-    Regions and zones come from the /pmaps UMF endpoint — names, types, and
-    pmap_id are authoritative and require no manual naming by the user.
-
-    One entity is created per pmap (floor). On robots with a single map this
-    means one entity named "Select zone — <MapName>". Multi-floor robots get
-    one per floor with the map name disambiguating them.
-
-    Because this entity's data comes from the cloud coordinator (not MQTT
-    push), it updates when the coordinator refreshes (map retrain detection
-    or the daily background poll), not on every MQTT message.
-
-    The companion SmartZoneButton reads selected_region_id / selected_pmap_id
-    from this entity — the interface is identical to SmartZoneSelect so the
-    button requires no changes.
+    One select for each map. It changes with the cloud coordinator, not with messages.
+    Why: docs/development/controls.md#the-list-of-rooms-follows-the-map
     """
 
     _attr_entity_category = None   # primary control — visible by default
@@ -974,19 +699,13 @@ class CloudSmartZoneSelect(IRobotEntity, SelectEntity):
         self._attr_unique_id = f"{self.robot_unique_id}_cloud_zone_{pmap_id}"
         self._attr_translation_key = "cloud_smart_zone_select"
 
-        # Inactive maps: disabled by default, name suffixed so users know why.
-        # Active map: enabled by default, name unchanged.
+        # Other maps than the active one are off by default, and say so in their name.
         self._map_name = map_name if is_active_map else f"{map_name} (inactive)"
         self._attr_entity_registry_enabled_default = is_active_map
 
-    # ── Option list ───────────────────────────────────────────────────────────
 
     def _all_items(self) -> list[dict[str, Any]]:
-        """Return combined regions + zones with alias and hidden-filter applied (v1.7.0 L7).
-
-        Name resolution uses 5-level priority: alias > cloud > local > labels > auto.
-        Hidden region IDs are excluded entirely.
-        """
+        """The rooms and zones with their names, without hidden ones."""
         from .const import CONF_SMART_ZONE_ALIASES, CONF_SMART_ZONE_HIDDEN
         options = self._config_entry.options
         aliases: dict[str, Any] = options.get(CONF_SMART_ZONE_ALIASES, {})
@@ -994,13 +713,8 @@ class CloudSmartZoneSelect(IRobotEntity, SelectEntity):
         labels: dict[str, Any] = options.get("smart_zone_labels", {})
         zone_data: dict[str, Any] = options.get("smart_zone_data", {})
 
-        # THE ID UNDER EITHER KEY, AND THE KIND. The account's map data
-        # names a room `region_id` or `id` and a zone `zone_id` or `id`,
-        # depending on the account -- the cloud coordinator reads both,
-        # this read `id` alone. A zone listed under `zone_id` then had
-        # no id here, and the zone button sent something else. And a
-        # zone has to go out as a zone: every selection went out as a
-        # room (@Hardy-196, i7+: "Esstisch" selected, nothing cleaned).
+        # The account has the id as `id`, `region_id` or `zone_id`. The kind has to go along: a
+        # zone sent as a room is not cleaned.
         items = []
         for r in self._regions:
             rid = str(r.get("id") or r.get("region_id") or "")
@@ -1015,7 +729,7 @@ class CloudSmartZoneSelect(IRobotEntity, SelectEntity):
             zid = str(z.get("zone_id") or z.get("id") or "")
             if not zid:
                 continue
-            # A room's settings stay with the room: see classic_zone_name().
+            # Rooms and zones are numbered apart: see classic_zone_name().
             zone_name = classic_zone_name(zid, z.get("name"), options, room_ids)
             if zone_name is None:
                 continue
@@ -1043,17 +757,16 @@ class CloudSmartZoneSelect(IRobotEntity, SelectEntity):
     def available(self) -> bool:
         return bool(self.options)
 
-    # ── Data used by SmartZoneButton ──────────────────────────────────────────
 
     @property
     def selected_region_id(self) -> str | None:
-        """Return the region/zone id for the currently selected option."""
+        """The id of the chosen one."""
         item = self._selected_item()
         return str(item["id"]) if item else None
 
     @property
     def selected_region_type(self) -> str:
-        """`rid` for a room, `zid` for a clean zone -- what the robot needs."""
+        """`rid` for a room, `zid` for a zone."""
         item = self._selected_item()
         return str(item.get("type", "rid")) if item else "rid"
 
@@ -1066,19 +779,14 @@ class CloudSmartZoneSelect(IRobotEntity, SelectEntity):
 
     @property
     def selected_pmap_info(self) -> dict[str, str]:
-        """Return {pmap_id, user_pmapv_id} — compatible with SmartZoneSelect."""
-        # user_pmapv_id is intentionally left empty here: SmartZoneButton
-        # sends no version at all (see its async_press docstring).
+        """The map. No version, as the button sends none."""
         return {"pmap_id": self._pmap_id, "user_pmapv_id": ""}
 
-    # ── Extra attributes ──────────────────────────────────────────────────────
 
     @property
     def icon(self) -> str:
-        # Kept in code, not icons.json: the icon follows the region TYPE
-        # of the selected room (kitchen, bathroom, ...), and the options are
-        # the household's own room names, which icons.json cannot list.
-        """F7g -- dynamic icon based on selected zone region_type."""
+        # The icon follows the kind of room, which icons.json cannot know.
+        """The icon for the kind of the chosen room."""
         from .const import REGION_TYPE_ICONS
         current = self._selected
         for r in self._regions:
@@ -1095,7 +803,6 @@ class CloudSmartZoneSelect(IRobotEntity, SelectEntity):
             (i for i in items if i["name"] == self._selected), items[0] if items else {}
         )
 
-        # F7g -- region_icons: maps each zone display name to its MDI icon
         region_icons: dict[str, str] = {}
         for r in self._regions:
             region_type = r.get("region_type", "default")
@@ -1107,7 +814,6 @@ class CloudSmartZoneSelect(IRobotEntity, SelectEntity):
             if name:
                 region_icons[name] = icon
 
-        # F7g -- learning_percentage from map_header
         learning_pct = None
         try:
             cc = self._config_entry.runtime_data.cloud_coordinator
@@ -1120,12 +826,7 @@ class CloudSmartZoneSelect(IRobotEntity, SelectEntity):
         except Exception:  # noqa: BLE001
             pass
 
-        # ROOM-SIZE (v2.9.1) -- region_areas_m2: maps each zone display name
-        # to its floor area in m^2, from UmfAligner.room_areas_m2. Only
-        # populated for whichever pmap UmfAligner was actually built for
-        # (the active map at config-entry setup, see __init__.py) -- other
-        # floors' CloudSmartZoneSelect instances simply get an empty dict,
-        # same graceful-degradation pattern as region_icons/learning_pct.
+        # Only for the map the UmfAligner was made for, the active one.
         region_areas_m2: dict[str, float] = {}
         try:
             aligner = self._config_entry.runtime_data.umf_aligner
@@ -1144,11 +845,7 @@ class CloudSmartZoneSelect(IRobotEntity, SelectEntity):
         except Exception:  # noqa: BLE001
             pass
 
-        # ROOM OR ZONE, and each zone's room (#256). The options hold both;
-        # the card lists zones apart from rooms and under the room they
-        # lie in. The rooms come from the zones' outlines in the cloud map,
-        # for the map the aligner was built for; other maps' zones and a
-        # zone in no room are simply not listed.
+        # Zones that lie in a room. Only for the same map.
         segment_type = {
             i["name"]: "zone" if i.get("type") == "zid" else "room" for i in items
         }
@@ -1192,7 +889,6 @@ class CloudSmartZoneSelect(IRobotEntity, SelectEntity):
         if region_areas_m2:
             attrs["region_areas_m2"] = region_areas_m2
 
-        # v2.3.0 Gap A (Amendment 4 v2.2 backfill) — keepout zone visibility
         try:
             cc = self._config_entry.runtime_data.cloud_coordinator
             if cc:
@@ -1206,10 +902,9 @@ class CloudSmartZoneSelect(IRobotEntity, SelectEntity):
 
         return attrs
 
-    # ── Push update wiring ────────────────────────────────────────────────────
 
     def new_state_filter(self, new_state: dict[str, Any]) -> bool:
-        # Cloud entity doesn't update from MQTT — coordinator handles refresh.
+        # The coordinator does it.
         return False
 
 

@@ -12,7 +12,8 @@ here go into detail.
 | [Rooms](rooms.md) | which room the robot is in, which rooms count as cleaned, how long a room takes |
 | [Room commands](room-commands.md) | which rooms are offered, what their ids mean, which map and version a command carries |
 | [The vacuum](vacuum.md) | which state it shows, what its buttons send, and what every entity gets: availability, id, device |
-| [Switches and buttons](controls.md) | which settings and commands get an entity, when it can be used, how it follows the robot |
+| [Switches, selects and buttons](controls.md) | which settings and commands get an entity, what a select offers, when it can be used, how it follows the robot |
+| [Sensors](sensors.md) | when a sensor exists, what it shows without a value, what makes it change |
 | [Schedules](schedules.md) | what a robot can store, whose a schedule is, how it is written, what the calendar and presence do with it |
 | [Actions](actions.md) | what an action accepts, how a command the robot ignored is noticed, what a backup holds |
 | [Positions](positions.md) | where the robot is, which positions are trusted, when a robot is asked for one |

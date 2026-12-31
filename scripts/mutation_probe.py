@@ -1397,8 +1397,8 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X151', 'the pad wetness select is still a setting (4.9.0b3)',
         'select.py',
-        '            if description.key == "prime_pad_wetness":\n                # Sent with each start',
-        '            if False:\n                # Sent with each start',
+        '            if description.key == "prime_pad_wetness":\n                selects',
+        '            if False:\n                selects',
         ('tests/test_select.py',),
     ),
     Mutation(
@@ -1439,8 +1439,8 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X157', 'the wetness select takes a level the robot does not have (4.9.0b3)',
         'select_prime.py',
-        "        if level is None:\n            # The last start's level",
-        "        if False:\n            # The last start's level",
+        "        if level is None:\n            # A level of the last start",
+        "        if False:\n            # A level of the last start",
         ('tests/test_select_prime.py',),
     ),
     Mutation(
