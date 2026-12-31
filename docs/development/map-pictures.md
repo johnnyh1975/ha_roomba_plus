@@ -43,7 +43,7 @@ What both generations share is in [`image_common.py`](../../custom_components/ro
 | the numbers in the naming form | `render_area_map` in [`map_renderer.py`](../../custom_components/roomba_plus/map_renderer.py) | `TestNamingAreaMap` in [`test_map_renderer.py`](../../tests/test_map_renderer.py) |
 | the names of Prime rooms and zones | `_async_note_map_names` in [`prime_room_map.py`](../../custom_components/roomba_plus/prime_room_map.py) | `TestTwoMapsWithTheSameNumbers`, `TestARoomTheMapHasLost` in [`test_prime_room_map.py`](../../tests/test_prime_room_map.py) |
 | when a Prime map is read again | `_async_refresh_if_map_changed_locked` in [`image_prime.py`](../../custom_components/roomba_plus/image_prime.py) | `TestTheRoomMapIsRefreshedOnlyWhenItChanges`, `TestTheVersionCheckWatchesTheMapOnScreen` in [`test_prime_room_map.py`](../../tests/test_prime_room_map.py) |
-| where robot, dock and zones are drawn | `_render_png` in [`image_prime.py`](../../custom_components/roomba_plus/image_prime.py) | `TestTheRobotIsDrawnOnlyOnItsOwnMap`, `TestTheDockIsDrawnWhereItWasSeen`, `TestZoneLayersFollowTheSelectedMap` in [`test_prime_room_map.py`](../../tests/test_prime_room_map.py) |
+| where robot, dock and zones are drawn | `_render_png` in [`image_prime.py`](../../custom_components/roomba_plus/image_prime.py) | `TestTheRobotIsDrawnOnlyOnItsOwnMap`, `TestTheDockIsDrawnWhereItWasSeen` in [`test_prime_room_map.py`](../../tests/test_prime_room_map.py), `TestLiveZonesBelongToTheirMap` in [`test_image_prime.py`](../../tests/test_image_prime.py) |
 
 ## The view
 

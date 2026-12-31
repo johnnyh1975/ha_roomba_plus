@@ -253,41 +253,6 @@ class TestNMssn0Dedup:
         assert result is False
 
 
-class TestFilterFnNoneValues:
-    """filter_fn must not crash when MQTT state has key=None instead of missing key."""
-
-    def _filter_bbnav(self, field: str, state: dict) -> bool:
-        """Current fixed filter logic for bbnav sensors."""
-        return field in (state.get("bbnav") or {})
-
-    def _filter_bbchg(self, field: str, state: dict) -> bool:
-        """Current fixed filter logic for bbchg sensors."""
-        return field in (state.get("bbchg") or {})
-
-    def test_bbnav_none_does_not_crash(self):
-        state = {"bbnav": None}
-        assert self._filter_bbnav("aMtrack", state) is False
-        assert self._filter_bbnav("nGoodLmrks", state) is False
-
-    def test_bbnav_absent_returns_false(self):
-        state = {"bbrun": {"nPanics": 3}}
-        assert self._filter_bbnav("aMtrack", state) is False
-
-    def test_bbnav_with_field_returns_true(self):
-        state = {"bbnav": {"aMtrack": 0.94}}
-        assert self._filter_bbnav("aMtrack", state) is True
-
-    def test_bbchg_none_does_not_crash(self):
-        state = {"bbchg": None}
-        assert self._filter_bbchg("nChatters", state) is False
-        assert self._filter_bbchg("nKnockoffs", state) is False
-        assert self._filter_bbchg("nAborts", state) is False
-
-    def test_bbchg_with_field_returns_true(self):
-        state = {"bbchg": {"nChatters": 42}}
-        assert self._filter_bbchg("nChatters", state) is True
-
-
 class TestNetinfoFmtBugFixes:
     def _parse(self, addr):
         from custom_components.roomba_plus.sensor import _parse_netinfo_addr

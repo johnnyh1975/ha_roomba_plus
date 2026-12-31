@@ -998,103 +998,6 @@ class TestHazardsV23:
         assert hazards[0]["room_name"] == "Kitchen"
 
 
-class TestHazardsF22TemporalPattern:
-    """F22 (v3.3.1) — dominant_weekday/dominant_hour merge onto hazard pins.
-
-    Exercises the real merge logic (hotspots() + stuck_pattern(), matched
-    by (gx, gy)) against a real GridStore instance, not fabricated dicts —
-    the merge itself is the thing under test, not just the shape.
-    """
-
-    def _gs_with_stuck(self, cell_data: dict):
-        from custom_components.roomba_plus.grid_store import GridStore
-        gs = GridStore()
-        gs._stuck = cell_data
-        return gs
-
-    def _merge(self, hazards, patterns):
-        """Replicates the api_views.py merge step for direct unit testing."""
-        for hazard in hazards:
-            dominant_weekday = None
-            dominant_hour = None
-            if hazard.get("source") == "stuck_events" and patterns:
-                slot = patterns.get((hazard["gx"], hazard["gy"]))
-                if slot:
-                    dominant_weekday, dominant_hour = slot
-            hazard["dominant_weekday"] = dominant_weekday
-            hazard["dominant_hour"] = dominant_hour
-        return hazards
-
-    def test_dominant_slot_merged_onto_matching_pin(self):
-        # 10 stucks at (0,0), 8 on Monday 09:00 → 80% dominance, above
-        # both hotspots()'s threshold (3) and stuck_pattern()'s (8).
-        gs = self._gs_with_stuck({
-            (0, 0): {"count": 10, "times": [[0, 9]] * 8 + [[2, 14], [4, 16]]},
-        })
-        hazards = gs.hotspots()
-        patterns = gs.stuck_pattern()
-        result = self._merge(hazards, patterns)
-        assert result[0]["dominant_weekday"] == 0
-        assert result[0]["dominant_hour"] == 9
-
-    def test_gap_below_stuck_pattern_threshold_stays_null(self):
-        # count=5 clears hotspots()'s threshold (3) but not
-        # stuck_pattern()'s (8) — known, accepted gap.
-        gs = self._gs_with_stuck({
-            (1, 1): {"count": 5, "times": [[3, 10]] * 5},
-        })
-        hazards = gs.hotspots()
-        patterns = gs.stuck_pattern()
-        assert patterns is None  # confirms the gap condition actually applies
-        result = self._merge(hazards, patterns)
-        assert result[0]["stuck_count"] == 5
-        assert result[0]["dominant_weekday"] is None
-        assert result[0]["dominant_hour"] is None
-
-    def test_non_dominant_pattern_stays_null(self):
-        # count=10 clears both thresholds, but times spread evenly —
-        # no slot reaches the 60% dominance bar.
-        gs = self._gs_with_stuck({
-            (2, 2): {"count": 10, "times": [[i % 7, i % 24] for i in range(10)]},
-        })
-        hazards = gs.hotspots()
-        patterns = gs.stuck_pattern()
-        result = self._merge(hazards, patterns)
-        assert result[0]["dominant_weekday"] is None
-        assert result[0]["dominant_hour"] is None
-
-    def test_robot_learned_and_keepout_pins_always_carry_null_fields(self):
-        """Non-stuck_events sources never match a pattern lookup, but must
-        still carry both keys (schema uniformity) — this is what the
-        merge running AFTER the robot_learned/keepout appends guarantees.
-        """
-        gs = self._gs_with_stuck({})
-        hazards = [
-            {"gx": None, "gy": None, "x_mm": 1.0, "y_mm": 1.0,
-             "stuck_count": None, "source": "robot_learned"},
-            {"gx": None, "gy": None, "x_mm": 2.0, "y_mm": 2.0,
-             "stuck_count": None, "source": "keepout"},
-        ]
-        result = self._merge(hazards, gs.stuck_pattern())
-        for h in result:
-            assert h["dominant_weekday"] is None
-            assert h["dominant_hour"] is None
-
-    def test_multiple_hotspot_cells_matched_independently(self):
-        gs = self._gs_with_stuck({
-            (0, 0): {"count": 10, "times": [[0, 9]] * 8 + [[2, 14], [4, 16]]},
-            (5, 5): {"count": 9, "times": [[6, 20]] * 8 + [[1, 3]]},
-        })
-        hazards = gs.hotspots()
-        patterns = gs.stuck_pattern()
-        result = self._merge(hazards, patterns)
-        by_cell = {(h["gx"], h["gy"]): h for h in result}
-        assert by_cell[(0, 0)]["dominant_weekday"] == 0
-        assert by_cell[(0, 0)]["dominant_hour"] == 9
-        assert by_cell[(5, 5)]["dominant_weekday"] == 6
-        assert by_cell[(5, 5)]["dominant_hour"] == 20
-
-
 class TestCoverageByPolygon:
     def _gs(self):
         from custom_components.roomba_plus.grid_store import GridStore
@@ -2938,6 +2841,21 @@ class TestMoreHistoryBranches:
         assert [h["room_name"] for h in body] == ["Kitchen", "Hall"]
         # The keep-out is looked up at its own map point, not its pose one.
         aligner.room_name_at.assert_any_call(5.0, 6.0)
+
+    @pytest.mark.asyncio
+    async def test_a_pin_without_a_usual_time_has_none(self):
+        """Five stucks make a pin, the weekday and hour need eight."""
+        from custom_components.roomba_plus.grid_store import GridStore
+        from custom_components.roomba_plus.models import MapCapability
+
+        grid = GridStore()
+        grid._stuck = {(1, 1): {"count": 5, "times": [[3, 10]] * 5}}
+        assert grid.stuck_pattern() is None
+        data = _make_runtime_data(map_capability=MapCapability.SMART, grid_store=grid)
+        data.cloud_coordinator.data = None
+        status, (pin,) = await _get(_hass_with(data), format="hazards")
+        assert (status, pin["stuck_count"]) == (200, 5)
+        assert (pin["dominant_weekday"], pin["dominant_hour"]) == (None, None)
 
     @pytest.mark.asyncio
     async def test_a_bad_day_count_falls_back_to_ninety(self):

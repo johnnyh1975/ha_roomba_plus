@@ -13,6 +13,8 @@ import math
 from unittest.mock import AsyncMock
 from unittest.mock import MagicMock
 from unittest.mock import patch
+from datetime import UTC, datetime
+
 import pytest
 
 from tests.clients import classic_client, prime_client
@@ -23,12 +25,10 @@ import json
 from pathlib import Path
 from custom_components.roomba_plus.vacuum import BraavaJet
 from custom_components.roomba_plus.vacuum import IRobotVacuum
-from custom_components.roomba_plus.vacuum import RoombaVacuum
 from custom_components.roomba_plus.vacuum import RoombaVacuumCarpetBoost
 from custom_components.roomba_plus.models import ConnectionType, MapCapability
 from homeassistant.components.vacuum import VacuumEntityFeature
 from homeassistant.exceptions import ServiceValidationError
-import asyncio
 import time
 from types import SimpleNamespace
 from custom_components.roomba_plus import vacuum as vac
@@ -733,30 +733,6 @@ class TestPmapUnderscoreRegression:
                 await v.async_clean_segments([seg_id])
 
 
-class TestS1NoAutoPassesLiveState:
-    """S1: clean_room and SmartZoneButton read noAutoPasses from robot state."""
-
-    def test_one_pass_mode_respected(self):
-        """One-pass selected: noAutoPasses=True, twoPass=False."""
-        state = {"noAutoPasses": True, "twoPass": False}
-        no_auto = bool(state.get("noAutoPasses", False))
-        two_pass = bool(state.get("twoPass", False))
-        assert no_auto is True
-        assert two_pass is False
-
-    def test_two_pass_mode_respected(self):
-        state = {"noAutoPasses": True, "twoPass": True}
-        no_auto = bool(state.get("noAutoPasses", False))
-        two_pass = bool(state.get("twoPass", False))
-        assert no_auto is True
-        assert two_pass is True
-
-    def test_auto_mode_defaults_to_false(self):
-        state = {"noAutoPasses": False, "twoPass": False}
-        no_auto = bool(state.get("noAutoPasses", False))
-        assert no_auto is False
-
-
 class TestExtractRegionId:
     """RID: extract_region_id handles both rid and region_id keys."""
 
@@ -785,129 +761,6 @@ class TestExtractRegionId:
     def test_rid_takes_priority_over_region_id(self):
         """When both keys present, rid wins."""
         assert self._extract({"rid": "7", "region_id": "8"}) == "7"
-
-
-class TestV265CleanSegmentsAutoMode:
-    """v2.6.5: vacuum.clean_area always sends Auto mode — no pass-mode UI in HA spec."""
-
-    def test_region_params_always_auto_mode(self):
-        """async_clean_segments sends noAutoPasses=False, twoPass=False regardless
-        of what CleaningPassesSelect is set to.
-
-        vacuum.clean_area has no pass-mode UI in HA. Sending noAutoPasses=True
-        causes error 224 on some firmware versions (Veronica, June 2026).
-        """
-        # Simulate robot state with One Pass or Two Pass selected
-        for mode_state in [
-            {"noAutoPasses": True, "twoPass": False},   # One Pass
-            {"noAutoPasses": True, "twoPass": True},    # Two Pass
-            {"noAutoPasses": False, "twoPass": False},  # Auto
-        ]:
-            no_auto = bool(mode_state.get("noAutoPasses", False))
-            two_pass = bool(mode_state.get("twoPass", False))
-            # async_clean_segments must NOT use these values — always Auto
-            region_params = {"noAutoPasses": False, "twoPass": False}
-            assert region_params["noAutoPasses"] is False
-            assert region_params["twoPass"] is False
-
-    def test_clean_room_service_still_uses_live_state(self):
-        """clean_room service (S1 fix) still reads from live state — unaffected."""
-        state = {"noAutoPasses": True, "twoPass": False}  # One Pass
-        no_auto = bool(state.get("noAutoPasses", False))
-        two_pass = bool(state.get("twoPass", False))
-        assert no_auto is True   # S1 fix still active for clean_room
-        assert two_pass is False
-
-
-class TestStaleRegionIdAutoHeal:
-    """async_clean_segments auto-heals stale region IDs by name-matching.
-
-    After map retraining, region IDs can change. HA stores old segment IDs.
-    Auto-heal: stale_id → user label (smart_zone_labels) → current cc.regions
-    name match → current region_id. Transparent — no user action needed.
-    """
-
-    def _run_heal(self, stored_ids, current_regions, zone_labels):
-        """Simulate the auto-heal logic from async_clean_segments."""
-        current_region_ids = {str(r["id"]) for r in current_regions if r.get("id")}
-        if not current_region_ids:
-            return stored_ids  # skip validation when cc.regions empty
-
-        stale = [rid for rid in stored_ids if rid not in current_region_ids]
-        if not stale:
-            return stored_ids  # all current, no healing needed
-
-        name_to_current = {
-            r["name"].casefold(): str(r["id"])
-            for r in current_regions if r.get("name") and r.get("id")
-        }
-        healed = []
-        for stale_rid in stale:
-            label = zone_labels.get(stale_rid, "")
-            current_id = name_to_current.get(label.casefold()) if label else None
-            if current_id and current_id not in stored_ids:
-                healed.append(current_id)
-
-        return [r for r in stored_ids if r in current_region_ids] + healed
-
-    def test_auto_heal_by_name(self):
-        """Stale ID resolved to current ID via name label match."""
-        result = self._run_heal(
-            stored_ids=["19"],
-            current_regions=[{"id": "23", "name": "Kitchen"}],
-            zone_labels={"19": "Kitchen"},
-        )
-        assert result == ["23"]
-
-    def test_no_heal_needed_when_ids_current(self):
-        """Current IDs pass through unchanged."""
-        result = self._run_heal(
-            stored_ids=["23"],
-            current_regions=[{"id": "23", "name": "Kitchen"}],
-            zone_labels={"23": "Kitchen"},
-        )
-        assert result == ["23"]
-
-    def test_partial_heal_valid_kept_stale_healed(self):
-        """Valid IDs kept, stale IDs healed when label matches."""
-        result = self._run_heal(
-            stored_ids=["19", "21"],
-            current_regions=[
-                {"id": "23", "name": "Kitchen"},
-                {"id": "21", "name": "Hallway"},
-            ],
-            zone_labels={"19": "Kitchen", "21": "Hallway"},
-        )
-        assert "21" in result   # was already valid
-        assert "23" in result   # healed from stale "19"
-        assert "19" not in result
-
-    def test_unlabeled_stale_id_skipped(self):
-        """Stale ID with no label cannot be healed — skipped gracefully."""
-        result = self._run_heal(
-            stored_ids=["19"],
-            current_regions=[{"id": "23", "name": "Kitchen"}],
-            zone_labels={},  # no labels → can't match
-        )
-        assert result == []  # nothing healed → caller raises ServiceValidationError
-
-    def test_empty_cc_regions_skips_validation(self):
-        """No cc.regions yet → skip validation, pass stored IDs unchanged."""
-        result = self._run_heal(
-            stored_ids=["19", "21"],
-            current_regions=[],
-            zone_labels={"19": "Kitchen"},
-        )
-        assert result == ["19", "21"]
-
-    def test_case_insensitive_name_match(self):
-        """Name matching is case-insensitive."""
-        result = self._run_heal(
-            stored_ids=["19"],
-            current_regions=[{"id": "23", "name": "KITCHEN"}],
-            zone_labels={"19": "kitchen"},
-        )
-        assert result == ["23"]
 
 
 class TestGetSegmentsZones:
@@ -3374,6 +3227,45 @@ class TestTheCleanAreaWarningIsForRobotsThatCould:
 
     def test_without_a_capability_block_it_still_warns(self, caplog):
         assert [r.levelname for r in self._explain(caplog, None)] == ["WARNING"]
+
+
+class TestTheVacuumsMissionAttributes:
+
+    @staticmethod
+    def _attrs(**mission):
+        return _make_vacuum_entity({"cleanMissionStatus": mission}).extra_state_attributes
+
+    @pytest.mark.parametrize(("mission", "attribute", "shown"), [
+        ({"mssnM": 42}, "mission_elapsed_min", 42),
+        ({"mssnM": 0}, "mission_elapsed_min", None),
+        ({"sqft": 380}, "mission_area_sqft", 380),
+        ({}, "mission_area_sqft", None),
+        ({"phase": "charge", "cycle": "clean"}, "mid_mission_recharge", True),
+        ({"phase": "charge", "cycle": "none"}, "mid_mission_recharge", False),
+        ({"phase": "charge"}, "mid_mission_recharge", False),
+        ({"phase": "run", "cycle": "clean"}, "mid_mission_recharge", False),
+        ({"rechrgM": 85}, "recharge_minutes_remaining", 85),
+        ({"rechrgM": 0}, "recharge_minutes_remaining", None),
+        ({"expireM": 200}, "expire_minutes_remaining", 200),
+        ({"expireM": 0}, "expire_minutes_remaining", None),
+        ({"missionId": "M1"}, "mission_id", "M1"),
+        ({"missionId": ""}, "mission_id", None),
+    ])
+    def test_each_comes_from_its_field(self, mission, attribute, shown):
+        assert self._attrs(**mission)[attribute] == shown
+
+    @pytest.mark.parametrize(("phase", "started_min_ago", "minutes"), [
+        ("run", 25, 25),
+        ("charge", 25, None),
+        ("run", -5, None),
+    ])
+    def test_the_clock_counts_where_the_robot_sends_no_minutes(
+        self, freezer, phase, started_min_ago, minutes,
+    ):
+        freezer.move_to("2026-09-21T10:00:00+00:00")
+        start = int(datetime(2026, 9, 21, 10, tzinfo=UTC).timestamp()) - started_min_ago * 60
+        attrs = self._attrs(cycle="clean", phase=phase, mssnM=0, mssnStrtTm=start)
+        assert attrs["mission_elapsed_min"] == minutes
 
 
 class TestTheVacuumSaysWhatTheMissionCleans:

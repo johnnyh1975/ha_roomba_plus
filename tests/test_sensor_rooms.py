@@ -1199,86 +1199,6 @@ class TestRoombaEdgeCoverageSensorRetainsLastValidRatio:
         assert sensor.extra_state_attributes["total_cells"] == 1
 
 
-class TestPassSettingsAreReadWhereTheyLive:
-    """@Thonno's two-pass mission got single-pass estimates.
-
-    `noAutoPasses` and `twoPass` are top-level keys of `reported` on
-    every robot we have a download from — three machines, three
-    generations, none nested inside `cleanMissionStatus`. `button.py`
-    and `room_cleaning.py` both read them from the top level; this was
-    the only place that looked inside.
-
-    The failure was silent: the lookup missed, defaults said
-    single-pass, and every two-pass mission got estimates about half the
-    size it needed. Only visible once `lastCommand` had been overwritten
-    by a later command — his said `querydock` — so it looked
-    intermittent rather than constant.
-    """
-
-    @staticmethod
-    def _passes(reported):
-        """The lookup, as the estimator performs it."""
-        cms = reported.get("cleanMissionStatus") or {}
-        src = reported if "noAutoPasses" in reported else cms
-        return src.get("noAutoPasses", True), src.get("twoPass", False)
-
-    def test_top_level_two_pass_is_seen(self):
-        """His shape: both keys beside cleanMissionStatus, not in it."""
-        reported = {
-            "noAutoPasses": True,
-            "twoPass": True,
-            "cleanMissionStatus": {"phase": "run", "cycle": "clean"},
-        }
-
-        assert self._passes(reported) == (True, True)
-
-    def test_nested_still_works(self):
-        """Kept as a fallback rather than dropped — no robot has been
-        seen carrying them there, and removing an untested lookup would
-        be a guess in the other direction."""
-        reported = {
-            "cleanMissionStatus": {"noAutoPasses": True, "twoPass": True},
-        }
-
-        assert self._passes(reported) == (True, True)
-
-    def test_neither_present_falls_back_to_defaults(self):
-        """A negative control: auto mode really does produce no estimate."""
-        assert self._passes({"cleanMissionStatus": {}}) == (True, False)
-
-
-class TestRoomNamesDoNotFlicker:
-    """@Thonno watched `last_cleaned_rooms` populate, go `unknown`, then
-    populate again — and reported it twice, the second time to correct
-    himself.
-
-    The data never left. Both attributes need a rid->name map from the
-    cloud coordinator, and on a robot with more than one map that
-    resolves to nothing while the active map is unsettled. An attribute
-    that looks like data loss gets reported as data loss.
-    """
-
-    @staticmethod
-    def _attrs(resolved, remembered):
-        """The fallback, as the vacuum entity applies it."""
-        if resolved:
-            return resolved
-        return remembered or None
-
-    def test_a_failed_lookup_keeps_the_last_value(self):
-        """What he saw go blank now holds."""
-        assert self._attrs(None, ["Cucina", "Studio"]) == ["Cucina", "Studio"]
-
-    def test_a_fresh_value_replaces_it(self):
-        """Not a permanent latch — a new mission overwrites."""
-        assert self._attrs(["Bagno"], ["Cucina"]) == ["Bagno"]
-
-    def test_nothing_ever_resolved_stays_empty(self):
-        """A negative control: no invented value before the first
-        mission."""
-        assert self._attrs(None, None) is None
-
-
 class TestAPlanIsNotAnObservation:
     """`current_room` starts at the first planned room, which looks like a
     reading and is a plan. @ScenicSystemsLLC saw it stay there for 80
@@ -1473,84 +1393,6 @@ class TestAMeasuredRoomTimeIsActuallyUsed:
         assert _prime_room_time_estimates(entry, ["Hallway"]) == [197]
 
 
-class TestProgressUsesTheObservedRoomCount:
-    """The percentage derived how many rooms were finished by dividing
-    elapsed time by an average. A room cleaned FASTER than the estimate
-    therefore counted as zero rooms done.
-
-    @Thonno watched the display move to the second room while the
-    percentage sat at 0: his bathroom took about 11 minutes against a
-    13.8-minute figure, so `int(654 / 831)` was 0 and 0/3 rooms is 0%.
-
-    Room tracking already knew: `current_room_idx` was 1. Re-deriving it
-    from a forecast threw away an observation -- the same habit that
-    made the room display itself stick before 4.2.6.
-
-    THE CLOCK STILL MOVES IT. Whole rooms alone would jump once per room
-    and stand still in between, which reads as frozen on a long room. So
-    finished rooms set the floor and time in the current room fills the
-    step above it, capped at one room's worth.
-    """
-
-    @staticmethod
-    def _pct(idx, elapsed, avg, rooms, in_room=0.0, room_sec=None, observed=True):
-        """The shape the sensor now computes."""
-        observed_done = min(idx, rooms - 1) if observed else 0
-        by_time = min(rooms - 1, int(elapsed / avg))
-        completed = max(observed_done, by_time)
-        secs = room_sec or avg
-        part = min(1.0, in_room / secs) if secs > 0 else 0.0
-        return min(99, round((completed + part) / rooms * 100))
-
-    def test_thonnos_numbers(self) -> None:
-        """One room done, 39.7s into the second, three rooms planned.
-        Was 0%."""
-        assert self._pct(
-            idx=1, elapsed=653.98, avg=830.67, rooms=3,
-            in_room=39.7, room_sec=830.67,
-        ) == 35
-
-    def test_a_fast_room_still_counts(self) -> None:
-        """The whole bug: finishing early must not read as unfinished."""
-        assert self._pct(idx=1, elapsed=100.0, avg=830.0, rooms=3) > 0
-
-    def test_time_moves_it_between_rooms(self) -> None:
-        """Otherwise it jumps once per room and looks frozen in
-        between."""
-        early = self._pct(idx=1, elapsed=700.0, avg=830.0, rooms=3, in_room=60.0)
-        later = self._pct(idx=1, elapsed=1100.0, avg=830.0, rooms=3, in_room=460.0)
-
-        assert later > early
-
-    def test_a_long_room_cannot_overrun_into_the_next(self) -> None:
-        """The fraction for the CURRENT room is capped at one room's
-        worth, so a room running past its estimate cannot push the bar
-        into a room the robot has not reached.
-
-        Held with a low elapsed so the time route does not legitimately
-        count a second room -- an earlier version of this test used a
-        50-minute elapsed against a 41-minute mission and then objected
-        to a correct 99%.
-        """
-        overrun = self._pct(
-            idx=1, elapsed=900.0, avg=830.0, rooms=3,
-            in_room=99_999.0, room_sec=830.0,
-        )
-        exact = self._pct(
-            idx=1, elapsed=900.0, avg=830.0, rooms=3,
-            in_room=830.0, room_sec=830.0,
-        )
-
-        assert overrun == exact == round(2 / 3 * 100)
-
-    def test_the_time_route_still_works_without_tracking(self) -> None:
-        """A robot with no confirmed transitions keeps the old
-        behaviour rather than being pinned at zero."""
-        assert self._pct(
-            idx=0, elapsed=1800.0, avg=830.0, rooms=3, observed=False
-        ) > 0
-
-
 class TestTheCountdownUsesTheObservedRoom:
     """Once the clock has passed the sum of the estimates, no room matches
     it: the countdown read 0 with three of four rooms done (@Thonno). The
@@ -1637,6 +1479,26 @@ class TestEveryEstimateLookupReadsOurMeasurements:
         })
         data.robot_profile_store = SimpleNamespace(room_estimate_cache=cache)
         return entry
+
+    @pytest.mark.parametrize(("settings", "seconds"), [
+        ({"noAutoPasses": True, "twoPass": False}, 852),
+        ({"noAutoPasses": True, "twoPass": True}, 1704),
+        ({"noAutoPasses": False, "twoPass": True}, None),
+        ({}, 852),
+    ])
+    def test_the_robots_pass_setting_picks_the_figure(self, settings, seconds) -> None:
+        entry = self._classic(0)
+        let_robot_report(entry.runtime_data, {
+            "sku": "j755020", "cleanMissionStatus": {"cycle": "none", "phase": "charge"}, **settings,
+        })
+        assert sr._compute_room_time_estimates(entry, ["Room 3"]) == [seconds]
+
+    def test_a_prime_robots_pass_setting_is_in_its_shadow(self) -> None:
+        entry = self._classic(0)
+        let_robot_report(entry.runtime_data, {"sku": "j755020", "cleanMissionStatus": {}})
+        entry.runtime_data.prime_status_coordinator = SimpleNamespace(
+            data={"rw-settings": {"noAutoPasses": True, "twoPass": True}})
+        assert sr._compute_room_time_estimates(entry, ["Room 3"]) == [1704]
 
     def test_the_cloud_figure_wins_below_three_runs(self) -> None:
         from custom_components.roomba_plus.sensor_rooms import _compute_room_time_estimates
@@ -1996,9 +1858,25 @@ class TestProgressWithEstimates:
         s._last_progress = 70
         assert s.native_value == 70
 
-    def test_unknown_estimates_fall_back_to_the_average(self):
-        mts = _mts_full(run_sec=900, current_room_idx=1, time_in_current_room_sec=300)
-        assert _running(mts, [600, None, 600]).native_value is not None
+    @pytest.mark.parametrize(("timer", "percent"), [
+        # One room done, half of the second.
+        ({"run_sec": 100, "current_room_idx": 1, "time_in_current_room_sec": 300}, 50),
+        # The current room has a time of its own.
+        ({"run_sec": 100, "current_room_idx": 1, "time_in_current_room_sec": 300,
+          "expected_room_sec": 1200}, 42),
+        # From a real mission: 39.7 s into the second of three rooms.
+        ({"run_sec": 100, "current_room_idx": 1, "time_in_current_room_sec": 39.7,
+          "expected_room_sec": 830}, 35),
+        # A room that takes longer counts as one room at most.
+        ({"run_sec": 100, "current_room_idx": 1, "time_in_current_room_sec": 99_999}, 67),
+        ({"run_sec": 100, "current_room_idx": 2, "time_in_current_room_sec": 99_999}, 99),
+        # Nobody saw the rooms change: the time decides.
+        ({"run_sec": 700, "current_room_idx": 2, "time_in_current_room_sec": 0,
+          "room_progress_observed": False}, 33),
+        ({"run_sec": 1300, "current_room_idx": 1, "time_in_current_room_sec": 0}, 67),
+    ])
+    def test_a_room_without_an_estimate_takes_the_mean_of_the_others(self, timer, percent):
+        assert _running(_mts_full(**timer), [600, None, 600]).native_value == percent
 
     def test_unknown_estimates_and_no_average_use_the_mean_mission(self):
         mts = _mts_full(run_sec=1800, current_room_idx=0)

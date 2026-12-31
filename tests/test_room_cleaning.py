@@ -3716,64 +3716,6 @@ class TestAParkedPrimeRobotStillSaysWhereItIs:
         assert self._map_id({}) is None
 
 
-class TestNameAndMapUseTheSamePrecedence:
-    """One loop, two dictionaries, opposite rules.
-
-    `rooms` is keyed by NAME and skips an entry whose name is already
-    taken, so the first map processed wins -- the active one. The map
-    assignment one line below is keyed by REGION ID and was plainly
-    assigned, so the LAST entry won -- the non-active one.
-
-    A region id present on both maps therefore took its NAME from the
-    active map and its MAP from the other. The command went out with a
-    correct region id, the wrong map, and that map's version alongside
-    it: a closed, consistent, wrong answer.
-
-    THAT IS WHY IT LOOKED INTERMITTENT. Whether it bit depended on which
-    rooms were picked -- a name unique to the active map was fine, one
-    whose id was reused on the other map was not. @Thonno reproduced it
-    deliberately and captured the diagnostics immediately: the same room
-    worked on one map and failed on the other with error 224, after four
-    theories of mine had each been ruled out by one of his messages.
-    """
-
-    @staticmethod
-    def _resolve(entries):
-        """The loop's shape, as the fix leaves it."""
-        rooms: dict[str, str] = {}
-        pmap_by_region: dict[str, str] = {}
-        for rid, name, pmap_id in entries:
-            if name in rooms:
-                continue
-            rooms[name] = rid
-            pmap_by_region.setdefault(rid, pmap_id)
-        return rooms, pmap_by_region
-
-    #: Region 22 and region 1 exist on both of @Thonno's maps under
-    #: different names. The active map is listed first.
-    ENTRIES = [
-        ("22", "Studio", "tM_GAK"),
-        ("1", "Corridoio", "tM_GAK"),
-        ("22", "Bagno principale", "oGwE"),
-        ("1", "Ingresso", "oGwE"),
-    ]
-
-    def test_a_room_goes_to_the_map_it_was_named_on(self) -> None:
-        rooms, by_region = self._resolve(self.ENTRIES)
-
-        assert by_region[rooms["Studio"]] == "tM_GAK"
-        assert by_region[rooms["Corridoio"]] == "tM_GAK"
-
-    def test_a_region_only_on_the_other_map_still_resolves(self) -> None:
-        """Narrowing the precedence must not lose ids the active map
-        does not have."""
-        rooms, by_region = self._resolve(
-            [*self.ENTRIES, ("19", "Ripostiglio", "oGwE")]
-        )
-
-        assert by_region[rooms["Ripostiglio"]] == "oGwE"
-
-
 class TestClassicRecordsWhatItSendsToo:
     """The Prime region command records its payload; Classic's two send
     paths did not. So a Classic robot that accepted a command and did
@@ -3993,6 +3935,12 @@ class TestClassicCleanSegments:
         b = _classic(labels={"9": "Kitchen"})
         await b.clean_segments(["p1_9"])
         assert [r["region_id"] for r in _sent(b)["regions"]] == ["3"]
+
+    @pytest.mark.asyncio
+    async def test_a_room_still_on_the_map_stays_beside_a_healed_one(self):
+        b = _classic(labels={"9": "Kitchen"})
+        await b.clean_segments(["p1_9", "p1_5"])
+        assert {r["region_id"] for r in _sent(b)["regions"]} == {"3", "5"}
 
     @pytest.mark.asyncio
     async def test_a_stale_id_with_no_name_to_heal_through_is_refused(self):

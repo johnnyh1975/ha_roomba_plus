@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import asyncio
 import json
-import math
 import sys
 import types
 import unittest
@@ -29,9 +28,6 @@ from custom_components.roomba_plus.geometry_store import GeometryStore
 from custom_components.roomba_plus.geometry_store import UserDoor
 from custom_components.roomba_plus.geometry_store import UserObstacle
 from custom_components.roomba_plus.geometry_store import UserWall
-from custom_components.roomba_plus.const import GAP_THRESHOLD_MM
-from custom_components.roomba_plus.const import MAX_DOOR_WIDTH_MM
-from custom_components.roomba_plus.const import MIN_DOOR_WIDTH_MM
 from tests.mission_records import cloud_missions
 
 
@@ -46,42 +42,6 @@ ha_storage.Store = _store_cls
 def _make_gs() -> GeometryStore:
     gs = GeometryStore()
     return gs
-
-
-def _trajectory_with_door_gap(
-    gap_mm: float = 900.0,
-    n_pre: int = 15,
-    n_post: int = 15,
-) -> list[tuple[float, float]]:
-    """Build a trajectory with a single door-width gap at the midpoint.
-
-    Returns n_pre + n_post points. The distance between point n_pre-1 and
-    n_pre is exactly gap_mm. All other consecutive distances are 100mm.
-    """
-    pts: list[tuple[float, float]] = []
-    x = 0.0
-    for _ in range(n_pre):
-        pts.append((x, 0.0))
-        x += 100.0
-    # Set first post-point exactly gap_mm from the last pre-point
-    x = pts[-1][0] + gap_mm
-    for _ in range(n_post):
-        pts.append((x, 0.0))
-        x += 100.0
-    return pts
-
-
-def _gap_midpoints_from(pts: list[tuple[float, float]]) -> list[tuple[float, float]]:
-    """Replicate the gap detection logic from image.py SMART block."""
-    midpoints = []
-    for i in range(len(pts) - 1):
-        dist = math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1])
-        if dist > GAP_THRESHOLD_MM and MIN_DOOR_WIDTH_MM <= dist <= MAX_DOOR_WIDTH_MM:
-            midpoints.append((
-                (pts[i][0] + pts[i + 1][0]) / 2.0,
-                (pts[i][1] + pts[i + 1][1]) / 2.0,
-            ))
-    return midpoints
 
 
 def _make_aligner(door_candidates=None, gs_markers=None):
@@ -679,63 +639,6 @@ class TestUpdateFromMidpoints:
         gs.update_from_midpoints([(100.0, 0.0), (2000.0, 0.0)])
         ids = [m.id for m in gs.door_markers]
         assert ids == ["dm_1", "dm_2"]
-
-
-class TestSmartPathGapDetection:
-
-    def test_door_width_gap_produces_one_midpoint(self):
-        pts = _trajectory_with_door_gap(gap_mm=900.0)
-        midpoints = _gap_midpoints_from(pts)
-        assert len(midpoints) == 1
-
-    def test_midpoint_position_is_correct(self):
-        pts = _trajectory_with_door_gap(gap_mm=900.0, n_pre=10)
-        midpoints = _gap_midpoints_from(pts)
-        assert len(midpoints) == 1
-        # n_pre=10: last pre-point at x=(n_pre-1)*100 = 900.0
-        # First post-point at x = 900.0 + 900.0 = 1800.0
-        # Midpoint: x = (900.0 + 1800.0) / 2 = 1350.0, y = 0.0
-        assert abs(midpoints[0][0] - 1350.0) < 0.1
-        assert abs(midpoints[0][1] - 0.0) < 0.1
-
-    def test_gap_below_min_door_width_not_detected(self):
-        pts = _trajectory_with_door_gap(gap_mm=MIN_DOOR_WIDTH_MM - 50)
-        midpoints = _gap_midpoints_from(pts)
-        assert len(midpoints) == 0
-
-    def test_gap_above_max_door_width_not_detected(self):
-        pts = _trajectory_with_door_gap(gap_mm=MAX_DOOR_WIDTH_MM + 50)
-        midpoints = _gap_midpoints_from(pts)
-        assert len(midpoints) == 0
-
-    def test_gap_at_gap_threshold_boundary_not_detected(self):
-        # Gap must be STRICTLY GREATER than GAP_THRESHOLD_MM
-        pts = _trajectory_with_door_gap(gap_mm=GAP_THRESHOLD_MM)
-        midpoints = _gap_midpoints_from(pts)
-        assert len(midpoints) == 0
-
-    def test_gap_just_above_threshold_detected(self):
-        pts = _trajectory_with_door_gap(gap_mm=GAP_THRESHOLD_MM + 1)
-        midpoints = _gap_midpoints_from(pts)
-        assert len(midpoints) == 1
-
-    def test_multiple_door_gaps_all_detected(self):
-        # Build a trajectory with two separate door gaps
-        pts1 = _trajectory_with_door_gap(gap_mm=900.0, n_pre=10, n_post=5)
-        # Shift second segment far enough apart to not be within MAX_DOOR_WIDTH_MM
-        offset_x = pts1[-1][0] + 200.0  # 100mm step → gap to next segment is 200mm
-        pts2 = _trajectory_with_door_gap(gap_mm=950.0, n_pre=5, n_post=10)
-        pts2 = [(x + offset_x + 200.0, y) for x, y in pts2]
-        pts = pts1 + pts2
-        midpoints = _gap_midpoints_from(pts)
-        assert len(midpoints) == 2
-
-    def test_short_trajectory_below_minimum_points(self):
-        # < 20 points — should not be processed at all
-        pts = [(float(i * 100), 0.0) for i in range(10)]
-        # No gaps of door width in this uniform trajectory
-        midpoints = _gap_midpoints_from(pts)
-        assert len(midpoints) == 0
 
 
 class TestBootstrapMarkers:
