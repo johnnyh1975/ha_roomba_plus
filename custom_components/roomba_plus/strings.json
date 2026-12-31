@@ -259,13 +259,21 @@
       },
       "smart_zones_manual": {
         "title": "Manually enter Smart Map zones",
-        "description": "Enter your room region IDs as a comma-separated list (e.g. 5, 12, 7). Find them in the HA diagnostics download under options → discovered_zone_ids, or start a room-specific clean from the iRobot app while HA is connected and check the diagnostics afterwards.",
+        "description": "Enter the region IDs of your rooms, separated by commas (e.g. 5, 12, 7). To find one, clean that room from the iRobot app while Home Assistant is connected, then download the diagnostics: it is under last_command_summary → region_ids.",
         "data": {
-          "region_ids": "Region IDs (comma-separated)",
-          "zone_names": "Zone name assignments"
+          "region_ids": "Region IDs (comma-separated)"
         },
         "data_description": {
-          "region_ids": "Example: 5, 12, 7",
+          "region_ids": "Example: 5, 12, 7"
+        }
+      },
+      "smart_zones_manual_names": {
+        "title": "Name the Smart Map zones",
+        "description": "One line per zone: its ID, an equals sign and the name, for example 21=Corridor. A zone without a name is left out.",
+        "data": {
+          "zone_names": "Zone names"
+        },
+        "data_description": {
           "zone_names": "One entry per line: 21=Corridor, 22=Kitchen, etc."
         }
       },
@@ -526,7 +534,8 @@
       }
     },
     "error": {
-      "no_valid_ids": "No valid entries found. Use the format id=Name, one per line.",
+      "no_region_ids": "Enter at least one region ID.",
+      "no_valid_ids": "One line does not have the form id=Name, or no zone has a name.",
       "pmap_not_resolved": "Could not resolve the map ID. Ensure the robot is docked and connected, then try again.",
       "cloud_connection_failed": "Could not reach iRobot's cloud. Check that Home Assistant is connected to the internet; if it is, iRobot's servers may be unreachable for a while.",
       "cloud_connection_broken": "The connection to iRobot's cloud broke off before the answer was complete. This is usually temporary.",
@@ -3062,6 +3071,9 @@
     },
     "backup_invalid": {
       "message": "Not a valid Roomba+ backup (manifest.json is missing): {path}"
+    },
+    "backup_other_robot": {
+      "message": "This backup is from another robot, so nothing was restored: {path}"
     },
     "not_a_roomba_plus_vacuum": {
       "message": "{entity_id} is not a Roomba+ vacuum."

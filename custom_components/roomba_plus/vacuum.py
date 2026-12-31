@@ -69,6 +69,7 @@ from .mission_rules import mission_command, mission_command_regions, mission_sco
 from .entity import IRobotEntity
 from .models import ConnectionType, MapCapability, RoombaConfigEntry
 from .command_record import record_command
+from .command_watch import note_halt
 from .services import (
     _in_open_cycle,
     _mission_snapshot,
@@ -848,6 +849,7 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
                 translation_key=busy,
             )
 
+        note_halt(self._config_entry, verb)
         if self._connection_type is ConnectionType.CLOUD_ONLY:
             await _send_confirmed(self._prime_robot, verb)
             note_verb(self._config_entry, verb)
@@ -953,6 +955,7 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
 
         Why: docs/development/vacuum.md#return-to-base-has-two-meanings
         """
+        note_halt(self._config_entry, "dock")
         if self._connection_type is ConnectionType.CLOUD_ONLY:
             await self._async_send_verb("dock")
             return
@@ -1012,6 +1015,7 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
             )
             record_command(self._config_entry, f"{command} (send_command)", params or None)
         else:
+            note_halt(self._config_entry, command)
             await self.vacuum.send_command(command, params or {})
             # For the diagnostics.
             record_command(self._config_entry, f"{command} (send_command)", params or None)

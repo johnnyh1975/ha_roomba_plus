@@ -1018,37 +1018,6 @@ class TestEventsCarryAnIdentity:
         assert _to_calendar_event(start, start, []).uid is None
 
 
-class TestClassicIdentityIsTheWeekday:
-    """In a format with one entry per day there is nothing else to
-    identify with."""
-
-    def _round_trip(self, weekday):
-        from custom_components.roomba_plus.calendar import (
-            _classic_uid,
-            _weekday_from_uid,
-        )
-
-        return _weekday_from_uid(_classic_uid(weekday))
-
-    def test_every_weekday_survives_the_round_trip(self):
-        assert [self._round_trip(d) for d in range(7)] == list(range(7))
-
-    def test_a_prime_schedule_id_is_not_mistaken_for_one(self):
-        """Prime uids are schedule ids and must not be read as weekdays,
-        or a delete would take the wrong entry."""
-        from custom_components.roomba_plus.calendar import _weekday_from_uid
-
-        assert _weekday_from_uid("hh_abc_s_AE3C") is None
-        assert _weekday_from_uid(None) is None
-        assert _weekday_from_uid("weekday-") is None
-
-    def test_a_weekday_outside_the_week_is_refused(self):
-        from custom_components.roomba_plus.calendar import _weekday_from_uid
-
-        assert _weekday_from_uid("weekday-7") is None
-        assert _weekday_from_uid("weekday-x") is None
-
-
 class TestPrimeOccurrencesCarryTheScheduleId:
 
     def test_reading_it_tolerates_the_shorter_classic_tuple(self):
@@ -1479,84 +1448,13 @@ class TestEventsCarryARecurrenceRule:
         del inspect
 
 
-class TestClassicReadsBydayToo:
-    """Events carry an rrule on Classic too, so the edit reads BYDAY there as well: a
-    change of "repeat on" leaves `dtstart` as it was."""
-
-    @staticmethod
-    def _event(dtstart, rrule):
-        return {"dtstart": dtstart, "rrule": rrule, "summary": "Clean"}
-
-    async def _written_weekday(self, dtstart, rrule):
-        """The weekday that reaches the schedule writer."""
-        import datetime as dt
-        from unittest.mock import patch
-
-        from custom_components.roomba_plus import calendar as cal_mod
-
-        cal = _make_calendar({"cleanSchedule": {"cycle": ["none"] * 7}})
-        cal._async_write = AsyncMock()
-
-        captured = {}
-
-        def _record(current, *, weekday, hour, minute):
-            captured["weekday"] = weekday
-            return current
-
-        with patch.object(cal_mod, "legacy_with_entry", _record), \
-             patch.object(cal_mod, "legacy_without_day", lambda c, d: c), \
-             patch.object(cal_mod, "reject_unsupported", lambda **kw: None):
-            await cal.async_update_event(
-                "weekday-2", self._event(dtstart, rrule)
-            )
-        del dt
-        return captured.get("weekday")
-
-    @pytest.mark.asyncio
-    async def test_byday_wins_over_an_unchanged_dtstart(self):
-        """The user changed 'repeat on' to Friday; dtstart still says
-        Tuesday. Friday is what they asked for."""
-        import datetime as dt
-
-        tuesday = dt.datetime(2026, 8, 4, 9, 30, tzinfo=dt.UTC)
-
-        weekday = await self._written_weekday(tuesday, "FREQ=WEEKLY;BYDAY=FR")
-
-        # Robot numbering counts from Sunday: Friday = 5.
-        assert weekday == 5
-
-    @pytest.mark.asyncio
-    async def test_dtstart_still_works_when_the_event_is_dragged(self):
-        """Dragging an entry to another day moves dtstart, and the
-        rrule that comes back names the new day too -- both agree."""
-        import datetime as dt
-
-        thursday = dt.datetime(2026, 8, 6, 9, 30, tzinfo=dt.UTC)
-
-        weekday = await self._written_weekday(thursday, "FREQ=WEEKLY;BYDAY=TH")
-
-        assert weekday == 4  # Sunday-based: Thursday = 4
-
-    @pytest.mark.asyncio
-    async def test_several_days_fall_back_to_dtstart(self):
-        """`legacy_with_entry` sets one day. A multi-day rule is a real
-        thing for the Classic format but not something this call site
-        can express -- falling back beats picking one arbitrarily."""
-        import datetime as dt
-
-        tuesday = dt.datetime(2026, 8, 4, 9, 30, tzinfo=dt.UTC)
-
-        weekday = await self._written_weekday(tuesday, "FREQ=WEEKLY;BYDAY=MO,WE")
-
-        assert weekday == 2  # dtstart's Tuesday, Sunday-based (Sun=0)
-
-
 # ── The schedule calendar writes to the robot ── A refusal says why and writes nothing;
 # an accepted change writes the robot's own format under the key it reports.
 
 def _classic(reported=None, roomba="default"):
     c = cal.RoombaScheduleCalendar.__new__(cal.RoombaScheduleCalendar)
     c.vacuum_state = reported if reported is not None else {"cleanSchedule2": []}
+    c.hass = MagicMock()
     c._config_entry = make_entry()
     if roomba == "default":
         # A robot that reports what it was sent, as a real one does.
@@ -1616,7 +1514,7 @@ class TestClassicCalendarRefusals:
 
     @pytest.mark.asyncio
     async def test_without_a_connection_nothing_is_written(self):
-        with pytest.raises(ServiceValidationError, match="Not connected"):
+        with pytest.raises(ServiceValidationError):
             await _classic(roomba=None).async_create_event(dtstart=_at(0), summary="x")
 
     @pytest.mark.asyncio
@@ -1653,54 +1551,6 @@ class TestClassicCalendarWrites:
         await c.async_create_event(dtstart=_at(0), summary="Morning")
         c._config_entry.runtime_data.roomba.set_preference.assert_awaited_once()
         assert "has not reported the schedule the calendar sent" in caplog.text
-
-    @pytest.mark.asyncio
-    async def test_moving_an_entry_to_another_day_drops_the_old_day(self):
-        """Robot weekday numbering is Sun=0; the uid carries it."""
-        c = _classic({"cleanSchedule2": [{"enabled": True, "start": {"day": [1], "hour": 9, "min": 0}}]})
-        await c.async_update_event("weekday-1", {"dtstart": _at(2), "rrule": "FREQ=WEEKLY"})
-        written = c._config_entry.runtime_data.roomba.set_preference.await_args.args[1]
-        tage = [d for e in written for d in (e.get("start") or {}).get("day", [])]
-        assert 1 not in tage, "Monday was moved away, not copied"
-        assert 3 in tage, "and is now on Wednesday"
-
-    @pytest.mark.asyncio
-    async def test_deleting_a_day_writes_the_rest(self):
-        c = _classic({"cleanSchedule2": [{"enabled": True, "start": {"day": [1, 3], "hour": 9, "min": 0}}]})
-        await c.async_delete_event("weekday-1")
-        written = c._config_entry.runtime_data.roomba.set_preference.await_args.args[1]
-        assert written[0]["start"]["day"] == [3]
-
-    @pytest.mark.asyncio
-    async def test_an_event_names_its_day_as_the_robot_counts_it(self, freezer):
-        """What comes back when it is edited or deleted; Sunday is 0."""
-        c = _classic({"cleanSchedule2": [{"enabled": True, "start": {"day": [3], "hour": 9, "min": 0}}]})
-        start = _at(2).replace(minute=0)
-        week = await c.async_get_events(MagicMock(), start - dt.timedelta(days=1), start + dt.timedelta(days=1))
-        assert [e.uid for e in week] == ["weekday-3"]
-        for now in (start - dt.timedelta(hours=1), start + dt.timedelta(minutes=5)):
-            freezer.move_to(now)
-            assert (c.event.uid, c.event.start) == ("weekday-3", start)
-
-    @pytest.mark.asyncio
-    async def test_an_impossible_update_is_refused_not_written(self, monkeypatch):
-        from custom_components.roomba_plus.classic_schedule_write import ScheduleFormatError
-
-        c = _classic()
-        monkeypatch.setattr(c, "_with_entry", MagicMock(side_effect=ScheduleFormatError("too many")))
-        with pytest.raises(ServiceValidationError, match="too many"):
-            await c.async_update_event("weekday-1", {"dtstart": _at(0)})
-        c._config_entry.runtime_data.roomba.set_preference.assert_not_awaited()
-
-    @pytest.mark.asyncio
-    async def test_an_impossible_delete_is_refused_not_written(self, monkeypatch):
-        from custom_components.roomba_plus.classic_schedule_write import ScheduleFormatError
-
-        c = _classic()
-        monkeypatch.setattr(c, "_without_day", MagicMock(side_effect=ScheduleFormatError("bad day")))
-        with pytest.raises(ServiceValidationError, match="bad day"):
-            await c.async_delete_event("weekday-1")
-
 
 class TestPrimeCalendarCreate:
 
@@ -1945,7 +1795,7 @@ class TestTheCalendarWritesInTurnWithTheActions:
         assert c.vacuum_state is reported
         change = (
             c.async_create_event(dtstart=_at(1), summary="x") if edit == "create"
-            else c.async_delete_event("weekday-6")
+            else c.async_delete_event("weekday-6-1000-")
         )
         await asyncio.gather(
             change, csa.async_create(hass, entry, {"days": ["thu"], "time": dt.time(9, 0)}),

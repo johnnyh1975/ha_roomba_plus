@@ -36,6 +36,7 @@ from .const import (
     care_reminders_enabled,
     IROBOT_PART_ROLE_CLEAN_BASE_BAG,
     IROBOT_PART_ROLE_SIDE_BRUSH,
+    MISSION_SCOPE_WHOLE_HOME,
 )
 from .entity import IRobotEntity
 from .mission_handoff import NOT_READY_MAP_WORK
@@ -501,8 +502,12 @@ class CleaningTaskButton(_MaintenanceResetButton):
         await self._save()
 
 
+#: Commands that begin a mission.
+_STARTS = frozenset({"start", "clean", "quick", "spot"})
+
+
 class RepeatLastMissionButton(IRobotEntity, ButtonEntity):
-    """Repeat the last mission: `lastCommand` sent again, with its rooms if it has some.
+    """Repeat the last mission: the command that started it sent again, with its rooms if any.
 
     Why: docs/development/controls.md#repeat-last-mission-asks-two-sources
     """
@@ -516,9 +521,23 @@ class RepeatLastMissionButton(IRobotEntity, ButtonEntity):
         self._attr_unique_id = f"{self.robot_unique_id}_repeat_mission"
         self._config_entry = config_entry
 
+    def _last_start(self) -> dict[str, Any] | None:
+        """The command of the last mission: the robot's last one, unless that was a stop, a dock
+        or a resume; then the one before it, else what the newest mission says of itself."""
+        data = self._config_entry.runtime_data
+        for command in (RobotCommand.of(self.vacuum_state), data.mission_command):
+            if command is not None and command.command in _STARTS:
+                return dict(command.sent)
+        for record in reversed(data.mission_store.records if data.mission_store is not None else []):
+            if record.command and record.command.get("command", "start") in _STARTS:
+                return record.command
+            if record.scope is not None:
+                return {"command": "start"} if record.scope == MISSION_SCOPE_WHOLE_HOME else None
+        return None
+
     async def async_press(self) -> None:
-        last = RobotCommand.of(self.vacuum_state).sent
-        if not last:
+        last = self._last_start()
+        if last is None:
             robot_logger(_LOGGER, self._config_entry).warning("RepeatLastMission: no lastCommand in state")
             raise ServiceValidationError(
                 translation_domain=DOMAIN,
@@ -528,8 +547,9 @@ class RepeatLastMissionButton(IRobotEntity, ButtonEntity):
         command = last.get("command", "start")
 
         params: dict[str, Any] = {}
-        for key in ("pmap_id", "user_pmapv_id", "regions", "ordered", "params"):
-            if key in last:
+        for key in ("pmap_id", "user_pmapv_id", "regions", "ordered", "params", "favorite_id"):
+            # The robot writes null for what a command did not say, as after a whole-home start.
+            if last.get(key) not in (None, []):
                 params[key] = last[key]
 
         # Why: docs/development/room-commands.md#the-version-must-be-the-one-the-robot-committed-to

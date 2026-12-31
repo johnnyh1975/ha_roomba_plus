@@ -43,8 +43,9 @@ flowchart TD
 ```
 
 - **abort**: fires `roomba_plus_start_blocked` at once if any sensor is on.
-- **queue**: waits until all sensors are off (up to the timeout), then starts; fires `roomba_plus_start_timeout` if the time runs out.
+- **queue**: waits until all sensors are off (up to the timeout), then starts; fires `roomba_plus_start_timeout` if the time runs out, or if the robot does not take the start then (`reason: start_failed`).
 - An unavailable or unknown sensor does not block. The log names it when a start goes ahead without its answer, and `unreadable_entities` on the sensor below lists it.
+- A room name the robot does not have is refused at once, not after the wait.
 - A sensor that is on also holds back demand cleaning.
 
 `binary_sensor.{name}_start_blocked` is on while a start waits, with the attributes `blocking_entities`, `unreadable_entities`, `queued_since` and `timeout_at`. Both events carry `unreadable_entities` too, and `entry_id` and `name`, so an automation can tell which robot; `event.<robot>_command` mirrors them ([Events](../reference/events.md)).

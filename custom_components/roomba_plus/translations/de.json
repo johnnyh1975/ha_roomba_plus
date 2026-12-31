@@ -259,13 +259,21 @@
       },
       "smart_zones_manual": {
         "title": "Smart Map Zonen manuell eingeben",
-        "description": "Gib die Zonen-IDs kommagetrennt ein (z. B. 5, 12, 7). Die IDs findest du im HA-Diagnose-Download unter options → discovered_zone_ids, oder du startest einen raumspezifischen Reinigungsauftrag in der iRobot App, während HA verbunden ist.",
+        "description": "Gib die Zonen-IDs deiner Räume ein, durch Kommas getrennt (z. B. 5, 12, 7). So findest du eine ID: Reinige den Raum aus der iRobot App, während Home Assistant verbunden ist, und lade dann die Diagnose herunter. Sie steht unter last_command_summary → region_ids.",
         "data": {
-          "region_ids": "Zonen-IDs (kommagetrennt)",
+          "region_ids": "Zonen-IDs (kommagetrennt)"
+        },
+        "data_description": {
+          "region_ids": "Beispiel: 5, 12, 7"
+        }
+      },
+      "smart_zones_manual_names": {
+        "title": "Smart Map Zonen benennen",
+        "description": "Eine Zeile pro Zone: die ID, ein Gleichheitszeichen und der Name, zum Beispiel 21=Korridor. Eine Zone ohne Namen wird ausgelassen.",
+        "data": {
           "zone_names": "Zonennamen"
         },
         "data_description": {
-          "region_ids": "Beispiel: 5, 12, 7",
           "zone_names": "Eine Zeile pro Zone: 21=Korridor, 22=Küche, usw."
         }
       },
@@ -526,7 +534,8 @@
       }
     },
     "error": {
-      "no_valid_ids": "Keine gültigen Einträge gefunden. Format: ID=Name, eine Zeile pro Zone.",
+      "no_region_ids": "Gib mindestens eine Zonen-ID ein.",
+      "no_valid_ids": "Eine Zeile hat nicht die Form ID=Name, oder keine Zone hat einen Namen.",
       "pmap_not_resolved": "Karten-ID konnte nicht aufgelöst werden. Stelle sicher, dass der Roboter angedockt und verbunden ist.",
       "cloud_connection_failed": "Die iRobot-Cloud ist nicht erreichbar. Prüfen Sie, ob Home Assistant mit dem Internet verbunden ist; falls ja, sind die Server von iRobot möglicherweise vorübergehend nicht erreichbar.",
       "cloud_connection_broken": "Die Verbindung zur iRobot-Cloud brach ab, bevor die Antwort vollständig war. Das ist meist vorübergehend.",
@@ -3062,6 +3071,9 @@
     },
     "backup_invalid": {
       "message": "Keine gültige Roomba+-Sicherung (manifest.json fehlt): {path}"
+    },
+    "backup_other_robot": {
+      "message": "Diese Sicherung stammt von einem anderen Roboter, deshalb wurde nichts wiederhergestellt: {path}"
     },
     "not_a_roomba_plus_vacuum": {
       "message": "{entity_id} ist kein Roomba+-Staubsauger."

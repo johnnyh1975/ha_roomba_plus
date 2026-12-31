@@ -259,13 +259,21 @@
       },
       "smart_zones_manual": {
         "title": "Introducir zonas Smart Map manualmente",
-        "description": "Introduce los IDs de región como lista separada por comas (p. ej. 5, 12, 7). Los encontrarás en la descarga de diagnóstico de HA en opciones → discovered_zone_ids, o inicia una limpieza por habitación desde la app iRobot mientras HA está conectado y revisa el diagnóstico después.",
+        "description": "Introduce los IDs de región de tus habitaciones, separados por comas (p. ej. 5, 12, 7). Para encontrar uno, limpia la habitación desde la app iRobot mientras Home Assistant está conectado y descarga después el diagnóstico: está en last_command_summary → region_ids.",
         "data": {
-          "region_ids": "IDs de región (separados por coma)",
-          "zone_names": "Asignación de nombres de zona"
+          "region_ids": "IDs de región (separados por coma)"
         },
         "data_description": {
-          "region_ids": "Ejemplo: 5, 12, 7",
+          "region_ids": "Ejemplo: 5, 12, 7"
+        }
+      },
+      "smart_zones_manual_names": {
+        "title": "Nombrar las zonas Smart Map",
+        "description": "Una línea por zona: su ID, un signo igual y el nombre, por ejemplo 21=Pasillo. Una zona sin nombre se omite.",
+        "data": {
+          "zone_names": "Nombres de las zonas"
+        },
+        "data_description": {
           "zone_names": "Una entrada por línea: 21=Pasillo, 22=Cocina, etc."
         }
       },
@@ -526,7 +534,8 @@
       }
     },
     "error": {
-      "no_valid_ids": "No se encontraron entradas válidas. Usa el formato id=Nombre, una por línea.",
+      "no_region_ids": "Introduce al menos un ID de región.",
+      "no_valid_ids": "Una línea no tiene la forma id=Nombre, o ninguna zona tiene nombre.",
       "pmap_not_resolved": "No se pudo resolver el ID del mapa. Asegúrate de que el robot esté en la base y conectado, luego inténtalo de nuevo.",
       "cloud_connection_failed": "No se puede acceder a la nube de iRobot. Comprueba que Home Assistant está conectado a internet; si lo está, puede que los servidores de iRobot no estén disponibles durante un tiempo.",
       "cloud_connection_broken": "La conexión con la nube de iRobot se cortó antes de recibir la respuesta completa. Suele ser temporal.",
@@ -3062,6 +3071,9 @@
     },
     "backup_invalid": {
       "message": "No es una copia de seguridad válida de Roomba+ (falta manifest.json): {path}"
+    },
+    "backup_other_robot": {
+      "message": "Esta copia de seguridad es de otro robot, por lo que no se ha restaurado nada: {path}"
     },
     "not_a_roomba_plus_vacuum": {
       "message": "{entity_id} no es un robot aspirador de Roomba+."

@@ -259,13 +259,21 @@
       },
       "smart_zones_manual": {
         "title": "Ręczne wprowadzenie stref Smart Map",
-        "description": "Wprowadź ID regionów pomieszczeń jako listę rozdzieloną przecinkami (np. 5, 12, 7). Znajdziesz je w diagnostyce HA pod options → discovered_zone_ids lub uruchom sprzątanie konkretnego pomieszczenia w aplikacji iRobot, gdy HA jest podłączone, a następnie sprawdź diagnostykę.",
+        "description": "Wprowadź ID regionów swoich pomieszczeń, rozdzielone przecinkami (np. 5, 12, 7). Aby znaleźć ID, posprzątaj pomieszczenie z aplikacji iRobot, gdy Home Assistant jest połączony, a potem pobierz diagnostykę: znajduje się pod last_command_summary → region_ids.",
         "data": {
-          "region_ids": "ID regionów (rozdzielone przecinkami)",
-          "zone_names": "Przypisania nazw stref"
+          "region_ids": "ID regionów (rozdzielone przecinkami)"
         },
         "data_description": {
-          "region_ids": "Przykład: 5, 12, 7",
+          "region_ids": "Przykład: 5, 12, 7"
+        }
+      },
+      "smart_zones_manual_names": {
+        "title": "Nazwij strefy Smart Map",
+        "description": "Jeden wiersz na strefę: jej ID, znak równości i nazwa, na przykład 21=Korytarz. Strefa bez nazwy jest pomijana.",
+        "data": {
+          "zone_names": "Nazwy stref"
+        },
+        "data_description": {
           "zone_names": "Jeden wpis na linię: 21=Korytarz, 22=Kuchnia, itp."
         }
       },
@@ -526,7 +534,8 @@
       }
     },
     "error": {
-      "no_valid_ids": "Nie znaleziono prawidłowych wpisów. Użyj formatu id=Nazwa, jeden wpis na linię.",
+      "no_region_ids": "Wprowadź co najmniej jedno ID regionu.",
+      "no_valid_ids": "Jeden z wierszy nie ma postaci id=Nazwa albo żadna strefa nie ma nazwy.",
       "pmap_not_resolved": "Nie można rozwiązać ID mapy. Upewnij się, że robot jest zadokowany i połączony, a następnie spróbuj ponownie.",
       "cloud_connection_failed": "Nie można połączyć się z chmurą iRobot. Sprawdź, czy Home Assistant ma połączenie z internetem; jeśli tak, serwery iRobot mogą być przez jakiś czas niedostępne.",
       "cloud_connection_broken": "Połączenie z chmurą iRobot zostało przerwane, zanim odpowiedź dotarła w całości. Zwykle jest to przejściowe.",
@@ -3062,6 +3071,9 @@
     },
     "backup_invalid": {
       "message": "To nie jest prawidłowa kopia zapasowa Roomba+ (brak manifest.json): {path}"
+    },
+    "backup_other_robot": {
+      "message": "Ta kopia zapasowa pochodzi z innego robota, więc niczego nie przywrócono: {path}"
     },
     "not_a_roomba_plus_vacuum": {
       "message": "{entity_id} nie jest odkurzaczem Roomba+."

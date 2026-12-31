@@ -703,9 +703,9 @@ MUTATIONS: tuple[Mutation, ...] = (
     ),
     Mutation(
         'X52', 'the calendar writes beside the schedule actions (review 4.9.0b1, V4)',
-        'calendar.py',
-        '        """\n        async with schedule_lock(self._config_entry.entry_id):\n            key, current = self._schedule_state()\n            if key is None:\n',
-        '        """\n        if True:\n            key, current = self._schedule_state()\n            if key is None:\n',
+        'classic_calendar_events.py',
+        '    async with schedule_lock(config_entry.entry_id):\n        answer = await _create(',
+        '    if True:\n        answer = await _create(',
         ('tests/test_calendar.py',),
     ),
     Mutation(
@@ -731,9 +731,9 @@ MUTATIONS: tuple[Mutation, ...] = (
     ),
     Mutation(
         'X56', 'a calendar delete writes beside the schedule actions (review 4.9.0b1, V4)',
-        'calendar.py',
-        '        """Switches a weekday off, keeping its time for later."""\n        async with schedule_lock(self._config_entry.entry_id):\n',
-        '        """Switches a weekday off, keeping its time for later."""\n        if True:\n',
+        'classic_calendar_events.py',
+        "    \"\"\"The event's day taken out of its entry; the other days and entries stay.\"\"\"\n    async with schedule_lock(config_entry.entry_id):\n",
+        "    \"\"\"The event's day taken out of its entry; the other days and entries stay.\"\"\"\n    if True:\n",
         ('tests/test_calendar.py',),
     ),
     Mutation(
@@ -1005,7 +1005,7 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X95', 'did_unfreeze is not restored after a restart (4.8.3, R4)',
         'presence_manager.py',
-        '        self._did_unfreeze = stored.get("did_unfreeze") is True\n',
+        '        self._did_unfreeze = self._absence_done = stored.get("did_unfreeze") is True\n',
         '',
         ('tests/test_presence_manager.py',),
     ),

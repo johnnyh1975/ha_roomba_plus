@@ -1192,6 +1192,30 @@ class TestTheBlidSurvivesNowhere:
         assert out["battery"] == 36
 
 
+class TestWhoseMapItIs:
+    """A map can be shared between two robots: the download says so."""
+
+    @pytest.mark.usefixtures("enable_custom_integrations")
+    async def test_map_ownership_is_reported_without_the_other_ids(self, hass, monkeypatch) -> None:
+        import json
+
+        from custom_components.roomba_plus.diagnostics import async_get_config_entry_diagnostics
+        from tests.replay import Replay, smart_map
+
+        other = "FEDCBA9876543210"
+        replay = Replay(hass, monkeypatch)
+        maps = smart_map("map-1", [("1", "Kitchen", 300)])
+        maps[0] |= {"robot_ids": [replay.blid, other], "shared": True}
+        await replay.setup(
+            {"name": "R", "sku": "i755840", "batPct": 100, "cap": {"pose": 1, "pmaps": 4},
+             "pmaps": [{"map-1": "260918T160000"}],
+             "cleanMissionStatus": {"cycle": "none", "phase": "charge", "error": 0, "notReady": 0}},
+            cloud_pmaps=maps)
+        text = json.dumps(await async_get_config_entry_diagnostics(hass, replay.entry), default=str)
+        assert '"robots": ["this one", "another"], "shared": true' in text
+        assert other not in text and replay.blid not in text
+
+
 class TestWeRecordWhatWeSent:
     """What Roomba+ sent is in the download. The robot's `lastCommand` holds only
     commands it received. `ok` is the result of the publish: False means the robot
@@ -2701,7 +2725,7 @@ class TestTheWholeDownload:
         cloud = file["cloud"]
         (owned,) = cloud["pmap_ownership"]
         assert owned["pmap_id"] == I3PLUS_MAP
-        assert len(owned["robot_ids"]) == 1
+        assert len(owned["robots"]) == 1
         assert owned["shared"] == 0
         (versions,) = cloud["pmap_versions"]
         assert versions["committed_version_used"] == I3PLUS_MAP_VERSION

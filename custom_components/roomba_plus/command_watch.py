@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, Any
 from .mission_status import MissionStatus, prime_shadow, tells_mission
 from .const import EVENT_COMMAND_NOT_DELIVERED, EVENT_STATE_FROZEN
 from .reported_state import loaded_data, roomba_reported_state
+from .robot_command import RobotCommand
 
 if TYPE_CHECKING:
     from .models import RoombaConfigEntry, RoombaData
@@ -51,6 +52,32 @@ def mission_status(entry: RoombaConfigEntry) -> MissionStatus | None:
     except Exception:  # noqa: BLE001 - best effort, see docstring
         return None
     return None
+
+
+#: Commands that call off a start given before them.
+HALTS = frozenset({"stop", "pause", "dock", "off", "sleep"})
+
+
+def note_halt(entry: RoombaConfigEntry, command: str) -> None:
+    """Count a stop that Roomba+ sends, so that a start before it is not sent again."""
+    data = loaded_data(entry)
+    if data is not None and command in HALTS:
+        data.halts += 1
+
+
+def last_command(entry: RoombaConfigEntry) -> RobotCommand:
+    """What a Classic robot says it was told last, by anyone; empty on Prime."""
+    data = loaded_data(entry)
+    try:
+        return RobotCommand.of(roomba_reported_state(data.roomba) if data is not None else None)
+    except Exception:  # noqa: BLE001 - best effort, as in `mission_status`
+        return RobotCommand()
+
+
+def halted_since(entry: RoombaConfigEntry, before: RobotCommand) -> bool:
+    """Whether the robot took a stop since `before`, also one from the app or its buttons."""
+    now = last_command(entry)
+    return now.command in HALTS and now.sent != before.sent
 
 
 def fire_not_delivered(

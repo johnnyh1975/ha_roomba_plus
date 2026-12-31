@@ -15,7 +15,11 @@ import pytest
 from tests.clients import classic_client, prime_client
 from tests.conftest import EntryTasksViaHass, entry_tasks_via_hass
 
+from tests.fake_classic_robot import FakeClassicRobot
+from tests.replay import Replay
+from pytest_homeassistant_custom_component.common import async_capture_events
 import types
+from custom_components.roomba_plus import presence_manager
 from custom_components.roomba_plus.presence_manager import PresenceManager
 from homeassistant.util import dt as dt_util
 from datetime import UTC
@@ -228,7 +232,8 @@ class TestIsManagedHold:
 
 
 class TestCancel:
-    def test_cancel_clears_listeners(self):
+    def test_cancel_clears_listeners(self, monkeypatch):
+        monkeypatch.setattr(presence_manager, "async_track_state_change_event", MagicMock())
         manager, hass = _make_manager({"person.alice": "home"})
         manager.start()
         assert len(manager._cancel_listeners) > 0
@@ -1521,7 +1526,8 @@ class TestRobotUnreachable:
         cancel.assert_called_once()
         hass.async_create_task.assert_called_once()
 
-    def test_start_listens_for_the_reconnect(self):
+    def test_start_listens_for_the_reconnect(self, monkeypatch):
+        monkeypatch.setattr(presence_manager, "async_track_state_change_event", MagicMock())
         manager, hass = _make_manager({"person.alice": "home"})
         hass.async_create_task = MagicMock(side_effect=lambda coro, **_kw: coro.close())
         hass.bus = MagicMock()
@@ -2041,3 +2047,48 @@ class TestReview483:
 
         manager = await self._manager(hass, AsyncMock(), options=options)
         assert manager.will_resume is resumes
+
+
+@pytest.mark.usefixtures("enable_custom_integrations")
+class TestOneDepartureIsOne:
+    """A person who is away moves on, and each new position is a state change too."""
+
+    async def _away(self, hass, monkeypatch, mode):
+        replay = Replay(hass, monkeypatch)
+        hass.states.async_set("person.a", "home")
+        await replay.setup(
+            {"name": "R", "sku": "R980040", "batPct": 100, "schedHold": True,
+             "cleanMissionStatus": {"cycle": "none", "phase": "charge", "error": 0, "notReady": 0}},
+            robot=FakeClassicRobot(replay.blid),
+            options={"presence_scheduling_enabled": True, "presence_entities": ["person.a"],
+                     "presence_mode": mode, "away_delay_min": 0},
+        )
+        written = []
+
+        async def _write(key, value):
+            written.append((key, value))
+            replay.send({key: value})
+
+        monkeypatch.setattr(replay.client, "set_preference", _write)
+        return replay, written
+
+    async def _move(self, hass, *states):
+        for number, state in enumerate(states):
+            hass.states.async_set("person.a", state, {"latitude": number})
+            await hass.async_block_till_done(wait_background_tasks=True)
+
+    async def test_the_event_comes_once_for_each(self, hass, monkeypatch):
+        await self._away(hass, monkeypatch, "always_ask")
+        said = async_capture_events(hass, "roomba_plus_all_away")
+        await self._move(hass, "not_home", "not_home", "Work", "not_home")
+        assert len(said) == 1
+        await self._move(hass, "home", "not_home")
+        assert len(said) == 2
+
+    async def test_a_hold_the_user_sets_meanwhile_stays(self, hass, monkeypatch):
+        replay, written = await self._away(hass, monkeypatch, "away_only")
+        await self._move(hass, "not_home")
+        assert written == [("schedHold", False)]
+        replay.send({"schedHold": True})
+        await self._move(hass, "not_home", "Work")
+        assert written == [("schedHold", False)]

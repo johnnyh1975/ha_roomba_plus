@@ -84,6 +84,23 @@ What you may notice:
 - **On Prime, `time_h` of the 30-day cleaning analytics drops**: it is the
   cleaning time now, without recharging and pauses. Start and end of a
   mission can be a few seconds earlier.
+- **Starts that wait for a blocking sensor go now.** Before, waiting failed with
+  an error, and on Prime a start for rooms was dropped.
+- **An action for an entity that does not exist, or is not a Roomba+ vacuum, fails
+  with a message.** Some actions did nothing in silence before.
+- **Everyone away is noticed once per absence**, not again whenever a phone reports a
+  new position. A schedule hold you set while away stays.
+- **`clean_sequence` waits for the first robot to clean.** Called while that robot
+  was at its dock, it could start the second one at once.
+- **"Repeat last mission" also repeats a clean of the whole home**, and works after
+  the robot was sent to its dock.
+- **On a Classic robot the calendar changes only the event you change.** Moving a
+  cleaning keeps its rooms, and another cleaning on the same day stays. A new event on
+  a day that is taken no longer replaces what was there: i-, s- and j-series keep both,
+  a 900-series refuses it. "Cleaning: Kitchen" cleans the kitchen, not the whole home.
+- **`create_backup` and `restore_backup` are for administrators.** Another user gets
+  an error; automations run them as before. A backup goes back only into the robot it
+  was made from.
 - **On Prime, `vacuum.start` resumes a paused mission** instead of ending it
   and starting over, as on Classic. For a new clean, call `vacuum.stop` first.
 - **The last error in "Event counts (30 days)"** is the newest one with an
