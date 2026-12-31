@@ -1,30 +1,6 @@
-"""A debug log a tester can hand over without reading it first (4.6.0, A1).
+"""A debug log for a while, cleaned as it is kept. In memory only.
 
-WHY. Several field questions were settled only by a debug log:
-@nareso's dots on the cleaning path (27 Oct), the drops of two Prime
-robots on one account (@Baby-scarf, #243). Getting one meant a
-`logger:` block in `configuration.yaml`, a restart, and then a tester
-going through thousands of lines for addresses, network names and robot
-ids before posting them, which most will not do and some do badly.
-
-WHAT. `roomba_plus.debug_capture_start` turns on debug logging for
-Roomba+, roombapy and roombapy-prime and keeps the lines in memory,
-`debug_capture_stop` ends it and puts the levels back, and
-`debug_capture_get` returns what was kept. Nothing is written to disk
-and nothing needs a restart. It stops on its own after the time given.
-
-REDACTED AS IT IS KEPT, by key and by value, with the same rules as the
-diagnostics (`diagnostics._is_secret_key`, `_MAC_PATTERN`):
-
-- by key, wherever a `key: value` or `key=value` appears: anything
-  secret-shaped, the network block (`netinfo`, `wlcfg`, addresses,
-  SSIDs, MACs), and positions in the home (`pose`, `point`, `x_mm` ...);
-- by value: every robot id of every Roomba+ entry, IPv4 and IPv6
-  addresses, MAC addresses, e-mail addresses, and long token-shaped
-  strings.
-
-A line that still holds something private is a bug in this module, not
-the tester's job to find.
+Why: docs/development/diagnostics.md#what-it-knows-from-before
 """
 from __future__ import annotations
 

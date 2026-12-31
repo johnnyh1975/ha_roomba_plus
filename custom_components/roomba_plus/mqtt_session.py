@@ -1,35 +1,6 @@
-"""Two fixes roombapy 2.0.2 needs, until a release carries them.
+"""Two corrections to roombapy 2.0.2, for as long as the installed one lacks them.
 
-1. CLOSE THE CONNECT ATTEMPTS IT LEAVES OPEN (#230, #265).
-   roombapy opens its session with ``async with aiomqtt.Client(...)``,
-   and aiomqtt does not close paho's socket when that enter fails. On its
-   own CONNACK timeout it raises with the socket still open; when the
-   caller cancels -- the setup and the config flow both bound the
-   connect -- the connect keeps running in an executor thread and opens
-   the socket after the caller has gone. A Classic robot takes one local
-   connection at a time, so each abandoned attempt held the slot the
-   next attempt needed. Proposed upstream as pschmitt/roombapy#631;
-   roombapy with it has `_open_session`.
-
-2. DO NOT DROP A SESSION OVER A MISSING SUBACK (#265, roombapy #624).
-   Firmware 3.5.x (Roomba 671, 675, 694) never answers SUBSCRIBE, and a
-   Combo Essential appears to behave the same. These robots publish
-   their state to a connected client regardless. roombapy 1.x subscribed
-   without waiting; 2.x waits for the SUBACK, gives up after aiomqtt's
-   10 s with "Operation timed out" and drops a working session, on every
-   reconnect, so the robot never connects. Proposed upstream as the fix
-   for pschmitt/roombapy#624; roombapy with it has
-   `SUBSCRIBE_ACK_TIMEOUT`.
-
-`ensure_installed` gives roombapy's module a view of aiomqtt whose
-``Client`` carries whichever of the two the installed roombapy lacks, and
-does nothing once it has both. Remove this module when the oldest
-supported Home Assistant pins a roombapy that does.
-
-THE VIEW IS PROCESS-WIDE. Python loads roombapy once, so the built-in
-Roomba integration, when loaded, uses the same view. It changes only a
-failed or abandoned enter, closing a socket nothing would ever read, and
-how long a subscription waits for an answer some robots never give.
+Why: docs/development/classic-robots.md#two-repairs-to-roombapy
 """
 
 from __future__ import annotations
@@ -68,12 +39,10 @@ class ClosingClient(aiomqtt.Client):
     tolerate_missing_suback = True
 
     async def __aenter__(self) -> Self:
-        """Connect, closing the socket when the connect does not complete.
+        """Connect, and close the socket when that fails.
 
-        A cancelled caller returns at once. The attempt it leaves runs on,
-        bounded by aiomqtt's own timeout, and is closed when it finishes.
-        `asyncio.wait`, not `asyncio.shield`: the second logs the attempt's
-        own timeout as an error once the caller is gone.
+        A caller that gives up returns at once; the attempt is closed when it ends. Not `asyncio.shield`, which would log
+        its timeout as an error.
         """
         if not self.close_abandoned:
             return await super().__aenter__()
@@ -93,13 +62,9 @@ class ClosingClient(aiomqtt.Client):
             raise
 
     async def subscribe(self, *args: Any, **kwargs: Any) -> Any:
-        """Subscribe, waiting at most `SUBSCRIBE_ACK_TIMEOUT` for the SUBACK.
+        """Subscribe, and carry on when the robot does not answer. Any other error ends the session.
 
-        Without an answer by then the subscription stands as sent and the
-        session carries on; the robots that never answer publish their
-        state anyway. The bound is asyncio's, so the missing SUBACK is told
-        apart without reading aiomqtt's error message, and anything else
-        the subscription raises still ends the session.
+        Why: docs/development/classic-robots.md#two-repairs-to-roombapy
         """
         if not self.tolerate_missing_suback:
             return await super().subscribe(*args, **kwargs)
@@ -132,13 +97,9 @@ def _close_abandoned(
 
 
 def _close_socket(client: aiomqtt.Client) -> None:
-    """Close the socket of a client whose session will never be used.
+    """Close the socket of a session that never began.
 
-    Reaching into paho is the only way: aiomqtt offers no close for a
-    client that never entered, and its ``__aexit__`` waits for a
-    DISCONNECT acknowledgement a robot that never answered CONNACK will not
-    send. ``_sock_close`` also runs aiomqtt's socket-close hook, so the
-    reader and the keepalive task go with the socket.
+    aiomqtt has no way to do it, only paho itself. This also ends its reader and its keepalive.
     """
     with contextlib.suppress(Exception):
         client._client._sock_close()  # noqa: SLF001

@@ -1,7 +1,4 @@
-"""Which room the robot is in, from where it is.
-
-This module only decides; callbacks._apply_position_room() shows the room and
-fires the events.
+"""Which room the robot is in, from where it is. Only decided here; callbacks.py shows it.
 
 Why: docs/development/rooms.md#the-position-decides-where-there-is-one
 """
@@ -358,13 +355,10 @@ def auto_position_turn(learner: Any, umf: Any) -> tuple[float, str | None]:
 def room_at_position(
     data: RoombaData | None, x_mm: float, y_mm: float, *, frame: str, zones: Collection[str] = ()
 ) -> str | None:
-    """The room a position lies in, or None.
+    """The room a position is in, or None. A zone being cleaned (`zones`) comes first.
 
-    `zones`: the zones being cleaned; inside one of them the zone is the answer.
-
-    `frame` "umf": a position asked for on a Smart Map robot, already in the frame
-    of the cloud's rooms. "pose": the robot's own position, converted on a Smart
-    Map robot, looked up in Roomba+'s areas on a 900 series.
+    `frame` "umf": already in the frame of the cloud. "pose": the robot's own, turned first on a Smart Map robot, looked up in
+    our areas on a 900.
     """
     if not (math.isfinite(x_mm) and math.isfinite(y_mm)):
         return None

@@ -1,33 +1,6 @@
-"""Telling a failure that happens once from one that always happens.
+"""Tells what fails once from what has never worked.
 
-SIX FAULTS IN FOUR DAYS SHARED ONE SHAPE. A name or a call signature
-disagreed across a boundary, an `except Exception` filed the result at
-DEBUG, and the visible symptom read as "there is nothing here" rather
-than "something failed":
-
-    missing blid on the history call      four sensors blank
-    _trail_mission_id on the wrong class  no trail clearing, no dock
-    _container_lock without a container   calendar edits impossible
-    events with no uid                    no save button
-    favourite ids under another spelling  no favourite buttons
-    a four-way unpack of a six-tuple      an empty calendar
-
-Every one failed on the FIRST call and on every call after. Not one was
-found by us; each took a user reporting a missing feature.
-
-THE `except` IS NOT THE MISTAKE. Swallowing a transient failure is
-right: a cloud call that times out once should not take an entity down,
-and a warning per hiccup trains people to ignore warnings.
-
-What it could not distinguish is a failure that has NEVER succeeded.
-That is not a hiccup, it is a defect, and it deserves to be loud exactly
-once.
-
-WHY "NEVER SUCCEEDED" IS THE RIGHT TEST. It needs no threshold anyone
-has to justify and no timer. A site that has worked before is having a
-bad moment; a site that has worked never is broken. The count only
-guards against calling a cold start a defect -- the first attempt of
-anything can fail for reasons that resolve themselves.
+Why: docs/development/diagnostics.md#what-has-never-worked-is-a-fault
 """
 
 from __future__ import annotations
@@ -37,10 +10,7 @@ from typing import Any
 
 _LOGGER = logging.getLogger(__name__)
 
-#: Failures at a site that has never succeeded, before it is called out.
-#: Two rather than one, because a first attempt can fail during startup
-#: for reasons that clear -- and rather than five, because a defect
-#: should not need five chances to be noticed.
+#: Two: the first try can fail while everything starts.
 _ESCALATE_AFTER = 2
 
 #: site -> [failures since the last success, ever succeeded, reported]

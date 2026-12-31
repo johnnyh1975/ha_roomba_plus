@@ -73,7 +73,7 @@ class RoombaEdgeCoverageSensor(IRobotEntity, SensorEntity):
         key="recent_edge_coverage_ratio",
         name="Recent edge coverage ratio",
         translation_key="recent_edge_coverage_ratio",
-        entity_registry_enabled_default=False,  # 4.8-3: rarely needed
+        entity_registry_enabled_default=False,
     )
 
     _attr_entity_category = EntityCategory.DIAGNOSTIC

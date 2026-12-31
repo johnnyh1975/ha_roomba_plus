@@ -1,12 +1,6 @@
-"""The figures worked out over many missions, each in one place.
+"""Figures over many missions, each worked out once, for both kinds of robot.
 
-Classic reads its missions from the cloud's history, Prime from the
-mission store. Both hand them to the functions here, so a figure means
-the same on every robot, in the sensors and over the REST API.
-
-`records` are newest first, as the cloud sends them, unless a function
-says that the order does not matter. A figure that the missions do not
-give is None, never 0.
+`records` are newest first unless a function says otherwise. What the missions do not give is None, never 0.
 """
 
 from __future__ import annotations
@@ -36,9 +30,6 @@ _LONG_BREAK_SEC: Final = 7 * 86400
 _CATCH_UP_CLEANS: Final = 3
 
 
-# ── How missions went ─────────────────────────────────────────────────────────
-
-
 def completion_rate(records: Sequence[MissionRecord]) -> float | None:
     """The share of the missions that finished, in percent, in any order."""
     if not records:
@@ -60,9 +51,6 @@ def last_error(records: Iterable[MissionRecord], days: int = 30) -> MissionRecor
 def ended_at_utc(record: MissionRecord) -> str | None:
     """When the mission ended, in ISO form and UTC."""
     return datetime.fromtimestamp(record.end_ts, tz=UTC).isoformat() if record.end_ts else None
-
-
-# ── What missions counted ─────────────────────────────────────────────────────
 
 
 def evacuations(records: Sequence[MissionRecord]) -> int | None:
@@ -126,12 +114,9 @@ def per_charge(records: Sequence[MissionRecord]) -> PerCharge | None:
 
 
 def recharge_share(records: Iterable[MissionRecord]) -> float | None:
-    """The median share of a mission spent recharging, in percent, in any
-    order.
+    """The median share of recharging in a mission, in %. A mission without a recharge counts as 0.
 
-    The recharge minutes the cloud gives; those counted here where it gave
-    none, as on Prime. A mission without a recharge says 0, which counts
-    (#343). It rises with a weak battery or a home too large for one charge.
+    The minutes of the cloud, else those counted here.
     """
     shares = [
         recharged / r.duration_min * 100
@@ -141,9 +126,6 @@ def recharge_share(records: Iterable[MissionRecord]) -> float | None:
         and r.duration_min and r.duration_min > 0
     ]
     return round(statistics.median(shares), 1) if shares else None
-
-
-# ── Speed and dirt ────────────────────────────────────────────────────────────
 
 
 def _speed(record: MissionRecord) -> float | None:
@@ -233,9 +215,6 @@ def dirt_cause(dirt: str, speed: str) -> str | None:
     if dirt != "rising":
         return None
     return "brush_wear" if speed == "declining" else "floor_dirty"
-
-
-# ── What is usual ─────────────────────────────────────────────────────────────
 
 
 def upper_quartile(values: Iterable[float]) -> float | None:

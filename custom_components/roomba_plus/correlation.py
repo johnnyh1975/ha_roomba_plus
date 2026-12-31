@@ -1,11 +1,6 @@
-"""Dirt against outside sensors on Prime (4.8-10).
+"""Dirt against outside sensors on Prime: their values at the start, and the mission's dirt at the end.
 
-The pairing itself lives in RobotProfileStore: a snapshot of the chosen
-sensors when a mission starts, paired with the mission's dirt detects
-once its record is in. Classic takes the snapshot on its MQTT thread
-(callbacks.py) and pairs after the cloud merge. These are the two halves
-for Prime, which sees the start in its status coordinator and the record
-in its mission sync, both on the event loop.
+Classic does the same in callbacks.py. The pairs are kept by RobotProfileStore.
 """
 from __future__ import annotations
 

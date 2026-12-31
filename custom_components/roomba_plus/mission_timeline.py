@@ -1,14 +1,8 @@
-"""What happened in a mission, event by event, in one form for every reader.
+"""The events of a mission in one form, whichever robot: rooms, drives, recharges, errors.
 
-iRobot's cloud lists the events of a mission: the rooms, the drives, the
-recharges, the errors. A Classic mission stores that list as the cloud
-sends it, a Prime history and the live report of a Prime robot arrive as
-roombapy-prime's objects. `read_timeline()` turns each into
-`TimelineEvent`s, oldest first.
-
-roombapy-prime knows the names iRobot gives the fields. Here is what they
-mean: when a room is finished, when it counts as cleaned, when a visit to
-it is over.
+`read_timeline()` makes `TimelineEvent`s, oldest first. roombapy-prime knows the names of the fields; what they
+mean is decided here.
+Why: docs/development/classic-robots.md#a-room-event-says-how-a-room-ended
 """
 
 from __future__ import annotations
@@ -105,15 +99,11 @@ class RegionReport:
 
     @property
     def cleaned(self) -> bool:
-        """The robot cleaned here. The rule for the room history: when was
-        this room last cleaned.
+        """Whether the robot cleaned here: a completed pass, or any floor cleaned, as in the app.
 
-        A completed pass counts, and so does any cleaned floor: a room
-        closed at the mission's end, or where the robot was picked up, was
-        cleaned as far as it got, and the iRobot app shows it as cleaned.
-        An event with neither is a room the robot never drove in, such as
-        one that was skipped. A room only reached into does not count,
-        finished or not."""
+        A room it only reached into does not count.
+        Why: docs/development/classic-robots.md#a-room-event-says-how-a-room-ended
+        """
         if self.only_reached_into:
             return False
         return self.pass_done or (self.pass_area or 0.0) > 0
@@ -231,14 +221,11 @@ def visits(
 def visit_end(
     start: float, own_end: float | None, boundaries: list[float], mission_end: float | None
 ) -> float | None:
-    """When the visit to a room or zone that began at `start` was over.
+    """When the visit that began at `start` was over: the earliest of its own end, the next of `boundaries`
+    and the end of the mission.
 
-    The earliest of the event's own end, the next of `boundaries` and the
-    mission's end. None of them does alone: an older capture repeats the
-    mission's end on every event, and a robot that is stopped in a room
-    stays there for a while after the visit. Only what comes after the
-    start ends the visit: a Prime robot sends an end equal to it for a pass
-    it then spent minutes on.
+    None does alone: an old recording repeats the end of the mission on every event. An end equal to the start does not
+    count, which Prime sends for a pass that took minutes.
     """
     position = bisect_right(boundaries, start)
     ends = [*boundaries[position:position + 1], own_end, mission_end]

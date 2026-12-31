@@ -1,11 +1,7 @@
-"""How good a time estimate is.
+"""How good an estimate is: `high`, `medium`, `low`, or `none` without own runs.
 
-`rating`: `high` from five runs with a spread within 15 % of the mean,
-`medium` from three within 30 %, else `low`; `none` without runs of our
-own.
-
-The past error compares what missions were estimated to take with what
-they took. Per mission, since no robot says exactly when it enters a room.
+High from five runs within 15 % of the mean, medium from three within 30 %. The past error is per mission, since no
+robot says exactly when it enters a room.
 """
 from __future__ import annotations
 

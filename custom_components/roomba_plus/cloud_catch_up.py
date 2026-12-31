@@ -1,11 +1,7 @@
-"""Ask the iRobot cloud for its report of a mission that just ended.
+"""Asks the cloud for its report of a mission that has just ended, until it is there.
 
-A Classic robot tells Home Assistant that a mission is over; what it
-cleaned, room by room, is only in the cloud's report, and that arrives
-minutes later. `CloudCatchUp` asks at set times after the end until the
-report is in, and then fires `roomba_plus_mission_reported`.
-
-Why the rules are as they are: docs/development/missions.md#what-the-cloud-adds
+Then fires `roomba_plus_mission_reported`. What was cleaned, room by room, is only in that report.
+Why: docs/development/missions.md#what-the-cloud-adds
 """
 from __future__ import annotations
 
@@ -84,12 +80,9 @@ class CloudCatchUp:
             self._cancel_checkpoint = None
 
     def _latest_has_timeline(self) -> bool:
-        """Whether the report of the mission that just ended is in.
+        """Whether the report is there: in a newer record than at the start.
 
-        A record newer than the one noted at the start is that mission's.
-        Compared by identity: the cloud's data is merged into the same object,
-        so only a new record is another one.
-
+        Compared as objects, since what the cloud adds goes into the same one.
         Why: docs/development/missions.md#the-report-must-belong-to-the-mission-that-ended
         """
         ms: MissionStore | None = self._entry.runtime_data.mission_store

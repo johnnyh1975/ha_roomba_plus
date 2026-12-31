@@ -1,9 +1,6 @@
-"""Dependency-free exact squared Euclidean distance transform.
+"""The exact squared distance to the edge, for each cell. In two passes, columns and rows.
 
-Felzenszwalb & Huttenlocher (2004), "Distance Transforms of Sampled
-Functions" — the standard O(n) per-dimension lower-envelope-of-parabolas
-algorithm. Two 1D passes (columns then rows) give the exact 2D squared
-EDT for a binary image.
+Felzenszwalb and Huttenlocher (2004), "Distance Transforms of Sampled Functions".
 """
 from __future__ import annotations
 import math

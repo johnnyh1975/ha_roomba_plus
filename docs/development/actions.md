@@ -98,6 +98,17 @@ every robot of the account. A time without a zone is one of Home Assistant's zon
 
 **Code:** `async_handle_set_quiet_hours` in [`services.py`](../../custom_components/roomba_plus/services.py).
 
+### An action exists without a robot
+
+The actions are registered when Home Assistant starts, not with an entry. Otherwise an automation could not even be checked while a robot is
+away. So an action can name a robot whose entry is not loaded. `service_guard.py` wraps every handler once and refuses such a call before it
+runs.
+
+The editor also offers devices, areas, floors and labels. The schema turns them into entities: the robot, or for two actions the switch
+of its schedule. This is done in the schema, since a caller that does not wait hears of a refusal only from there.
+
+**Code:** `target_schema` in [`service_guard.py`](../../custom_components/roomba_plus/service_guard.py).
+
 ## Did the robot do it?
 
 ### A command taken is not a command done

@@ -1,18 +1,6 @@
-"""legacy_zone_migration.py — minimal, read-only loader for the old
-ZoneStore storage format, kept ONLY so existing installations can migrate
-their confirmed room names into RoomSegStore once (see
-room_seg_store.py::migrate_from_zone_store and ROOM_SEGMENTATION_NOTES.md
-Stage 6).
+"""Reads the zones an old version stored, so that their names are taken over once.
 
-This is NOT the old ZoneStore. There is no gap-detection, no
-process_mission, no calibrate_from_gaps, no mutation methods (rename/
-hide/unhide), no async_save. It does exactly one thing: read whatever a
-pre-ROOM-SEG installation already saved to hass.storage under the old
-"roomba_plus_zones_{entry_id}" key, and hand back the handful of fields
-migrate_from_zone_store() actually needs (name, confirmed, hidden, and
-the bounding box). Once every installation has gone through this
-one-shot migration, this module can be deleted too — it has no other
-purpose and nothing else in the integration imports it.
+Used by `migrate_from_zone_store` in room_seg_store.py only.
 """
 from __future__ import annotations
 

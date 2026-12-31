@@ -1,12 +1,6 @@
-"""How a mission ended, as the event `roomba_plus_mission_result`, with a type
-an automation can choose and the rooms left out.
+"""How a mission ended, as the event `roomba_plus_mission_result` with a type and the rooms left out.
 
-- `completed`: every requested room cleaned, as far as is known
-- `completed_with_skips`: done, but rooms were skipped or not reached
-- `cancelled`: stopped by someone, or never started (`blocked_timeout`)
-- `stuck_abandoned`: stuck and not resumed
-- `error`: ended on an error
-
+`cancelled` is also one that never started. The types are in `RESULT_TYPES`.
 Why: docs/development/missions.md#a-room-is-only-called-missed-when-the-rooms-were-observed
 """
 from __future__ import annotations

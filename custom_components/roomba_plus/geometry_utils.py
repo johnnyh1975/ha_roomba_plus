@@ -1,12 +1,4 @@
-"""Geometry shared by the spatial stores.
-
-ONE DEFINITION PER SHAPE. `point_in_polygon` previously existed twice,
-in grid_store and umf_aligner, byte-identical down to the AST. Both
-decide whether a robot position falls inside a room outline; two copies
-of that means two chances for a fix to land in one and not the other,
-with the symptom being a room that counts coverage differently
-depending on which store asked.
-"""
+"""Geometry for everyone who needs it, each once."""
 
 from __future__ import annotations
 
@@ -36,7 +28,7 @@ def point_in_polygon(
 
 
 def label_point(polygon: list[tuple[float, float]]) -> tuple[float, float]:
-    """A point inside the polygon for its name (4.8, card I24).
+    """A point inside the polygon for its name.
 
     The mean of the corners where that lies inside; otherwise (an L, a
     U) the middle of the widest stretch inside along the line through
@@ -67,14 +59,9 @@ def room_of_zone(
     zone: list[tuple[float, float]],
     rooms: Mapping[str, list[tuple[float, float]]],
 ) -> str | None:
-    """The id of the room a zone lies in, or None (#256).
+    """The room a zone lies in, or None: the one its middle is in.
 
-    A ZONE BELONGS TO THE ROOM ITS MIDDLE IS IN. The map gives a zone an
-    outline but not a room; its centre is the fair test, and a zone drawn
-    across a doorway goes to the room holding most of it. Where the
-    centre lies in no room (an L-shaped zone around a corner), the first
-    corner inside a room decides. A zone in no room is left out rather
-    than guessed.
+    Where the middle is in none, as with an L around a corner, the first corner in a room counts.
     """
     if not zone:
         return None
@@ -88,20 +75,10 @@ def room_of_zone(
 
 
 def raw_pose_mm_to_map(x_mm: float, y_mm: float) -> tuple[float, float]:
-    """A robot position, in millimetres, in the frame every map is drawn in.
+    """A position of the robot in the axes of the maps, which are the other way round.
 
-    THE AXES ARE SWAPPED, and this is the one place that says so. The
-    firmware's `pose.point.x` runs along the maps' y axis and the other
-    way round -- roombapy's own threaded client swapped them for that
-    reason, and the cleaning path, the coverage grid, the door markers,
-    the UMF aligner and the stuck pins all use the swapped frame.
-
-    The robot's own reports are not swapped: the tracker's `x_mm`/`y_mm`,
-    the vacuum's `position` and the `error_position_mm` stored with a
-    mission carry the firmware's order. Anything that puts one of those
-    on a map, or hands it to the aligner, goes through here (I11 of the
-    card plan; `repairs.py` named the wrong room for a recurring error
-    because it did not).
+    The tracker's `x_mm`, the vacuum's `position` and a stored `error_position_mm` are in the robot's axes.
+    Why: docs/development/positions.md#the-robots-axes-are-swapped-once
     """
     return y_mm, x_mm
 

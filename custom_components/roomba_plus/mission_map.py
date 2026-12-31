@@ -1,9 +1,6 @@
-"""The map of one finished mission: fetch its coverage from the cloud, and draw
-it with the outlines of the rooms.
+"""The map of a finished mission, from the cloud, with the outlines of the rooms.
 
-The record's `pmaps_info` names the map and its version, `get_pmap_umf()`
-returns that version, and its header must name the mission. map_renderer.py
-draws running missions; its style is used here.
+The version is the one in its `pmaps_info`, and the answer must name the mission.
 """
 from __future__ import annotations
 
@@ -39,12 +36,9 @@ class MissionMapMismatch(Exception):
 def _extract_layers(
     umf: dict[str, Any],
 ) -> tuple[dict[str, Any], list[Any], list[Any], list[Any], list[Any]]:
-    """(map_header, coverage_coords, point_area, coverage_poly, escape_events) of
-    a map; what is missing is empty.
+    """(header, coverage points, area of a point, outline, events) of a map. What is missing is empty.
 
-    `escape_events` are `{"pose": [x, y, theta], "event": str}` under
-    `geometry.list`, in the cloud's frame. Whether robots fill them when they get
-    stuck is not confirmed.
+    `escape_events` are in the frame of the cloud. Whether they come when a robot gets stuck is not known.
     """
     maps = umf.get("maps") or []
     map0 = maps[0] if maps and isinstance(maps[0], dict) else {}
@@ -166,7 +160,6 @@ async def async_fetch_mission_map(
         oldest = min(cache, key=lambda k: cache[k][0])
         del cache[oldest]
     return payload
-
 
 
 _PNG_SIZE_PX = 800

@@ -1,15 +1,7 @@
-"""A mission recorded as the robot reports it, so that tests can replay it
-(`tests/replay.py`).
+"""Records a mission as the robot reports it, for tests (`tests/replay.py`). Only when asked.
 
-Kept: every message with its time, through an allow-list of the keys the
-mission logic reads, so that nothing a later firmware adds gets in. On
-Prime the shadows, the timeline and the history, each with its `source`.
-
-Never kept: names of rooms and robots, addresses, outlines of rooms. Map
-ids become `map-1`, `map-2`. Positions are kept, without the map they
-belong to; room tracking cannot be replayed without them.
-
-In memory only, and only after an explicit start.
+Kept is what the code reads, by a list of allowed keys. Never names, addresses or outlines; map ids become
+`map-1`. Positions are kept, without their map.
 """
 
 from __future__ import annotations
@@ -99,7 +91,6 @@ class MissionRecording:
     def running(self) -> bool:
         return self._active
 
-    # ── cleaning ────────────────────────────────────────────────────────────
 
     def _map(self, value: str) -> str:
         if value not in self._maps:
@@ -170,7 +161,6 @@ class MissionRecording:
             })
         return out
 
-    # ── recording ───────────────────────────────────────────────────────────
 
     def _keep(self, message: dict[str, Any]) -> None:
         if len(self.messages) >= MAX_MESSAGES:

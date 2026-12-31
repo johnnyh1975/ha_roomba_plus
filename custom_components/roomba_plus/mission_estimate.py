@@ -1,8 +1,6 @@
-"""What a mission takes beyond its rooms, and what a whole-home run takes.
+"""What a mission takes beside its rooms, and what the whole home takes.
 
-The whole home is its rooms (sensor_rooms.whole_home_estimate_sec()), else
-the mean of the whole-home runs without their recharges.
-
+The whole home is the sum of its rooms, else the mean of such missions without recharges.
 Why: docs/development/rooms.md#the-time-outside-the-rooms-is-learned-per-robot
 """
 

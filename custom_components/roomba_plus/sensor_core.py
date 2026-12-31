@@ -289,7 +289,7 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
         translation_key="clean_mode",
         name="Setting – Cleaning passes",
         entity_category=EntityCategory.DIAGNOSTIC,
-        entity_registry_enabled_default=False,  # 4.8-3: the select of the same name shows and sets it
+        entity_registry_enabled_default=False,  # the select of the same name shows and sets it
         value_fn=_clean_mode_slug,
     ),
     RoombaSensorDescription(
@@ -297,7 +297,7 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
         translation_key="carpet_boost_mode",
         name="Setting – Carpet boost",
         entity_category=EntityCategory.DIAGNOSTIC,
-        entity_registry_enabled_default=False,  # 4.8-3: the Carpet boost select shows and sets it
+        entity_registry_enabled_default=False,  # the Carpet boost select shows and sets it
         filter_fn=lambda s: capabilities.of_state(s).carpet_boost,
         value_fn=_carpet_boost_mode_slug,
     ),
@@ -656,7 +656,7 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
         translation_key="mission_recharge_time",
         device_class=SensorDeviceClass.TIMESTAMP,
         entity_category=EntityCategory.DIAGNOSTIC,
-        entity_registry_enabled_default=False,  # 4.8-3: set only during a mid-mission recharge
+        entity_registry_enabled_default=False,  # set only during a mid-mission recharge
         value_fn=lambda e: _ts_or_none(e.clean_mission_status.get("rechrgTm")),
     ),
     RoombaSensorDescription(
@@ -740,7 +740,7 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
         translation_key="dock_firmware_version",
         name="Dock – Firmware version",
         entity_category=EntityCategory.DIAGNOSTIC,
-        entity_registry_enabled_default=False,  # 4.8-3: rarely needed; the robot's firmware sensor stays on
+        entity_registry_enabled_default=False,  # rarely needed; the robot's firmware sensor stays on
         # A plain dock sends an empty one.
         filter_fn=lambda s: bool((s.get("dock") or {}).get("fwVer")),
         value_fn=lambda e: (e.vacuum_state.get("dock") or {}).get("fwVer"),
@@ -762,7 +762,7 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
         name="Tank level",
         native_unit_of_measurement=PERCENTAGE,
         entity_category=EntityCategory.DIAGNOSTIC,
-        entity_registry_enabled_default=False,  # 4.8-3: same value as Mop – Tank level
+        entity_registry_enabled_default=False,  # same value as Mop – Tank level
         filter_fn=lambda s: "tankLvl" in s and "detectedPad" in s,
         value_fn=lambda e: e.tank_level,
     ),

@@ -1,19 +1,9 @@
-"""No new long comment, and none of the known ones comes back.
+"""No comment of more than three lines, no docstring of more than six.
 
-WHY.
-
-Two fifths of the integration's lines were comments and docstrings, and
-most of them told how a fault was found (#352). A reason that needs more
-than three lines, or holds in several places, belongs on a page of
+A longer reason, or one that holds in several places, belongs on a page of
 docs/development/, where it stands once and is found
-(docs/development/README.md#what-goes-where).
-
-A RATCHET, NOT A CLEAN-UP, like check_function_size.py. Each module keeps
-the count it has in `KNOWN`; it may only go down.
-
-WHAT COUNTS. A comment of more than three lines in a row, and a docstring
-of more than six. A short comment is always welcome: this check does
-not count comments, only long ones.
+(docs/development/README.md#what-goes-where). Short comments are welcome: this
+check does not count them.
 """
 
 from __future__ import annotations
@@ -22,7 +12,6 @@ import ast
 import io
 import tokenize
 from pathlib import Path
-from typing import NamedTuple
 
 ROOT = Path(__file__).resolve().parent.parent
 PACKAGE = ROOT / "custom_components" / "roomba_plus"
@@ -30,91 +19,6 @@ PACKAGE = ROOT / "custom_components" / "roomba_plus"
 #: Up to this many lines are fine.
 COMMENT_LINES = 3
 DOCSTRING_LINES = 6
-
-
-class Counts(NamedTuple):
-    """How many long comments and long docstrings a module has."""
-
-    comments: int
-    docstrings: int = 0
-
-
-#: What each module still has. Lower a number when you shorten one; a
-#: module without a long comment or docstring leaves the table.
-KNOWN: dict[str, Counts] = {
-    "battery_wait.py": Counts(0, 1),
-    "blueprint_install.py": Counts(0, 1),
-    "callbacks.py": Counts(0, 5),
-    "cloud_catch_up.py": Counts(0, 2),
-    "cloud_map_store.py": Counts(0, 1),
-    "command_record.py": Counts(0, 2),
-    "commands.py": Counts(0, 3),
-    "correlation.py": Counts(0, 1),
-    "debug_capture.py": Counts(0, 1),
-    "edt.py": Counts(0, 1),
-    "error_translations.py": Counts(0, 1),
-    "estimate_quality.py": Counts(0, 1),
-    "freeze_snapshot_store.py": Counts(0, 1),
-    "geometry_store.py": Counts(0, 1),
-    "geometry_utils.py": Counts(0, 3),
-    "grid_store.py": Counts(0, 2),
-    "legacy_zone_migration.py": Counts(0, 1),
-    "log_ring.py": Counts(0, 1),
-    "logbook.py": Counts(1, 1),
-    "merge.py": Counts(0, 1),
-    "mission_archive.py": Counts(0, 1),
-    "mission_battery.py": Counts(0, 1),
-    "mission_counters.py": Counts(0, 1),
-    "mission_end.py": Counts(0, 2),
-    "mission_estimate.py": Counts(0, 1),
-    "mission_flow.py": Counts(0, 2),
-    "mission_map.py": Counts(0, 2),
-    "mission_record.py": Counts(0, 1),
-    "mission_recorder.py": Counts(0, 1),
-    "mission_request.py": Counts(0, 1),
-    "mission_result.py": Counts(0, 1),
-    "mission_rules.py": Counts(0, 1),
-    "mission_started.py": Counts(0, 1),
-    "mission_statistics.py": Counts(0, 2),
-    "mission_store.py": Counts(0, 15),
-    "mission_timeline.py": Counts(0, 3),
-    "mission_timer_store.py": Counts(0, 1),
-    "mission_trajectory_store.py": Counts(0, 1),
-    "mqtt_session.py": Counts(0, 4),
-    "naming_map.py": Counts(0, 1),
-    "obstacle_review.py": Counts(0, 1),
-    "parts_catalog.py": Counts(0, 2),
-    "pause_timeout.py": Counts(0, 1),
-    "peaks.py": Counts(0, 1),
-    "position_room.py": Counts(0, 2),
-    "prime_commands.py": Counts(0, 2),
-    "prime_finished_rooms.py": Counts(0, 1),
-    "prime_mission_archive.py": Counts(0, 1),
-    "prime_mission_sync.py": Counts(0, 3),
-    "prime_rest.py": Counts(0, 2),
-    "prime_start_choice.py": Counts(1, 1),
-    "redaction.py": Counts(3, 1),
-    "reported_state.py": Counts(0, 3),
-    "robot_log.py": Counts(0, 1),
-    "robot_on_map.py": Counts(0, 2),
-    "room_cleaning.py": Counts(0, 3),
-    "room_dirt.py": Counts(0, 1),
-    "room_plan.py": Counts(0, 1),
-    "room_seg_store.py": Counts(0, 4),
-    "room_segmentation.py": Counts(0, 1),
-    "room_times.py": Counts(0, 2),
-    "sensor_areas.py": Counts(0, 1),
-    "sensor_prime_analytics.py": Counts(0, 1),
-    "service_guard.py": Counts(1, 2),
-    "setup_hints.py": Counts(0, 1),
-    "smooth.py": Counts(0, 1),
-    "structural_failures.py": Counts(1, 1),
-    "stuck.py": Counts(0, 2),
-    "todo.py": Counts(0, 3),
-    "travel_rooms.py": Counts(0, 1),
-    "watershed.py": Counts(0, 2),
-    "withheld_features.py": Counts(0, 2),
-}
 
 
 def long_blocks(path: Path) -> tuple[list[int], list[int]]:
@@ -147,33 +51,21 @@ def long_blocks(path: Path) -> tuple[list[int], list[int]]:
 
 
 def problems(package: Path) -> list[str]:
-    found: list[str] = []
-    seen: set[str] = set()
-    for path in sorted(package.glob("*.py")):
-        seen.add(path.name)
-        known = KNOWN.get(path.name, Counts(0))
-        for what, lines, allowed in zip(
+    return [
+        f"{path.name}: {what} (lines {', '.join(str(line) for line in lines)})"
+        for path in sorted(package.glob("*.py"))
+        for what, lines in zip(
             ("comments of more than three lines", "docstrings of more than six lines"),
-            long_blocks(path), known, strict=True,
-        ):
-            if len(lines) > allowed:
-                which = ", ".join(str(line) for line in lines)
-                found.append(
-                    f"{path.name}: {len(lines)} {what}, {allowed} allowed (lines {which})")
-            elif len(lines) < allowed:
-                found.append(
-                    f"{path.name}: {len(lines)} {what}, KNOWN says {allowed}; lower it")
-    found.extend(
-        f"KNOWN lists {name}, which does not exist any more"
-        for name in sorted(set(KNOWN) - seen)
-    )
-    return found
+            long_blocks(path), strict=True,
+        )
+        if lines
+    ]
 
 
 def main() -> int:
     found = problems(PACKAGE)
     if not found:
-        print("No new long comment.")
+        print("No long comment.")
         return 0
     print("Long comments:\n")
     for line in found:
@@ -181,7 +73,7 @@ def main() -> int:
     print(
         "\nSay in up to three lines why the code is as it is. A longer reason, or"
         "\none that holds elsewhere too, goes on a page of docs/development/, and"
-        "\nthe comment points to it. For a count that went down, lower KNOWN."
+        "\nthe comment points to it."
     )
     return 1
 

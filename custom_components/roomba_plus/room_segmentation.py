@@ -1,12 +1,8 @@
-"""Divide the visited cells into areas, and find where they touch.
+"""Divides the visited cells into areas: distance to the edge, smoothed, its peaks, flooded from there, and
+areas without a ridge between them joined.
 
-Distance to the edge (edt.py), smoothed (smooth.py), its peaks as seeds
-(peaks.py), flooded from there (watershed.py); areas without a real ridge
-between them are joined again (merge.py). Without the smoothing, real data
-gave about 19 areas instead of 5.
-
-Walls cannot be told from furniture: that needs obstacle positions, which a
-900-series does not give.
+Without the smoothing real data gave 19 areas instead of 5. Furniture looks like walls: a 900 reports no
+obstacles.
 """
 from __future__ import annotations
 

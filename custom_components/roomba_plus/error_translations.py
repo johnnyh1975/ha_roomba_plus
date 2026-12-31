@@ -1,19 +1,7 @@
-"""Our own error texts, translated: the battery and charging errors
-(4.5.0) and the description and action where the app points to a guide
-(4.8, `GUIDE_ERROR_CATALOGUE` in const.py).
+"""Our own error texts in the other languages. English is in `ERROR_CATALOGUE`, for gaps too.
 
-101-121 ARE OURS WHOLE. Every other error text comes from iRobot's app
-for the robot's generation (roombapy-prime: `vendor_errors_classic` for
-Classic, `vendor_errors` for Prime; see `get_localized_error_entry`).
-These seventeen stay ours because the Classic app shows nothing specific
-for them -- "Charging error", "@val has a battery error.", or "Follow our
-step-by-step guide" -- while iRobot's own help page for each code says
-what is wrong (Classic 980 pages "Charging Error 1-9, 19, 21", Prime
-pages 10601-10622; see `OWN_ERROR_SOURCES` in const.py). The texts are
-written for this project from those pages, not copied.
-
-English is in `ERROR_CATALOGUE` (const.py). A language or field missing
-here falls back to English, never to an empty string.
+Battery and charging errors (101 to 121) and those with a guide. The app says nothing useful for them, so
+they are written from iRobot's help pages. All others come from roombapy-prime.
 """
 
 from typing import Final

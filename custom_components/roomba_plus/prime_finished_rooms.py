@@ -1,12 +1,7 @@
 """Which rooms a Prime robot has finished, from the `finEvents` of its timeline.
 
-Every report repeats the whole list, one event per pass closed: status 0 the
-room is done, 1 a pass is done and the robot comes back, 5 closed by a stop,
-7 skipped.
-
-`roomba_plus_room_completed` needs both, done and the robot somewhere else:
-stopped and skipped rooms are left as well, and a room cleaned in two passes
-can be done twice.
+Each report has the whole list: 0 done, 1 a pass done, 5 stopped, 7 skipped.
+Why: docs/development/rooms.md#a-room-finished-is-not-a-room-left
 """
 
 from __future__ import annotations

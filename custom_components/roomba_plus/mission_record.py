@@ -1,15 +1,7 @@
-"""One mission, in one shape, for every reader.
+"""One mission in one form, wherever it comes from: the robot, the cloud, the Prime history, a file.
 
-A mission reaches Roomba+ four ways: the end of a Classic mission
-(mission_end.async_record_mission), the iRobot cloud's history (Classic),
-the Prime history (prime_mission_sync), and what Home Assistant stored
-or a user imports. Each makes a `MissionRecord`, and whoever reads a
-mission reads its attributes: a name no record has fails the type check
-instead of reading as "no data".
-
-The attributes have one name whatever the robot. The stored file, the
-REST answers and the backup keep the keys they always had (`WIRE_KEYS`),
-so an older version still reads the file.
+Read its attributes: mypy finds a wrong name. The stored file and the API keep their keys (`WIRE_KEYS`), which an
+older version still reads.
 """
 
 from __future__ import annotations

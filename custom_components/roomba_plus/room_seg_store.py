@@ -1,7 +1,4 @@
-"""The areas and doors of a 900-series floor, with the names the user gave, kept
-over every new division of the floor.
-
-Stored in `roomba_plus_roomseg_{entry_id}`.
+"""The areas and doors of a 900, with the names the user gave, kept over every new division.
 
 Why: docs/development/maps.md#the-areas
 """
@@ -106,7 +103,7 @@ class SegRoom:
     cells: set[tuple[int, int]] = field(default_factory=set)
     name: str = ""
     confirmed: bool = False
-    hidden: bool = False  # parity with ZoneStore.Zone.hidden (v1.7.0 L7)
+    hidden: bool = False
     recompute_count: int = 0  # ZoneStore-confidence equivalent — see `confidence`
 
     @property
@@ -284,11 +281,9 @@ class RoomSegStore:
         missions_seen: int | None = None,
         paths: list[tuple[str, list[list[tuple[float, float]]]]] | None = None,
     ) -> bool:
-        """Divide the floor anew if there is reason to; whether it did.
+        """Divide the floor anew if there is reason to. Whether it did.
 
-        `missions_seen` are the missions the grid learned from, not the robot's; None
-        does not wait. `paths` are checked for doors (note_paths()).
-
+        `missions_seen` are those the grid learned from; None does not wait. `paths` are searched for doors.
         Why: docs/development/maps.md#three-missions-come-first
         """
         if not self._should_recompute(cells, missions_seen):
@@ -432,11 +427,9 @@ class RoomSegStore:
     def note_paths(
         self, paths: list[tuple[str, list[list[tuple[float, float]]]]]
     ) -> int:
-        """Mark the doors these missions' paths went through, and return how many
-        door and mission pairs were new.
+        """Mark the doors these paths went through. How many pairs of door and mission were new.
 
-        `paths` are (mission key, runs of (x_mm, y_mm)); a run has no break in it.
-
+        `paths` are (mission, parts of (x_mm, y_mm)), a part without a break in it.
         Why: docs/development/maps.md#a-door-is-where-a-path-went-through
         """
         if not paths:
@@ -951,12 +944,9 @@ def _passages(
     room_of: dict[tuple[int, int], str],
     depth: dict[tuple[int, int], int],
 ) -> list[tuple[tuple[str, str], tuple[int, int], list[float]]]:
-    """Where a path went from deep in one area to deep in another.
+    """Where a path went from deep in one area to deep in another: (pair, cell of entry, [x, y, dx, dy]).
 
-    Each crossing as (area pair, the cell where the path entered the
-    area it went on to, [x, y, dx, dy] of the step that entered it). An
-    area with no boundary to another has no depth entry and counts as
-    deep throughout.
+    An area that touches no other counts as deep everywhere.
     """
     out: list[tuple[tuple[str, str], tuple[int, int], list[float]]] = []
     for run in runs:

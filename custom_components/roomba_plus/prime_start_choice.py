@@ -1,44 +1,7 @@
-"""The suction level and pad wetness a Prime clean started from Home
-Assistant carries.
+"""The suction and the wetness a Prime start takes along.
 
-SENT WITH THE START, AS THE APP DOES (4.8-13, #279). The suction select
-and the vacuum's fan speed used to write `rw-settings.suctionLevel`, a
-stored setting the iRobot app never writes: it sends the suction with
-each clean, at the top of the start command and per region
-(claude/APK_SAUGSTUFE_RECHERCHE.md, F1 and F4). On @rafgirao's Max 600
-a lowered level written there came back one step higher, from the robot
-itself, more often than not.
-
-So the level is now a pick of ours, and goes out with every region
-start Home Assistant sends (`commands.region_suction`).
-
-ONLY A PICK IS SENT (review before 4.8.0, F1/F2). The select SHOWS the
-level of the robot's last start when nothing was picked since, but that
-level is not sent: the last start's first room's level would override
-each room's own level in the app, and turn a vacuum-only robot's bare
-start into a room start without anyone asking. What it shows:
-
-  1. the level picked in Home Assistant since the robot's last start
-     (`prime_suction_pick_level`: the one that is sent);
-  2. else the level of the robot's last start, from wherever it came;
-  3. else nothing.
-
-A pick is tied to the robot's last start at that moment, as the
-cleaning mode's is (4.5.3): a start after it, from the app or from here,
-ends it. A last command that is not a start (dock, pause) hides the
-last start; the pick then stands, as the cleaning mode's does. A robot
-that reports no suction levels (`cap.suctionLvl` 0) gets no level: the
-app sends none there either. The pick lives in the runtime data; the
-select restores it after a restart.
-
-THE PAD WETNESS THE SAME WAY (4.9.0b3). Its select wrote
-`rw-settings.padWetness.padPlate`, which the app never writes either:
-it sends the wetness with each start, under the key `cap.ppWetLvl`
-decides (APK_WISCHNAESSE_RECHERCHE). The select was also never created
-once the settings had arrived, its dotted key matching none of their
-top-level keys (independent review 8.12.). A wetness pick is sent only
-where the robot has said how many levels it has and the pick is one of
-them: the key depends on that count.
+Only what was picked is sent. The select also shows the last start's, which would replace each room's own.
+Why: docs/development/controls.md#what-a-start-takes-along-is-not-a-setting
 """
 
 from __future__ import annotations
@@ -134,17 +97,13 @@ def suction_from_last_start(config_entry: Any) -> int | None:
     return None
 
 
-#: The Prime suction levels by their number, keyed for the select and the
-#: fan speed. 1 is the app's Light preset and its lowest level ("low",
-#: 4.9); 2-4 keep their option keys until 5.0, for automations that name
-#: them, though the app's presets are light 1, normal 2, deep 4
-#: (APK_SAUGSTUFE_RECHERCHE, corrected 8.12.).
+#: The words stay until 5.0, for automations. The app says light 1, normal 2, deep 4.
 PRIME_SUCTION_LEVELS: dict[int, str] = {1: "low", 2: "light", 3: "normal", 4: "deep"}
 
 
 def suction_levels(config_entry: Any) -> dict[int, str]:
-    """The levels this robot offers: 1 up to `cap.suctionLvl`, a count
-    (APK_SAUGSTUFE_RECHERCHE F5): up to 1 none, 2 two, 4 and up four.
+    """The levels this robot offers: 1 up to `cap.suctionLvl`, a count:
+    up to 1 none, 2 two, 4 and up four.
     All four while the robot has not said."""
     try:
         cap, _dock = get_prime_capability_flags(config_entry)
@@ -165,7 +124,7 @@ def suction_levels_of(cap: Any) -> dict[int, str]:
 
 def _has_suction_levels(config_entry: Any) -> bool:
     """False when the robot says it has no choice (`cap.suctionLvl` 1 or
-    less, independent review 8.12., finding 2); unknown counts as having
+    less); unknown counts as having
     them, as for the select."""
     return bool(suction_levels(config_entry))
 

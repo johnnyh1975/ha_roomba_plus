@@ -1,10 +1,7 @@
-"""The mission history of a Prime robot, as records of the mission store.
+"""The missions of a Prime robot, from the cloud's history into the mission store.
 
-A Prime robot sends no message with a finished mission; the cloud's history
-is read and compared with what is stored. A value the history does not have
-stays empty.
-
-Why the rules are as they are: docs/development/missions.md#prime
+A Prime robot sends no message with a finished mission. What the history lacks stays empty.
+Why: docs/development/missions.md#prime
 """
 
 from __future__ import annotations
@@ -553,12 +550,9 @@ async def _async_update_profile(
 def prime_mission_plan(
     data: RoombaData, region_ids: list[str], map_id: str | None = None
 ) -> tuple[list[str], float | None, list[float | None]]:
-    """A Prime mission's plan from its region ids: (names, total, per room).
+    """The plan of a Prime mission from its region ids: (names, seconds in all, seconds per room).
 
-    Names, because the current room is matched against the plan by name; a
-    region without one keeps its id. `map_id` is the map they are on, else the
-    robot's. The total only when every room has a time: a partial sum would read
-    as the whole mission.
+    A region without a name keeps its id. The sum only when every room has a time.
     """
     known_names = prime_names_here(data, map_id)
     ids = [str(r) for r in region_ids]
@@ -572,12 +566,9 @@ def prime_mission_plan(
 def estimate_room_seconds(
     store: MissionStore | None, room_ids: list[str], *, max_missions: int = 10
 ) -> list[float | None]:
-    """Expected seconds per room, from the last missions that cleaned it; None for
-    a room without any.
+    """The seconds each room takes, None without a mission in it.
 
-    The median, so one mission stuck in a doorway does not move it; over
-    `max_missions`, so it follows a room whose furniture moved. One mission is
-    enough for a first estimate.
+    The median of the last `max_missions`: one stuck in a door does not move it, new furniture does.
     """
     if store is None or not room_ids:
         return [None] * len(room_ids)

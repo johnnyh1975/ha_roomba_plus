@@ -1,20 +1,6 @@
-"""Service actions registered once, refusing targets that are not loaded.
+"""Registers the actions, and refuses a robot that is not loaded.
 
-QUALITY SCALE, action-setup. Services used to be registered when an entry
-loaded and removed when the last one unloaded, so an automation calling
-one could not even be validated while the integration was down. They are
-now registered in `async_setup` and exist for the whole run.
-
-That moves a check into the handlers: a call can now name a robot whose
-config entry is not loaded — disabled, failed to set up, still retrying.
-Its `runtime_data` does not exist then, and every handler reaches for it.
-Rather than add the same test to fifteen inline entry lookups — the twin
-pattern the architecture review kept finding — every handler is wrapped
-once, here, at registration. The wrapper refuses the call with a
-translated ServiceValidationError before the handler runs.
-
-Targets that are not Roomba+ entities, or not found at all, are left to
-the handlers, which already reject them with their own messages.
+Why: docs/development/actions.md#an-action-exists-without-a-robot
 """
 
 from __future__ import annotations
@@ -43,7 +29,7 @@ from .const import DOMAIN
 
 Handler = Callable[[ServiceCall], Coroutine[Any, Any, ServiceResponse]]
 
-#: The robot of an action that acts on one, as its target (4.8-4). A
+#: The robot of an action that acts on one, as its target. A
 #: target arrives as a list, the field `entity_id` it replaces as a
 #: string; both are taken until 5.0, and the handler gets the one id.
 ONE_ROBOT = vol.All(
@@ -88,10 +74,7 @@ def guarded(handler: Handler) -> Handler:
     return _wrapper
 
 
-#: What a device, area, floor or label stands for, per action (4.8-4,
-#: review C4): the robot, or for these two its schedule's switch, told
-#: from the robot's other switches by its translation key (review of
-#: 1706010, F5).
+#: {action: (platform, key)}: the robot, or for two the switch of its schedule.
 _TARGET_KIND: dict[str, tuple[str, str | None]] = {
     "update_schedule": ("switch", "prime_schedule"),
     "delete_schedule": ("switch", "prime_schedule"),
@@ -117,8 +100,7 @@ def _referenced(hass: HomeAssistant, service: str, data: dict[str, Any]) -> set[
 
 def _target_kind(service: str, data: dict[str, Any]) -> tuple[str, str | None]:
     """What a device, area, floor or label stands for in this call. A
-    schedule named by `schedule_id` belongs to the robot (4.9.0, Card
-    I28): a Classic schedule has no switch."""
+    schedule named by `schedule_id` belongs to the robot: a Classic schedule has no switch."""
     if data.get("schedule_id"):
         return ("vacuum", None)
     return _TARGET_KIND.get(service, ("vacuum", None))
@@ -158,18 +140,10 @@ def _entity_ids_of(data: dict[str, Any]) -> list[str]:
 def target_schema(
     hass: HomeAssistant, service: str, schema: vol.Schema, *, one: bool
 ) -> vol.Schema:
-    """The action's schema, taking any target: a device, an area, a floor
-    or a label becomes the Roomba+ entities in it, then the action's own
-    schema checks the call.
+    """The schema of the action, for any target: a device, an area, a floor or a label becomes its entities.
 
-    The action editor offers all of them, and Home Assistant hands them
-    on as they are to an action that is not an entity service; a schema
-    asking for `entity_id` refused them (review 4.8, C4). It is done in
-    the schema, not the handler, so a caller that does not wait still
-    hears that the call was refused (review of 1706010, F1, F6).
-
-    `one`: the action acts on one robot (ONE_ROBOT), and a target with
-    none or several is refused; otherwise at least one is needed.
+    `one`: exactly one robot, else at least one.
+    Why: docs/development/actions.md#an-action-exists-without-a-robot
     """
     def _resolve(value: Any) -> Any:
         if not isinstance(value, dict):

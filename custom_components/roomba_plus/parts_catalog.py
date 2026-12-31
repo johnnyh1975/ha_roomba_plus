@@ -1,37 +1,6 @@
-"""iRobot's parts catalogue: a how-to link per consumable (4.2.19).
+"""iRobot's links for parts and errors of this model.
 
-THE MANUFACTURER'S OWN GUIDE, LINKED, NOT REWRITTEN. The iRobot app
-shows a replacement guide per part. It comes from a catalogue on the
-content host, per robot model and language, without any login:
-
-    GET https://content-prod.iot.irobotapi.com/v2/{lang}/{country}/{sku}/parts
-    -> {"buyPartsUrl": ..., "parts": [{"part_id", "part_name",
-        "guide_url", "buy_url", ...}]}
-
-The shape is the app's own `AssetPartsDto` / `AssetPartDto`, and the
-`part_id` is the one the robot's counters carry -- so a guide joins to
-a part sensor by id, on both generations (I4 of the card plan). The
-catalogue fills in over time: an id without a guide simply has no
-`guide_url` attribute, rather than a made-up one.
-
-Read once per setup, in the background. A failed read costs the links
-and nothing else.
-
-THE HELP CATALOGUE, SAME HOST, SAME RULES (4.5.0). What iRobot's app
-opens when a robot reports an error: one article per error code, per
-robot model and language, again without a login:
-
-    GET https://content-prod.iot.irobotapi.com/v2/help/{lang}/{country}/{sku}
-    -> {"otherContent": [{"id": "Error 2", "content": <url>}, ...], ...}
-
-The ids are `Error <N>`, `Charging Error ...` and `Start-Refuse <n>`;
-Classic and Prime number the charging errors differently, which the
-library answers (`classic_help_id`, `prime_help_id`). Read on 19.10.2026
-for R980020 (100 entries) and G185020 (87). The Classic one carries
-`Charging error 21` and `Charging Error19` beside the regular spelling,
-so ids are compared without case and spaces. The article is the
-manufacturer's, for the robot's own model: a 69x and a j7 get their own
-page for error 2. Nothing of it is shown here, only linked.
+Why: docs/development/maintenance.md#irobots-links-come-from-its-catalogue
 """
 from __future__ import annotations
 
@@ -75,18 +44,7 @@ def catalogue_locale(hass: HomeAssistant) -> tuple[str, str]:
 
 
 def parse_catalogue(payload: Any) -> dict[str, dict[str, str]]:
-    """`{part_id: {"guide_url", "buy_url", "part_name", "part_category"}}`,
-    each only where the catalogue has it.
-
-    Both spellings of the keys are read: the app's serializer names
-    them in snake case, and its envelope already mixes in camel case
-    (`buyPartsUrl`).
-
-    The shop link and the category are kept since 4.5.0: the
-    maintenance entries link the part to buy, and the name decides a
-    Prime part's role (prime_parts.prime_part_role). Images are not --
-    nothing of iRobot's is shown, only linked.
-    """
+    """{part id: guide_url, buy_url, part_name, part_category}, what there is of them. Keys in both spellings."""
     parts = payload.get("parts") if isinstance(payload, dict) else None
     out: dict[str, dict[str, str]] = {}
     for part in parts or []:
@@ -198,7 +156,7 @@ def not_ready_help_url_for(runtime_data: RoombaData | None, raw: Any) -> str | N
 async def async_load_into(hass: HomeAssistant, runtime_data: RoombaData, sku: str | None) -> None:
     """Fetch and keep both catalogues on the entry's runtime data.
 
-    The maintenance entries carry the parts links (4.5.0) and are told
+    The maintenance entries carry the parts links and are told
     when they arrive, which is after they were first built. The help
     links are read when an error is shown."""
     runtime_data.help_catalogue = await async_fetch_help(hass, sku)

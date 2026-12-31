@@ -1,52 +1,30 @@
 """What counts as private, shared by the diagnostics and the debug capture.
 
-Moved out of diagnostics.py in 4.6.0 so the debug capture
-(debug_capture.py) redacts by the same rules without importing the whole
-diagnostics module. diagnostics.py re-exports both names.
+A module of its own, so that the second need not import the first.
 """
 from __future__ import annotations
 
 import re
 from typing import Final
 
-#: A MAC address in any of the usual separators.
-#:
-#: Matched on VALUES, not on key names. Reported by @chairstacker: the
-#: dump contained several unredacted MAC addresses, because they sat
-#: under keys this code had never seen -- redacting a key called `mac`
-#: does nothing for one called `wlan0HwAddr`.
+#: By value: keys nobody has seen hold them too.
 _MAC_PATTERN = re.compile(r"\b[0-9A-Fa-f]{2}([:-])(?:[0-9A-Fa-f]{2}\1){4}[0-9A-Fa-f]{2}\b")
 
 
-#: Substrings that make a key a secret regardless of its exact name.
-#:
-#: The named set above lists fields somebody noticed. This catches the
-#: ones nobody has -- `wifiPasswd`, `authToken`, `deviceSecret` and
-#: whatever the next firmware invents.
-#:
-#: Matched case-insensitively against the whole key, so `passwordHash`
-#: and `hashedPassword` both go.
+#: For keys nobody has seen yet, without regard to case.
 _SECRET_SUBSTRINGS: Final[tuple[str, ...]] = (
     "password", "passwd", "secret", "token", "apikey", "privatekey",
     "credential", "passphrase",
-    # THE CLOUD LOGIN'S OTHER HALF (4.5.0). A Prime login returns AWS
-    # credentials: `SecretKey` and `SessionToken` were caught above,
-    # `AccessKeyId`, the Cognito identity and the IoT endpoint were not.
-    # The diagnostics do not include the login today; this is for the
-    # day something does.
+    # What a Prime login brings beside the two above.
     "accesskeyid", "cognitoid", "identityid", "endpoint",
 )
 
 
 def _is_secret_key(key: str) -> bool:
-    """Whether a key names something that must never leave the machine.
+    """Whether a key sounds secret. Rather one too many: a hidden field costs a question, a password in an
+    issue costs more.
 
-    DELIBERATELY BROAD. A false positive redacts a harmless field and
-    costs a question in an issue thread; a false negative puts a
-    credential in a file somebody attaches publicly.
-
-    `hash` is NOT in the substring list on its own -- it would catch
-    `hashedMapId` and similar. `passwordHash` is covered by "password".
+    "hash" alone is not among them, for `hashedMapId`.
     """
     # Without separators: `access_key_id`, `cognito-id` and `CognitoId`
     # are one name.

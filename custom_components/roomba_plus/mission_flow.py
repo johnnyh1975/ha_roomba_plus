@@ -1,10 +1,7 @@
-"""The running mission of a Classic robot: its state, and who hears of it.
+"""The running mission of a Classic robot: its state, kept over a restart, and who hears of it.
 
-`callbacks.make_mission_callback` decides when a mission starts and ends;
-this object holds what it remembers, keeps it across a restart and tells
-the start and the end to whoever listens.
-
-Why the rules are as they are: docs/development/missions.md#start-and-end
+When it starts and ends is decided in `callbacks.make_mission_callback`.
+Why: docs/development/missions.md#start-and-end
 """
 
 from __future__ import annotations
@@ -73,8 +70,8 @@ class MissionState:
 
     last_phase: str = ""
     #: The `time` of the start command the room plan was built from: a newer
-    #: one during the mission replaces the plan. `plan_built` turns True once
-    #: this session has built or adopted it.
+    #: one during the mission replaces the plan. `plan_built`: since this start
+    #: of Home Assistant a plan was built or taken over.
     plan_command_time: Any = None
     plan_built: bool = False
     was_travelling: bool = False
@@ -198,12 +195,9 @@ class MissionFlow:
     def resumable(
         self, start_ts: Any, mission_number: Any = None, *, over: bool = False,
     ) -> dict[str, Any] | None:
-        """The kept mission, if it is the one with this start time -- as
-        the mission began or as the robot last reported it -- and not too
-        old to be the same run.
+        """The kept mission, if it has this start time and is not too old to be the same.
 
-        `over`: the robot reports no mission running. A 600-series clears the
-        start time then; the mission number tells it, the kept one or the next.
+        `over`: the robot reports none. A 600 then sends no start time, and the number of the mission tells it.
         """
         kept = self.kept
         if not kept:

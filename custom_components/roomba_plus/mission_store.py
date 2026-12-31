@@ -87,7 +87,6 @@ _TERMINAL_REPLAY_IMMUTABLE_FIELDS = frozenset({
 })
 
 
-
 def _began_after(local: MissionRecord, cloud: MissionRecord) -> bool:
     """Whether the local mission began only after the cloud's had ended:
     the one before it, paired by an end less than two minutes away."""
@@ -164,7 +163,6 @@ def _without_duplicate_ids(records: list[MissionRecord]) -> tuple[list[MissionRe
     return kept, dropped
 
 
-
 #: How far apart the start and the end of two records may be for them to
 #: be one mission recorded twice.
 SAME_MISSION_TOLERANCE_SEC = 120
@@ -212,12 +210,9 @@ def _local_has_cloud_twin(
     local_span: tuple[float, float], cloud_start: float, cloud_end: float,
     *, end_unknown: bool = False,
 ) -> bool:
-    """Whether a cloud mission is the one a local record covers.
+    """Whether a mission of the cloud is the one a local record covers. They share the start.
 
-    The start is what they share: the cloud closes a mission at its error, a
-    980 reports the end hours later. `end_unknown`: it ended while Home
-    Assistant was away, so only the start pairs it.
-
+    The cloud ends it at the error, a 980 hours later. `end_unknown`: nobody was there at the end.
     Why: docs/development/missions.md#a-mission-is-stored-once
     """
     start, end = local_span
@@ -275,13 +270,9 @@ def _fill_from_cloud_twin(local: MissionRecord, cloud: MissionRecord) -> None:
 
 
 def _without_same_mission_twice(records: list[MissionRecord]) -> tuple[list[MissionRecord], int]:
-    """Fold records of one mission recorded twice into the first one.
+    """Join records of one mission into one. That of the cloud goes into the local one.
 
-    A cloud-taken record is folded into the local one, whichever came first.
-
-    Only records whose start falls in the same or an adjacent bucket are
-    compared: each with all the others cost 0.4 s of the event loop at every
-    start for a full store.
+    Compared only within neighbouring times: all with all took 0.4 s at every start.
     """
     kept: list[MissionRecord] = []
     dropped = 0
@@ -342,14 +333,7 @@ def room_coverage(record: MissionRecord) -> dict[str, float]:
 
 
 class MissionStore:
-    """Append-only mission log — max 365 records FIFO.
-
-    Lifecycle (must be respected by callers):
-      - Instantiate in async_setup_entry.
-      - Call async_load() immediately after instantiation.
-      - Store in entry.runtime_data.mission_store.
-      - No active listeners — no cancel/unload cleanup required.
-    """
+    """The missions of a robot, oldest first, 365 at most. Loaded at setup; nothing to end at an unload."""
 
     def __init__(self) -> None:
         self._records: list[MissionRecord] = []
@@ -362,7 +346,6 @@ class MissionStore:
         #: `_region_index()`. Not persisted.
         self._region_index_cache: tuple[int, float, Any, Any] | None = None
 
-    # ── Public read API ────────────────────────────────────────────────────────
 
     @property
     def records(self) -> Sequence[MissionRecord]:
@@ -373,7 +356,6 @@ class MissionStore:
         """
         return self._records
 
-    # ── Persistence ───────────────────────────────────────────────────────────
 
     async def async_load(self, hass: HomeAssistant, entry_id: str) -> None:
         """Load persisted records from hass.storage."""
@@ -427,7 +409,6 @@ class MissionStore:
             {"payload_version": PAYLOAD_VERSION, "records": [r.to_dict() for r in self._records]}
         )
 
-    # ── Write ─────────────────────────────────────────────────────────────────
 
     #: The room fields of a Prime record; see
     #: prime_mission_sync.prime_entry_to_record.
@@ -529,13 +510,9 @@ class MissionStore:
         return False
 
     async def async_append(self, record: MissionRecord) -> bool:
-        """Add the record of a mission that just ended. Returns whether it was
-        stored: a caller must not announce a mission that was already there.
+        """Add a mission that has just ended. Whether it was stored: a known one must not be announced.
 
-        Same start and same end is the same message again and is dropped. Same
-        start and a later end is a part after a recharge (900-series) and gets an
-        id of its own, `_r<N>`.
-
+        Same start and end: the same message. Same start and a later end: a part after a recharge, `_r<N>`.
         Why: docs/development/missions.md#a-mission-is-stored-once
         """
         record_id = record.id
@@ -610,13 +587,9 @@ class MissionStore:
         return True
 
     def update_terminal_fields(self, mission_id: str, incoming: MissionRecord) -> bool:
-        """Merge a repeated end into the record of its mission, in place.
+        """Add what a repeated end says to the record of its mission. Only what is new.
 
-        Only what is new is added: the times and the result of a repeated message
-        are worked out again later and would be wrong.
-
-        False when there is no such record, its result is not settled, or its end
-        is too far away to be a repetition; the caller then uses async_append.
+        False when there is none, or its end is too far away: then it is another part (async_append).
         """
         for existing in reversed(self._records):
             if self.base_mission_id(existing.id) != mission_id:
@@ -682,7 +655,6 @@ class MissionStore:
             # Some ids are gone; built again when needed.
             self._record_ids = None
 
-    # ── Read ──────────────────────────────────────────────────────────────────
 
     def latest(self) -> MissionRecord | None:
         """Return the most recent record, or None."""
@@ -787,14 +759,7 @@ class MissionStore:
         days: int,
         result: str | frozenset[str] | None = None,
     ) -> list[MissionRecord]:
-        """Return records from the last `days` days, optionally filtered by result.
-
-        ``result`` may be a single string for exact match or a frozenset of
-        strings for any-of matching.  Use ``MissionStore.STUCK_RESULTS`` to
-        query all stuck variants at once.
-
-        Records are returned sorted ascending by started_at.
-        """
+        """The records of the last `days` days, by start. `result` is one, or a set such as `STUCK_RESULTS`."""
         result_set: frozenset[str] | None = (
             None if result is None else
             result if isinstance(result, frozenset) else
@@ -867,7 +832,6 @@ class MissionStore:
             )
         return summaries
 
-    # ── The rooms of a mission ─────────────────────────────────────────────────
 
     def _resolve_region_ids(
         self,
@@ -978,12 +942,9 @@ class MissionStore:
         effective_map: dict[str, str],
         by_pmap: dict[str, dict[str, str]] | None = None,
     ) -> int:
-        """Write the cloud's rooms into `last_cleaned_rooms` once the timeline is
-        there. Returns how many records changed. Does not save.
+        """Put the rooms of the timeline into `last_cleaned_rooms`. How many records changed. Does not save.
 
-        Only when every room has a name, else the next refresh tries again; and only
-        with names from the mission's own map when the record names one.
-
+        Only when all have a name, from the map of the mission. Else the next time.
         Why: docs/development/missions.md#a-room-id-belongs-to-its-map
         """
         changed = 0
@@ -1322,10 +1283,7 @@ class MissionStore:
         return result
 
     def region_last_cleaned(self) -> dict[str, str]:
-        """{"<map id>/<region id>": when it was last done}.
-
-        A record without a map is keyed by the region id alone; a caller looks up
-        the full key first.
+        """{"<map>/<region>": when it was last cleaned}. Without a map, by the region alone.
 
         Why: docs/development/missions.md#a-room-id-belongs-to-its-map
         """
@@ -1427,15 +1385,10 @@ class MissionStore:
         regions_by_pmap: dict[str, dict[str, str]] | None = None,
         gone: set[str] | None = None,
     ) -> dict[str, dict[str, Any]]:
-        """Which rooms are overdue, for the sensor and `clean_overdue_rooms`.
+        """Which rooms are overdue, the worst first (`overdue_factor`).
 
-        With a frequency set in the options a room is overdue as soon as it is
-        exceeded ("configured"). Without one its own usual interval counts
-        ("learned"), with a margin: at the mean itself half of all rooms would be
-        overdue. Else it is listed as "insufficient_data" and never overdue.
-
-        `overdue_factor` puts the worst first. Left out are rooms never cleaned and
-        those in `gone`, which the map no longer has.
+        By the days set in the options ("configured"), else by the room's own usual with a margin ("learned"). With
+        too little of it "insufficient_data", never overdue. Without rooms in `gone`.
         """
         from .const import ROOM_SCHEDULE_INTERVALS
 
@@ -1486,15 +1439,10 @@ class MissionStore:
         umf_regions: dict[str, str] | None = None,
         regions_by_pmap: dict[str, dict[str, str]] | None = None,
     ) -> dict[str, dict[str, Any]]:
-        """Whether each room is cleaned as often as it usually is.
+        """Whether each room is cleaned as often as usual. Compared with itself, since homes differ.
 
-        A room is "overdue" when the time since its last clean is longer than its
-        own mean interval of the last `days` days plus `significance_multiplier`
-        standard deviations (without a deviation, 1.5 times the mean). With fewer
-        than `min_intervals` intervals it is "insufficient_data".
-
-        Compared with the room itself and not with a fixed number of days, since
-        homes differ. {} when no room is known to have been cleaned.
+        Overdue after its mean interval plus `significance_multiplier` deviations, or 1.5 times the mean without one.
+        "insufficient_data" under `min_intervals`. {} when no room is known.
         """
         cutoff = dt_util.now() - timedelta(days=days)
         effective_map = region_map if region_map else (umf_regions or {})
@@ -1649,15 +1597,9 @@ class MissionStore:
         reset_at: str | None,
         current_hr: int,
     ) -> float | None:
-        """Return average bbrun hours consumed per day since the last part reset.
+        """Hours of running per day since a part was changed. Never negative.
 
-        Returns None when:
-        - reset_at is unknown (reset never recorded or store was empty)
-        - current_hr has not advanced beyond reset_hr (robot not yet used)
-        - fewer than 3 days have elapsed since reset (insufficient baseline)
-        - reset_at cannot be parsed
-
-        Never returns a negative value.
+        None when the change is not known, was less than three days ago, or the robot has not run since.
         """
         if reset_at is None or current_hr <= reset_hr:
             return None
@@ -1681,11 +1623,8 @@ class MissionStore:
         cloud: MissionRecord,
         allow_result_rewrite: bool = True,
     ) -> bool:
-        """Take from the cloud's record what the local one does not know, and correct
-        its result where the robot's messages are known to be wrong, once per
-        mission. Returns whether anything changed.
-
-        Results stay in the words of a local record: "error", not "error_battery".
+        """Take what the local record lacks from the cloud, and correct its result once where that is known to
+        be wrong. Whether anything changed.
 
         Why: docs/development/missions.md#the-cloud-fills-gaps-and-rarely-corrects
         """
@@ -1771,7 +1710,6 @@ class MissionStore:
             return True
         return False
 
-    # ── Unusual missions ───────────────────────────────────────────────────────
 
     def compute_rolling_stats(self, days: int = 30) -> dict[str, Any] | None:
         """What a mission of the last `days` days usually is: means and deviations of
@@ -1810,16 +1748,10 @@ class MissionStore:
         stats: dict[str, Any],
         profile: RobotProfile | None = None,
     ) -> str | None:
-        """Why a mission is unusual, or None. The first that fits:
+        """Why a mission is unusual, or None. The first that fits: slow with little area, recharged long, very
+        much dirt, little area for the model (only without own figures).
 
-        1. "obstacle_or_blockage": slow and with little area
-        2. "excessive_recharge": recharged unusually long
-        3. "dirt_spike": an extreme number of dirt events
-        4. "incomplete_coverage": little area for this model, only while there are
-           no figures of its own
-
-        An error and `nPicks` are not in here: they are facts of their own, not
-        competing explanations.
+        An error is not among them: that is a fact of its own.
         """
         dur   = record.duration_min
         area  = record.area_sqft
@@ -1894,12 +1826,9 @@ class MissionStore:
         cloud_records: list[MissionRecord],
         tolerance_sec: int = 120,
     ) -> BackfillResult:
-        """Complete the records with what the cloud's history says of them.
+        """Complete the records from the cloud. Paired by the end (`tolerance_sec`), else by the start.
 
-        Pairs by the end (within `tolerance_sec`), else by the start
-        (_cloud_twin_of). What is missing is taken for every pair. The times are
-        corrected only where the local start was lost.
-
+        Times are only corrected where the local start was lost.
         Why: docs/development/missions.md#the-clouds-times-replace-a-lost-start
         """
         if not cloud_records or not self._records:
@@ -2021,13 +1950,9 @@ class MissionStore:
         settle_sec: int = ADOPT_SETTLE_SEC,
         since_ts: float | None = None,
     ) -> int:
-        """Record the cloud's missions that were never recorded here. Returns how
-        many. Does not save.
+        """Record missions of the cloud that nobody saw here. How many. Does not save, fires nothing.
 
-        `since_ts` is when the entry was created: without it, a store that lost its
-        first missions would never get them back. Fields only a running mission has
-        stay empty, and no completion event is fired.
-
+        Only since `since_ts`, when the entry was made.
         Why: docs/development/missions.md#missions-nobody-saw-are-taken-from-the-cloud
         """
         if not cloud_records:

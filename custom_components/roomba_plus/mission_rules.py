@@ -22,13 +22,10 @@ _LOGGER = logging.getLogger(__name__)
 
 
 def classify_mission_result(record: dict[str, Any]) -> str:
-    """The result of a raw `/missionhistory` record, for everything that reads the
-    Classic cloud's outcome.
+    """The result of a mission in the cloud's Classic history, for everyone who reads it.
 
-    `completed`, `cancelled_by_user`, `cancelled`, `error_<code>`,
-    `error_battery`, `stuck` or `unknown`. `done_raw` comes first: the cloud
-    turns `usrEnd` into `cncl` in `done`, and who ended it is lost. `pauseId` is
-    the error code.
+    `done_raw` first: the cloud makes `cncl` of `usrEnd` in `done`, and who ended it is lost. `pauseId` is the
+    error code.
     """
     done: str = record.get("done", "") or ""
     done_raw: str = record.get("done_raw", "") or ""

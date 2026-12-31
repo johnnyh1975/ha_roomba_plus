@@ -1,17 +1,6 @@
-"""Dependency-free local-maxima seed finding (peak_local_max equivalent).
+"""The highest cells of a field, at least `min_distance` apart.
 
-A cell qualifies as a peak candidate only if no other cell within
-`min_distance` of it has a strictly greater value (a true window-maximum
-check, matching skimage.feature.peak_local_max's footprint-based maximum
-filter). Ties within the window are resolved by accepting all tied cells
-as candidates, then the descending-order greedy pass naturally keeps
-only one per min_distance neighbourhood.
-
-Spatially binned (bucket size = window radius) rather than checking every
-cell against every other cell — O(N * window_area) instead of O(N^2),
-since a real GridStore for a large home can hold several thousand cells
-and the naive all-pairs check measurably doesn't scale (verified: ~17x
-slower for only 3x more cells before this binning was added).
+Compared within neighbouring squares only: all with all took 17 times as long for three times the cells.
 """
 from __future__ import annotations
 from collections import defaultdict
