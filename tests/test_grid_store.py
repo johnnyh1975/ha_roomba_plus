@@ -9,7 +9,6 @@ from __future__ import annotations
 
 
 
-from tests.config_entries import make_entry
 import pytest
 from unittest.mock import AsyncMock
 from unittest.mock import MagicMock
@@ -27,41 +26,6 @@ from custom_components.roomba_plus.grid_store import _bearing_deg
 from custom_components.roomba_plus.grid_store import _distance_mm
 from custom_components.roomba_plus.grid_store import _FURNITURE_WINDOW_BITS
 from custom_components.roomba_plus.grid_store import today_epoch_day
-from datetime import UTC
-from datetime import datetime
-from datetime import timedelta
-from custom_components.roomba_plus.presence_manager import PresenceManager
-from tests.mission_records import cloud_missions
-
-
-def _make_coordinator(umf_data=None, raw_records=None):
-    from custom_components.roomba_plus.cloud_coordinator import IrobotCloudCoordinator
-    coord = IrobotCloudCoordinator.__new__(IrobotCloudCoordinator)
-    coord.data = {
-        "umf": umf_data or {},
-        "missions": cloud_missions(raw_records or []),
-        "pmaps": [],
-    }
-    return coord
-
-
-def _make_pm(person_ids: list[str] | None = None) -> PresenceManager:
-    hass = MagicMock()
-    entry = make_entry()
-    entry.options = {
-        "presence_entities": person_ids if person_ids is not None else ["person.alice"],
-        "away_delay_min": 5,
-        "presence_mode": "away_only",
-    }
-    entry.entry_id = "test_pm"
-    return PresenceManager(hass, entry)
-
-
-def _dt(days_ago: int = 0, hour: int = 10, weekday_offset: int = 0) -> datetime:
-    """Return a UTC datetime offset from now."""
-    base = datetime.now(UTC).replace(hour=hour, minute=0, second=0, microsecond=0)
-    base -= timedelta(days=days_ago)
-    return base
 
 
 def _make_grid_with_cells(n: int) -> GridStore:
@@ -1163,7 +1127,7 @@ class TestDiskFilledCells:
 
     def test_single_point_covers_multiple_cells_for_realistic_radius(self):
         from custom_components.roomba_plus.grid_store import (
-            _disk_filled_cells, CELL_SIZE_MM,
+            _disk_filled_cells,
         )
         # Robot radius ~176mm (353mm diameter / 2) is larger than one
         # 150mm cell — a single pose point must touch more than one cell.

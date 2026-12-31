@@ -316,7 +316,6 @@ class TestFourSilentSignatureBugs:
         of the same bug: a required `days` argument that made every sync
         fail silently since the feature shipped. Fixing that one moved
         the TypeError up a line rather than ending it."""
-        import inspect
 
         from custom_components.roomba_plus import prime_mission_sync
 
@@ -366,9 +365,7 @@ class TestFourSilentSignatureBugs:
         calendar glue passed only the entry, so every edit raised
         TypeError -- the handler existed, was reachable once events
         carried a uid, and could not complete."""
-        import inspect
 
-        from custom_components.roomba_plus import prime_schedule_services
 
         # The lock's ARGUMENTS, observed. Asserting the source text
         # would pass on a call that never runs.
@@ -394,7 +391,6 @@ class TestFourSilentSignatureBugs:
         """The key's presence is what triggers the room rewrite, so
         setting it to None asked the resolver to iterate nothing. The
         create path already only set it when non-empty."""
-        import inspect
 
         from custom_components.roomba_plus import prime_schedule_services
 
@@ -813,7 +809,6 @@ class TestDeleteById:
 class TestPrimeEntryFor:
 
     def _hass(self, reg_entry, config_entry):
-        from homeassistant.helpers import entity_registry as er
 
         hass = MagicMock()
         hass.config_entries.async_get_entry.return_value = config_entry

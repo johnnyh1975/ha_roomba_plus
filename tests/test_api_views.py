@@ -9,16 +9,15 @@ from __future__ import annotations
 
 
 
+from tests.builders import make_aligner
 from tests.config_entries import make_entry
 from dataclasses import replace
 import datetime
 from typing import Any
 import pytest
-from datetime import timezone
 from custom_components.roomba_plus.room_dirt import RoomDirt
 from custom_components.roomba_plus.api_views import _local_record_to_unified
 from custom_components.roomba_plus.api_views import _VALID_FORMATS
-import math
 from unittest.mock import AsyncMock
 from unittest.mock import MagicMock
 from unittest.mock import patch
@@ -88,16 +87,6 @@ def _local_rec(
     })
 
 
-def _make_aligner(aligned: bool = True, confidence: float = 0.85) -> UmfAligner:
-    """Return a minimal UmfAligner with controlled aligned/confidence state."""
-    a = UmfAligner([], [], MagicMock())
-    a._aligned    = aligned
-    a._confidence = confidence
-    a._transform  = (0.0, 0.0, 0.0)
-    a.pmap_version_id = "v1"
-    return a
-
-
 def _make_runtime_data(
     *,
     aligner: UmfAligner | None = None,
@@ -159,14 +148,6 @@ def _make_request(hass: MagicMock, fmt: str = "export") -> MagicMock:
     req = MagicMock()
     req.app = {"hass": hass}
     req.query = {"format": fmt}
-    return req
-
-
-def _make_post_request(hass: MagicMock, body: dict) -> MagicMock:
-    req = MagicMock()
-    req.app = {"hass": hass}
-    encoded = json.dumps(body).encode()
-    req.json = AsyncMock(return_value=body)
     return req
 
 
@@ -931,7 +912,6 @@ class TestApiViewsRecordsV23:
 class TestHazardsV23:
     def test_no_aligner_room_name_null(self):
         """Hazard room_name stays None when no aligner."""
-        from custom_components.roomba_plus.api_views import _cloud_record_to_unified
         # We test the logic directly by checking that room_name is not set
         # without a live HTTP request — test the keepout building logic
         keepout_zones = [{"cx": 1000.0, "cy": 500.0}]
@@ -954,7 +934,7 @@ class TestHazardsV23:
         assert hazards[0]["x_mm"] == pytest.approx(1000.0)
 
     def test_aligner_populates_room_name_for_keepout(self):
-        aligner = _make_aligner()
+        aligner = make_aligner()
         aligner._room_polygons = {
             "r1": [(0.0, 0.0), (5000.0, 0.0), (5000.0, 5000.0), (0.0, 5000.0)]
         }
@@ -968,7 +948,7 @@ class TestHazardsV23:
         assert hazards[0]["room_name"] == "Kitchen"
 
     def test_aligner_room_name_none_outside_rooms(self):
-        aligner = _make_aligner()
+        aligner = make_aligner()
         aligner._room_polygons = {
             "r1": [(0.0, 0.0), (1000.0, 0.0), (1000.0, 1000.0), (0.0, 1000.0)]
         }
@@ -982,7 +962,7 @@ class TestHazardsV23:
         assert hazards[0]["room_name"] is None
 
     def test_stuck_events_uses_pose_to_umf(self):
-        aligner = _make_aligner()
+        aligner = make_aligner()
         aligner._room_polygons = {
             "r1": [(0.0, 0.0), (5000.0, 0.0), (5000.0, 5000.0), (0.0, 5000.0)]
         }
@@ -1020,7 +1000,6 @@ class TestCoverageByPolygon:
         assert result == {"r1": 0.0}
 
     def test_cell_inside_polygon_counted(self):
-        from custom_components.roomba_plus.grid_store import CELL_SIZE_MM, PRUNE_THRESHOLD
         gs = self._gs()
         # Place a visited cell at grid (0,0) → centre (75, 75) mm
         gs._cells[(0, 0)] = 1.0   # above PRUNE_THRESHOLD

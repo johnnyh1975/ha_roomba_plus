@@ -1806,7 +1806,6 @@ class TestTheDiagnosticsSayHowFarTheAppTurnedTheMap:
         assert self._chain({})["requested_path_turn_deg"] is None
 
     def test_no_account_says_nothing(self) -> None:
-        from types import SimpleNamespace
 
         from custom_components.roomba_plus.diagnostics import _position_chain
 
@@ -2267,7 +2266,6 @@ class TestLivePositionInThePositionChain:
     counts, no coordinates."""
 
     def test_reported_when_there_is_a_stream(self):
-        from types import SimpleNamespace
 
         from roombapy import RobotPosition
         from custom_components.roomba_plus.diagnostics import _position_chain
@@ -2284,7 +2282,6 @@ class TestLivePositionInThePositionChain:
         assert "4.321" not in repr(chain) and "8.765" not in repr(chain)
 
     def test_none_without_one(self):
-        from types import SimpleNamespace
 
         from custom_components.roomba_plus.diagnostics import _position_chain
 
@@ -2296,7 +2293,6 @@ class TestPrimeRecordsWithRoomData:
     did, and the download could not show it."""
 
     def test_counts_with_and_without(self):
-        from types import SimpleNamespace
 
         from custom_components.roomba_plus.diagnostics import _prime_store_summary
 
@@ -2385,7 +2381,6 @@ class TestFieldEvidence:
         assert isinstance(out["readiness_observations"], list)
 
     def test_nothing_observed_is_empty(self):
-        from types import SimpleNamespace
 
         from custom_components.roomba_plus.diagnostics import _field_evidence
 
@@ -2684,7 +2679,6 @@ class TestPrimeTimeEstimates:
     parameters; the diagnostics show them all."""
 
     def test_each_room_with_its_parameters(self):
-        from types import SimpleNamespace
 
         from roombapy_prime.models import TimeEstimates
 
@@ -2705,7 +2699,6 @@ class TestPrimeTimeEstimates:
         ]}}
 
     def test_none_held(self):
-        from types import SimpleNamespace
 
         from custom_components.roomba_plus.diagnostics import _prime_time_estimates_summary
 
@@ -2747,7 +2740,6 @@ class TestTheBatteryClock:
         assert diag["mission_estimates"] == {"mission_overhead_sec": 160.0, "whole_home_mean_sec": None}
 
     def test_a_robot_on_a_clock(self):
-        from types import SimpleNamespace
 
         from custom_components.roomba_plus import diagnostics as diag
         from custom_components.roomba_plus.battery_estimate import BatteryClock

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 
 
+from tests.builders import derived, get_sensor
 from tests.config_entries import make_entry
 from dataclasses import replace
 import datetime
@@ -16,58 +17,30 @@ import pytest
 from freezegun import freeze_time
 from homeassistant.util import dt as dt_util
 from custom_components.roomba_plus.mission_store import MissionStore
-from custom_components.roomba_plus.mission_store import DaySummary
-from custom_components.roomba_plus.mission_store import MissionWindow
 from custom_components.roomba_plus.mission_store import MAX_RECORDS
 from custom_components.roomba_plus.sensor import _completion_rate_30d
 from custom_components.roomba_plus.sensor import _area_cleaned_today
 from custom_components.roomba_plus.sensor import _problem_zone_value
 from custom_components.roomba_plus.sensor import _last_error_code_value
-from custom_components.roomba_plus.sensor import _mission_store_value
-from custom_components.roomba_plus.const import ERROR_CATALOGUE
-import time as _time_mod
-import types
-import sys
-import os
-import tests.conftest
-from custom_components.roomba_plus.sensor import SENSORS
 from custom_components.roomba_plus.sensor import _mission_store_last_started_at
-import asyncio
 from unittest.mock import MagicMock
 from unittest.mock import AsyncMock
 from unittest.mock import patch
-from custom_components.roomba_plus.sensor import _battery_capacity_retention
-from custom_components.roomba_plus.sensor import _estimated_battery_eol
-from custom_components.roomba_plus.maintenance_store import MaintenanceStore
-import math
-from custom_components.roomba_plus.umf_aligner import UmfAligner
 import json
-from datetime import datetime as datetime_v250_api_export
-from datetime import timezone
 from custom_components.roomba_plus.api_views import MissionHistoryImportView
-from custom_components.roomba_plus.api_views import MissionHistoryView
-from custom_components.roomba_plus.api_views import _VALID_FORMATS
 from custom_components.roomba_plus.const import DOMAIN
-import time
 import statistics
-from custom_components.roomba_plus.mission_archive import MissionArchive
-from custom_components.roomba_plus import mission_archive as ma
 from datetime import timedelta
 from unittest.mock import MagicMock as _MM
 from custom_components.roomba_plus import mission_store as ms_mod
 from custom_components.roomba_plus.const import SQFT_TO_M2
-from custom_components.roomba_plus.mission_record import ATTRIBUTES
-from tests.mission_records import archive_of, archived, cloud_mission, cloud_missions, iso, record_of, records_of
+from tests.mission_records import archived, cloud_mission, cloud_missions, iso, record_of, records_of
 from tests.runtime_data import runtime_data
 from tests.mission_statuses import status_of
-from tests.robot_maps import rooms_of
-from custom_components.roomba_plus.robot_counters import BatteryCounters
 
 
 _make_record_counter = 0
 __make_record_seq = 0
-ROOT = os.path.join(os.path.dirname(__file__), "..")
-_ep = sys.modules.get('homeassistant.helpers.entity_platform')
 REGION_MAP = {"19": "Bathroom", "21": "Kitchen", "1": "Hallway", "25": "Bedroom"}
 TYPICAL_TIMELINE = {
     "plan": {"upcoming": ["19", "21", "1"], "ordered": 1, "type": "drc"},
@@ -156,12 +129,6 @@ def _ts(unix_ts: int) -> str:
     return datetime.fromtimestamp(unix_ts, tz=timezone.utc).isoformat()
 
 
-def _iso_v180_sensors(days_ago: float = 0, hour: int = 10) -> str:
-    """Local, for the same reason as _iso() above."""
-    dt = dt_util.now() - datetime.timedelta(days=days_ago)
-    return dt.replace(hour=hour, minute=0, second=0, microsecond=0).isoformat()
-
-
 def _make_unique_id(days_ago):
     global __make_record_seq
     __make_record_seq += 1
@@ -171,8 +138,8 @@ def _make_unique_id(days_ago):
 def _make_record_v180_sensors(days_ago=0, result="completed", area_sqft=400.0, zones=None):
     return record_of({
         "id": _make_unique_id(days_ago),
-        "started_at": _iso_v180_sensors(days_ago),
-        "ended_at": _iso_v180_sensors(days_ago),
+        "started_at": _iso(days_ago),
+        "ended_at": _iso(days_ago),
         "duration_min": 30,
         "area_sqft": area_sqft,
         "result": result,
@@ -190,15 +157,9 @@ async def _store_with(*records) -> MissionStore:
     return store
 
 
-def _iso_v191_fixes(days_ago: float = 0, hour: int = 10) -> str:
-    """Local, for the same reason as _iso() above."""
-    dt = dt_util.now() - datetime.timedelta(days=days_ago)
-    return dt.replace(hour=hour, minute=0, second=0, microsecond=0).isoformat()
-
-
 def _make_record_v191_fixes(days_ago=0, result="completed", area_sqft=200.0, bbrun_hr=100):
-    started = _iso_v191_fixes(days_ago, hour=8)
-    ended   = _iso_v191_fixes(days_ago, hour=9)
+    started = _iso(days_ago, hour=8)
+    ended   = _iso(days_ago, hour=9)
     return record_of({
         "id": _make_unique_id(days_ago),
         "started_at": started,
@@ -220,13 +181,6 @@ def _store_with_v191_fixes(*records) -> MissionStore:
     return store
 
 
-def _get_sensor(key: str):
-    for desc in SENSORS:
-        if desc.key == key:
-            return desc
-    raise KeyError(f"Sensor '{key}' not found")
-
-
 def _iso_v192_fixes(days_ago: float = 0, hour: int = 10) -> str:
     dt = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=days_ago)
     return dt.replace(hour=hour, minute=0, second=0, microsecond=0).isoformat()
@@ -246,13 +200,6 @@ def _make_record_v192_fixes(days_ago=0, result="completed", started_at=None, err
         "error_code": error_code,
         "bbrun_hr": 100,
     })
-
-
-def _store_with_v192_fixes(*records) -> MissionStore:
-    store = MissionStore()
-    for r in records:
-        store._records.append(r)
-    return store
 
 
 def _make_entity(store: MissionStore):
@@ -314,92 +261,6 @@ def _make_store(records: list) -> object:
     return store
 
 
-def _make_store_v200_callbacks():
-    from custom_components.roomba_plus.mission_store import MissionStore
-    store = MissionStore()
-    return store
-
-
-def _make_entry(store, map_capability_val="none",
-                cloud_coordinator=None):
-    """Build a minimal config entry stub for callback tests."""
-    from custom_components.roomba_plus.models import MapCapability
-
-    cap = MapCapability(map_capability_val)
-    _cloud_coordinator = cloud_coordinator
-
-    class _FakeMaintenanceStore:
-        consecutive_skips = 0
-
-    class _FakeEntry:
-        runtime_data = runtime_data(
-            mission_store=store,
-            last_error_code=None,
-            last_error_at=None,
-            last_error_zone=None,
-            map_capability=cap,
-            maintenance_store=_FakeMaintenanceStore(),
-            cloud_coordinator=_cloud_coordinator,
-        )
-        entry_id     = "test_entry"
-
-    return _FakeEntry()
-
-
-def _make_hass(loop=None):
-    """Minimal hass stub."""
-    class _FakeHass:
-        class _FakeConfig:
-            config_dir = tests.conftest.TEST_CONFIG_DIR
-            components: set = set()
-            def path(self, *parts: str) -> str:
-                import os as _os
-                p = _os.path.join(self.config_dir, *parts)
-                _os.makedirs(_os.path.dirname(p), exist_ok=True)
-                return p
-        async def async_add_executor_job(self, fn, *args):
-            # Inline, see tests/test_callbacks.py's _make_hass.
-            return fn(*args)
-        def __init__(self):
-            self.loop = loop
-            self.data = {}
-            self.config = self._FakeConfig()
-            from homeassistant.core import CoreState
-            self.state = CoreState.running
-    return _FakeHass()
-
-
-def _ts_v200_callbacks(offset_sec: int = 0) -> int:
-    """Return a unix timestamp offset from a fixed base."""
-    return 1700000000 + offset_sec
-
-
-def _iso_v200_callbacks(ts: int) -> str:
-    return datetime.datetime.fromtimestamp(ts, tz=datetime.timezone.utc).isoformat()
-
-
-def _entity(battery_stats: dict = None, vacuum_state: dict = None,
-            battery_mah: int = 2000) -> MagicMock:
-    """Create a test entity.
-
-    battery_mah — sets robot_profile.battery_mah for retention calculations.
-                  Default 2000 matches legacy test values (non-9-series, scale=1.0).
-    """
-    from unittest.mock import MagicMock as _MM
-    e = MagicMock()
-    e.battery_stats = BatteryCounters.of({"bbchg3": battery_stats or {}})
-    e.vacuum_state = vacuum_state or {}
-    store = MaintenanceStore()
-    e._config_entry.runtime_data.maintenance_store = store
-    # RF0 robot_profile — scale=1.0 (non-9-series) so raw estCap == mAh directly
-    profile = _MM()
-    profile.battery_mah = battery_mah
-    profile.estcap_scale_liion = 1.0
-    profile.estcap_scale_nimh  = 1.0
-    e._config_entry.runtime_data.robot_profile = profile
-    return e
-
-
 def _records(n: int = 10, sqft: float = 200, run_m: float = 40,
              dirt: float = 20, chrg_m: float = 5, dur_m: float = 50,
              ts_base: int = 1700000000) -> list[dict]:
@@ -440,58 +301,6 @@ def _ms_without_timeline():
     return ms
 
 
-def _make_coordinator(umf_data=None, raw_records=None):
-    from custom_components.roomba_plus.cloud_coordinator import IrobotCloudCoordinator
-    coord = IrobotCloudCoordinator.__new__(IrobotCloudCoordinator)
-    coord.data = {
-        "umf": umf_data or {},
-        "missions": cloud_missions(raw_records or []),
-        "pmaps": [],
-    }
-    return coord
-
-
-def _make_aligner(aligned: bool = True, confidence: float = 0.85) -> UmfAligner:
-    """Return a minimal UmfAligner with controlled aligned/confidence state."""
-    a = UmfAligner([], [], MagicMock())
-    a._aligned    = aligned
-    a._confidence = confidence
-    a._transform  = (0.0, 0.0, 0.0)
-    a.pmap_version_id = "v1"
-    return a
-
-
-def _make_runtime_data(
-    *,
-    aligner: UmfAligner | None = None,
-    has_cloud: bool = True,
-    regions: list | None = None,
-    keepout_zones: list | None = None,
-    mission_store=None,
-    grid_store=None,
-    map_capability=None,
-    geometry_store=None,
-):
-    data = runtime_data()
-    data.umf_aligner    = aligner
-    data.has_cloud      = has_cloud
-    data.mission_store  = mission_store
-    data.grid_store     = grid_store
-    data.geometry_store = geometry_store
-
-    cc = MagicMock()
-    cc.regions      = rooms_of(regions or [])
-    cc.keepout_zones = keepout_zones or []
-    cc.observed_zone_centroids = []
-    cc.last_update_success = True
-    data.cloud_coordinator = cc if has_cloud else None
-
-    if map_capability is not None:
-        data.map_capability = map_capability
-
-    return data
-
-
 def _make_record_v250_api_export(id_: str, started_at: str = "2026-05-01T08:00:00+00:00") -> dict:
     return {
         "id": id_,
@@ -517,13 +326,6 @@ def _make_mission_store(records: list[dict]) -> MissionStore:
     ms._records = records_of(list(records))
     ms.async_save = AsyncMock()  # instance-level patch; views await it
     return ms
-
-
-def _make_request(hass: MagicMock, fmt: str = "export") -> MagicMock:
-    req = MagicMock()
-    req.app = {"hass": hass}
-    req.query = {"format": fmt}
-    return req
 
 
 def _make_post_request(hass: MagicMock, body: dict) -> MagicMock:
@@ -562,31 +364,6 @@ def _make_hass_with_entry(
 
     hass.config_entries.async_get_entry.return_value = entry
     return hass, entry
-
-
-def _derived(
-    n_mssn: int,
-    duration_min: int = 45,
-    sqft: float = 300.0,
-    dirt: int = 5,
-    result: str = "completed",
-    rooms: dict | None = None,
-) -> dict:
-    return {
-        "nMssn": n_mssn,
-        "duration_min": duration_min,
-        "sqft": sqft,
-        "dirt": dirt,
-        "result": result,
-        "rooms_completed": rooms or {},
-    }
-
-
-def _make_archive(
-    records: list[dict],
-    initial_load_done: bool = True,
-) -> MissionArchive:
-    return archive_of(records, loaded=initial_load_done)
 
 
 def _make_ms() -> MissionStore:
@@ -1761,7 +1538,7 @@ class TestAnAbandonedStuckTheTimelineContradicts:
         assert store._records[0].result == "error"
         assert store._records[1].result == "cancelled"
 
-        from datetime import date, timezone
+        from datetime import date
         day = date(2026, 6, 26)
         summaries = store.query_by_day(days=28)
         assert day in summaries, "must have a summary for 2026-06-26"
@@ -2012,8 +1789,8 @@ class TestLastErrorZoneCapture:
         store = MissionStore()
         record = record_of({
             "id": "m_1",
-            "started_at": _iso_v180_sensors(0),
-            "ended_at": _iso_v180_sensors(0),
+            "started_at": _iso(0),
+            "ended_at": _iso(0),
             "duration_min": 30,
             "area_sqft": None,
             "result": "error",
@@ -2033,8 +1810,8 @@ class TestLastErrorZoneCapture:
         store = MissionStore()
         record = replace(record_of({
             "id": "m_600",
-            "started_at": _iso_v180_sensors(0),
-            "ended_at": _iso_v180_sensors(0),
+            "started_at": _iso(0),
+            "ended_at": _iso(0),
             "duration_min": 20,
             "area_sqft": None,
             "result": "completed",
@@ -2155,7 +1932,7 @@ class TestAreaCleanedTodayM2:
         assert _area_cleaned_today(store) == 0.0
 
     def test_unit_is_square_meters(self):
-        desc = _get_sensor("area_cleaned_today")
+        desc = get_sensor("area_cleaned_today")
         from homeassistant.const import UnitOfArea
         assert desc.native_unit_of_measurement == UnitOfArea.SQUARE_METERS
 
@@ -2184,7 +1961,7 @@ class TestLastMissionFromStore:
 
     def test_returns_started_at_from_latest_record(self):
         started = _iso_v192_fixes(days_ago=1, hour=9)
-        store = _store_with_v192_fixes(_make_record_v192_fixes(1, started_at=started))
+        store = _store_with_v191_fixes(_make_record_v192_fixes(1, started_at=started))
         entity = _make_entity(store)
         result = _mission_store_last_started_at(entity)
         assert result is not None
@@ -2193,7 +1970,7 @@ class TestLastMissionFromStore:
 
     def test_returns_most_recent_mission(self):
         """Latest record (newest) is returned, not oldest."""
-        store = _store_with_v192_fixes(
+        store = _store_with_v191_fixes(
             _make_record_v192_fixes(2, started_at=_iso_v192_fixes(2, hour=8)),
             _make_record_v192_fixes(1, started_at=_iso_v192_fixes(1, hour=8)),
         )
@@ -2229,7 +2006,7 @@ class TestLastMissionFromStore:
         # Simulate 980: mssnStrtTm=0 in live state
         # But MissionStore has a record with correct started_at
         started = _iso_v192_fixes(days_ago=0, hour=10)
-        store = _store_with_v192_fixes(_make_record_v192_fixes(0, started_at=started))
+        store = _store_with_v191_fixes(_make_record_v192_fixes(0, started_at=started))
         entity = _make_entity(store)
         result = _mission_store_last_started_at(entity)
         # Gets correct value from store despite mssnStrtTm=0
@@ -2879,7 +2656,6 @@ class TestRechargeAccumulationDoubleCountingFix:
             # correctly never fires at all (mts.recharge_min stays whatever
             # it started as). The real assertion here is just "no exception"
             # — confirms the fallback path itself didn't break after the fix.
-            from unittest.mock import MagicMock
             assert mts.recharge_min is not None  # MagicMock or a real number — both fine
         finally:
             patcher.stop()
@@ -3605,7 +3381,7 @@ class TestError224Correction:
 
 class TestComputeArchiveStats:
     def _records(self, n: int, **kwargs) -> list[dict]:
-        return [_derived(i, **kwargs) for i in range(1, n + 1)]
+        return [derived(i, **kwargs) for i in range(1, n + 1)]
 
     def test_returns_none_below_20(self):
         records = self._records(19)
@@ -3620,33 +3396,33 @@ class TestComputeArchiveStats:
         assert "dirt_p75" in stats
 
     def test_duration_mean_correct(self):
-        records = [_derived(i, duration_min=i * 10) for i in range(1, 21)]
+        records = [derived(i, duration_min=i * 10) for i in range(1, 21)]
         stats = MissionStore.compute_archive_stats([archived(r) for r in records])
         expected = statistics.mean(i * 10 for i in range(1, 21))
         assert abs(stats["duration_mean"] - expected) < 0.01
 
     def test_only_completed_missions_counted(self):
         completed = self._records(20, duration_min=40)
-        errors = [_derived(100 + i, duration_min=200, result="error_17")
+        errors = [derived(100 + i, duration_min=200, result="error_17")
                   for i in range(5)]
         stats = MissionStore.compute_archive_stats([archived(r) for r in completed + errors])
         # Only 20 completed records used — duration_mean should be ~40
         assert abs(stats["duration_mean"] - 40) < 0.01
 
     def test_too_few_completed_returns_none(self):
-        errors = [_derived(i, result="error_17") for i in range(25)]
-        completed = [_derived(100 + i) for i in range(15)]
+        errors = [derived(i, result="error_17") for i in range(25)]
+        completed = [derived(100 + i) for i in range(15)]
         assert MissionStore.compute_archive_stats([archived(r) for r in errors + completed]) is None
 
     def test_dirt_p75(self):
-        records = [_derived(i, dirt=i) for i in range(1, 21)]
+        records = [derived(i, dirt=i) for i in range(1, 21)]
         stats = MissionStore.compute_archive_stats([archived(r) for r in records])
         dirts = sorted(i for i in range(1, 21))
         expected_p75 = dirts[int(20 * 0.75)]
         assert stats["dirt_p75"] == expected_p75
 
     def test_area_none_when_no_sqft(self):
-        records = [_derived(i, sqft=0.0) for i in range(1, 21)]
+        records = [derived(i, sqft=0.0) for i in range(1, 21)]
         stats = MissionStore.compute_archive_stats([archived(r) for r in records])
         assert stats["area_mean"] is None
 
@@ -3659,7 +3435,7 @@ class TestComputeArchiveStats:
     def test_cancelled_by_user_counted(self):
         """cancelled_by_user counts as normal (non-error) mission."""
         records = [
-            _derived(i, result="cancelled_by_user" if i % 5 == 0 else "completed")
+            derived(i, result="cancelled_by_user" if i % 5 == 0 else "completed")
             for i in range(1, 21)
         ]
         stats = MissionStore.compute_archive_stats([archived(r) for r in records])

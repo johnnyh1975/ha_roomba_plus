@@ -6,7 +6,7 @@ from tests.runtime_data import runtime_data
 import datetime as dt
 from types import SimpleNamespace
 from typing import Any
-from unittest.mock import patch, MagicMock
+from unittest.mock import MagicMock
 
 import pytest
 from homeassistant.helpers import entity_registry as er

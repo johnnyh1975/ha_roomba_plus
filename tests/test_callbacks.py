@@ -8,6 +8,7 @@ test files; see git history for provenance.
 from __future__ import annotations
 
 
+from tests.builders import set_master_state
 from tests.clients import classic_client
 from tests.config_entries import make_entry
 from dataclasses import replace
@@ -980,16 +981,6 @@ def _msg_no_bbrun(phase: str, sqft: int = 100, last_command: dict | None = None)
     return {"state": {"reported": reported}}
 
 
-def _set_master_state(entry, **top_level_keys) -> None:
-    """Configure entry.runtime_data.roomba.master_state with real dict
-    values for the given top-level keys (e.g. bbrun=..., lastCommand=...),
-    as if a PRIOR message had already populated the merged robot state."""
-    entry.runtime_data.roomba = classic_client()
-    entry.runtime_data.roomba.master_state = {
-        "state": {"reported": dict(top_level_keys)}
-    }
-
-
 class TestNstuckBaselineSurvivesPartialStartMessage:
     """End-to-end via make_mission_callback: the exact scenario from
     Thonno's log (mission-start message with no bbrun, robot's true
@@ -1000,7 +991,7 @@ class TestNstuckBaselineSurvivesPartialStartMessage:
         hass, entry, _, _ = callback_env()
         # Robot's last known full state already has nStuck=12 (from past,
         # unrelated activity) BEFORE this mission even starts.
-        _set_master_state(entry, bbrun={"nStuck": 12, "hr": 250})
+        set_master_state(entry, bbrun={"nStuck": 12, "hr": 250})
         cb = make_mission_callback(hass, entry)
 
         with patch("custom_components.roomba_plus.callbacks.async_record_mission",
@@ -1028,7 +1019,7 @@ class TestNstuckBaselineSurvivesPartialStartMessage:
     def test_real_stuck_event_still_detected(self):
         """Sanity check: the fix must not mask a GENUINE stuck event."""
         hass, entry, _, _ = callback_env()
-        _set_master_state(entry, bbrun={"nStuck": 12, "hr": 250})
+        set_master_state(entry, bbrun={"nStuck": 12, "hr": 250})
         cb = make_mission_callback(hass, entry)
 
         with patch("custom_components.roomba_plus.callbacks.async_record_mission",
@@ -1042,7 +1033,7 @@ class TestNstuckBaselineSurvivesPartialStartMessage:
             # roombapy's own master_state merge would already reflect this
             # by the time later messages arrive — update it the same way
             # for this test, since the fake roomba here is static otherwise.
-            _set_master_state(entry, bbrun={"nStuck": 13, "hr": 250})
+            set_master_state(entry, bbrun={"nStuck": 13, "hr": 250})
             cb(_msg_no_bbrun("run"))     # recovered, kept cleaning
             cb(_msg_no_bbrun("charge"))
             cb(_msg_no_bbrun("charge"))
@@ -2688,7 +2679,7 @@ class TestTheMissionsOwnCommandIsHeld:
 
         hass, entry, _recorded, _store = callback_env()
         entry.runtime_data.mission_command = None
-        _set_master_state(entry, lastCommand=dict(self._START))
+        set_master_state(entry, lastCommand=dict(self._START))
 
         make_mission_callback(hass, entry)
 
@@ -2699,7 +2690,7 @@ class TestTheMissionsOwnCommandIsHeld:
 
         hass, entry, _recorded, _store = callback_env()
         entry.runtime_data.mission_command = None
-        _set_master_state(entry, lastCommand={"command": "skip"})
+        set_master_state(entry, lastCommand={"command": "skip"})
 
         make_mission_callback(hass, entry)
 
@@ -2711,11 +2702,11 @@ class TestTheMissionsOwnCommandIsHeld:
 
         hass, entry, _recorded, _store = callback_env()
         entry.runtime_data.mission_command = None
-        _set_master_state(entry)
+        set_master_state(entry)
         cb = make_mission_callback(hass, entry)
         assert entry.runtime_data.mission_command is None
 
-        _set_master_state(entry, lastCommand=dict(self._START))
+        set_master_state(entry, lastCommand=dict(self._START))
         cb({"state": {"reported": {"batPct": 90}}})
 
         assert entry.runtime_data.mission_command == RobotCommand.read(self._START)

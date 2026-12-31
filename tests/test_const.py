@@ -9,11 +9,8 @@ from __future__ import annotations
 
 
 from tests.config_entries import make_entry
-import datetime
 
-from homeassistant.util import dt as dt_util
 import pytest
-from custom_components.roomba_plus.mission_store import MissionStore
 from custom_components.roomba_plus.const import ERROR_CATALOGUE
 from custom_components.roomba_plus.const import get_localized_error_entry
 from custom_components.roomba_plus.error_translations import ERROR_CATALOGUE_TRANSLATIONS
@@ -34,47 +31,6 @@ from custom_components.roomba_plus.models import ConnectionType
 import json
 from tests.clients import prime_client
 from tests.mission_records import cloud_missions, record_of
-
-
-__make_record_seq = 0
-
-
-def _iso(days_ago: float = 0, hour: int = 10) -> str:
-    """Local, not UTC. Anything comparing a record's DATE against
-    `dt_util.now().date()` reads a local date, so a record built in UTC
-    lands on the wrong day whenever the two disagree -- 00:00 to 08:00
-    UTC under HA's pinned US/Pacific test timezone, which includes the
-    00:00 nightly CI run. See test_mission_store._iso()."""
-    dt = dt_util.now() - datetime.timedelta(days=days_ago)
-    return dt.replace(hour=hour, minute=0, second=0, microsecond=0).isoformat()
-
-
-def _make_unique_id(days_ago):
-    global __make_record_seq
-    __make_record_seq += 1
-    return f"m_{days_ago}_{__make_record_seq}"
-
-
-def _make_record(days_ago=0, result="completed", area_sqft=400.0, zones=None):
-    return record_of({
-        "id": _make_unique_id(days_ago),
-        "started_at": _iso(days_ago),
-        "ended_at": _iso(days_ago),
-        "duration_min": 30,
-        "area_sqft": area_sqft,
-        "result": result,
-        "initiator": "schedule",
-        "zones": zones or [],
-        "error_code": None,
-        "bbrun_hr": 100,
-    })
-
-
-async def _store_with(*records) -> MissionStore:
-    store = MissionStore()
-    for r in records:
-        await store.async_append(record_of(r))
-    return store
 
 
 class TestOurOwnTextsAreTheBatteryErrors:

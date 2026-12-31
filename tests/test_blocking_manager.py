@@ -3,8 +3,8 @@
 Tests the pure synchronous logic that doesn't require a live HA event loop.
 Async paths (queue, timeout) are tested with AsyncMock where needed.
 """
+from tests.builders import watch_sends
 from tests.config_entries import make_entry
-import asyncio
 import pytest
 
 from tests.clients import classic_client, prime_client
@@ -23,15 +23,11 @@ from custom_components.roomba_plus.const import (
     CONF_BLOCKING_BEHAVIOR,
     CONF_BLOCKING_SENSORS,
     CONF_BLOCKING_TIMEOUT_MIN,
-    DEFAULT_BLOCKING_BEHAVIOR,
-    DEFAULT_BLOCKING_TIMEOUT_MIN,
 )
 from custom_components.roomba_plus.models import ConnectionType
-from types import SimpleNamespace
 from unittest.mock import AsyncMock
 from unittest.mock import MagicMock
 from homeassistant.core import callback
-from homeassistant.exceptions import HomeAssistantError
 
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
@@ -705,19 +701,6 @@ class TestBlockingStart:
         await m._do_start(None)
         roomba.send_command.assert_awaited_once_with("start")
 
-def _watched(monkeypatch, module):
-    """Replace `async_send_watched` in `module` by one that records `what`
-    and sends."""
-    seen: list = []
-
-    async def _through(hass, entry, what, send):
-        seen.append(what)
-        return await send()
-
-    monkeypatch.setattr(module, "async_send_watched", _through)
-    return seen
-
-
 class TestTheStartIsWatched:
     """4.6.0: a start the blocking manager lets through is watched."""
 
@@ -725,7 +708,7 @@ class TestTheStartIsWatched:
     async def test_whole_house_on_both_generations(self, hass, monkeypatch):
         from custom_components.roomba_plus import blocking_manager
 
-        seen = _watched(monkeypatch, blocking_manager)
+        seen = watch_sends(monkeypatch, blocking_manager)
         robot = prime_client(send_simple_command=AsyncMock(return_value=True))
         await _bm(hass, prime_robot=robot, sent_commands=[])._do_start(None)
         roomba = classic_client(send_command=AsyncMock())

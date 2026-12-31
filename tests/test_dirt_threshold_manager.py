@@ -9,6 +9,7 @@ from __future__ import annotations
 
 
 
+from tests.builders import watch_sends
 from tests.config_entries import make_entry
 from tests.runtime_data import let_robot_report, prime_data, runtime_data
 from datetime import UTC
@@ -25,12 +26,7 @@ from custom_components.roomba_plus.dirt_threshold_manager import DirtThresholdMa
 from custom_components.roomba_plus.const import CONF_DEMAND_CLEANING_ENABLED
 from custom_components.roomba_plus.const import CONF_DEMAND_MULTIPLIER
 from custom_components.roomba_plus.models import RoombaData
-from custom_components.roomba_plus.models import MapCapability
-import statistics
-from custom_components.roomba_plus.maintenance_store import MaintenanceStore
 from custom_components.roomba_plus.mission_store import MissionStore
-from custom_components.roomba_plus.const import SQFT_TO_M2
-from types import SimpleNamespace
 from custom_components.roomba_plus.mission_record import MissionRecord
 from tests.clients import classic_client, prime_client
 from tests.mission_records import cloud_mission, cloud_missions, record_of
@@ -109,18 +105,12 @@ def _make_store_with_records(records: list[MissionRecord]) -> MissionStore:
 def _recent_weekday_ts(weekday: int, weeks_back: int = 1) -> int:
     """Return a UTC Unix timestamp for the most recent occurrence of `weekday`
     (0=Mon…6=Sun), going back `weeks_back` weeks to stay within the 12-week window."""
-    from datetime import date
     today = datetime.now(UTC)
     # Find the Monday of this week, then offset to the desired weekday
     days_since_monday = today.weekday()  # 0 if today is Monday
     this_monday = today - timedelta(days=days_since_monday)
     target = this_monday + timedelta(days=weekday) - timedelta(weeks=weeks_back)
     return int(target.timestamp())
-
-
-def _make_20_normal_records() -> list[MissionRecord]:
-    """Create 20 normal mission records with consistent duration and area."""
-    return [_mission_rec(duration_min=60, area_sqft=200.0) for _ in range(20)]
 
 
 class TestComputeDirtDensity:
@@ -855,19 +845,6 @@ class TestDirtThresholdPrime:
         await m.async_evaluate_prime("e1")
         assert failures and failures[0][0] == "prime clean score"
 
-def _watched(monkeypatch, module):
-    """Replace `async_send_watched` in `module` by one that records `what`
-    and sends."""
-    seen: list = []
-
-    async def _through(hass, entry, what, send):
-        seen.append(what)
-        return await send()
-
-    monkeypatch.setattr(module, "async_send_watched", _through)
-    return seen
-
-
 class TestDemandCleanIsWatched:
     """4.6.0: a demand clean is a start like any other and is watched."""
 
@@ -875,7 +852,7 @@ class TestDemandCleanIsWatched:
     async def test_classic(self, hass, monkeypatch):
         from custom_components.roomba_plus import services as svc
 
-        seen = _watched(monkeypatch, svc)
+        seen = watch_sends(monkeypatch, svc)
         roomba = classic_client(send_command=AsyncMock())
         m = _dtm(hass, _enabled(), roomba=roomba)
         monkeypatch.setattr(m, "should_trigger", lambda *_a, **_k: (True, "dirty"))
@@ -890,7 +867,7 @@ class TestDemandCleanIsWatched:
         from custom_components.roomba_plus import dirt_threshold_manager as dtm
         from custom_components.roomba_plus import services as svc
 
-        seen = _watched(monkeypatch, svc)
+        seen = watch_sends(monkeypatch, svc)
         backend = MagicMock(clean_rooms=AsyncMock())
         m = _dtm(hass, _enabled())
         monkeypatch.setattr(m, "gate_blocked", lambda: (False, ""))

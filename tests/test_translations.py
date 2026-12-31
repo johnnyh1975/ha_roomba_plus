@@ -14,7 +14,6 @@ from pathlib import Path
 import pytest
 from unittest.mock import MagicMock
 import pathlib
-from tests.clients import classic_client
 
 
 _ROOT = Path(__file__).parent.parent / "custom_components" / "roomba_plus"
@@ -67,27 +66,6 @@ def _entity_sensor_keys(translations: dict) -> dict[str, dict[str, str]]:
                     names[key] = entry["name"]
         result[lang] = names
     return result
-
-
-def _make_entity(vacuum_state: dict):
-    """Build a minimal IRobotEntity-like object with the given MQTT state."""
-    from custom_components.roomba_plus.entity import IRobotEntity
-    entity = object.__new__(IRobotEntity)
-    entity._blid = "test"
-    entity._roomba = classic_client()
-    # vacuum_state is normally set in __init__ via roomba_reported_state(roomba).
-    # Set it directly since we bypass __init__ with object.__new__.
-    entity.vacuum_state = vacuum_state
-    return entity
-
-
-def _find_desc(key: str):
-    """Return the RoombaSensorDescription with the given key."""
-    from custom_components.roomba_plus.sensor import SENSORS
-    for desc in SENSORS:
-        if desc.key == key:
-            return desc
-    return None
 
 
 class TestExceptionTranslationKeys:

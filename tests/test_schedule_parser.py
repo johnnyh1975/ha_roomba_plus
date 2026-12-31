@@ -5,6 +5,7 @@ makes of them is in tests/test_sensor.py.
 """
 from __future__ import annotations
 
+import pytest
 import datetime
 
 from custom_components.roomba_plus.schedule_parser import (
@@ -235,41 +236,16 @@ class TestMalformedInputResilience:
         ]}
         assert parse_schedule_occurrences(state, start, end) == []
 
-    def test_day_list_contains_non_numeric_value(self):
+    @pytest.mark.parametrize("start_at", [
+        {"hour": 9, "min": 0, "day": ["x"]},
+        {"hour": "nine", "min": 0, "day": [1]},
+        {"hour": 9, "min": "zero", "day": [1]},
+        {"hour": 25, "min": 0, "day": [1]},
+        {"hour": 9, "min": 90, "day": [1]},
+    ])
+    def test_a_time_that_is_none_gives_no_occurrence(self, start_at):
         start, end = self._range()
-        state = {"cleanSchedule2": [
-            {"enabled": True, "start": {"hour": 9, "min": 0, "day": ["x"]}},
-        ]}
-        assert parse_schedule_occurrences(state, start, end) == []
-
-    def test_hour_is_a_string(self):
-        start, end = self._range()
-        state = {"cleanSchedule2": [
-            {"enabled": True, "start": {"hour": "nine", "min": 0, "day": [1]}},
-        ]}
-        assert parse_schedule_occurrences(state, start, end) == []
-
-    def test_minute_is_a_string(self):
-        start, end = self._range()
-        state = {"cleanSchedule2": [
-            {"enabled": True, "start": {"hour": 9, "min": "zero", "day": [1]}},
-        ]}
-        assert parse_schedule_occurrences(state, start, end) == []
-
-    def test_hour_out_of_valid_range(self):
-        """A valid int (25) that datetime.replace() itself rejects —
-        distinct failure mode from a non-numeric value."""
-        start, end = self._range()
-        state = {"cleanSchedule2": [
-            {"enabled": True, "start": {"hour": 25, "min": 0, "day": [1]}},
-        ]}
-        assert parse_schedule_occurrences(state, start, end) == []
-
-    def test_minute_out_of_valid_range(self):
-        start, end = self._range()
-        state = {"cleanSchedule2": [
-            {"enabled": True, "start": {"hour": 9, "min": 90, "day": [1]}},
-        ]}
+        state = {"cleanSchedule2": [{"enabled": True, "start": start_at}]}
         assert parse_schedule_occurrences(state, start, end) == []
 
     def test_cleanschedule2_is_a_malformed_dict_not_a_list(self):

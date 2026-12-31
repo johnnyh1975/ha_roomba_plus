@@ -1,20 +1,8 @@
+from tests.builders import mission_store_with, sensor_entry
 from tests.config_entries import make_entry
 from tests.clients import classic_client
 from tests.runtime_data import let_robot_report, prime_data, runtime_data, set_cloud
 from tests.robot_maps import rooms_of, zones_of
-
-
-
-def _make_entry(mission_store=None, cloud_coordinator=None, umf_aligner=None):
-    entry = make_entry()
-    rd = runtime_data()
-    set_cloud(rd, cloud_coordinator is not None)
-    rd.cloud_coordinator = cloud_coordinator
-    rd.umf_aligner = umf_aligner
-    rd.mission_store = mission_store
-    rd.robot_profile_store = None
-    entry.runtime_data = rd
-    return entry
 
 
 
@@ -73,7 +61,7 @@ class TestAFinishedMissionReadsOneHundred:
 # Moved here from test_sensors.py (August 2026). All four entity classes
 # are defined in this module.
 #
-# `_store_with` is COPIED: TestSensorSetupEntryCloud stays behind and
+# `mission_store_with` is COPIED: TestSensorSetupEntryCloud stays behind and
 # still uses it.
 # ============================================================================
 
@@ -83,13 +71,9 @@ from custom_components.roomba_plus.room_dirt import RoomDirt
 from tests.entities import built
 from tests.mission_records import archive_of, archived, cloud_missions, cloud_with_maps, record_of
 
-from custom_components.roomba_plus.mission_store import MissionStore  # noqa: E402
 
 from custom_components.roomba_plus.sensor_rooms import (  # noqa: E402
     RoombaLastMissionSummarySensor,
-    RoombaRoomAccessibilityScoresSensor,
-    RoombaRoomAreasSensor,
-    RoombaRoomCleaningHistorySensor,
 )
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
@@ -101,20 +85,12 @@ from custom_components.roomba_plus.entity import IRobotEntity
 from tests.mission_statuses import status_of
 
 
-def _store_with(*records) -> MissionStore:
-    store = MissionStore()
-    for r in records:
-        store._records.append(record_of(r))
-    return store
-
-
-
 def _make_last_mission_summary_sensor(mission_store=None, cloud_coordinator=None, umf_aligner=None):
     """Return a RoombaLastMissionSummarySensor backed by the given store."""
     from custom_components.roomba_plus.sensor import RoombaLastMissionSummarySensor
     roomba = classic_client()
     roomba.master_state = {"state": {"reported": {}}}
-    entry = _make_entry(
+    entry = sensor_entry(
         mission_store=mission_store,
         cloud_coordinator=cloud_coordinator,
         umf_aligner=umf_aligner,
@@ -132,7 +108,7 @@ class TestLastMissionSummarySensor:
 
     def test_empty_store_returns_none(self):
         """No records → native_value is None, all attributes are None."""
-        sensor = _make_last_mission_summary_sensor(mission_store=_store_with())
+        sensor = _make_last_mission_summary_sensor(mission_store=mission_store_with())
         assert sensor.native_value is None
         attrs = sensor.extra_state_attributes
         assert attrs["result"] is None
@@ -187,7 +163,7 @@ class TestLastMissionSummarySensor:
             {"id": "21", "name": "Living Room"},
         ])
         sensor = _make_last_mission_summary_sensor(
-            mission_store=_store_with(record), cloud_coordinator=cc,
+            mission_store=mission_store_with(record), cloud_coordinator=cc,
         )
 
         assert sensor.native_value == "completed"
@@ -207,7 +183,7 @@ class TestLastMissionSummarySensor:
         """@BookCatKid's j7, mission 945 (#350): the store had the three
         counts and the sensor said null. The record here is the one the
         store itself makes of the cloud's."""
-        store = _store_with(record_of({
+        store = mission_store_with(record_of({
             "id": "m_1798512135", "result": "completed", "duration_min": 14,
             "started_at": "2026-12-29T02:42:15+00:00", "ended_at": "2026-12-29T02:56:15+00:00",
         }))
@@ -222,7 +198,7 @@ class TestLastMissionSummarySensor:
     def test_a_prime_records_counts(self):
         """The Prime sync writes `evacuations` and `dirt`, and no recharges."""
         sensor = _make_last_mission_summary_sensor(
-            mission_store=_store_with({"result": "completed", "dirt": 3, "evacuations": 1}))
+            mission_store=mission_store_with({"result": "completed", "dirt": 3, "evacuations": 1}))
         attrs = sensor.extra_state_attributes
         assert (attrs["recharges"], attrs["dirt_events"], attrs["evacuations"]) == (None, 3, 1)
 
@@ -241,7 +217,7 @@ class TestLastMissionSummarySensor:
                 ],
             },
         })
-        sensor = _make_last_mission_summary_sensor(mission_store=_store_with(record))
+        sensor = _make_last_mission_summary_sensor(mission_store=mission_store_with(record))
         attrs = sensor.extra_state_attributes
         assert attrs["cleaned_rooms"] is None
         assert attrs["room_coverage"] is None
@@ -264,7 +240,7 @@ class TestLastMissionSummarySensor:
         umf.aligned = True
         umf.rid_to_name.return_value = {"5": "Hallway"}
         sensor = _make_last_mission_summary_sensor(
-            mission_store=_store_with(record), umf_aligner=umf,
+            mission_store=mission_store_with(record), umf_aligner=umf,
         )
 
         attrs = sensor.extra_state_attributes
@@ -279,7 +255,7 @@ class TestLastMissionSummarySensor:
         cc = MagicMock()
         cc.regions = rooms_of([{"id": "5", "name": "Hallway"}])
         sensor = _make_last_mission_summary_sensor(
-            mission_store=_store_with(record), cloud_coordinator=cc,
+            mission_store=mission_store_with(record), cloud_coordinator=cc,
         )
         attrs = sensor.extra_state_attributes
         assert attrs["cleaned_rooms"] == ["Hallway"]
@@ -293,7 +269,7 @@ class TestLastMissionSummarySensor:
         umf.aligned = True
         umf.rid_to_name.return_value = {"5": "Hallway"}
         sensor = _make_last_mission_summary_sensor(
-            mission_store=_store_with(record), umf_aligner=umf,
+            mission_store=mission_store_with(record), umf_aligner=umf,
         )
         assert sensor.extra_state_attributes["cleaned_rooms_source"] == "cloud"
 
@@ -305,7 +281,7 @@ class TestLastMissionSummarySensor:
             "duration_min": 5,
             "area_sqft": 0,
         })
-        sensor = _make_last_mission_summary_sensor(mission_store=_store_with(record))
+        sensor = _make_last_mission_summary_sensor(mission_store=mission_store_with(record))
         assert sensor.native_value == "error"
         assert sensor.extra_state_attributes["error_code"] == 11
 
@@ -314,7 +290,7 @@ class TestLastMissionSummarySensor:
         older = record_of({"result": "cancelled", "duration_min": 10})
         newer = record_of({"result": "completed", "duration_min": 55})
         sensor = _make_last_mission_summary_sensor(
-            mission_store=_store_with(older, newer)
+            mission_store=mission_store_with(older, newer)
         )
         assert sensor.native_value == "completed"
         assert sensor.extra_state_attributes["duration_min"] == 55
@@ -329,7 +305,7 @@ def _make_room_cleaning_history_sensor(mission_store=None):
     from custom_components.roomba_plus.sensor import RoombaRoomCleaningHistorySensor
     roomba = classic_client()
     roomba.master_state = {"state": {"reported": {}}}
-    entry = _make_entry(mission_store=mission_store)
+    entry = sensor_entry(mission_store=mission_store)
     sensor = RoombaRoomCleaningHistorySensor.__new__(RoombaRoomCleaningHistorySensor)
     sensor._roomba = roomba
     sensor._blid = "test_blid"
@@ -343,7 +319,7 @@ class TestRoomCleaningHistorySensor:
 
     def test_empty_store_returns_zero(self):
         """No records → native_value = 0, attributes = {}."""
-        sensor = _make_room_cleaning_history_sensor(mission_store=_store_with())
+        sensor = _make_room_cleaning_history_sensor(mission_store=mission_store_with())
         assert sensor.native_value == 0
         assert sensor.extra_state_attributes == {"rooms": {}}
 
@@ -360,7 +336,7 @@ class TestRoomCleaningHistorySensor:
             "ended_at": "2026-06-29T08:45:00",
             "result": "completed",
         })
-        sensor = _make_room_cleaning_history_sensor(mission_store=_store_with(record))
+        sensor = _make_room_cleaning_history_sensor(mission_store=mission_store_with(record))
         assert sensor.native_value == 2
         attrs = sensor.extra_state_attributes
         assert attrs["Kitchen"] == "2026-06-29T08:45:00"
@@ -388,7 +364,7 @@ class TestRoomCleaningHistorySensor:
             "ended_at": "2026-06-29T08:45:00",
             "result": "completed",
         })
-        sensor = _make_room_cleaning_history_sensor(mission_store=_store_with(record))
+        sensor = _make_room_cleaning_history_sensor(mission_store=mission_store_with(record))
         attrs = sensor.extra_state_attributes
         assert attrs["rooms"] == {
             "Kitchen": "2026-06-29T08:45:00",
@@ -411,7 +387,7 @@ class TestRoomCleaningHistorySensor:
             "result": "completed",
         })
         sensor = _make_room_cleaning_history_sensor(
-            mission_store=_store_with(older, newer)
+            mission_store=mission_store_with(older, newer)
         )
         attrs = sensor.extra_state_attributes
         # Kitchen: newer record wins
@@ -435,7 +411,7 @@ class TestRoomCleaningHistorySensor:
             "result": "completed",
         })
         sensor = _make_room_cleaning_history_sensor(
-            mission_store=_store_with(whole_home, room_mission)
+            mission_store=mission_store_with(whole_home, room_mission)
         )
         assert sensor.native_value == 1
         assert "Bedroom" in sensor.extra_state_attributes
@@ -1177,7 +1153,7 @@ class TestRoombaEdgeCoverageSensorRetainsLastValidRatio:
         )
 
         sensor = object.__new__(RoombaEdgeCoverageSensor)
-        entry = _make_entry()
+        entry = sensor_entry()
         entry.runtime_data.grid_store = grid_store
         entry.runtime_data.robot_profile_store = None
         sensor._config_entry = entry
@@ -1976,7 +1952,7 @@ class TestEdgeCoverageAndRelocalisation:
 
 class TestTheSummarySaysTheScope:
     def test_scope_is_passed_through(self):
-        sensor = _make_last_mission_summary_sensor(mission_store=_store_with(record_of({
+        sensor = _make_last_mission_summary_sensor(mission_store=mission_store_with(record_of({
             "id": "m_1", "started_at": "2026-10-10T07:00:00+00:00",
             "ended_at": "2026-10-10T07:44:00+00:00", "result": "completed",
             "initiator": "manual", "zones": [], "scope": "whole_home",
@@ -2318,7 +2294,7 @@ class TestTheSummaryCarriesTheBattery:
     are written now, with the use and its share per m²."""
 
     def test_battery_fields(self):
-        sensor = _make_last_mission_summary_sensor(mission_store=_store_with(record_of({
+        sensor = _make_last_mission_summary_sensor(mission_store=mission_store_with(record_of({
             "id": "m_1", "ended_at": "2026-11-13T10:00:00+00:00",
             "result": "completed", "battery_start_pct": 90, "battery_end_pct": 70,
             "battery_used_pct": 20, "battery_used_pct_per_m2": 0.8,
@@ -2330,7 +2306,7 @@ class TestTheSummaryCarriesTheBattery:
         )
 
     def test_no_mission_none(self):
-        sensor = _make_last_mission_summary_sensor(mission_store=_store_with())
+        sensor = _make_last_mission_summary_sensor(mission_store=mission_store_with())
         attrs = sensor.extra_state_attributes
         assert attrs["battery_used_pct"] is None and attrs["battery_recharged"] is None
 

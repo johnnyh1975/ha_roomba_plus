@@ -8,9 +8,9 @@ test files; see git history for provenance.
 from __future__ import annotations
 
 
+from tests.builders import find_desc, make_aligner
 from tests.config_entries import make_entry
 import asyncio
-from dataclasses import replace
 
 import pytest
 import voluptuous as vol
@@ -26,8 +26,6 @@ from custom_components.roomba_plus.repairs import async_check_battery_contact_is
 from custom_components.roomba_plus.repairs import async_check_mixed_schedule
 from custom_components.roomba_plus.repairs import async_enrich_drift_issue
 from custom_components.roomba_plus.repairs import async_check_favorite_multi_command
-import sys
-from custom_components.roomba_plus.umf_aligner import UmfAligner
 from custom_components.roomba_plus.entity import IRobotEntity
 from custom_components.roomba_plus.repairs import _DOCK_ABORTS_THRESHOLD
 from custom_components.roomba_plus.repairs import _DOCK_CHATTERS_THRESHOLD
@@ -42,11 +40,7 @@ from homeassistant.helpers import issue_registry as ir
 from tests.clients import classic_client
 from tests.mission_records import archive_of, archived, record_of
 from tests.runtime_data import let_robot_report, runtime_data
-from tests.robot_maps import rooms_of
 from custom_components.roomba_plus.robot_counters import ContactCounters
-
-
-_ep = sys.modules.get('homeassistant.helpers.entity_platform')
 
 
 def _make_entry(mission_store=None, maintenance_store=None):
@@ -98,61 +92,12 @@ def _record(result="completed", initiator="schedule", dirt=10, sqft=200,
     })
 
 
-def _make_aligner(aligned: bool = True, confidence: float = 0.85) -> UmfAligner:
-    """Return a minimal UmfAligner with controlled aligned/confidence state."""
-    a = UmfAligner([], [], MagicMock())
-    a._aligned    = aligned
-    a._confidence = confidence
-    a._transform  = (0.0, 0.0, 0.0)
-    a.pmap_version_id = "v1"
-    return a
-
-
-def _make_runtime_data(
-    *,
-    aligner: UmfAligner | None = None,
-    has_cloud: bool = True,
-    regions: list | None = None,
-    keepout_zones: list | None = None,
-    mission_store=None,
-    grid_store=None,
-    map_capability=None,
-    geometry_store=None,
-):
-    data = runtime_data()
-    data.umf_aligner    = aligner
-    data.has_cloud      = has_cloud
-    data.mission_store  = mission_store
-    data.grid_store     = grid_store
-    data.geometry_store = geometry_store
-
-    cc = MagicMock()
-    cc.regions      = rooms_of(regions or [])
-    cc.keepout_zones = keepout_zones or []
-    cc.observed_zone_centroids = []
-    cc.last_update_success = True
-    data.cloud_coordinator = cc if has_cloud else None
-
-    if map_capability is not None:
-        data.map_capability = map_capability
-
-    return data
-
-
 def _make_entity(vacuum_state: dict):
     entity = object.__new__(IRobotEntity)
     entity._blid = "test"
     entity._roomba = classic_client()
     entity.vacuum_state = vacuum_state
     return entity
-
-
-def _find_desc(key: str):
-    from custom_components.roomba_plus.sensor import SENSORS
-    for desc in SENSORS:
-        if desc.key == key:
-            return desc
-    return None
 
 
 def _make_config_entry(bbchg: dict):
@@ -1026,7 +971,7 @@ class TestErrorRecurrence:
         ms = self._ms_with_errors(15, 3)
         ms._records[-1].error_position_mm = {"x": 2500.0, "y": 2500.0}
         ms._records[-1].phase_at_error     = "run"
-        aligner = _make_aligner()
+        aligner = make_aligner()
         aligner._room_polygons = {
             "r1": [(0.0, 0.0), (5000.0, 0.0), (5000.0, 5000.0), (0.0, 5000.0)]
         }
@@ -1047,7 +992,7 @@ class TestErrorRecurrence:
         # Firmware order: x=500, y=3000. On the map that is (3000, 500).
         ms._records[-1].error_position_mm = {"x": 500.0, "y": 3000.0}
         ms._records[-1].phase_at_error = "run"
-        aligner = _make_aligner()
+        aligner = make_aligner()
         aligner._room_polygons = {
             "kitchen": [(0.0, 0.0), (5000.0, 0.0), (5000.0, 2000.0), (0.0, 2000.0)],
             "hall": [(0.0, 2000.0), (2000.0, 2000.0), (2000.0, 5000.0), (0.0, 5000.0)],
@@ -1085,7 +1030,6 @@ class TestErrorRecurrenceArchivePreferred:
     """
 
     def _archive_with_pause_ids(self, pause_id: int, count: int):
-        from custom_components.roomba_plus.mission_archive import MissionArchive
         from homeassistant.util import dt as dt_util
         now_str = dt_util.utcnow().isoformat()
         archive = archive_of([
@@ -1161,7 +1105,6 @@ class TestErrorRecurrenceArchivePreferred:
         local MissionStore — which doesn't depend on cloud connectivity at
         all — keeps recording a genuine recurring failure during that gap."""
         from custom_components.roomba_plus.repairs import async_check_error_recurrence
-        from custom_components.roomba_plus.mission_archive import MissionArchive
         from homeassistant.util import dt as dt_util
         from datetime import timedelta
 
@@ -1202,7 +1145,6 @@ class TestCancellationRecurrence:
         return entry
 
     def _archive_with_results(self, results: list[str]):
-        from custom_components.roomba_plus.mission_archive import MissionArchive
         from homeassistant.util import dt as dt_util
         now_str = dt_util.utcnow().isoformat()
         archive = archive_of([
@@ -1279,7 +1221,6 @@ class TestCancellationRecurrence:
         but nothing in the trailing 30 days must not be treated as 'no
         failures' when the local MissionStore has a real recent pattern."""
         from custom_components.roomba_plus.repairs import async_check_cancellation_recurrence
-        from custom_components.roomba_plus.mission_archive import MissionArchive
         from homeassistant.util import dt as dt_util
         from datetime import timedelta
 
@@ -1408,49 +1349,49 @@ class TestDockStatsProperty:
 
 class TestDockContactChatters:
     def test_filter_true_when_present(self):
-        desc = _find_desc("dock_contact_chatters")
+        desc = find_desc("dock_contact_chatters")
         assert desc.filter_fn({"bbchg": {"nChatters": 42}}) is True
 
     def test_filter_false_when_absent(self):
-        desc = _find_desc("dock_contact_chatters")
+        desc = find_desc("dock_contact_chatters")
         assert desc.filter_fn({"bbchg": {"nKnockoffs": 5}}) is False
 
     def test_value_fn(self):
-        desc = _find_desc("dock_contact_chatters")
+        desc = find_desc("dock_contact_chatters")
         e = _make_entity({"bbchg": {"nChatters": 42}})
         assert desc.value_fn(e) == 42
 
     def test_disabled_by_default(self):
-        desc = _find_desc("dock_contact_chatters")
+        desc = find_desc("dock_contact_chatters")
         assert desc.entity_registry_enabled_default is False
 
 
 class TestDockKnockoffs:
     def test_filter_true_when_present(self):
-        desc = _find_desc("dock_knockoffs")
+        desc = find_desc("dock_knockoffs")
         assert desc.filter_fn({"bbchg": {"nKnockoffs": 3}}) is True
 
     def test_value_fn(self):
-        desc = _find_desc("dock_knockoffs")
+        desc = find_desc("dock_knockoffs")
         e = _make_entity({"bbchg": {"nKnockoffs": 3}})
         assert desc.value_fn(e) == 3
 
     def test_disabled_by_default(self):
-        assert _find_desc("dock_knockoffs").entity_registry_enabled_default is False
+        assert find_desc("dock_knockoffs").entity_registry_enabled_default is False
 
 
 class TestDockChargeAborts:
     def test_filter_true_when_present(self):
-        desc = _find_desc("dock_charge_aborts")
+        desc = find_desc("dock_charge_aborts")
         assert desc.filter_fn({"bbchg": {"nAborts": 7}}) is True
 
     def test_value_fn(self):
-        desc = _find_desc("dock_charge_aborts")
+        desc = find_desc("dock_charge_aborts")
         e = _make_entity({"bbchg": {"nAborts": 7}})
         assert desc.value_fn(e) == 7
 
     def test_disabled_by_default(self):
-        assert _find_desc("dock_charge_aborts").entity_registry_enabled_default is False
+        assert find_desc("dock_charge_aborts").entity_registry_enabled_default is False
 
 
 class TestDockHealthRepairIssue:
@@ -3158,7 +3099,6 @@ class TestTheZoneNamingDialogIsUsable:
     def test_every_language_names_it_too(self) -> None:
         """A placeholder passed and never used would be worse than not
         passing it."""
-        import json
         import pathlib
 
         for path in pathlib.Path(

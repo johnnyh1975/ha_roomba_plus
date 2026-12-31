@@ -830,7 +830,6 @@ class TestCalendarEventsCanBeEdited:
     def test_the_entity_advertises_editing(self):
         from homeassistant.components.calendar import CalendarEntityFeature
 
-        from custom_components.roomba_plus.calendar import PrimeScheduleCalendar
 
         # A cached_property, so neither a plain attribute nor one with
         # `.fget` -- read it off an instance.

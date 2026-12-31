@@ -13,17 +13,18 @@
 # sensor_cloud.py, but reached them through the sensor.py facade. Only
 # searching for the *names defined in this module* found them.
 #
-# The four `_make_history*` helpers are COPIED, not moved:
+# The four `make_history*` helpers are COPIED, not moved:
 # TestSensorSetupEntryCloud and TestNextFromScheduleV1 stay behind and
 # still use them.
 # ============================================================================
 
 
-from tests.runtime_data import runtime_data, set_cloud
+from tests.builders import archive_with, make_config_entry, make_coordinator, make_history, make_history_coordinator, sensor_entry
+from tests.runtime_data import set_cloud
 from tests.config_entries import make_entry
 from unittest.mock import MagicMock
 from tests.clients import classic_client
-from tests.mission_records import archive_of, cloud_mission, cloud_missions, record_of, records_of
+from tests.mission_records import cloud_missions, record_of, records_of
 
 import pytest
 
@@ -45,27 +46,6 @@ from custom_components.roomba_plus.sensor_cloud import (
 
 
 # Copied from test_sensors.py with the block above.
-def _make_config_entry(has_cloud: bool = False, favorites=None, pmaps=None):
-    """Return a minimal mock config entry."""
-    entry = make_entry()
-    entry.unique_id = "test_blid"
-    entry.options = {}
-    entry.data = {"blid": "test_blid"}
-
-    cc = MagicMock()
-    cc.data = {
-        "pmaps": pmaps or [],
-        "favorites": favorites or [],
-        "mission_history": {},
-    }
-    cc.active_pmap_id = (pmaps[0].get("active_pmapv_details", {}).get("active_pmapv", {}).get("pmap_id") if pmaps else None)
-    runtime = runtime_data()
-    set_cloud(runtime, has_cloud)
-    runtime.cloud_coordinator = cc if has_cloud else None
-    entry.runtime_data = runtime
-    return entry
-
-
 def _make_roomba():
     r = MagicMock()
     r.master_state = {"state": {"reported": {}}}
@@ -74,7 +54,7 @@ def _make_roomba():
 
 # The six CloudSmartZoneSelect classes that stood here moved to
 # test_select.py (August 2026) -- they tested `select.py` from a file
-# named for sensors. `_make_config_entry` and `_make_roomba` above stay:
+# named for sensors. `make_config_entry` and `_make_roomba` above stay:
 # tests in this file still use them.
 
 
@@ -84,17 +64,9 @@ def _make_roomba():
 
 
 
-def _make_history(sqft: int = 0, hr: int = 0, mn: int = 0, n_mssn: int = 0) -> dict:
-    """Build a fake coordinator.data["mission_history"] dict for CloudHistorySensor tests."""
-    return {
-        "runtimeStats": {"sqft": sqft, "hr": hr, "min": mn},
-        "bbmssn": {"nMssn": n_mssn},
-    }
-
-
 def _make_history_list(**kwargs) -> list:
-    """Wrap _make_history in a list — simulates the raw API response before normalisation."""
-    return [_make_history(**kwargs)]
+    """Wrap make_history in a list — simulates the raw API response before normalisation."""
+    return [make_history(**kwargs)]
 
 
 def _make_history_sensor(key: str, history: dict | None = None, *, success: bool = True):
@@ -103,21 +75,12 @@ def _make_history_sensor(key: str, history: dict | None = None, *, success: bool
     coordinator = MagicMock()
     coordinator.last_update_success = success
     coordinator.data = {"mission_history": history or {}} if success else None
-    entry = _make_config_entry(has_cloud=True)
+    entry = make_config_entry(has_cloud=True)
     entry.runtime_data.cloud_coordinator = coordinator
     roomba = _make_roomba()
     sensor = CloudHistorySensor(roomba, "test_blid", coordinator, desc)
     sensor._config_entry = entry
     return sensor
-
-
-def _make_history_coordinator(history: dict):
-    """Return a fake coordinator whose data contains mission_history."""
-    coordinator = MagicMock()
-    coordinator.last_update_success = True
-    coordinator.data = {"mission_history": history, "pmaps": [], "missions": []}
-    coordinator.missions = coordinator.cloud_missions = cloud_missions([])
-    return coordinator
 
 
 # ── 600-series cloud sensor creation (Q1 verification) ───────────────────────
@@ -151,7 +114,7 @@ class TestMissionHistoryListResponse:
 
     def test_coordinator_normalizes_list_to_dict(self):
         """Coordinator must store history as a dict, never a list."""
-        cc = _make_history_coordinator(_make_history(sqft=500, hr=5, mn=0, n_mssn=20))
+        cc = make_history_coordinator(make_history(sqft=500, hr=5, mn=0, n_mssn=20))
         history = cc.data["mission_history"]
         assert isinstance(history, dict), (
             f"mission_history must be a dict, got {type(history).__name__}"
@@ -159,7 +122,7 @@ class TestMissionHistoryListResponse:
 
     def test_value_fn_receives_dict_not_list(self):
         """Simulate what native_value does — must not receive a list."""
-        cc = _make_history_coordinator(_make_history(sqft=500))
+        cc = make_history_coordinator(make_history(sqft=500))
         history = cc.data.get("mission_history", {})
         # This is the exact call that was crashing:
         result = _mh_sqft_to_m2(history)
@@ -182,12 +145,12 @@ class TestMissionHistoryListResponse:
 
 class TestMhSqftToM2:
     def test_converts_sqft_to_m2(self):
-        h = _make_history(sqft=10764)
+        h = make_history(sqft=10764)
         result = _mh_sqft_to_m2(h)
         assert result == pytest.approx(1000.0, abs=1)
 
     def test_rounds_to_one_decimal(self):
-        h = _make_history(sqft=100)
+        h = make_history(sqft=100)
         result = _mh_sqft_to_m2(h)
         assert result == round(100 / 10.764, 1)
 
@@ -201,26 +164,26 @@ class TestMhSqftToM2:
         assert _mh_sqft_to_m2({"runtimeStats": None}) is None
 
     def test_zero_sqft(self):
-        h = _make_history(sqft=0)
+        h = make_history(sqft=0)
         assert _mh_sqft_to_m2(h) == 0.0
 
     def test_large_value(self):
-        h = _make_history(sqft=50000)
+        h = make_history(sqft=50000)
         result = _mh_sqft_to_m2(h)
         assert result == pytest.approx(4645.2, abs=1)
 
 
 class TestMhTotalMinutes:
     def test_converts_hr_min_to_minutes(self):
-        h = _make_history(hr=2, mn=30)
+        h = make_history(hr=2, mn=30)
         assert _mh_total_minutes(h) == 150
 
     def test_zero_hours(self):
-        h = _make_history(hr=0, mn=45)
+        h = make_history(hr=0, mn=45)
         assert _mh_total_minutes(h) == 45
 
     def test_zero_minutes(self):
-        h = _make_history(hr=3, mn=0)
+        h = make_history(hr=3, mn=0)
         assert _mh_total_minutes(h) == 180
 
     def test_none_when_hr_missing(self):
@@ -238,13 +201,13 @@ class TestMhTotalMinutes:
         assert _mh_total_minutes({"runtimeStats": None}) is None
 
     def test_large_values(self):
-        h = _make_history(hr=100, mn=59)
+        h = make_history(hr=100, mn=59)
         assert _mh_total_minutes(h) == 6059
 
 
 class TestMhTotalMissions:
     def test_returns_nmssn(self):
-        h = _make_history(n_mssn=987)
+        h = make_history(n_mssn=987)
         assert _mh_total_missions(h) == 987
 
     def test_none_when_bbmssn_missing(self):
@@ -257,7 +220,7 @@ class TestMhTotalMissions:
         assert _mh_total_missions({"bbmssn": None}) is None
 
     def test_zero_missions(self):
-        h = _make_history(n_mssn=0)
+        h = make_history(n_mssn=0)
         assert _mh_total_missions(h) == 0
 
 
@@ -321,15 +284,15 @@ class TestCloudHistorySensorsDescriptions:
 
 class TestCloudHistorySensorNativeValue:
     def test_recent_area_value(self):
-        sensor = _make_history_sensor("recent_area_30d", _make_history(sqft=10764))
+        sensor = _make_history_sensor("recent_area_30d", make_history(sqft=10764))
         assert sensor.native_value == pytest.approx(1000.0, abs=1)
 
     def test_recent_time_value(self):
-        sensor = _make_history_sensor("recent_time_30d", _make_history(hr=1, mn=30))
+        sensor = _make_history_sensor("recent_time_30d", make_history(hr=1, mn=30))
         assert sensor.native_value == 90
 
     def test_lifetime_missions_value(self):
-        sensor = _make_history_sensor("lifetime_missions", _make_history(n_mssn=42))
+        sensor = _make_history_sensor("lifetime_missions", make_history(n_mssn=42))
         assert sensor.native_value == 42
 
     def test_none_when_no_history_data(self):
@@ -343,7 +306,7 @@ class TestCloudHistorySensorNativeValue:
 
 class TestCloudHistorySensorAvailability:
     def test_available_when_coordinator_ok(self):
-        sensor = _make_history_sensor("recent_area_30d", _make_history(sqft=100))
+        sensor = _make_history_sensor("recent_area_30d", make_history(sqft=100))
         assert sensor.available is True
 
     def test_unavailable_when_last_update_failed(self):
@@ -359,23 +322,23 @@ class TestCloudHistorySensorAvailability:
 class TestCloudHistorySensorNoMqttUpdate:
     def test_new_state_filter_always_false(self):
         """Cloud sensor must not react to MQTT messages."""
-        sensor = _make_history_sensor("lifetime_missions", _make_history(n_mssn=10))
+        sensor = _make_history_sensor("lifetime_missions", make_history(n_mssn=10))
         assert sensor.new_state_filter({"bbmssn": {"nMssn": 99}}) is False
         assert sensor.new_state_filter({}) is False
 
 
 class TestCloudHistorySensorUniqueId:
     def test_unique_id_contains_key(self):
-        sensor = _make_history_sensor("recent_area_30d", _make_history(sqft=100))
+        sensor = _make_history_sensor("recent_area_30d", make_history(sqft=100))
         assert "recent_area_30d" in sensor._attr_unique_id
 
     def test_unique_id_contains_blid(self):
-        sensor = _make_history_sensor("lifetime_missions", _make_history(n_mssn=5))
+        sensor = _make_history_sensor("lifetime_missions", make_history(n_mssn=5))
         assert "test_blid" in sensor._attr_unique_id
 
     def test_unique_ids_distinct(self):
-        s1 = _make_history_sensor("recent_area_30d", _make_history(sqft=100))
-        s2 = _make_history_sensor("recent_time_30d", _make_history(hr=1, mn=0))
+        s1 = _make_history_sensor("recent_area_30d", make_history(sqft=100))
+        s2 = _make_history_sensor("recent_time_30d", make_history(hr=1, mn=0))
         assert s1._attr_unique_id != s2._attr_unique_id
 
 
@@ -421,33 +384,11 @@ def _rec(done="done", done_raw="done", pause_id=0, chrgs=0, evacs=0,
 # ============================================================================
 
 
-def _make_entry(mission_store=None, cloud_coordinator=None, umf_aligner=None):
-    entry = make_entry()
-    rd = runtime_data()
-    set_cloud(rd, cloud_coordinator is not None)
-    rd.cloud_coordinator = cloud_coordinator
-    rd.umf_aligner = umf_aligner
-    rd.mission_store = mission_store
-    rd.robot_profile_store = None
-    entry.runtime_data = rd
-    return entry
-
-
-def _make_coordinator(records=None, data=None):
-    cc = MagicMock()
-    cc.missions = cc.cloud_missions = cloud_missions(records or [])
-    cc.data = data or {}
-    cc.last_update_success = True
-    return cc
-
-
-
-
 def _make_sensor_v270_consolidated_sensors(cls, records=None, data=None, mission_store=None):
     roomba = classic_client()
     roomba.master_state = {"state": {"reported": {}}}
-    cc = _make_coordinator(records=records, data=data)
-    entry = _make_entry(mission_store=mission_store)
+    cc = make_coordinator(records=records, data=data)
+    entry = sensor_entry(mission_store=mission_store)
     sensor = cls.__new__(cls)
     sensor._roomba = roomba
     sensor._blid = "test_blid"
@@ -595,7 +536,7 @@ class TestCleaningAnalytics30dSensor:
 # test_sensor_helpers.py. Two modules, two test files, split along the
 # same line as the source.
 #
-# `_make_archive` is COPIED: fourteen tests elsewhere still use it.
+# `archive_with` is COPIED: fourteen tests elsewhere still use it.
 # ============================================================================
 
 
@@ -610,7 +551,6 @@ from custom_components.roomba_plus.sensor_cloud import (  # noqa: E402
     _channel_to_band,
 )
 from custom_components.roomba_plus.sensor_helpers import (  # noqa: E402
-    _raw_wifi_floor,
     _raw_wifi_quality_pct,
 )
 
@@ -657,14 +597,6 @@ def _derived(
     }
 
 
-
-
-
-def _make_archive(
-    records: list[dict],
-    initial_load_done: bool = True,
-) -> MissionArchive:
-    return archive_of(records, loaded=initial_load_done)
 
 
 
@@ -852,7 +784,7 @@ class TestChannelToBand:
 
 class TestWifiLastChannelSensor:
     def test_returns_latest_channel(self):
-        archive = _make_archive([
+        archive = archive_with([
             _derived(1, wifi_channel=6),
             _derived(2, wifi_channel=36),   # newer
         ])
@@ -861,7 +793,7 @@ class TestWifiLastChannelSensor:
         assert sensor.native_value == 36
 
     def test_returns_none_when_no_channel(self):
-        archive = _make_archive([_derived(1, wifi_channel=None)] * 5)
+        archive = archive_with([_derived(1, wifi_channel=None)] * 5)
         sensor = _make_sensor_v280_bat_arch(RoombaWifiLastChannelSensor, archive)
         assert sensor.native_value is None
 
@@ -870,19 +802,19 @@ class TestWifiLastChannelSensor:
         assert sensor.native_value is None
 
     def test_band_attribute_24ghz(self):
-        archive = _make_archive([_derived(i, wifi_channel=6) for i in range(1, 6)])
+        archive = archive_with([_derived(i, wifi_channel=6) for i in range(1, 6)])
         sensor = _make_sensor_v280_bat_arch(RoombaWifiLastChannelSensor, archive)
         attrs = sensor.extra_state_attributes
         assert attrs.get("band") == "2.4 GHz"
 
     def test_band_attribute_5ghz(self):
-        archive = _make_archive([_derived(i, wifi_channel=36) for i in range(1, 6)])
+        archive = archive_with([_derived(i, wifi_channel=36) for i in range(1, 6)])
         sensor = _make_sensor_v280_bat_arch(RoombaWifiLastChannelSensor, archive)
         attrs = sensor.extra_state_attributes
         assert attrs.get("band") == "5 GHz"
 
     def test_unavailable_below_5_records(self):
-        archive = _make_archive([_derived(1, wifi_channel=6)])
+        archive = archive_with([_derived(1, wifi_channel=6)])
         assert archive.record_count == 1
         sensor = _make_sensor_v280_bat_arch(RoombaWifiLastChannelSensor, archive)
         # _ArchiveSensor.available requires record_count >= 5
@@ -891,7 +823,7 @@ class TestWifiLastChannelSensor:
 
 class TestWifiChannelStabilitySensor:
     def test_100pct_when_all_same(self):
-        archive = _make_archive([_derived(i, wifi_channel=6) for i in range(1, 11)])
+        archive = archive_with([_derived(i, wifi_channel=6) for i in range(1, 11)])
         sensor = _make_sensor_v280_bat_arch(RoombaWifiChannelStabilitySensor, archive)
         assert sensor.native_value == 100.0
 
@@ -901,19 +833,19 @@ class TestWifiChannelStabilitySensor:
             [_derived(i, wifi_channel=6) for i in range(1, 9)] +
             [_derived(i, wifi_channel=36) for i in range(9, 11)]
         )
-        archive = _make_archive(records)
+        archive = archive_with(records)
         sensor = _make_sensor_v280_bat_arch(RoombaWifiChannelStabilitySensor, archive)
         assert sensor.native_value == 80.0
 
     def test_returns_none_when_no_channels(self):
-        archive = _make_archive([_derived(i, wifi_channel=None) for i in range(1, 6)])
+        archive = archive_with([_derived(i, wifi_channel=None) for i in range(1, 6)])
         sensor = _make_sensor_v280_bat_arch(RoombaWifiChannelStabilitySensor, archive)
         assert sensor.native_value is None
 
     def test_attributes_dominant_channel(self):
         records = [_derived(i, wifi_channel=6) for i in range(1, 9)] + \
                   [_derived(i, wifi_channel=36) for i in range(9, 11)]
-        archive = _make_archive(records)
+        archive = archive_with(records)
         sensor = _make_sensor_v280_bat_arch(RoombaWifiChannelStabilitySensor, archive)
         attrs = sensor.extra_state_attributes
         assert attrs["dominant_channel"] == 6
@@ -931,7 +863,6 @@ class TestWifiChannelStabilitySensor:
 
 
 from custom_components.roomba_plus.sensor_cloud import (  # noqa: E402
-    RoombaHealthScoreTrendSensor,
     RoombaMissionsPerChargeSensor,
 )
 import inspect
@@ -961,7 +892,7 @@ def _make_health_trend_sensor(rps):
 
 class TestMissionsPerChargeSensor:
     def test_high_when_no_recharges(self):
-        archive = _make_archive([_derived(i, recharge_count=0) for i in range(1, 11)])
+        archive = archive_with([_derived(i, recharge_count=0) for i in range(1, 11)])
         sensor = _make_sensor_v280_bat_arch(RoombaMissionsPerChargeSensor, archive)
         # 10 missions / (1 + 0) = 10.0
         assert sensor.native_value == 10.0
@@ -972,14 +903,14 @@ class TestMissionsPerChargeSensor:
             [_derived(i, recharge_count=1) for i in range(1, 5)] +
             [_derived(i, recharge_count=0) for i in range(5, 11)]
         )
-        archive = _make_archive(records)
+        archive = archive_with(records)
         sensor = _make_sensor_v280_bat_arch(RoombaMissionsPerChargeSensor, archive)
         assert sensor.native_value == 2.0
 
     def test_returns_none_when_no_recent(self):
         # Records older than 30 days
         records = [_derived(i, days_ago=60) for i in range(1, 6)]
-        archive = _make_archive(records)
+        archive = archive_with(records)
         sensor = _make_sensor_v280_bat_arch(RoombaMissionsPerChargeSensor, archive)
         assert sensor.native_value is None
 
@@ -988,7 +919,7 @@ class TestMissionsPerChargeSensor:
             [_derived(i, recharge_count=1) for i in range(1, 3)] +
             [_derived(i, recharge_count=0) for i in range(3, 11)]
         )
-        archive = _make_archive(records)
+        archive = archive_with(records)
         sensor = _make_sensor_v280_bat_arch(RoombaMissionsPerChargeSensor, archive)
         attrs = sensor.extra_state_attributes
         assert attrs["missions_30d"] == 10

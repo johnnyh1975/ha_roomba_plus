@@ -8,10 +8,6 @@ entirely.
 """
 
 import pytest
-import time
-from types import SimpleNamespace
-from unittest.mock import AsyncMock
-from unittest.mock import MagicMock
 import datetime
 from custom_components.roomba_plus.classic_schedule_write import MODERN_KEY
 from custom_components.roomba_plus.classic_schedule_write import ScheduleFormatError

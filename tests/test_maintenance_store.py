@@ -21,24 +21,16 @@ from custom_components.roomba_plus.sensor import SENSORS
 from unittest.mock import MagicMock
 from unittest.mock import patch
 from custom_components.roomba_plus.mission_store import MissionStore
-import sys
 from custom_components.roomba_plus.sensor import _battery_capacity_retention
 from custom_components.roomba_plus.sensor import _estimated_battery_eol
 from datetime import UTC
 from datetime import datetime as datetime_v250_learning
 from datetime import timedelta
-from custom_components.roomba_plus.dirt_threshold_manager import DirtThresholdManager
-from datetime import datetime as datetime_v260_learning
-from datetime import timezone
 from homeassistant.util import dt as dt_util
-import time
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 from tests.runtime_data import runtime_data
 from custom_components.roomba_plus.robot_counters import BatteryCounters, RunCounters
-
-
-_ep = sys.modules.get('homeassistant.helpers.entity_platform')
 
 
 class _FakeMaintenanceStore:
@@ -56,23 +48,6 @@ class _FakeConfigEntry:
 class _FakeEntity:
     def __init__(self, config_entry):
         self._config_entry = config_entry
-
-
-def _make_entry(mission_store=None, maintenance_store=None):
-    entry = entry_mock()
-    data = runtime_data()
-    data.mission_store = mission_store or MissionStore()
-    data.maintenance_store = maintenance_store or MaintenanceStore()
-    # Only the two fields that are actually read remain here. Four
-    # siblings were removed with the F6a/F6b scaffolding -- the
-    # fixture kept setting them long after nothing consumed them,
-    # and MagicMock accepted every one without complaint.
-    data.cleaning_speed_trend_value = "stable"
-    data.battery_retention_value = 95.0
-    data.roomba_reported_state = MagicMock(return_value={"bbrun": {"hr": 100}})
-    entry.runtime_data = data
-    entry.options = {"brush_hours": 150, "filter_hours": 150}
-    return entry
 
 
 def _make_hass():
@@ -137,87 +112,6 @@ def _entity(battery_stats: dict = None, vacuum_state: dict = None,
     # MagicMock as a usable (but nonsensical) store.
     e._config_entry.runtime_data.robot_profile_store = None
     return e
-
-
-def _make_dtm() -> DirtThresholdManager:
-    hass = hass_mock()
-    def _close_coro(*args, **kwargs):
-        import asyncio as _asyncio
-        for a in args:
-            if _asyncio.iscoroutine(a):
-                a.close()
-    hass.async_create_task = _close_coro
-    entry = entry_mock()
-    entry.options = {}
-    return DirtThresholdManager(hass, entry)
-
-
-def _cloud_rec(dirt: float, sqft: float, ts: int, weekday_override: int | None = None) -> dict:
-    """Build a minimal cloud record. ts must be a real unix timestamp."""
-    return {"dirt": dirt, "sqft": sqft, "startTime": ts, "runM": 30, "durationM": 35}
-
-
-def _mission_rec(
-    duration_min: int = 60,
-    area_sqft: float = 200.0,
-    result: str = "completed",
-    dirt: int | None = None,
-    recharge_min: int | None = None,
-    bbrun_hr: int = 100,
-) -> dict:
-    import time
-    ts = int(time.time()) - 86400  # yesterday
-    return {
-        "id":           f"m_{ts}",
-        "started_at":   datetime_v250_learning.fromtimestamp(ts, tz=UTC).isoformat(),
-        "ended_at":     datetime_v250_learning.fromtimestamp(ts + duration_min * 60, tz=UTC).isoformat(),
-        "duration_min": duration_min,
-        "area_sqft":    area_sqft,
-        "result":       result,
-        "initiator":    "schedule",
-        "zones":        [],
-        "error_code":   None,
-        "bbrun_hr":     bbrun_hr,
-        "dirt":         dirt,
-        "recharge_min": recharge_min,
-    }
-
-
-def _make_store_with_records(records: list[dict]) -> MissionStore:
-    store = MissionStore()
-    store._records = records
-    return store
-
-
-def _recent_weekday_ts(weekday: int, weeks_back: int = 1) -> int:
-    """Return a UTC Unix timestamp for the most recent occurrence of `weekday`
-    (0=Mon…6=Sun), going back `weeks_back` weeks to stay within the 12-week window."""
-    today = datetime_v250_learning.now(UTC)
-    # Find the Monday of this week, then offset to the desired weekday
-    days_since_monday = today.weekday()  # 0 if today is Monday
-    this_monday = today - timedelta(days=days_since_monday)
-    target = this_monday + timedelta(days=weekday) - timedelta(weeks=weeks_back)
-    return int(target.timestamp())
-
-
-def _make_20_normal_records() -> list[dict]:
-    """Create 20 normal mission records with consistent duration and area."""
-    return [_mission_rec(duration_min=60, area_sqft=200.0) for _ in range(20)]
-
-
-def _utcnow() -> datetime_v260_learning:
-    return datetime_v260_learning.now(timezone.utc)
-
-
-def _make_hass_v260_learning() -> MagicMock:
-    hass = hass_mock()
-    def _close_coro(*args, **kwargs):
-        import asyncio as _asyncio
-        for a in args:
-            if _asyncio.iscoroutine(a):
-                a.close()
-    hass.async_create_task = _close_coro
-    return hass
 
 
 class TestMaintenanceStoreDefaults:
@@ -1835,7 +1729,6 @@ class TestSeriesProfileIsTheFallback:
 # and the model is built from this store.
 
 from custom_components.roomba_plus import maintenance_model as mm  # noqa: E402
-from tests.mission_records import cloud_missions, record_of
 
 _NOW = datetime_v250_learning(2026, 10, 17, 12, 0, tzinfo=UTC)
 

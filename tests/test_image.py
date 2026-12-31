@@ -8,7 +8,7 @@ test files; see git history for provenance.
 from __future__ import annotations
 
 
-from tests.runtime_data import runtime_data as make_runtime_data
+from tests.builders import make_aligner
 from tests.config_entries import make_entry
 import datetime
 import collections
@@ -30,7 +30,6 @@ from unittest.mock import AsyncMock
 import math
 from unittest.mock import patch
 from custom_components.roomba_plus.models import MapCapability
-from custom_components.roomba_plus.umf_aligner import UmfAligner
 import asyncio
 import inspect
 from typing import Any
@@ -103,99 +102,6 @@ def _make_entity(cell_count: int = 5, stuck_count: int = 2):
     entity.vacuum = roomba
 
     return entity
-
-
-def _make_aligner(aligned: bool = True, confidence: float = 0.85) -> UmfAligner:
-    """Return a minimal UmfAligner with controlled aligned/confidence state."""
-    a = UmfAligner([], [], MagicMock())
-    a._aligned    = aligned
-    a._confidence = confidence
-    a._transform  = (0.0, 0.0, 0.0)
-    a.pmap_version_id = "v1"
-    return a
-
-
-def _make_runtime_data(
-    *,
-    aligner: UmfAligner | None = None,
-    has_cloud: bool = True,
-    regions: list | None = None,
-    keepout_zones: list | None = None,
-    mission_store=None,
-    grid_store=None,
-    map_capability=None,
-    geometry_store=None,
-):
-    data = runtime_data()
-    data.umf_aligner    = aligner
-    data.has_cloud      = has_cloud
-    data.mission_store  = mission_store
-    data.grid_store     = grid_store
-    data.geometry_store = geometry_store
-
-    cc = MagicMock()
-    cc.regions      = rooms_of(regions or [])
-    cc.keepout_zones = keepout_zones or []
-    cc.observed_zone_centroids = []
-    cc.last_update_success = True
-    data.cloud_coordinator = cc if has_cloud else None
-
-    if map_capability is not None:
-        data.map_capability = map_capability
-
-    return data
-
-
-def _msg(phase: str, nstuck: int = 0, sqft: int = 100) -> dict:
-    """Build a minimal MQTT reported-state message for a given phase."""
-    return {
-        "state": {
-            "reported": {
-                "cleanMissionStatus": {
-                    "phase": phase,
-                    "sqft": sqft,
-                    "mssnStrtTm": 1700000000,
-                    "initiator": "schedule",
-                    "error": 0,
-                },
-                "bbrun": {"nStuck": nstuck, "hr": 10},
-            }
-        }
-    }
-
-
-def _make_callback_env():
-    """Return (hass, entry, recorded_missions) for make_mission_callback tests."""
-    hass = hass_mock()
-    hass.loop = asyncio.get_event_loop()
-    hass.is_running = True
-
-    mission_store = MagicMock()
-    mission_store.async_append = AsyncMock()
-    mission_store.async_save = AsyncMock()
-    mission_store.consecutive_skips = 0
-
-    runtime_data = make_runtime_data()
-    runtime_data.mission_store = mission_store
-    runtime_data.maintenance_store = None
-    runtime_data.demand_triggered_ts = None
-    runtime_data.mission_timer_store = None
-    runtime_data.presence_manager = None
-    runtime_data.map_capability = MagicMock()
-
-    entry = entry_mock()
-    entry.runtime_data = runtime_data
-    entry.entry_id = "test_entry"
-    entry.data = {"blid": "TESTBLID"}
-
-    recorded: list[dict] = []
-
-    async def _capture_append(record):
-        recorded.append(record)
-
-    mission_store.async_append.side_effect = _capture_append
-
-    return hass, entry, recorded, mission_store
 
 
 class TestCoverageImageAttributes:
@@ -297,7 +203,7 @@ class TestRoombaMapImageAttrs:
         assert entity.extra_state_attributes == {}
 
     def test_no_renderer(self):
-        entity = self._entity(aligner=_make_aligner(), renderer=None)
+        entity = self._entity(aligner=make_aligner(), renderer=None)
         assert entity.extra_state_attributes == {}
 
     def test_no_aligner(self):
@@ -305,11 +211,11 @@ class TestRoombaMapImageAttrs:
         assert entity.extra_state_attributes == {}
 
     def test_aligner_not_aligned(self):
-        entity = self._entity(aligner=_make_aligner(aligned=False), renderer=MagicMock())
+        entity = self._entity(aligner=make_aligner(aligned=False), renderer=MagicMock())
         assert entity.extra_state_attributes == {}
 
     def test_aligned_empty_polygons(self):
-        aligner = _make_aligner()
+        aligner = make_aligner()
         aligner._room_polygons = {}
         entity = self._entity(aligner=aligner, renderer=MagicMock())
         # calibration needs polygons; rooms dict is empty → both absent
@@ -317,7 +223,7 @@ class TestRoombaMapImageAttrs:
         assert "rooms" not in attrs
 
     def test_aligned_with_polygons(self):
-        aligner = _make_aligner()
+        aligner = make_aligner()
         aligner._regions = [{"id": "r1", "name": "Kitchen"}]
         aligner._room_polygons = {
             "r1": [(0.0, 0.0), (1000.0, 0.0), (1000.0, 1000.0), (0.0, 1000.0)]
@@ -354,7 +260,7 @@ class TestRoombaMapImageAttrs:
         assert "calibration" not in attrs
 
     def test_cleaning_map_takes_the_account_name_from_the_map_details(self):
-        aligner = _make_aligner()
+        aligner = make_aligner()
         aligner._regions = [{"id": "r1", "name": ""}]
         aligner._room_polygons = {
             "r1": [(0.0, 0.0), (1000.0, 0.0), (1000.0, 1000.0), (0.0, 1000.0)]
@@ -372,7 +278,7 @@ class TestRoombaMapImageAttrs:
     def test_cleaning_map_rooms_use_the_alias(self):
         """4.2.20 (I12): the cleaning map's `rooms` follows the select too."""
         from custom_components.roomba_plus.const import CONF_SMART_ZONE_ALIASES
-        aligner = _make_aligner()
+        aligner = make_aligner()
         aligner._regions = [{"id": "r1", "name": "Kitchen"}]
         aligner._room_polygons = {
             "r1": [(0.0, 0.0), (1000.0, 0.0), (1000.0, 1000.0), (0.0, 1000.0)]
@@ -436,7 +342,7 @@ class TestRoombaRoomsImage:
         assert images[0].tobytes() != images[1].tobytes(), "each case says its own thing"
 
     def test_not_aligned_returns_blank(self):
-        entity = self._entity(aligner=_make_aligner(aligned=False))
+        entity = self._entity(aligner=make_aligner(aligned=False))
         png = entity._render_rooms_png()
         assert isinstance(png, bytes)
 
@@ -445,7 +351,7 @@ class TestRoombaRoomsImage:
         assert entity.extra_state_attributes == {}
 
     def test_not_aligned_attrs_empty(self):
-        entity = self._entity(aligner=_make_aligner(aligned=False))
+        entity = self._entity(aligner=make_aligner(aligned=False))
         assert entity.extra_state_attributes == {}
 
     def test_unique_id_pattern(self):
@@ -546,7 +452,7 @@ class TestZoneOverlayAndFurnitureRoombaMapImage:
         return entity
 
     def _aligned_entity(self):
-        aligner = _make_aligner()
+        aligner = make_aligner()
         aligner._regions = [{"id": "r1", "name": "Kitchen"}]
         aligner._room_polygons = {
             "r1": [(0.0, 0.0), (1000.0, 0.0), (1000.0, 1000.0), (0.0, 1000.0)]
@@ -666,7 +572,7 @@ class TestZoneOverlayAndFurnitureRoombaRoomsImage:
         return entity
 
     def _aligned_entity(self):
-        aligner = _make_aligner(aligned=True)
+        aligner = make_aligner(aligned=True)
         aligner._regions = [{"id": "r1", "name": "Kitchen"}]
         aligner._room_polygons = {
             "r1": [(0.0, 0.0), (1000.0, 0.0), (1000.0, 1000.0), (0.0, 1000.0)]
@@ -689,7 +595,7 @@ class TestZoneOverlayAndFurnitureRoombaRoomsImage:
         """Not-yet-aligned mode: image is UMF-space, pose-space overlays
         would be spatially wrong, so all three must be absent entirely —
         even though the underlying data exists."""
-        aligner = _make_aligner(aligned=False)
+        aligner = make_aligner(aligned=False)
         aligner._regions = [{"id": "r1", "name": "Kitchen"}]
         aligner._room_polygons = {
             "r1": [(0.0, 0.0), (1000.0, 0.0), (1000.0, 1000.0), (0.0, 1000.0)]
@@ -1900,7 +1806,7 @@ class TestRoomPalette:
     def _entity_with_rooms(self, room_polygons: dict) -> Any:
         from custom_components.roomba_plus.image import RoombaRoomsImage
         entity = built(RoombaRoomsImage)
-        aligner = _make_aligner(aligned=True)
+        aligner = make_aligner(aligned=True)
         aligner._room_polygons = room_polygons
         entity._config_entry = entry_mock()
         entity._config_entry.runtime_data.umf_aligner = aligner
@@ -1986,7 +1892,7 @@ class TestTheRoomsMapLabels:
         from custom_components.roomba_plus.image import RoombaRoomsImage
 
         entity = built(RoombaRoomsImage)
-        aligner = _make_aligner(aligned=True)
+        aligner = make_aligner(aligned=True)
         aligner._room_polygons = dict(self.ROOMS)
         aligner.pmap_version_id = "v1"
         aligner.rid_to_name = lambda: dict(cloud_names or {})
@@ -2100,7 +2006,7 @@ class TestZoneLayerCache:
     def _entity_with_rooms(self, room_polygons: dict, pmap_version_id="v1") -> Any:
         from custom_components.roomba_plus.image import RoombaRoomsImage
         entity = built(RoombaRoomsImage)
-        aligner = _make_aligner(aligned=True)
+        aligner = make_aligner(aligned=True)
         aligner._room_polygons = room_polygons
         aligner.pmap_version_id = pmap_version_id
         entity._config_entry = entry_mock()
@@ -3185,20 +3091,6 @@ class TestCleaningPathNamingImage:
 
 def _path(n=30, step=100.0):
     return [(i * step, 0.0) for i in range(n)]
-
-
-class _Resp:
-    def __init__(self, status=200, body=b"raw"):
-        self.status, self._body, self.headers = status, body, {"Content-Type": "application/octet-stream"}
-
-    async def read(self):
-        return self._body
-
-    async def __aenter__(self):
-        return self
-
-    async def __aexit__(self, *a):
-        return False
 
 
 def _image_map(hass, *, renderer, capability=MapCapability.SMART, aligned=True, keepout=(),
@@ -4485,7 +4377,7 @@ class TestRequestedPositionsOnTheCleaningMap:
 
     def test_a_requested_path_gets_no_calibration(self):
         m, _r, entry, _s = self._entity()
-        entry.runtime_data.umf_aligner = _make_aligner()
+        entry.runtime_data.umf_aligner = make_aligner()
         m._handle_live_position(self._pos(1.0, 1.0))
         assert m.extra_state_attributes == {"position_source": "request"}
 
@@ -4493,7 +4385,7 @@ class TestRequestedPositionsOnTheCleaningMap:
         """The guard is for requested paths only: a 900-series path with an
         aligner still gets its calibration."""
         m, renderer, entry, _s = self._entity()
-        aligner = _make_aligner()
+        aligner = make_aligner()
         aligner._regions = [{"id": "r1", "name": "Kitchen"}]
         aligner._room_polygons = {"r1": [(0.0, 0.0), (1000.0, 0.0), (1000.0, 1000.0)]}
         entry.runtime_data.umf_aligner = aligner

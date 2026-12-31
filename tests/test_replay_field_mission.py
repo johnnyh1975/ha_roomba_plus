@@ -38,7 +38,6 @@ import logging
 import re
 import time as _echte_zeit
 from typing import Any
-from unittest.mock import MagicMock
 
 import pytest
 

@@ -4,10 +4,8 @@ scope and Prime start refusals."""
 from __future__ import annotations
 
 import pytest
-from custom_components.roomba_plus.mission_store import MissionStore
 from custom_components.roomba_plus.robot_command import RobotCommand
 from custom_components.roomba_plus.mission_rules import classify_mission_result
-from tests.mission_records import record_of
 from tests.mission_statuses import status_of
 
 

@@ -40,17 +40,6 @@ def _make_device(identifiers=None, primary_config_entry="entry_abc", config_entr
     return device
 
 
-def _make_hass_with_device(device):
-    hass = MagicMock()
-    dev_reg = MagicMock()
-    dev_reg.async_get.return_value = device
-    with patch(
-        "custom_components.roomba_plus.device_trigger.dr.async_get",
-        return_value=dev_reg,
-    ):
-        yield hass
-
-
 def _trigger_info(trigger_id: str = "trig1") -> dict:
     return {
         "trigger_data": {"id": trigger_id, "idx": "0", "alias": None},

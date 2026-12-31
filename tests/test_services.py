@@ -8,6 +8,7 @@ test files; see git history for provenance.
 from __future__ import annotations
 
 
+from tests.builders import watch_sends
 from tests.config_entries import make_entry
 from dataclasses import replace
 import json
@@ -306,23 +307,13 @@ class TestFireMaintenanceResetEvent:
         assert payload["component"] == "wheel"
 
 
+@pytest.mark.usefixtures("no_command_watch")
 class TestHandleSmartStartConnectionTypeBranching:
     """NEW (this session) -- async_handle_smart_start() used to
     unconditionally call data.roomba.start whenever no blocking_manager
     was configured for the entry, regardless of tier -- a real crash
     (AttributeError) for any Prime entry with no CONF_BLOCKING_SENSORS
     set, which is the common case (blocking sensors are opt-in)."""
-
-    @pytest.fixture(autouse=True)
-    def _no_command_watch(self, monkeypatch):
-        """These tests are about what is sent; the watch after it (4.6.0)
-        is tested in test_services and would leave a coroutine behind on
-        a MagicMock entry."""
-        from unittest.mock import MagicMock as _MagicMock
-
-        from custom_components.roomba_plus import services as _services
-
-        monkeypatch.setattr(_services, "watch_for_swallowed_command", _MagicMock())
 
     def _make_call(self, hass, rooms=None, override=False):
         call = MagicMock()
@@ -447,7 +438,6 @@ class TestHandleSmartStartConnectionTypeBranching:
         any other."""
         from custom_components.roomba_plus.services import async_handle_smart_start
         from custom_components.roomba_plus.models import ConnectionType
-        from homeassistant.exceptions import ServiceValidationError
 
         hass = hass_mock()
         entry = _make_config_entry(entry_id="entry1")
@@ -895,7 +885,6 @@ class TestCleanRoomSmartGateMessage:
     """
 
     def _make_non_smart_call(self, hass, capability):
-        from custom_components.roomba_plus.models import MapCapability
 
         config_entry = entry_mock()
         config_entry.options = {"smart_zone_data": {}}
@@ -1318,20 +1307,10 @@ class TestCleanOverdueRooms:
         assert payload["room_name"] == ["Kitchen"]
 
 
+@pytest.mark.usefixtures("no_command_watch")
 class TestAutoCleanDirtyRooms:
     """v3.3.0 SMART-ORDER — trust gate, whole-house fallback, dirtiest-
     first ordering, below-average exclusion."""
-
-    @pytest.fixture(autouse=True)
-    def _no_command_watch(self, monkeypatch):
-        """These tests are about what is sent; the watch after it (4.6.0)
-        is tested in test_services and would leave a coroutine behind on
-        a MagicMock entry."""
-        from unittest.mock import MagicMock as _MagicMock
-
-        from custom_components.roomba_plus import services as _services
-
-        monkeypatch.setattr(_services, "watch_for_swallowed_command", _MagicMock())
 
     def _entry(self, records, dirt_index=None, velocity=None):
         from custom_components.roomba_plus.mission_store import MissionStore
@@ -3052,27 +3031,6 @@ _HANDLERS = [
 ]
 
 
-def _maint_entity(hass, *, prime, store=True, hours=None):
-    entry = MockConfigEntry(domain=DOMAIN, data={"blid": "B"})
-    entry.add_to_hass(hass)
-    maint = MagicMock(async_save=AsyncMock()) if store else None
-    data = runtime_data(
-        connection_type=ConnectionType.CLOUD_ONLY if prime else ConnectionType.LOCAL_PUSH,
-        maintenance_store=maint, blid="B",
-        # The shapes the robots send (4.5.0b4): the fixture used to build
-        # `ro-stats.runtimeStats.hours`, the key the code wrongly read, and
-        # so passed while every real Prime reset was booked at 0.
-        prime_status_coordinator=SimpleNamespace(data={
-            "ro-currentstate": {"runtimeStats": {"hr": hours, "min": 12}},
-            "ro-stats": {"runtimestats": {"hr": 7, "min": 57}, "bbsys": {"hr": 7354, "min": 0}},
-        }),
-        reported={"bbrun": {"hr": hours}})
-    entry.runtime_data = data
-    eid = er.async_get(hass).async_get_or_create("vacuum", DOMAIN, "B_vac", config_entry=entry,
-                                                 suggested_object_id="robbie").entity_id
-    return eid, maint
-
-
 class TestQuietHours:
 
     @pytest.mark.parametrize("data", [
@@ -3097,7 +3055,6 @@ class TestQuietHours:
 
     @pytest.mark.asyncio
     async def test_a_one_off_end_is_sent_in_utc_milliseconds(self, hass):
-        from homeassistant.util import dt as dt_util
 
         eid, robot = _robot_entity(hass)
         when = dt.datetime(2026, 9, 24, 7, 0, tzinfo=dt.UTC)
@@ -3718,19 +3675,6 @@ class TestSendWatched:
             assert watched.await_args.args[2] == "run_favorite"
         assert watched.await_count == 2
 
-def _watched(monkeypatch, module):
-    """Replace `async_send_watched` in `module` by one that records `what`
-    and sends."""
-    seen: list = []
-
-    async def _through(hass, entry, what, send):
-        seen.append(what)
-        return await send()
-
-    monkeypatch.setattr(module, "async_send_watched", _through)
-    return seen
-
-
 class TestTheOtherStartsAreWatched:
     """4.6.0: smart_start without blocking sensors and auto_clean_dirty_rooms
     go through the command watch as well."""
@@ -3739,7 +3683,7 @@ class TestTheOtherStartsAreWatched:
     async def test_smart_start_on_both_generations(self, monkeypatch):
         from custom_components.roomba_plus import services as svc
 
-        seen = _watched(monkeypatch, svc)
+        seen = watch_sends(monkeypatch, svc)
         cases = TestHandleSmartStartConnectionTypeBranching()
         await cases.test_prime_no_blocking_manager_calls_send_simple_command()
         await cases.test_classic_no_blocking_manager_still_calls_roomba_start()
@@ -3749,7 +3693,7 @@ class TestTheOtherStartsAreWatched:
     async def test_auto_clean_dirty_rooms_rooms_and_fallback(self, monkeypatch):
         from custom_components.roomba_plus import services as svc
 
-        seen = _watched(monkeypatch, svc)
+        seen = watch_sends(monkeypatch, svc)
         cases = TestAutoCleanDirtyRooms()
         await cases.test_prime_cleans_the_rooms_the_robot_rates_dirty()
         await cases.test_prime_with_nothing_dirty_cleans_the_house()
@@ -4216,17 +4160,10 @@ class TestGentleModePerRoom:
             await replay.unload()
 
 
+@pytest.mark.usefixtures("no_command_watch")
 class TestAStartWaitsForTheBattery:
     """C11: `min_battery` on clean_room and smart_start. The waiting
     itself is BatteryWait's (test_battery_wait); here, what reaches it."""
-
-    @pytest.fixture(autouse=True)
-    def _no_command_watch(self, monkeypatch):
-        """The start runs after `_run`; the watch after it is tested
-        elsewhere and would leave a coroutine behind on a MagicMock."""
-        from custom_components.roomba_plus import services as svc_mod
-
-        monkeypatch.setattr(svc_mod, "watch_for_swallowed_command", MagicMock())
 
     @staticmethod
     def _records():

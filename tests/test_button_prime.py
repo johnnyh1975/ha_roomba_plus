@@ -82,23 +82,13 @@ def _entry(favorites=None, raises=False, dock=False):
     return entry
 
 
+@pytest.mark.usefixtures("no_command_watch")
 class TestFavouriteButtons:
     """A favourite is a stored routine -- "clean the kitchen and hall on
     deep, twice" -- and pressing it runs that.
 
     A button rather than a select entry, because there is no state to
     hold: a select would imply the robot is currently "on" one of them."""
-
-    @pytest.fixture(autouse=True)
-    def _no_command_watch(self, monkeypatch):
-        """These tests are about what is sent; the watch after it (4.6.0)
-        is tested in test_services and would leave a coroutine behind on
-        a MagicMock entry."""
-        from unittest.mock import MagicMock as _MagicMock
-
-        from custom_components.roomba_plus import services as _services
-
-        monkeypatch.setattr(_services, "watch_for_swallowed_command", _MagicMock())
 
     @pytest.mark.asyncio
     async def test_one_button_per_favourite_plus_locate(self):
@@ -480,15 +470,6 @@ class TestDockButtons:
             buttons = json.loads(locale_file.read_text(encoding="utf-8"))["entity"]["button"]
             for command in PRIME_DOCK_COMMANDS:
                 assert command.key in buttons, f"{locale_file.name}: {command.key}"
-
-
-def _enabled(entities):
-    """Entities a default Home Assistant install exposes."""
-    return [
-        entity
-        for entity in entities
-        if getattr(entity, "_attr_entity_registry_enabled_default", True)
-    ]
 
 
 class TestFavouriteButtonsFollowTheList:
@@ -966,18 +947,8 @@ class TestDockButtonLifecycle:
         assert exc_info.value.translation_key == "robot_not_connected"
 
 
+@pytest.mark.usefixtures("no_command_watch")
 class TestZoneCleanButton:
-
-    @pytest.fixture(autouse=True)
-    def _no_command_watch(self, monkeypatch):
-        """These tests are about what is sent; the watch after it (4.6.0)
-        is tested in test_services and would leave a coroutine behind on
-        a MagicMock entry."""
-        from unittest.mock import MagicMock as _MagicMock
-
-        from custom_components.roomba_plus import services as _services
-
-        monkeypatch.setattr(_services, "watch_for_swallowed_command", _MagicMock())
 
     def _button(self, monkeypatch, selected):
         from homeassistant.helpers import entity_platform as ep

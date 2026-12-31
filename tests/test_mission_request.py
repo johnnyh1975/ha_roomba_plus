@@ -1,6 +1,7 @@
 """What a mission was asked to clean (mission_request.py)."""
 from __future__ import annotations
 
+from tests.builders import set_master_state
 from unittest.mock import MagicMock
 
 from custom_components.roomba_plus.mission_request import (
@@ -17,16 +18,6 @@ from tests.conftest import entry_mock
 from tests.robot_maps import rooms_of
 
 
-def _set_master_state(entry, **top_level_keys) -> None:
-    """Configure entry.runtime_data.roomba.master_state with real dict
-    values for the given top-level keys (e.g. bbrun=..., lastCommand=...),
-    as if a PRIOR message had already populated the merged robot state."""
-    entry.runtime_data.roomba = classic_client()
-    entry.runtime_data.roomba.master_state = {
-        "state": {"reported": dict(top_level_keys)}
-    }
-
-
 class TestCaptureZoneNamesSurvivesPartialStartMessage:
     """requested_room_names() must not return [] for a room-selected
     mission just because lastCommand was absent from the exact message
@@ -41,7 +32,7 @@ class TestCaptureZoneNamesSurvivesPartialStartMessage:
             {"id": "1", "name": "Kitchen"},
             {"id": "2", "name": "Hallway"},
         ])
-        _set_master_state(
+        set_master_state(
             entry,
             lastCommand={"regions": [{"region_id": "1"}, {"region_id": "2"}]},
         )
@@ -144,7 +135,7 @@ class TestAButtonStartNamesNoZones:
         entry.runtime_data.map_capability = MapCapability.SMART
         entry.runtime_data.cloud_coordinator = MagicMock()
         entry.runtime_data.cloud_coordinator.regions = rooms_of([{"id": "21", "name": "Couch"}])
-        _set_master_state(
+        set_master_state(
             entry,
             lastCommand={"command": "start", "initiator": "localApp",
                          "regions": [{"region_id": "21", "type": "zid"}]},
@@ -174,7 +165,7 @@ class TestRoomsOrTheWholeHome:
         entry = entry_mock()
         entry.runtime_data.room_seg_store = None
         entry.runtime_data.map_capability = MapCapability.SMART
-        _set_master_state(
+        set_master_state(
             entry,
             cleanMissionStatus={"phase": "run", "initiator": initiator},
             lastCommand={"regions": regions},
@@ -219,7 +210,7 @@ class TestTheMissionsOwnCommandIsHeld:
         entry.runtime_data.cloud_coordinator = MagicMock()
         entry.runtime_data.cloud_coordinator.regions = rooms_of([{"id": "21", "name": "Foyer"}])
         entry.runtime_data.mission_command = RobotCommand.read(self._START)
-        _set_master_state(entry, lastCommand={"command": "skip", "initiator": "localApp"})
+        set_master_state(entry, lastCommand={"command": "skip", "initiator": "localApp"})
         reported = {"cleanMissionStatus": {"phase": "run", "initiator": "localApp"}}
         assert requested_room_names(entry, reported) == ["Foyer"]
 
@@ -234,7 +225,7 @@ class TestWhichCommandAStartingMissionFound:
 
         entry = entry_mock()
         entry.runtime_data.mission_start_commands = deque(maxlen=10)
-        _set_master_state(
+        set_master_state(
             entry,
             cleanMissionStatus={"phase": "run", "cycle": "clean", "initiator": "manual",
                                 "mssnStrtTm": 1_000_300, "nMssn": 963},

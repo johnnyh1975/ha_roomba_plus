@@ -11,16 +11,11 @@ from __future__ import annotations
 
 import asyncio
 import json
-import sys
 import types
-import unittest
 from unittest.mock import AsyncMock
 from unittest.mock import MagicMock
 from unittest.mock import patch
-import os
 import pytest
-from custom_components.roomba_plus.geometry_store import DEFAULT_WALL_OFFSET_MM
-from custom_components.roomba_plus.geometry_store import DOOR_CLUSTER_TOL_MM
 from custom_components.roomba_plus.geometry_store import MAX_MARKER_OBSERVATIONS
 from custom_components.roomba_plus.geometry_store import PAYLOAD_VERSION
 from custom_components.roomba_plus.geometry_store import DoorMarker
@@ -31,7 +26,6 @@ from custom_components.roomba_plus.geometry_store import UserWall
 from tests.mission_records import cloud_missions
 
 
-ROOT = os.path.join(os.path.dirname(__file__), "..")
 ha_core = types.ModuleType("homeassistant.core")
 ha_core.HomeAssistant = object
 _store_cls = MagicMock()

@@ -5,6 +5,7 @@ entity classes rather than routed through the existing SENSORS/
 RoombaSensor machinery (sensor_core.py)."""
 from __future__ import annotations
 
+from tests.builders import make_mission_timeline_report
 from tests.config_entries import make_entry
 from unittest.mock import AsyncMock, MagicMock
 
@@ -242,15 +243,6 @@ class TestPrimeRuntimeHoursSensorHides:
         assert self._sync(sensor, registry).hidden_by is None
 
 
-def _make_mission_timeline_report(event_type: str, **event_kwargs):
-    from roombapy_prime.models import MissionTimelineEvent, MissionTimelineReport
-
-    event_data = {"type": event_type, "ts": 1, **event_kwargs}
-    return MissionTimelineReport(
-        mission_id="m1", event=[MissionTimelineEvent.from_json(event_data)],
-    )
-
-
 def _make_config_entry() -> MagicMock:
     config_entry = make_entry()
     config_entry.runtime_data.prime_coordinator = MagicMock()
@@ -277,7 +269,7 @@ class TestPrimeMissionEventSensor:
 
     def test_native_value_reflects_current_event_type(self):
         config_entry = _make_config_entry()
-        config_entry.runtime_data.prime_coordinator.data = _make_mission_timeline_report("room", room={"rid": "11", "area": 354, "passCount": 2})
+        config_entry.runtime_data.prime_coordinator.data = make_mission_timeline_report("room", room={"rid": "11", "area": 354, "passCount": 2})
         sensor = PrimeMissionEventSensor("BLID123", config_entry)
 
         assert sensor.native_value == "room"
@@ -291,7 +283,7 @@ class TestPrimeMissionEventSensor:
         """The "start" event carries no nested room/travel sub-object at
         all -- must not crash, must simply omit the room-specific keys."""
         config_entry = _make_config_entry()
-        config_entry.runtime_data.prime_coordinator.data = _make_mission_timeline_report("start")
+        config_entry.runtime_data.prime_coordinator.data = make_mission_timeline_report("start")
         sensor = PrimeMissionEventSensor("BLID123", config_entry)
 
         assert sensor.native_value == "start"
@@ -1750,40 +1742,19 @@ class TestPrimeReadinessSensor:
             assert sensor.native_value == "none"
             assert sensor.extra_state_attributes == {"code": 0}
 
-    def test_a_named_code_becomes_a_slug(self):
-        """13 is "Bin full" in READINESS_STATE_LABELS."""
-        sensor, state = self._sensor(13)
-        with state:
-            assert sensor.native_value == "bin_full"
-            # above 10 both readings ride along (4.3.2); 13 has no
-            # wire-value label
+    @pytest.mark.parametrize(("code", "state", "as_index", "as_wire"), [
+        (13, "bin_full", "bin_full", None),
+        # In no table: a valid state all the same, not a blank sensor.
+        (236, "unrecognized", None, None),
+        # Two readings: the state shows one, the attributes both.
+        (15, "in_cloud_upgrade", "in_cloud_upgrade", "insufficient_charge"),
+    ])
+    def test_a_code_above_ten_shows_both_readings(self, code, state, as_index, as_wire):
+        sensor, patched = self._sensor(code)
+        with patched:
+            assert sensor.native_value == state
             assert sensor.extra_state_attributes == {
-                "code": 13, "as_index": "bin_full", "as_wire": None,
-            }
-
-    def test_an_unrecognized_code_still_falls_back(self):
-        """@connormxy's error 236 is exactly this case -- a code the
-        table has no entry for must still show something, not a blank
-        sensor, and it must still be a valid state slug."""
-        sensor, state = self._sensor(236)
-        with state:
-            assert sensor.native_value == "unrecognized"
-            assert sensor.extra_state_attributes == {
-                "code": 236, "as_index": None, "as_wire": None,
-            }
-
-    def test_both_readings_of_an_ambiguous_code(self):
-        """4.3.2: wire 15 is "Insufficient charge", index 15 "In cloud
-        upgrade". The sensor still shows the index; the attributes carry
-        both, so a refusal with a known cause says which one Prime sends."""
-        sensor, state = self._sensor(15)
-        with state:
-            assert sensor.native_value == "in_cloud_upgrade"
-            assert sensor.extra_state_attributes == {
-                "code": 15,
-                "as_index": "in_cloud_upgrade",
-                "as_wire": "insufficient_charge",
-            }
+                "code": code, "as_index": as_index, "as_wire": as_wire}
 
     def test_each_change_is_recorded_with_what_the_robot_was_doing(self):
         from collections import deque

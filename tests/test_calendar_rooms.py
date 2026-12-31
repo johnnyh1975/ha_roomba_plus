@@ -1,10 +1,6 @@
 """Tests for calendar_rooms.py."""
 
 from __future__ import annotations
-import time
-from types import SimpleNamespace
-from unittest.mock import AsyncMock
-from unittest.mock import MagicMock
 import pytest
 
 
