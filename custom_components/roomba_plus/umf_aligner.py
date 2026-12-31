@@ -15,6 +15,7 @@ from collections.abc import Collection
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
+    from .robot_map import MapRegion
     from .geometry_store import DoorMarker, GeometryStore
 
 _LOGGER = logging.getLogger(__name__)
@@ -466,7 +467,7 @@ class UmfAligner:
 
 def aligner_from_umf(
     umf_data: dict[str, Any],
-    fallback_regions: list[dict[str, Any]],
+    fallback_regions: list[MapRegion],
     geometry_store: GeometryStore | None,
     *,
     door_mm: float | None = None,
@@ -477,7 +478,7 @@ def aligner_from_umf(
     Why: docs/development/positions.md#a-new-map-version-needs-its-outlines
     """
     points2d = umf_data.get("points2d")
-    regions = umf_data.get("regions") or fallback_regions
+    regions = umf_data.get("regions") or [{"id": r.id, "name": r.name} for r in fallback_regions]
     if not points2d or not regions or geometry_store is None:
         return None
     return UmfAligner(

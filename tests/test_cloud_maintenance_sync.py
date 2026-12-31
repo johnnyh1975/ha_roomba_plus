@@ -29,6 +29,7 @@ from custom_components.roomba_plus.const import (
     part_role,
 )
 from custom_components.roomba_plus.maintenance_store import MaintenanceStore
+from custom_components.roomba_plus.robot_counters import RunCounters
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -355,7 +356,7 @@ class TestSensorsPreferCloud:
         # one, which then read hr=30 from here instead of their own state.
         sensor.__class__ = type(
             "_RunStatsSensor", (type(sensor),),
-            {"run_stats": property(lambda s: run_stats or {})},
+            {"run_stats": property(lambda s: RunCounters.of({"bbrun": run_stats}))},
         )
         return sensor
 

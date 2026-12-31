@@ -18,6 +18,7 @@ import pytest
 from tests.clients import classic_client, prime_client
 from tests.mission_records import cloud_missions, record_of
 from tests.runtime_data import let_robot_report, runtime_data, set_cloud
+from tests.robot_maps import rooms_of, zones_of
 
 
 @pytest.fixture(autouse=True)
@@ -1161,9 +1162,9 @@ class TestCleanOverdueRooms:
         ms._records = records or []
         data.mission_store = ms
         set_cloud(data, True)
-        data.cloud_coordinator.regions = [
+        data.cloud_coordinator.regions = rooms_of([
             {"id": "7", "name": "Kitchen"}, {"id": "9", "name": "Hall"},
-        ]
+        ])
         # v3.3.0 SMART-ORDER routing — explicit None: an auto-MagicMock
         # aligner would engage the route optimizer with mock garbage.
         data.umf_aligner = None
@@ -1344,9 +1345,9 @@ class TestAutoCleanDirtyRooms:
         data.cloud_coordinator.active_pmap_id = "up"
         data.robot_profile_store = rps
         set_cloud(data, True)
-        data.cloud_coordinator.regions = [
+        data.cloud_coordinator.regions = rooms_of([
             {"id": "7", "name": "Kitchen"}, {"id": "9", "name": "Hall"},
-        ]
+        ])
         # v3.3.0 SMART-ORDER routing — explicit None: an auto-MagicMock
         # aligner would engage the route optimizer with mock garbage.
         data.umf_aligner = None
@@ -1416,10 +1417,10 @@ class TestAutoCleanDirtyRooms:
             self._recs("7", 12) + self._recs("9", 12) + self._recs("4", 12),
             dirt_index={"7": 4.0, "9": 3.0, "4": 0.5},
         )
-        entry.runtime_data.cloud_coordinator.regions = [
+        entry.runtime_data.cloud_coordinator.regions = rooms_of([
             {"id": "7", "name": "Kitchen"}, {"id": "9", "name": "Hall"},
             {"id": "4", "name": "Bedroom"},
-        ]
+        ])
         hass = hass_mock()
         hass.services.async_call = AsyncMock()
         call = self._call(hass, entry)
@@ -1442,10 +1443,10 @@ class TestAutoCleanDirtyRooms:
             self._recs("7", 12) + self._recs("9", 12) + self._recs("4", 12),
             dirt_index={"7": 4.0, "9": 3.0, "4": 0.5},
         )
-        entry.runtime_data.cloud_coordinator.regions = [
+        entry.runtime_data.cloud_coordinator.regions = rooms_of([
             {"id": "7", "name": "Kitchen"}, {"id": "9", "name": "Hall"},
             {"id": "4", "name": "Bedroom"},
-        ]
+        ])
         hass = hass_mock()
         hass.services.async_call = AsyncMock()
         call = self._call(hass, entry, max_rooms=1)
@@ -3379,7 +3380,7 @@ class TestCleanZoneOnClassic:
         runtime.connection_type = ConnectionType.LOCAL_PUSH
         runtime.cloud_coordinator = MagicMock()
         runtime.cloud_coordinator.data = {"pmaps": []}
-        runtime.cloud_coordinator.zones = zones
+        runtime.cloud_coordinator.zones = zones_of(zones)
         config_entry = entry_mock()
         config_entry.runtime_data = runtime
         config_entry.options = {"discovered_zone_ids": ["16", "21"], **(options or {})}
@@ -4560,7 +4561,7 @@ class TestAZoneTakesNothingSetForARoom:
         from types import SimpleNamespace
 
         coordinator = SimpleNamespace(
-            data={}, regions=[{"id": "4", "name": "Kuchnia"}], zones=[{"id": "4", "name": "Rug"}])
+            data={}, regions=rooms_of([{"id": "4", "name": "Kuchnia"}]), zones=zones_of([{"id": "4", "name": "Rug"}]))
         return SimpleNamespace(
             runtime_data=runtime_data(cloud_coordinator=coordinator), options=options)
 

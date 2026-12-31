@@ -6,6 +6,7 @@ from unittest.mock import MagicMock, patch
 from types import SimpleNamespace
 import pytest
 from tests.runtime_data import runtime_data
+from tests.robot_maps import rooms_of
 
 
 class TestSegmentMappingIsRead:
@@ -183,7 +184,7 @@ class TestAreaForRoom:
 
     def test_classic_reads_the_map_and_region(self, monkeypatch):
         ar = self._mapped(monkeypatch, {"bath": ["P1_3"]})
-        cloud = SimpleNamespace(regions=[{"name": "Bad", "pmap_id": "P1", "id": "3"}])
+        cloud = SimpleNamespace(regions=rooms_of([{"name": "Bad", "pmap_id": "P1", "id": "3"}]))
         entry = self._entry(False, cloud_coordinator=cloud)
         assert ar.async_area_for_room(MagicMock(), entry, "Bad") == "bath"
 

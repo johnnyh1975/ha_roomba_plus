@@ -418,25 +418,6 @@ def phases_in_const(modules: Modules) -> list[str]:
     return found
 
 
-def hours_through_the_helper(modules: Modules) -> list[str]:
-    """The hours of `bbrun` are read by lifetime_hours() in const.py: a
-    j-series robot counts elsewhere, and maintenance read 0 there while
-    the sensor was right."""
-    found = []
-    for name, node in _nodes(modules, ast.Call, ast.Subscript):
-        if isinstance(node, ast.Call):
-            read = _called(node) == "get" and node.args and isinstance(node.func, ast.Attribute)
-            key, owner = (node.args[0], node.func.value) if read else (None, None)  # type: ignore[attr-defined]
-        else:
-            key, owner = node.slice, node.value
-        if (
-            name != "const.py" and isinstance(key, ast.Constant) and key.value == "hr"
-            and owner is not None and re.search(r"'bbrun'|_bbrun$", ast.unparse(owner))
-        ):
-            found.append(f"{name}:{node.lineno}: use lifetime_hours()")
-    return found
-
-
 #: Set up for Prime when their option is on (`_optional_platforms()`).
 WITH_AN_OPTION = {"calendar", "todo"}
 
@@ -533,6 +514,10 @@ ONE_READER: dict[str, str] = {
     "lastCommand": "robot_command.py",
     "active_pmapv_details": "robot_map.py",
     "p2maps": "robot_map.py",
+    "mopReady": "robot_parts.py",
+    "batInfo": "robot_parts.py",
+    "bbrun": "robot_counters.py",
+    "bbchg3": "robot_counters.py",
 }
 
 
@@ -994,7 +979,7 @@ PACKAGE_RULES: tuple[Rule, ...] = (
     timestamps_catch_overflow, empty_text_is_not_none, warnings_name_their_cause,
     defined_once, no_copied_functions, scheduled_on_the_loop,
     runtime_data_has_the_name, runtime_data_is_used, battery_contact_in_one_place,
-    phases_in_const, hours_through_the_helper, prime_platforms_are_listed,
+    phases_in_const, prime_platforms_are_listed,
     prime_ids_in_prime_classes, tasks_belong_to_the_entry, calls_with_a_better_form,
     stored_files_are_removed, readers_have_an_entry, writes_that_do_something,
     pushed_data_is_not_refreshed, an_entry_has_no_hass, no_whole_record_in_the_log,

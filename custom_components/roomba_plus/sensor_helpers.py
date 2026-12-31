@@ -14,7 +14,6 @@ from homeassistant.util import dt as dt_util
 from .mission_status import MissionStatus
 from . import capabilities, mission_statistics
 from .const import (
-    lifetime_hours,
     DOCKED_PHASES,
     DOCK_TASK_PHASES,
     DOMAIN,
@@ -26,7 +25,6 @@ from .const import (
     PHASE_LABELS,
     READINESS_STATE_LABELS,
     SQFT_TO_M2,
-    active_charge_cycles,
     decode_not_ready,
     error_label,
     not_ready_entry,
@@ -35,6 +33,7 @@ from .mission_record import FINISHED_RESULTS, MissionRecord
 from .entity import IRobotEntity
 from .parts_catalog import help_url_for, not_ready_help_url_for
 from .reported_state import loaded_data
+from .robot_parts import Battery, MopTank, PadWetness
 
 if TYPE_CHECKING:
     from .mission_store import MissionStore
@@ -245,7 +244,7 @@ def _consumable_wear_rate(entity: "IRobotEntity", role: str) -> float | None:
     maint = entity._config_entry.runtime_data.maintenance_store
     if mission_store is None or maint is None:
         return None
-    current_hr = maint.hours(lifetime_hours({"bbrun": entity.run_stats}))
+    current_hr = maint.hours((entity.run_stats.hours or 0))
     reset_hr, reset_at = maint.reset_baseline_for_role(role)
     return mission_store.wear_rate_since_reset(reset_hr, reset_at, current_hr)
 
@@ -261,7 +260,7 @@ def _consumable_days_until_due(
     if maint is None:
         return None
     remaining_hr = maint.role_remaining_hours(
-        role, lifetime_hours({"bbrun": entity.run_stats}), entity._config_entry.options
+        role, (entity.run_stats.hours or 0), entity._config_entry.options
     )
     return int(remaining_hr / rate)
 
@@ -874,15 +873,8 @@ def _raw_wifi_stability(records: list[MissionRecord]) -> StateType:
 
 def _mop_clean_mode(entity: "IRobotEntity") -> StateType:
     """`dry` for level 1 of the pad, `wet` for 2 and 3."""
-    level = entity.vacuum_state.get("padWetness", {})
-    if isinstance(level, dict):
-        level = level.get("disposable") or level.get("reusable")
-    if level is None:
-        return "unknown"
-    try:
-        level = int(level)
-    except (TypeError, ValueError):
-        return "unknown"
+    wetness = PadWetness.of(entity.vacuum_state)
+    level = wetness.disposable or wetness.reusable
     if level == 1:
         return "dry"
     if level in (2, 3):
@@ -892,17 +884,14 @@ def _mop_clean_mode(entity: "IRobotEntity") -> StateType:
 
 def _mop_tank_status(entity: "IRobotEntity") -> StateType:
     """The first that applies: tank missing, lid open, fill it, ready. "unknown" without `mopReady`."""
-    state = entity.vacuum_state
-    if "mopReady" not in state:
+    tank = MopTank.of(entity.vacuum_state)
+    if tank is None:
         return "unknown"
-    ready = state["mopReady"]
-    if not isinstance(ready, dict):
-        return "unknown"
-    if not ready.get("tankPresent", True):
+    if tank.missing:
         return "tank_missing"
-    if not ready.get("lidClosed", True):
+    if tank.lid_open:
         return "lid_open"
-    if ready.get("fillRequired", False):
+    if tank.fill_required:
         return "fill_tank"
     return "ready"
 
@@ -980,8 +969,8 @@ _ESTCAP_REMAINING_CYCLES_SANITY_CAP = 10_000
 
 def _battery_age_days(entity: "IRobotEntity") -> StateType:
     """Days since the battery was made, `batInfo.mDate`. Only i and s series."""
-    bat_info = entity.vacuum_state.get("batInfo") or {}
-    mdate_str = bat_info.get("mDate")
+    battery = Battery.of(entity.vacuum_state)
+    mdate_str = battery.made_on if battery is not None else None
     if not mdate_str:
         return None
     try:
@@ -998,7 +987,7 @@ def _estcap_to_mah(entity: "IRobotEntity") -> float | None:
 
     Why: docs/development/classic-robots.md#the-batterys-capacity-is-scaled-on-a-900
     """
-    raw = entity.battery_stats.get("estCap")
+    raw = entity.battery_stats.capacity
     if not raw:
         return None
     profile = entity._config_entry.runtime_data.robot_profile
@@ -1006,7 +995,7 @@ def _estcap_to_mah(entity: "IRobotEntity") -> float | None:
                            and profile.estcap_scale_nimh == 1.0):
         return float(raw)
     # NiMH as soon as it was charged once: the other counter keeps the old battery.
-    nimh_cycles = entity.battery_stats.get("nNimhChrg") or 0
+    nimh_cycles = entity.battery_stats.nimh_charges or 0
     if nimh_cycles > 0:
         scale = profile.estcap_scale_nimh
     else:
@@ -1023,7 +1012,7 @@ def _total_energy_consumed_kwh(entity: "IRobotEntity") -> StateType:
     if actual_mah is None:
         return None
 
-    cycles = active_charge_cycles(entity.battery_stats)
+    cycles = entity.battery_stats.active_charges
 
     if not cycles:
         return None
@@ -1062,9 +1051,9 @@ def _estimated_battery_eol(entity: "IRobotEntity") -> StateType:
 
     capacity_mah = _estcap_to_mah(entity)
     cycles = (
-        entity.battery_stats.get("nLithChrg")
-        or entity.battery_stats.get("nNimhChrg")
-        or entity.battery_stats.get("nAvail")
+        entity.battery_stats.lithium_charges
+        or entity.battery_stats.nimh_charges
+        or entity.battery_stats.available
     )
     if capacity_mah is None or not cycles:
         return None

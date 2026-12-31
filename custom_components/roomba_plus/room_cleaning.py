@@ -161,14 +161,12 @@ def classic_zone_segments(cloud: IrobotCloudCoordinator, active_pmap_id: str, se
     zones = cloud.zones
     out: list[Any] = []
     for zone in zones if isinstance(zones, list) else []:
-        zid = zone.get("id")
-        if not zid:
+        if not zone.id:
             continue
-        zone_type = zone.get("zone_type", "zone")
         out.append(segment(
-            id=f"{active_pmap_id}_zid_{zid}",
-            name=zone.get("name") or f"Zone {zid}",
-            group=zone_type.replace("_", " ").capitalize() if zone_type else "Zone",
+            id=f"{active_pmap_id}_zid_{zone.id}",
+            name=zone.name or f"Zone {zone.id}",
+            group=zone.kind.replace("_", " ").capitalize(),
         ))
     return out
 
@@ -206,9 +204,7 @@ def classic_segment_ids(cloud: IrobotCloudCoordinator, saved_ids: Iterable[str])
         # Without names per map the active map's list, as in get_segments().
         regions = cloud.regions
         ids = {
-            f"{active}_{r['id']}"
-            for r in (regions if isinstance(regions, list) else [])
-            if r.get("id")
+            f"{active}_{r.id}" for r in (regions if isinstance(regions, list) else []) if r.id
         }
     ids |= {s.id for s in classic_zone_segments(cloud, active, _SegmentId)}
     return ids
@@ -1329,15 +1325,15 @@ class ClassicRoomCleaning(RoomCleaningBackend):
                 (coordinator.zones or [], "zid"),
             ):
                 for item in source:
-                    if not (item.get("id") and item.get("name")):
+                    if not (item.id and item.name):
                         continue
                     # Why: docs/development/room-commands.md#an-id-carries-its-map-and-its-type
-                    rid = str(item["id"])
+                    rid = item.id
                     entries.append(
                         (
                             f"{ZID_PREFIX}{rid}" if region_type == "zid" else rid,
-                            item["name"],
-                            str(item.get("pmap_id") or ""),
+                            item.name,
+                            item.map_id,
                         )
                     )
                     # For callers with a bare id; a room comes before a zone.
@@ -1614,12 +1610,9 @@ class ClassicRoomCleaning(RoomCleaningBackend):
             # Without names per map, the active map's list.
             segments = [
                 Segment(
-                    id=f"{active_pmap_id}_{region['id']}",
-                    name=region.get("name", region["id"]),
-                    group=floor_label,
+                    id=f"{active_pmap_id}_{region.id}", name=region.name or region.id, group=floor_label,
                 )
-                for region in self._cloud.regions
-                if region.get("id")
+                for region in self._cloud.regions if region.id
             ]
         segments.extend(classic_zone_segments(self._cloud, active_pmap_id, Segment))
         return segments
@@ -1696,16 +1689,14 @@ class ClassicRoomCleaning(RoomCleaningBackend):
             (cloud.regions_by_pmap if cloud is not None else None) or {}
         ).get(_segment_map) or {}
         current_region_ids: set[str] = {
-            str(r["id"]) for r in current_regions if r.get("id")
+            r.id for r in current_regions if r.id
         } | {str(rid) for rid in _regions_on_that_map}
         validated_room_ids = list(raw_room_ids)
         if current_region_ids and raw_room_ids:
             stale = [rid for rid in raw_room_ids if rid not in current_region_ids]
             if stale:
                 name_to_current: dict[str, str] = {
-                    r["name"].casefold(): str(r["id"])
-                    for r in current_regions
-                    if r.get("name") and r.get("id")
+                    r.name.casefold(): r.id for r in current_regions if r.name and r.id
                 }
                 zone_labels: dict[str, str] = (
                     self._config_entry.options.get("smart_zone_labels", {})
@@ -1984,8 +1975,8 @@ def region_names_across_maps(
 
     for source in (cloud_coordinator.regions, cloud_coordinator.zones):
         for r in source or []:
-            if r.get("id") and r.get("name"):
-                names.setdefault(str(r["id"]), str(r["name"]))
+            if r.id and r.name:
+                names.setdefault(r.id, r.name)
     by_map = cloud_coordinator.regions_by_pmap or {}
     for regions in by_map.values():
         for region_id, region_name in regions.items():

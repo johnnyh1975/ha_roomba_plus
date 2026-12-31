@@ -46,6 +46,7 @@ from .prime_start_choice import (
 )
 from .robot_command import RobotCommand
 from .robot_map import prime_maps
+from .robot_parts import operating_modes
 
 if TYPE_CHECKING:
     from .models import RoombaConfigEntry
@@ -579,25 +580,10 @@ class PrimeCleaningModeSelect(IRobotEntity, RestoreEntity, SelectEntity):
             is ConnectionType.CLOUD_ONLY
         )
 
-    def _robot_o_mode(self) -> object:
+    def _robot_o_mode(self) -> int | None:
         """`cap.oMode`, from the state on Classic and from a shadow on Prime."""
-        state = self.vacuum_state
-        if isinstance(state, dict):
-            caps = state.get("cap")
-            if isinstance(caps, dict) and caps.get("oMode") is not None:
-                return caps["oMode"]
-
         coordinator = self._config_entry.runtime_data.prime_status_coordinator
-        shadows = coordinator.data if coordinator is not None else None
-        if not isinstance(shadows, dict):
-            return None
-        for body in shadows.values():
-            if not isinstance(body, dict):
-                continue
-            block = body.get("cap")
-            if isinstance(block, dict) and block.get("oMode") is not None:
-                return block["oMode"]
-        return None
+        return operating_modes(self.vacuum_state, coordinator.data if coordinator is not None else None)
 
     def _last_start(self) -> RobotCommand | None:
         """The last command, if it was a `start`."""

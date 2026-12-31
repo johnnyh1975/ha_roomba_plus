@@ -30,7 +30,6 @@ from .prime_favorites import _raw_favorite_is_for
 from . import capabilities
 from .const import (
     DOCKED_PHASES,
-    lifetime_hours,
     maintenance_changed_signal,
     dock_recorded_signal,
     DOMAIN,
@@ -42,7 +41,9 @@ from .entity import IRobotEntity
 from .mission_handoff import NOT_READY_MAP_WORK
 from .models import ConnectionType, RoombaConfigEntry
 from .robot_command import RobotCommand, tells_command
+from .robot_counters import lifetime_hours
 from .robot_log import robot_logger
+from .robot_parts import Abilities
 
 _LOGGER = logging.getLogger(__name__)
 PARALLEL_UPDATES = 0
@@ -62,7 +63,7 @@ COMMAND_BUTTONS: tuple[RoombaButtonDescription, ...] = (
         translation_key="evac",
         name="Action – Empty bin",
         command="evac",
-        filter_fn=lambda s: (s.get("cap") or {}).get("dockComm") == 1,
+        filter_fn=lambda s: Abilities.of(s).dock_talks == 1,
     ),
     RoombaButtonDescription(
         key="locate",
@@ -552,8 +553,7 @@ class RepeatLastMissionButton(IRobotEntity, ButtonEntity):
 
 def robot_offers_skip(state: dict[str, Any]) -> bool:
     """Whether the robot offers skipping a room: `cap.mc` 2 or 3, as the app asks."""
-    cap = state.get("cap")
-    return isinstance(cap, dict) and cap.get("mc") in (2, 3)
+    return Abilities.of(state).skips_rooms
 
 
 class SkipRoomButton(IRobotEntity, ButtonEntity):

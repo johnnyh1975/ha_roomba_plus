@@ -31,6 +31,7 @@ from unittest.mock import AsyncMock
 from custom_components.roomba_plus.robot_profile_store import RobotProfileStore
 from tests.runtime_data import let_robot_report, prime_data, runtime_data
 from tests.mission_statuses import status_of
+from custom_components.roomba_plus.robot_counters import BatteryCounters
 
 
 _selector = types.ModuleType("homeassistant.helpers.selector")
@@ -686,7 +687,7 @@ class TestTotalEnergyConsumed:
         from custom_components.roomba_plus.sensor import SENSORS
         desc = next(s for s in SENSORS if s.key == "total_energy_consumed")
         entity = MagicMock()
-        entity.battery_stats = {"estCap": 2500, "nLithChrg": 100}
+        entity.battery_stats = BatteryCounters.of({"bbchg3": {"estCap": 2500, "nLithChrg": 100}})
         entity._config_entry.runtime_data.robot_profile = None
         entity._config_entry.runtime_data.robot_profile_store = RobotProfileStore()
         entity.hass = None  # no save task for the rise from the empty floor
@@ -706,7 +707,8 @@ class TestTotalEnergyConsumed:
         from custom_components.roomba_plus.sensor import _total_energy_consumed_kwh
 
         entity = MagicMock()
-        entity.battery_stats = {"estCap": est_cap, "nLithChrg": lithium, "nNimhChrg": nimh}
+        entity.battery_stats = BatteryCounters.of(
+            {"bbchg3": {"estCap": est_cap, "nLithChrg": lithium, "nNimhChrg": nimh}})
         entity._config_entry.runtime_data.robot_profile = ROBOT_PROFILES["9"]
         entity._config_entry.runtime_data.robot_profile_store = RobotProfileStore()
         entity.hass = None  # no save task for the rise from the empty floor
@@ -716,7 +718,7 @@ class TestTotalEnergyConsumed:
     def test_energy_never_decreases_below_high_water_mark(self):
         from custom_components.roomba_plus.sensor import _total_energy_consumed_kwh
         entity = MagicMock()
-        entity.battery_stats = {"estCap": 2500, "nLithChrg": 10}
+        entity.battery_stats = BatteryCounters.of({"bbchg3": {"estCap": 2500, "nLithChrg": 10}})
         entity._config_entry.runtime_data.robot_profile = None
         store = RobotProfileStore()
         store.lifetime_energy_kwh_high_water = 5.0
@@ -741,7 +743,7 @@ class TestTotalEnergyConsumed:
         store.update_energy_high_water(mission_end)
 
         # Charge cycle +1: raw value rises above the floor.
-        entity.battery_stats = {"estCap": 3000, "nLithChrg": 101}
+        entity.battery_stats = BatteryCounters.of({"bbchg3": {"estCap": 3000, "nLithChrg": 101}})
         risen = _total_energy_consumed_kwh(entity)
         assert risen > mission_end
         # On the entry since 4.5.0, so an unload waits for the save.
@@ -752,7 +754,7 @@ class TestTotalEnergyConsumed:
         assert store.lifetime_energy_kwh_high_water == risen
 
         # estCap re-settles: raw falls, still above the mission-end value.
-        entity.battery_stats = {"estCap": 2950, "nLithChrg": 101}
+        entity.battery_stats = BatteryCounters.of({"bbchg3": {"estCap": 2950, "nLithChrg": 101}})
         entity.hass.async_create_task.reset_mock()
         settled = _total_energy_consumed_kwh(entity)
         assert settled == risen
@@ -762,7 +764,7 @@ class TestTotalEnergyConsumed:
         from custom_components.roomba_plus.sensor import SENSORS
         desc = next(s for s in SENSORS if s.key == "total_energy_consumed")
         entity = MagicMock()
-        entity.battery_stats = {"estCap": 2500}   # no nLithChrg
+        entity.battery_stats = BatteryCounters.of({"bbchg3": {"estCap": 2500}})   # no nLithChrg
         entity._config_entry.runtime_data.robot_profile = None
         assert desc.value_fn(entity) is None
 

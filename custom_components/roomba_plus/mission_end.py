@@ -19,7 +19,6 @@ from .const import (
     POSE_POINT_CM_TO_MM,
     ROOMS_AWAITING_CLOUD,
     ROOMS_REQUESTED,
-    active_charge_cycles,
     estcap_to_mah,
     mission_store_changed_signal,
 )
@@ -28,6 +27,7 @@ from .mission_estimate import overhead_sec
 from .mission_record import ERROR_RESULTS, MissionRecord
 from .reported_state import merged_top_level
 from .robot_command import RobotCommand
+from .robot_counters import BATTERY_KEY, BatteryCounters, MissionTracking, RUNTIME_KEY, RUN_KEY, lifetime_hours
 from .robot_log import robot_logger
 
 if TYPE_CHECKING:
@@ -98,14 +98,14 @@ async def async_record_mission(
     # A recharge is part of the mission, never longer than it.
     recharge_min = min(recharge_min, duration_min) if start_ts else recharge_min
 
-    # On the i-series `hr` is in runtimeStats, not in bbrun.
-    bbrun = merged_top_level(entry, reported, "bbrun")
-    runtime = merged_top_level(entry, reported, "runtimeStats")
-    bbrun_hr = bbrun.get("hr") or runtime.get("hr") or 0
+    # With hours in both blocks, the record takes the first, unlike the sensors.
+    run_block = {RUN_KEY: merged_top_level(entry, reported, RUN_KEY)}
+    bbrun_hr = lifetime_hours(run_block) or lifetime_hours(
+        {RUNTIME_KEY: merged_top_level(entry, reported, RUNTIME_KEY)})
 
-    # The lifetime counter, not this mission's share. None where the robot sends no
-    # `bbchg3` (600 series, some j7+).
-    battery_cycles = active_charge_cycles(merged_top_level(entry, reported, "bbchg3"))
+    # The lifetime counter, not this mission's share. None where the robot does not
+    # count (600 series, some j7+).
+    battery_cycles = _battery(entry, reported).active_charges
 
     phase_at_error: str | None = phase if error_code else None
 
@@ -353,26 +353,19 @@ async def _store_mission_record(
     )
 
 
+def _battery(entry: RoombaConfigEntry, reported: dict[str, Any]) -> BatteryCounters:
+    return BatteryCounters.of({BATTERY_KEY: merged_top_level(entry, reported, BATTERY_KEY)})
+
+
 async def _learn_relocalisations(
     hass: Any, entry: RoombaConfigEntry, rps: RobotProfileStore, reported: dict[str, Any]
 ) -> None:
     """How often the robot lost its place, for its own baseline."""
     # Only after a real mission: "ready" alone resets these counters to about 0.
-    nav_stats = reported.get("mssnNavStats")
-    # Some i7+ and i8+ (firmware lewis) send every counter as 0 at all times. A real
-    # reading has landmarks (`gLmk`, `lmk`) even when `reLc` is 0.
-    _looks_populated = any(
-        nav_stats.get(k) for k in ("gLmk", "lmk", "mTrk")
-    ) if isinstance(nav_stats, dict) else False
-
-    if isinstance(nav_stats, dict) and "reLc" in nav_stats and _looks_populated:
-        try:
-            relocs = int(nav_stats["reLc"])
-        except (TypeError, ValueError):
-            relocs = None
-        if relocs is not None:
-            rps.update_reloc_baseline(relocs)
-            await rps.async_save(hass, entry.entry_id)
+    tracking = MissionTracking.of(reported)
+    if tracking.real and tracking.relocalisations is not None:
+        rps.update_reloc_baseline(tracking.relocalisations)
+        await rps.async_save(hass, entry.entry_id)
 
 
 async def _learn_battery_capacity(
@@ -380,9 +373,9 @@ async def _learn_battery_capacity(
 ) -> None:
     """The battery's capacity after this mission, for its own baseline."""
     # Once per mission: during one, the reading jitters without a charge in between.
-    bbchg3 = merged_top_level(entry, reported, "bbchg3")
-    raw_estcap = bbchg3.get("estCap")
-    cycles_energy = active_charge_cycles(bbchg3)
+    battery = _battery(entry, reported)
+    raw_estcap = battery.capacity
+    cycles_energy = battery.active_charges
     if raw_estcap:
         profile = entry.runtime_data.robot_profile
         if profile is not None:
@@ -390,7 +383,7 @@ async def _learn_battery_capacity(
                 raw_estcap,
                 profile.estcap_scale_liion,
                 profile.estcap_scale_nimh,
-                bbchg3.get("nNimhChrg"),
+                battery.nimh_charges,
             )
             if estcap_mah is not None:
                 rps.record_estcap_observation(estcap_mah)

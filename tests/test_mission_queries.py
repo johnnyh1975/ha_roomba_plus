@@ -13,6 +13,7 @@ from custom_components.roomba_plus.models import ConnectionType
 from custom_components.roomba_plus.room_times import remember
 from tests.mission_records import iso, record_of, records_of
 from tests.runtime_data import runtime_data
+from tests.robot_maps import rooms_of
 
 NOW = datetime.datetime(2026, 11, 13, 20, 0, tzinfo=datetime.timezone.utc)
 
@@ -57,10 +58,10 @@ def _estimates(mapping):
 
 class TestRooms:
     def test_classic_rooms_from_the_active_map(self):
-        cloud = SimpleNamespace(regions=[
+        cloud = SimpleNamespace(regions=rooms_of([
             {"id": "1", "name": "Kitchen", "pmap_id": "P1", "region_type": "kitchen"},
             {"id": "2", "name": "", "pmap_id": "P1"},
-        ])
+        ]))
         with _estimates({"Kitchen": 600}):
             rooms = mq.rooms_of(MagicMock(), _entry(_data(cloud_coordinator=cloud)))
         assert rooms[0] == {
@@ -79,9 +80,9 @@ class TestRooms:
         cache: dict[str, float] = {}
         for value in (600.0, 610.0, 590.0):
             remember(cache, "Kitchen", value, "vacuum")
-        data = _data(cloud_coordinator=SimpleNamespace(regions=[
+        data = _data(cloud_coordinator=SimpleNamespace(regions=rooms_of([
             {"id": "1", "name": "Kitchen", "pmap_id": "P1"},
-        ]))
+        ])))
         data.robot_profile_store.room_estimate_cache = cache
         data.roomba_reported_state = lambda: {
             "sku": "j855020",
@@ -96,11 +97,11 @@ class TestRooms:
         are named in Roomba+, 6 carries the alias "TV", 8 is hidden. The
         account's names alone listed "Living Room" as 6 and left out Bar
         and TV."""
-        cloud = SimpleNamespace(regions=[
+        cloud = SimpleNamespace(regions=rooms_of([
             {"id": rid, "name": name, "pmap_id": "P1"}
             for rid, name in (("1", ""), ("2", ""), ("3", "Bedroom"), ("6", "Living Room"),
                               ("7", "Bathroom"), ("8", ""))
-        ])
+        ]))
         entry = _entry(_data(cloud_coordinator=cloud))
         entry.options = {
             "smart_zone_data": {"1": {"name": "Living Room"}, "2": {"name": "Bar"}},
@@ -116,10 +117,10 @@ class TestRooms:
         """Shown by the select's names (#292), looked up by the account's:
         "Living Room" (region 1, named in Roomba+) took region 6's
         estimate and area, and "TV" (region 6) had none (review, B1)."""
-        cloud = SimpleNamespace(regions=[
+        cloud = SimpleNamespace(regions=rooms_of([
             {"id": "1", "name": "", "pmap_id": "P1"},
             {"id": "6", "name": "Living Room", "pmap_id": "P1"},
-        ])
+        ]))
         entry = _entry(_data(cloud_coordinator=cloud))
         entry.options = {
             "smart_zone_data": {"1": {"name": "Living Room"}},
@@ -145,7 +146,7 @@ class TestRooms:
         assert rooms[0]["estimate_quality"]["rating"] == "none"
 
     def test_an_estimate_that_fails_is_none(self):
-        cloud = SimpleNamespace(regions=[{"id": "1", "name": "Kitchen", "pmap_id": "P1"}])
+        cloud = SimpleNamespace(regions=rooms_of([{"id": "1", "name": "Kitchen", "pmap_id": "P1"}]))
         with patch(
             "custom_components.roomba_plus.sensor_rooms._compute_room_time_estimates",
             side_effect=RuntimeError,
@@ -242,10 +243,10 @@ class TestMissions:
 
 class TestPlanClean:
     def _plan(self, rooms, estimates, **kw):
-        cloud = SimpleNamespace(regions=[
+        cloud = SimpleNamespace(regions=rooms_of([
             {"id": "1", "name": "Kitchen", "pmap_id": "P1"},
             {"id": "2", "name": "Hall", "pmap_id": "P1"},
-        ])
+        ]))
         data = _data(cloud_coordinator=cloud, records=[
             {"estimated_duration_min": 50, "duration_min": 55},
         ])
@@ -287,10 +288,10 @@ class TestPlanClean:
         assert plan["battery_needed"] is None
 
     def _battery(self, rooms, estimates, records, names=None):
-        cloud = SimpleNamespace(regions=[
+        cloud = SimpleNamespace(regions=rooms_of([
             {"id": "1", "name": "Kitchen", "pmap_id": "P1"},
             {"id": "2", "name": "Hall", "pmap_id": "P1"},
-        ])
+        ]))
         entry = _entry(_data(cloud_coordinator=cloud, records=records))
         entry.options = {"smart_zone_aliases": names or {}}
         with _estimates(estimates):

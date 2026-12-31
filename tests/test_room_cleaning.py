@@ -15,6 +15,7 @@ from homeassistant.exceptions import ServiceValidationError
 from custom_components.roomba_plus.robot_command import Region
 from custom_components.roomba_plus import room_cleaning as rc
 from tests.runtime_data import prime_data, runtime_data
+from tests.robot_maps import rooms_of, zones_of
 
 
 class TestBackendSelection:
@@ -1458,7 +1459,7 @@ class TestClassicBackendRequiresTheRoomListFirst:
         backend = self._backend()
         backend._data.cloud_coordinator = MagicMock(
             data={"x": 1},
-            regions=[{"id": "12", "name": "Kitchen", "pmap_id": "MAP-1"}],
+            regions=rooms_of([{"id": "12", "name": "Kitchen", "pmap_id": "MAP-1"}]),
             zones=[],
         )
         backend._config_entry.options = {}
@@ -2167,9 +2168,9 @@ class TestStoredZonesSurviveWithoutCloud:
         data = runtime_data(roomba=classic_client())
         if with_cloud:
             data.cloud_coordinator = MagicMock()
-            data.cloud_coordinator.regions = [
+            data.cloud_coordinator.regions = rooms_of([
                 {"id": "10", "name": "Kitchen", "pmap_id": "MAP"}
-            ]
+            ])
             data.cloud_coordinator.zones = []
             # A real coordinator always names its active map; a stored
             # name on another map is qualified with that map (S4).
@@ -2353,10 +2354,10 @@ class TestAdamvigsRoomsAndZones:
         cloud.region_names_by_type = {
             self._MAP: {"rid": dict(self._ROOMS), "zid": dict(self._ZONES)},
         }
-        cloud.regions = [{"id": k, "name": v} for k, v in self._ROOMS.items()]
-        cloud.zones = [
+        cloud.regions = rooms_of([{"id": k, "name": v} for k, v in self._ROOMS.items()])
+        cloud.zones = zones_of([
             {"id": k, "name": v, "zone_type": "flooring"} for k, v in self._ZONES.items()
-        ]
+        ])
         return cloud
 
     def _backend(self):
@@ -2440,10 +2441,10 @@ class TestClassicOffersEveryMapToo:
         cloud.region_names_by_type = {
             pmap_id: {"rid": dict(rooms), "zid": {}} for pmap_id, rooms in by_map.items()
         }
-        cloud.regions = [
+        cloud.regions = rooms_of([
             {"id": rid, "name": name}
             for rid, name in (by_map.get(active) or {}).items()
-        ]
+        ])
         cloud.zones = []
         data.cloud_coordinator = cloud
         # `_cloud` is a property reading `_data.cloud_coordinator`;
@@ -2617,7 +2618,7 @@ class TestARegionIdMeansNothingWithoutItsMap:
     def _coordinator():
         cc = MagicMock()
         # Active map: one room, whose id collides with the other map's.
-        cc.regions = [{"id": "1", "name": "Primary Bathroom"}]
+        cc.regions = rooms_of([{"id": "1", "name": "Primary Bathroom"}])
         cc.zones = []
         cc.regions_by_pmap = {
             "ND9h7_4oR0qDPddhVuW8AQ": {"1": "Primary Bathroom"},
@@ -3815,8 +3816,8 @@ def _classic(*, regions=None, by_pmap=None, active="p1", pmapv="v7", labels=None
     b._data = runtime_data()
     b._data.cloud_coordinator = SimpleNamespace(
         active_pmap_id=active,
-        regions=regions if regions is not None else [{"id": "3", "name": "Kitchen"},
-                                                     {"id": "5", "name": "Hall"}],
+        regions=rooms_of(regions if regions is not None else [{"id": "3", "name": "Kitchen"},
+                                                     {"id": "5", "name": "Hall"}]),
         regions_by_pmap=by_pmap if by_pmap is not None else {"p1": {}},
         active_user_pmapv_id=pmapv,
         # What the version is read from since 4.2.13: the cloud record of
@@ -4512,10 +4513,10 @@ class TestARenamedRoomCanBeCleanedByItsNewName:
 
         coordinator = MagicMock()
         coordinator.data = {"pmaps": []}
-        coordinator.regions = [
+        coordinator.regions = rooms_of([
             {"id": "3", "name": "Kitchen", "pmap_id": "M"},
             {"id": "5", "name": "Hall", "pmap_id": "M"},
-        ]
+        ])
         coordinator.zones = []
         coordinator.regions_by_pmap = {}
         coordinator.active_pmap_id = "M"
@@ -4546,10 +4547,10 @@ class TestARenamedRoomCanBeCleanedByItsNewName:
         took the account's "Living Room" of region 6; region 6 was dropped,
         and its alias "TV" was unknown."""
         backend = self._backend({"6": "TV"})
-        backend._data.cloud_coordinator.regions = [
+        backend._data.cloud_coordinator.regions = rooms_of([
             {"id": "1", "name": "", "pmap_id": "M"},
             {"id": "6", "name": "Living Room", "pmap_id": "M"},
-        ]
+        ])
         backend._config_entry.options["smart_zone_data"] = {
             "1": {"name": "Living Room", "pmap_id": "M"},
         }
@@ -4602,8 +4603,8 @@ class TestClassicZonesGoOutAsZones:
         set_cloud(data, True)
         data.cloud_coordinator = MagicMock(
             data={"x": 1},
-            regions=[{"id": "3", "name": "Küche", "pmap_id": "MAP-1"}],
-            zones=[{"id": "21", "name": "Esstisch", "pmap_id": "MAP-1"}],
+            regions=rooms_of([{"id": "3", "name": "Küche", "pmap_id": "MAP-1"}]),
+            zones=zones_of([{"id": "21", "name": "Esstisch", "pmap_id": "MAP-1"}]),
             regions_by_pmap={},
             active_pmap_id="MAP-1",
         )
@@ -4673,10 +4674,10 @@ class TestTheSameRoomOnTwoMaps:
         cloud = MagicMock()
         cloud.data = {"pmaps": []}
         cloud.active_pmap_id = "MAP-A"
-        cloud.regions = [
+        cloud.regions = rooms_of([
             {"id": "0", "name": "Kitchen", "pmap_id": "MAP-A"},
             {"id": "1", "name": "Hallway", "pmap_id": "MAP-A"},
-        ]
+        ])
         cloud.zones = []
         cloud.regions_by_pmap = {
             "MAP-A": {"0": "Kitchen", "1": "Hallway"},
@@ -4743,8 +4744,8 @@ class TestCommandRegionNames:
                       "zid": {"21": "Couch"}},
             "MAP_B": {"rid": {"1": "Master Bedroom", "5": "Bedroom"}, "zid": {}},
         }
-        cc.regions = [{"id": "21", "name": "Kitchen"}, {"id": "1", "name": "Primary Bathroom"}]
-        cc.zones = [{"id": "21", "name": "Couch"}]
+        cc.regions = rooms_of([{"id": "21", "name": "Kitchen"}, {"id": "1", "name": "Primary Bathroom"}])
+        cc.zones = zones_of([{"id": "21", "name": "Couch"}])
         cc.regions_by_pmap = {"MAP_A": {"21": "Kitchen", "1": "Primary Bathroom"},
                               "MAP_B": {"1": "Master Bedroom", "5": "Bedroom"}}
         return cc

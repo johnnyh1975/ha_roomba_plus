@@ -34,6 +34,7 @@ from types import SimpleNamespace
 from tests.clients import classic_client
 from tests.mission_records import archive_of, cloud_mission, cloud_missions, record_of, records_of
 from tests.runtime_data import runtime_data, set_cloud
+from tests.robot_maps import rooms_of
 
 
 def _cloud_rec(
@@ -104,7 +105,7 @@ def _make_runtime_data(
     data.geometry_store = geometry_store
 
     cc = MagicMock()
-    cc.regions      = regions or []
+    cc.regions      = rooms_of(regions or [])
     cc.keepout_zones = keepout_zones or []
     cc.observed_zone_centroids = []
     cc.last_update_success = True
@@ -1802,10 +1803,10 @@ class TestMissionPathView:
             ],
         }])
         cc = MagicMock()
-        cc.regions = [
+        cc.regions = rooms_of([
             {"id": "1", "name": "Kitchen"},
             {"id": "2", "name": "Hallway"},
-        ]
+        ])
         entry.runtime_data.cloud_coordinator = cc
         entry.runtime_data.room_seg_store = None
         view = MissionPathView()

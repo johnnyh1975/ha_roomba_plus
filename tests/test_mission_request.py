@@ -15,6 +15,7 @@ from custom_components.roomba_plus.robot_command import RobotCommand
 from custom_components.roomba_plus.models import MapCapability
 from tests.clients import classic_client
 from tests.conftest import entry_mock
+from tests.robot_maps import rooms_of
 
 
 class TestCaptureZoneNamesSurvivesPartialStartMessage:
@@ -27,10 +28,10 @@ class TestCaptureZoneNamesSurvivesPartialStartMessage:
         entry.runtime_data.room_seg_store = None
         entry.runtime_data.map_capability = MapCapability.SMART
         entry.runtime_data.cloud_coordinator = MagicMock()
-        entry.runtime_data.cloud_coordinator.regions = [
+        entry.runtime_data.cloud_coordinator.regions = rooms_of([
             {"id": "1", "name": "Kitchen"},
             {"id": "2", "name": "Hallway"},
-        ]
+        ])
         set_master_state(
             entry,
             lastCommand={"regions": [{"region_id": "1"}, {"region_id": "2"}]},
@@ -45,7 +46,7 @@ class TestCaptureZoneNamesSurvivesPartialStartMessage:
         entry.runtime_data.room_seg_store = None
         entry.runtime_data.map_capability = MapCapability.SMART
         entry.runtime_data.cloud_coordinator = MagicMock()
-        entry.runtime_data.cloud_coordinator.regions = [{"id": "1", "name": "Kitchen"}]
+        entry.runtime_data.cloud_coordinator.regions = rooms_of([{"id": "1", "name": "Kitchen"}])
         entry.runtime_data.roomba = classic_client()
         entry.runtime_data.roomba.master_state = {
             "state": {"reported": {"lastCommand": {"regions": [{"region_id": "999"}]}}}
@@ -133,7 +134,7 @@ class TestAButtonStartNamesNoZones:
         entry.runtime_data.room_seg_store = None
         entry.runtime_data.map_capability = MapCapability.SMART
         entry.runtime_data.cloud_coordinator = MagicMock()
-        entry.runtime_data.cloud_coordinator.regions = [{"id": "21", "name": "Couch"}]
+        entry.runtime_data.cloud_coordinator.regions = rooms_of([{"id": "21", "name": "Couch"}])
         set_master_state(
             entry,
             lastCommand={"command": "start", "initiator": "localApp",
@@ -207,7 +208,7 @@ class TestTheMissionsOwnCommandIsHeld:
         entry.runtime_data.room_seg_store = None
         entry.runtime_data.map_capability = MapCapability.SMART
         entry.runtime_data.cloud_coordinator = MagicMock()
-        entry.runtime_data.cloud_coordinator.regions = [{"id": "21", "name": "Foyer"}]
+        entry.runtime_data.cloud_coordinator.regions = rooms_of([{"id": "21", "name": "Foyer"}])
         entry.runtime_data.mission_command = RobotCommand.read(self._START)
         set_master_state(entry, lastCommand={"command": "skip", "initiator": "localApp"})
         reported = {"cleanMissionStatus": {"phase": "run", "initiator": "localApp"}}

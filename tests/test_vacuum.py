@@ -35,6 +35,7 @@ from custom_components.roomba_plus import vacuum as vac
 from custom_components.roomba_plus.const import POSE_POINT_CM_TO_MM
 from homeassistant.components.vacuum import VacuumActivity
 from tests.runtime_data import let_robot_report, prime_data, runtime_data, set_cloud
+from tests.robot_maps import rooms_of, zones_of
 
 
 def _make_roomba(state: dict | None = None):
@@ -50,10 +51,10 @@ def _make_smart_data(regions=None, has_data=True):
     """RoombaData stub for a SMART robot with cloud."""
     coord = MagicMock()
     coord.active_pmap_id = "MAP001"
-    coord.regions = regions if regions is not None else [
+    coord.regions = rooms_of(regions if regions is not None else [
         {"id": "19", "name": "Living Room"},
         {"id": "21", "name": "Kitchen"},
-    ]
+    ])
     data = runtime_data()
     # The room-cleaning backend reaches the client through here, and it
     # is awaited since roombapy 2.x.
@@ -100,8 +101,8 @@ def _make_vacuum_entity(state: dict | None = None, runtime_data=None):
 def _make_coordinator(regions=None, zones=None, active_pmap_id="PMAP1"):
     cc = MagicMock()
     cc.active_pmap_id = active_pmap_id
-    cc.regions = regions or []
-    cc.zones = zones or []
+    cc.regions = rooms_of(regions or [])
+    cc.zones = zones_of(zones or [])
     cc.data = {"pmaps": []}
     cc.last_update_success = True
     cc.active_user_pmapv_id = "PMAPV1"
@@ -555,7 +556,7 @@ class TestChangeDetection:
         data.cloud_coordinator.region_names_by_type = {
             "MAP001": {"rid": {"19": "Living Room", "21": "Kitchen"}, "zid": {"0": "Door"}},
         }
-        data.cloud_coordinator.zones = [{"id": "0", "name": "Door", "zone_type": "other"}]
+        data.cloud_coordinator.zones = zones_of([{"id": "0", "name": "Door", "zone_type": "other"}])
         v = _make_vacuum_entity(runtime_data=data)
         v.last_seen_segments = [
             Segment(id="MAP001_19", name="Living Room"),
@@ -883,12 +884,12 @@ class TestRoomEstimatesTwoPassFromLastCommand:
         sensor = built(RoombaMissionProgress)
         entry = make_entry()
         entry.runtime_data.cloud_coordinator = MagicMock()
-        entry.runtime_data.cloud_coordinator.regions = [
+        entry.runtime_data.cloud_coordinator.regions = rooms_of([
             {"id": "21", "name": "Corridoio",
-             "time_estimates": {"one_pass_sec": 300, "two_pass_sec": 660}},
+             "one_pass_sec": 300, "two_pass_sec": 660},
             {"id": "1",  "name": "Cucina",
-             "time_estimates": {"one_pass_sec": 1320, "two_pass_sec": 2640}},
-        ]
+             "one_pass_sec": 1320, "two_pass_sec": 2640},
+        ])
         let_robot_report(entry.runtime_data, reported)
         sensor._config_entry = entry
         return sensor

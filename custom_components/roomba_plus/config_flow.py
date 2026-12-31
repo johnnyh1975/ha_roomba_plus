@@ -2378,14 +2378,11 @@ class RoombaPlusOptionsFlow(OptionsFlow):
             cloud = data.cloud_coordinator
             regions = cloud.regions if data.has_cloud and cloud is not None else []
             for r in regions:
-                if r.get("id"):
-                    region_ids.add(str(r["id"]))
+                if r.id:
+                    region_ids.add(r.id)
             for rid in sorted(region_ids):
                 pending = self._pending_zone_edits.get(rid, {})
-                cloud_name = next(
-                    (r["name"] for r in regions
-                     if str(r.get("id")) == rid and r.get("name")), None
-                )
+                cloud_name = next((r.name for r in regions if r.id == rid and r.name), None)
                 base_name = (
                     pending.get("display_name")
                     or aliases.get(rid)
@@ -2424,8 +2421,8 @@ class RoombaPlusOptionsFlow(OptionsFlow):
         cloud = data.cloud_coordinator
         if data.has_cloud and cloud is not None:
             for r in cloud.regions:
-                if str(r.get("id")) == zone_id:
-                    return r.get("name") or f"Zone {zone_id}"
+                if r.id == zone_id:
+                    return r.name or f"Zone {zone_id}"
         return f"Zone {zone_id}"
 
     def _resolve_current_zone_hidden(self, zone_id: str, data: RoombaData, options: Mapping[str, Any]) -> bool:
@@ -2477,8 +2474,8 @@ class RoombaPlusOptionsFlow(OptionsFlow):
                 cloud_name: str | None = None
                 if data.has_cloud and data.cloud_coordinator is not None:
                     for r in data.cloud_coordinator.regions:
-                        if str(r.get("id")) == region_id:
-                            cloud_name = r.get("name")
+                        if r.id == region_id:
+                            cloud_name = r.name
                             break
                 if not cloud_name:
                     cloud_name = zone_data.get(region_id, {}).get("name")
@@ -2797,9 +2794,7 @@ class RoombaPlusOptionsFlow(OptionsFlow):
             return self.async_abort(reason="room_schedule_not_supported")
 
         room_names = sorted(
-            r["name"]
-            for r in (data.cloud_coordinator.regions or [])
-            if r.get("name")
+            r.name for r in (data.cloud_coordinator.regions or []) if r.name
         )
         if not room_names:
             return self.async_abort(reason="room_schedule_no_rooms")

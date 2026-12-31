@@ -20,6 +20,7 @@ from .const import (
 )
 from .entity import IRobotEntity
 from .models import RoombaConfigEntry
+from .robot_counters import RestartCounters
 from .sensor_helpers import (
     _compute_integration_health,
     _health_band,
@@ -249,27 +250,24 @@ class RoombaResetDiagnosticsSensor(IRobotEntity, SensorEntity):
         return "reset_diagnostics"
 
     @property
-    def _info(self) -> dict[str, Any]:
-        return self.vacuum_state.get("bbrstinfo") or {}
+    def _info(self) -> RestartCounters:
+        return RestartCounters.of(self.vacuum_state)
 
     @property
     def native_value(self) -> int | None:
         """Restarts for safety, the one worth looking at."""
-        info = self._info
-        if not info:
-            return None
-        return info.get("nSafRst")
+        return self._info.safety
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         """All causes. `nOomRst` only where it is sent."""
         info = self._info
         attrs: dict[str, Any] = {
-            "nav_resets": info.get("nNavRst"),
-            "mobility_resets": info.get("nMobRst"),
-            "safety_resets": info.get("nSafRst"),
-            "safety_reset_causes": info.get("safCauses"),
+            "nav_resets": info.navigation,
+            "mobility_resets": info.mobility,
+            "safety_resets": info.safety,
+            "safety_reset_causes": info.safety_causes,
         }
-        if "nOomRst" in info:
-            attrs["oom_resets"] = info.get("nOomRst")
+        if info.memory is not None:
+            attrs["oom_resets"] = info.memory
         return attrs

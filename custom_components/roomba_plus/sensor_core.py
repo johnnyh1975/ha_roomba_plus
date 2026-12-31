@@ -38,7 +38,6 @@ from . import capabilities
 from .mission_record import FINISHED_RESULTS
 from .const import (
     MAINTENANCE_DIAGNOSTIC_KEYS,
-    lifetime_hours,
     CONF_PETS,
     DEFAULT_PETS,
     replacement_guidance_months,
@@ -102,6 +101,8 @@ from .sensor_helpers import (
     gone_silent,
 )
 from .reported_state import loaded_data
+from .robot_counters import BATTERY_KEY, BatteryCounters, ContactCounters, MISSIONS_KEY, MissionTracking, NavigationCounters, RUNTIME_KEY, RUN_KEY, RUN_KEYS, RunCounters
+from .robot_parts import Battery, RobotDock, MopTank, PAD_WETNESS_KEY, WifiSignal
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -369,9 +370,9 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
         value_fn=lambda e: (
             # A 900. Both count after a change of battery type.
             # Why: docs/development/sensors.md#battery-cycles-are-in-two-places
-            (e.battery_stats.get("nLithChrg") or 0) + (e.battery_stats.get("nNimhChrg") or 0)
-            if "nLithChrg" in e.battery_stats
-            else e.vacuum_state.get("batInfo", {}).get("cCount")
+            (e.battery_stats.lithium_charges or 0) + (e.battery_stats.nimh_charges or 0)
+            if e.battery_stats.lithium_charges is not None
+            else (Battery.of(e.vacuum_state) or Battery()).charge_cycles
         ),
     ),
 
@@ -385,7 +386,7 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
         device_class=SensorDeviceClass.ENERGY,
         state_class=SensorStateClass.TOTAL_INCREASING,
         entity_category=EntityCategory.DIAGNOSTIC,
-        filter_fn=lambda s: "estCap" in (s.get("bbchg3") or {}),
+        filter_fn=lambda s: BatteryCounters.of(s).capacity is not None,
         value_fn=_total_energy_consumed_kwh,
     ),
     RoombaSensorDescription(
@@ -394,7 +395,7 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
         name="Missions – Total",
         state_class=SensorStateClass.TOTAL_INCREASING,
         entity_category=EntityCategory.DIAGNOSTIC,
-        value_fn=lambda e: e.mission_stats.get("nMssn"),
+        value_fn=lambda e: e.mission_stats.total,
     ),
     RoombaSensorDescription(
         key="successful_missions",
@@ -402,7 +403,7 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
         name="Missions – Successful",
         state_class=SensorStateClass.TOTAL_INCREASING,
         entity_category=EntityCategory.DIAGNOSTIC,
-        value_fn=lambda e: e.mission_stats.get("nMssnOk"),
+        value_fn=lambda e: e.mission_stats.done,
     ),
     RoombaSensorDescription(
         key="canceled_missions",
@@ -410,7 +411,7 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
         name="Missions – Canceled",
         state_class=SensorStateClass.TOTAL_INCREASING,
         entity_category=EntityCategory.DIAGNOSTIC,
-        value_fn=lambda e: e.mission_stats.get("nMssnC"),
+        value_fn=lambda e: e.mission_stats.cancelled,
     ),
     RoombaSensorDescription(
         key="failed_missions",
@@ -418,7 +419,7 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
         name="Missions – Failed",
         state_class=SensorStateClass.TOTAL_INCREASING,
         entity_category=EntityCategory.DIAGNOSTIC,
-        value_fn=lambda e: e.mission_stats.get("nMssnF"),
+        value_fn=lambda e: e.mission_stats.failed,
     ),
     RoombaSensorDescription(
         key="total_cleaning_time",
@@ -427,7 +428,7 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
         name="Missions – Total time",
         native_unit_of_measurement=UnitOfTime.HOURS,
         entity_category=EntityCategory.DIAGNOSTIC,
-        value_fn=lambda e: e.run_stats.get("hr"),
+        value_fn=lambda e: e.run_stats.hours,
     ),
     RoombaSensorDescription(
         key="average_mission_time",
@@ -436,7 +437,7 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
         name="Missions – Avg. duration",
         native_unit_of_measurement=UnitOfTime.MINUTES,
         entity_category=EntityCategory.DIAGNOSTIC,
-        value_fn=lambda e: e.mission_stats.get("aMssnM"),
+        value_fn=lambda e: e.mission_stats.average_min,
     ),
     RoombaSensorDescription(
         key="lifetime_completion_rate",
@@ -449,21 +450,21 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
         # None before the first mission, not 0 %.
         value_fn=lambda e: (
             round(
-                e.mission_stats.get("nMssnOk", 0)
-                / max(e.mission_stats.get("nMssn", 1), 1)
+                (e.mission_stats.done or 0)
+                / max((e.mission_stats.total or 1), 1)
                 * 100,
                 1,
             )
-            if e.mission_stats.get("nMssn")
+            if e.mission_stats.total
             else None
         ),
         extra_attributes_fn=lambda e: {
-            "ok":             e.mission_stats.get("nMssnOk"),
-            "cancelled":      e.mission_stats.get("nMssnC"),
-            "failed":         e.mission_stats.get("nMssnF"),
-            "total":          e.mission_stats.get("nMssn"),
-            "avg_mission_min": e.mission_stats.get("aMssnM"),
-            "avg_cycle_min":   e.mission_stats.get("aCycleM"),
+            "ok":             e.mission_stats.done,
+            "cancelled":      e.mission_stats.cancelled,
+            "failed":         e.mission_stats.failed,
+            "total":          e.mission_stats.total,
+            "avg_mission_min": e.mission_stats.average_min,
+            "avg_cycle_min":   e.mission_stats.average_cycle_min,
         },
     ),
     RoombaSensorDescription(
@@ -472,12 +473,12 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
         name="Battery – BMS cycle count",
         state_class=SensorStateClass.TOTAL_INCREASING,
         entity_category=EntityCategory.DIAGNOSTIC,
-        filter_fn=lambda s: s.get("batInfo") is not None,
+        filter_fn=lambda s: Battery.of(s) is not None,
         entity_registry_enabled_default=False,
-        value_fn=lambda e: e.vacuum_state.get("batInfo", {}).get("cCount"),
+        value_fn=lambda e: (Battery.of(e.vacuum_state) or Battery()).charge_cycles,
         extra_attributes_fn=lambda e: {
-            "manufacturer": e.vacuum_state.get("batInfo", {}).get("mName"),
-            "is_oem":       e.vacuum_state.get("batInfo", {}).get("mName") == "PanasonicEnergy",
+            "manufacturer": (Battery.of(e.vacuum_state) or Battery()).maker,
+            "is_oem":       (Battery.of(e.vacuum_state) or Battery()).maker == "PanasonicEnergy",
         },
     ),
     RoombaSensorDescription(
@@ -490,7 +491,7 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
         state_class=SensorStateClass.MEASUREMENT,
         entity_category=EntityCategory.DIAGNOSTIC,
         entity_registry_enabled_default=False,
-        filter_fn=lambda s: bool((s.get("batInfo") or {}).get("mDate")),
+        filter_fn=lambda s: bool((Battery.of(s) or Battery()).made_on),
         value_fn=lambda e: _battery_age_days(e),
     ),
     RoombaSensorDescription(
@@ -514,7 +515,7 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
                 (
                     # In units of 100 square feet, unlike the archive.
                     round(sqft * BBRUN_SQFT_SCALE * SQFT_TO_M2, 1)
-                    if (sqft := e.run_stats.get("sqft"))
+                    if (sqft := e.run_stats.area)
                     else None
                 ) or 0.0,
             ) or None
@@ -524,7 +525,7 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
             lambda rps, arc: {
                 "onboard_counter_m2": (
                     round(sqft * BBRUN_SQFT_SCALE * SQFT_TO_M2, 1)
-                    if (sqft := e.run_stats.get("sqft"))
+                    if (sqft := e.run_stats.area)
                     else None
                 ),
                 "onboard_counter_last_changed_at": (
@@ -561,7 +562,7 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
         state_class=SensorStateClass.TOTAL_INCREASING,  # F7h: was MEASUREMENT; lifetime counter
         entity_category=EntityCategory.DIAGNOSTIC,
         entity_registry_enabled_default=False,
-        value_fn=lambda e: e.run_stats.get("nScrubs"),
+        value_fn=lambda e: e.run_stats.scrubs,
     ),
     RoombaSensorDescription(
         key="rssi",
@@ -573,7 +574,7 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
         state_class=SensorStateClass.MEASUREMENT,
         entity_category=EntityCategory.DIAGNOSTIC,
         entity_registry_enabled_default=False,
-        value_fn=lambda e: e.vacuum_state.get("signal", {}).get("rssi"),
+        value_fn=lambda e: WifiSignal.of(e.vacuum_state).strength,
     ),
     RoombaSensorDescription(
         key="snr",
@@ -585,7 +586,7 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
         state_class=SensorStateClass.MEASUREMENT,
         entity_category=EntityCategory.DIAGNOSTIC,
         entity_registry_enabled_default=False,
-        value_fn=lambda e: e.vacuum_state.get("signal", {}).get("snr"),
+        value_fn=lambda e: WifiSignal.of(e.vacuum_state).to_noise,
     ),
     RoombaSensorDescription(
         key="signal_noise",
@@ -596,7 +597,7 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
         state_class=SensorStateClass.MEASUREMENT,
         entity_category=EntityCategory.DIAGNOSTIC,
         entity_registry_enabled_default=False,
-        value_fn=lambda e: e.vacuum_state.get("signal", {}).get("noise"),
+        value_fn=lambda e: WifiSignal.of(e.vacuum_state).noise,
     ),
     RoombaSensorDescription(
         key="ip_address",
@@ -621,7 +622,7 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
         entity_registry_enabled_default=False,
         # `cap.pose` does not say that this is sent.
         filter_fn=lambda s: bool(s.get("mssnNavStats")),
-        value_fn=lambda e: e.vacuum_state.get("mssnNavStats", {}).get("l_squal"),
+        value_fn=lambda e: MissionTracking.of(e.vacuum_state).landmark_quality,
     ),
     RoombaSensorDescription(
         key="mission_start_time",
@@ -730,8 +731,9 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
         name="Clean Base status",
         entity_category=EntityCategory.DIAGNOSTIC,
         filter_fn=lambda s: capabilities.of_state(s).has_clean_base,
-        value_fn=lambda e: CLEAN_BASE_STATUS_SLUGS.get(
-            (e.vacuum_state.get("dock") or {}).get("state", -2), "unknown"
+        value_fn=lambda e: (
+            "unknown" if (state := RobotDock.of(e.vacuum_state).state) is None
+            else CLEAN_BASE_STATUS_SLUGS.get(state, "unknown")
         ),
     ),
     RoombaSensorDescription(
@@ -741,8 +743,8 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
         entity_category=EntityCategory.DIAGNOSTIC,
         entity_registry_enabled_default=False,  # rarely needed; the robot's firmware sensor stays on
         # A plain dock sends an empty one.
-        filter_fn=lambda s: bool((s.get("dock") or {}).get("fwVer")),
-        value_fn=lambda e: (e.vacuum_state.get("dock") or {}).get("fwVer"),
+        filter_fn=lambda s: bool(RobotDock.of(s).firmware),
+        value_fn=lambda e: RobotDock.of(e.vacuum_state).firmware,
     ),
     RoombaSensorDescription(
         key="dock_tank_level",
@@ -751,7 +753,7 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
         name="Dock – Tank level",
         native_unit_of_measurement=PERCENTAGE,
         entity_category=EntityCategory.DIAGNOSTIC,
-        filter_fn=lambda s: "tankLvl" in (s.get("dock") or {}),
+        filter_fn=lambda s: RobotDock.of(s).tank_level is not None,
         value_fn=lambda e: e.dock_tank_level,
     ),
     RoombaSensorDescription(
@@ -804,7 +806,7 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
         device_class=SensorDeviceClass.ENUM,
         options=["dry", "wet", "unknown"],
         entity_category=EntityCategory.DIAGNOSTIC,
-        filter_fn=lambda s: "padWetness" in s,
+        filter_fn=lambda s: PAD_WETNESS_KEY in s,
         value_fn=_mop_clean_mode,
     ),
     RoombaSensorDescription(
@@ -815,7 +817,7 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
         device_class=SensorDeviceClass.ENUM,
         options=["ready", "fill_tank", "lid_open", "tank_missing", "unknown"],
         entity_category=EntityCategory.DIAGNOSTIC,
-        filter_fn=lambda s: "mopReady" in s,
+        filter_fn=lambda s: MopTank.of(s) is not None,
         value_fn=_mop_tank_status,
     ),
     RoombaSensorDescription(
@@ -1273,7 +1275,7 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
         suggested_display_precision=0,
         entity_category=EntityCategory.DIAGNOSTIC,
         entity_registry_enabled_default=False,
-        filter_fn=lambda s: "estCap" in (s.get("bbchg3") or {}),
+        filter_fn=lambda s: BatteryCounters.of(s).capacity is not None,
         value_fn=_estcap_to_mah,   # RF0: divides by BMS scale for 9-series
     ),
     RoombaSensorDescription(
@@ -1283,8 +1285,8 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
         state_class=SensorStateClass.TOTAL_INCREASING,
         entity_category=EntityCategory.DIAGNOSTIC,
         entity_registry_enabled_default=False,
-        filter_fn=lambda s: "nPanics" in (s.get("bbrun") or {}),
-        value_fn=lambda e: e.run_stats.get("nPanics"),
+        filter_fn=lambda s: RunCounters.of(s).panics is not None,
+        value_fn=lambda e: e.run_stats.panics,
     ),
     RoombaSensorDescription(
         key="cliff_events_front",
@@ -1293,8 +1295,8 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
         state_class=SensorStateClass.TOTAL_INCREASING,
         entity_category=EntityCategory.DIAGNOSTIC,
         entity_registry_enabled_default=False,
-        filter_fn=lambda s: "nCliffsF" in (s.get("bbrun") or {}),
-        value_fn=lambda e: e.run_stats.get("nCliffsF"),
+        filter_fn=lambda s: RunCounters.of(s).cliffs_front is not None,
+        value_fn=lambda e: e.run_stats.cliffs_front,
     ),
     RoombaSensorDescription(
         key="cliff_events_rear",
@@ -1303,8 +1305,8 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
         state_class=SensorStateClass.TOTAL_INCREASING,
         entity_category=EntityCategory.DIAGNOSTIC,
         entity_registry_enabled_default=False,
-        filter_fn=lambda s: "nCliffsR" in (s.get("bbrun") or {}),
-        value_fn=lambda e: e.run_stats.get("nCliffsR"),
+        filter_fn=lambda s: RunCounters.of(s).cliffs_rear is not None,
+        value_fn=lambda e: e.run_stats.cliffs_rear,
     ),
 
     # Why: docs/development/sensors.md#how-well-it-tracked-is-known-half-an-hour-later
@@ -1315,8 +1317,8 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
         state_class=SensorStateClass.MEASUREMENT,
         entity_category=EntityCategory.DIAGNOSTIC,
         entity_registry_enabled_default=False,
-        filter_fn=lambda s: "aMtrack" in (s.get("bbnav") or {}),
-        value_fn=lambda e: e.nav_stats.get("aMtrack"),
+        filter_fn=lambda s: NavigationCounters.of(s).tracking is not None,
+        value_fn=lambda e: e.nav_stats.tracking,
     ),
     RoombaSensorDescription(
         key="nav_good_landmarks",
@@ -1325,8 +1327,8 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
         state_class=SensorStateClass.TOTAL_INCREASING,
         entity_category=EntityCategory.DIAGNOSTIC,
         entity_registry_enabled_default=False,
-        filter_fn=lambda s: "nGoodLmrks" in (s.get("bbnav") or {}),
-        value_fn=lambda e: e.nav_stats.get("nGoodLmrks"),
+        filter_fn=lambda s: NavigationCounters.of(s).good_landmarks is not None,
+        value_fn=lambda e: e.nav_stats.good_landmarks,
     ),
     RoombaSensorDescription(
         key="optical_dirt_detections",
@@ -1335,11 +1337,8 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
         state_class=SensorStateClass.TOTAL_INCREASING,
         entity_category=EntityCategory.DIAGNOSTIC,
         entity_registry_enabled_default=False,
-        filter_fn=lambda s: (
-            "nOpticalDD" in (s.get("bbrun") or {})
-            or "nOpticalDD" in (s.get("runtimeStats") or {})
-        ),
-        value_fn=lambda e: e.run_stats.get("nOpticalDD"),
+        filter_fn=lambda s: RunCounters.of(s).optical_dirt is not None,
+        value_fn=lambda e: e.run_stats.optical_dirt,
     ),
     RoombaSensorDescription(
         key="piezo_dirt_detections",
@@ -1348,11 +1347,8 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
         state_class=SensorStateClass.TOTAL_INCREASING,
         entity_category=EntityCategory.DIAGNOSTIC,
         entity_registry_enabled_default=False,
-        filter_fn=lambda s: (
-            "nPiezoDD" in (s.get("bbrun") or {})
-            or "nPiezoDD" in (s.get("runtimeStats") or {})
-        ),
-        value_fn=lambda e: e.run_stats.get("nPiezoDD"),
+        filter_fn=lambda s: RunCounters.of(s).piezo_dirt is not None,
+        value_fn=lambda e: e.run_stats.piezo_dirt,
     ),
     RoombaSensorDescription(
         key="nav_orientations",
@@ -1361,11 +1357,8 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
         state_class=SensorStateClass.TOTAL_INCREASING,
         entity_category=EntityCategory.DIAGNOSTIC,
         entity_registry_enabled_default=False,
-        filter_fn=lambda s: (
-            "nOrients" in (s.get("bbrun") or {})
-            or "nOrients" in (s.get("runtimeStats") or {})
-        ),
-        value_fn=lambda e: e.run_stats.get("nOrients"),
+        filter_fn=lambda s: RunCounters.of(s).orientations is not None,
+        value_fn=lambda e: e.run_stats.orientations,
     ),
     RoombaSensorDescription(
         key="dock_contact_chatters",
@@ -1374,8 +1367,8 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
         state_class=SensorStateClass.TOTAL_INCREASING,
         entity_category=EntityCategory.DIAGNOSTIC,
         entity_registry_enabled_default=False,
-        filter_fn=lambda s: "nChatters" in (s.get("bbchg") or {}),
-        value_fn=lambda e: e.dock_stats.get("nChatters"),
+        filter_fn=lambda s: ContactCounters.of(s).chatters is not None,
+        value_fn=lambda e: e.dock_stats.chatters,
     ),
     RoombaSensorDescription(
         key="dock_knockoffs",
@@ -1384,8 +1377,8 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
         state_class=SensorStateClass.TOTAL_INCREASING,
         entity_category=EntityCategory.DIAGNOSTIC,
         entity_registry_enabled_default=False,
-        filter_fn=lambda s: "nKnockoffs" in (s.get("bbchg") or {}),
-        value_fn=lambda e: e.dock_stats.get("nKnockoffs"),
+        filter_fn=lambda s: ContactCounters.of(s).knockoffs is not None,
+        value_fn=lambda e: e.dock_stats.knockoffs,
     ),
     RoombaSensorDescription(
         key="dock_charge_aborts",
@@ -1394,8 +1387,8 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
         state_class=SensorStateClass.TOTAL_INCREASING,
         entity_category=EntityCategory.DIAGNOSTIC,
         entity_registry_enabled_default=False,
-        filter_fn=lambda s: "nAborts" in (s.get("bbchg") or {}),
-        value_fn=lambda e: e.dock_stats.get("nAborts"),
+        filter_fn=lambda s: ContactCounters.of(s).aborts is not None,
+        value_fn=lambda e: e.dock_stats.aborts,
     ),
     RoombaSensorDescription(
         key="battery_capacity_retention",
@@ -1403,7 +1396,7 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
         native_unit_of_measurement=PERCENTAGE,
         state_class=SensorStateClass.MEASUREMENT,
         entity_category=EntityCategory.DIAGNOSTIC,
-        filter_fn=lambda s: "estCap" in (s.get("bbchg3") or {}),
+        filter_fn=lambda s: BatteryCounters.of(s).capacity is not None,
         value_fn=_battery_capacity_retention,
     ),
 
@@ -1416,7 +1409,7 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
         device_class=SensorDeviceClass.DURATION,
         native_unit_of_measurement=UnitOfTime.DAYS,
         entity_category=EntityCategory.DIAGNOSTIC,
-        filter_fn=lambda s: "estCap" in (s.get("bbchg3") or {}),
+        filter_fn=lambda s: BatteryCounters.of(s).capacity is not None,
         value_fn=_estimated_battery_eol,
     ),
     RoombaSensorDescription(
@@ -1611,7 +1604,7 @@ class RoombaSensor(IRobotEntity, RestoreSensor):
         role = self.entity_description.role
         if self.entity_description.remaining is True and role is not None:
             # The same calculation as for the maintenance status.
-            current_hr = lifetime_hours({"bbrun": self.run_stats})
+            current_hr = self.run_stats.hours or 0
             if store:
                 return store.role_remaining_hours(role, current_hr, options)
             spec = CONSUMABLE_ROLES[role]
@@ -1775,12 +1768,12 @@ class RoombaSensor(IRobotEntity, RestoreSensor):
                    "filter_last_replaced", "brush_last_replaced",
                    "pad_last_replaced", "battery_last_replaced"):
             # The 900 series has it in `bbrun`, the others in `runtimeStats`.
-            return "bbrun" in new_state or "runtimeStats" in new_state
+            return any(key in new_state for key in RUN_KEYS)
         if key in ("total_missions", "successful_missions", "canceled_missions",
                    "failed_missions", "average_mission_time", "last_mission"):
-            return "bbmssn" in new_state
+            return MISSIONS_KEY in new_state
         if key == "battery_cycles":
-            return "bbchg3" in new_state
+            return BATTERY_KEY in new_state
         if key in ("clean_mode", "carpet_boost_mode"):
             return any(k in new_state for k in
                        ("noAutoPasses", "twoPass", "carpetBoost", "vacHigh"))
@@ -1799,17 +1792,17 @@ class RoombaSensor(IRobotEntity, RestoreSensor):
                    "next_likely_clean_window"):
             return "schedHold" in new_state or tells_mission(new_state)
         if key in ("battery_capacity_mah",):
-            return "bbchg3" in new_state
+            return BATTERY_KEY in new_state
         if key in ("nav_panics", "cliff_events_front", "cliff_events_rear"):
-            return "bbrun" in new_state
+            return RUN_KEY in new_state
         if key in ("filter_wear_rate", "brush_wear_rate", "pad_wear_rate",
                    "filter_days_until_due", "brush_days_until_due", "pad_days_until_due",
                    "side_brush_wear_rate", "side_brush_days_until_due",
                    "clean_base_bag_wear_rate", "clean_base_bag_days_until_due"):
             # And at the end of a mission.
             return (
-                "bbrun" in new_state
-                or "runtimeStats" in new_state
+                RUN_KEY in new_state
+                or RUNTIME_KEY in new_state
                 or tells_mission(new_state)
             )
 

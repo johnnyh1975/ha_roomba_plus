@@ -14,6 +14,7 @@ from homeassistant.core import HomeAssistant, callback
 from .mission_status import MissionStatus
 from .const import EVENT_STUCK, POSE_POINT_CM_TO_MM
 from .geometry_utils import pose_point_to_map_mm
+from .robot_counters import RunCounters
 
 if TYPE_CHECKING:
     from .models import RoombaConfigEntry
@@ -60,7 +61,7 @@ def fire_stuck(
         "last_room": timer.current_room if timer is not None else None,
         "phase": phase,
         "error": MissionStatus.of(reported).error or None,
-        "stuck_count": (reported.get("bbrun") or {}).get("nStuck"),
+        "stuck_count": RunCounters.of(reported).stuck,
         "minutes_stuck": minutes,
         "last_known_position": _last_known_position(reported),
     })

@@ -33,6 +33,7 @@ from tests.entities import built
 from tests.mission_records import archived, record_of
 from tests.runtime_data import runtime_data, set_cloud
 from tests.mission_statuses import status_of
+from custom_components.roomba_plus.robot_counters import BatteryCounters, MissionCounts, NavigationCounters, RunCounters
 
 
 _ep = sys.modules.get('homeassistant.helpers.entity_platform')
@@ -263,7 +264,7 @@ class TestTotalCleanedAreaArchiveSource:
 
     def _make_entity(self, archive, run_stats_sqft=None):
         entity = MagicMock()
-        entity.run_stats = {"sqft": run_stats_sqft} if run_stats_sqft is not None else {}
+        entity.run_stats = RunCounters(area=run_stats_sqft)
         entity._config_entry.runtime_data.mission_archive = archive
         entity._config_entry.runtime_data.robot_profile_store = None
         return entity
@@ -620,7 +621,7 @@ class TestBatteryCycles:
 
     def _make_entity(self, battery_stats: dict, vac_state: dict) -> MagicMock:
         e = MagicMock()
-        e.battery_stats = battery_stats
+        e.battery_stats = BatteryCounters.of({"bbchg3": battery_stats})
         e.vacuum_state = vac_state
         return e
 
@@ -661,7 +662,7 @@ class TestBatteryCycles:
 class TestLifetimeCompletionRate:
     def _make_entity(self, mission_stats: dict) -> MagicMock:
         e = MagicMock()
-        e.mission_stats = mission_stats
+        e.mission_stats = MissionCounts.of({"bbmssn": mission_stats})
         return e
 
     def test_completion_rate_calculated(self):
@@ -722,11 +723,11 @@ class TestDockFirmwareVersion:
 class TestNavStatsProperty:
     def test_returns_bbnav_dict(self):
         e = _make_entity_v280_field_sensors({"bbnav": {"aMtrack": 0.92, "nGoodLmrks": 1843}})
-        assert e.nav_stats == {"aMtrack": 0.92, "nGoodLmrks": 1843}
+        assert e.nav_stats == NavigationCounters(tracking=0.92, good_landmarks=1843)
 
     def test_empty_when_bbnav_absent(self):
         e = _make_entity_v280_field_sensors({"bbrun": {"nPanics": 3}})
-        assert e.nav_stats == {}
+        assert e.nav_stats == NavigationCounters()
 
 
 class TestNavLandmarkQuality:
@@ -2183,16 +2184,16 @@ class TestSharedSensorsOnPrime:
     }
 
     def test_every_key_is_a_real_description(self):
-        from custom_components.roomba_plus.sensor import _PRIME_MISSION_SENSORS, _PRIME_SHADOW_SENSOR_FIELDS
+        from custom_components.roomba_plus.sensor import _PRIME_MISSION_SENSORS, _PRIME_SHADOW_SENSORS
         from custom_components.roomba_plus.sensor_core import SENSORS
 
-        assert {*_PRIME_MISSION_SENSORS, *_PRIME_SHADOW_SENSOR_FIELDS} <= {d.key for d in SENSORS}
+        assert {*_PRIME_MISSION_SENSORS, *_PRIME_SHADOW_SENSORS} <= {d.key for d in SENSORS}
 
     def test_values_come_from_the_shadows(self):
-        from custom_components.roomba_plus.sensor import _PRIME_MISSION_SENSORS, _PRIME_SHADOW_SENSOR_FIELDS
+        from custom_components.roomba_plus.sensor import _PRIME_MISSION_SENSORS, _PRIME_SHADOW_SENSORS
 
         created, _, _ = self._created(self.FULL)
-        assert set(created) == {*_PRIME_MISSION_SENSORS, *_PRIME_SHADOW_SENSOR_FIELDS}
+        assert set(created) == {*_PRIME_MISSION_SENSORS, *_PRIME_SHADOW_SENSORS}
         assert created["mission_id"].native_value == "M7"
         assert created["average_mission_time"].native_value == 54
         assert created["lifetime_completion_rate"].native_value == round(247 / 276 * 100, 1)

@@ -16,6 +16,7 @@ from roombapy_prime.vendor_errors_classic import (
     classic_not_ready_text,
     classic_vendor_error,
 )
+from .robot_parts import Abilities, RobotDock
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -1489,26 +1490,25 @@ DIAG_REDACT_KEYS: Final[set[str]] = {
 }
 
 # Capability detection
-def has_carpet_boost(state: dict[str, Any]) -> bool:
+def has_carpet_boost(state: Mapping[str, Any]) -> bool:
     """Whether the robot has carpet boost: `cap.carpetBoost` is 1, or, on a robot
     without any `cap`, the two fields are there.
 
     Why: docs/development/classic-robots.md#a-declared-ability-is-not-a-working-one
     """
-    cap = state.get("cap")
-    if isinstance(cap, dict) and cap:
-        return cap.get("carpetBoost") == 1
+    abilities = Abilities.of(state)
+    if abilities.told:
+        return abilities.carpet_boost == 1
     return "carpetBoost" in state and "vacHigh" in state
 
 
-def has_pose(state: dict[str, Any]) -> bool:
+def has_pose(state: Mapping[str, Any]) -> bool:
     """Whether the robot declares a position, which some do without sending one. It tells
     a 600-series from the others. For a real position: `reports_local_pose`.
 
     Why: docs/development/classic-robots.md#a-declared-ability-is-not-a-working-one
     """
-    pose = (state.get("cap") or {}).get("pose")
-    return isinstance(pose, int) and not isinstance(pose, bool) and pose >= 1
+    return Abilities.of(state).claims_position
 
 
 #: Started at the robot or its dock, where no rooms can be chosen.
@@ -1525,7 +1525,7 @@ MISSION_SCOPE_ROOMS: Final = "rooms"
 MISSION_SCOPE_WHOLE_HOME: Final = "whole_home"
 
 
-def reports_local_pose(state: dict[str, Any]) -> bool:
+def reports_local_pose(state: Mapping[str, Any]) -> bool:
     """Whether the robot sends its position by itself. A Smart Map robot may still answer
     when asked.
 
@@ -1567,38 +1567,17 @@ def prime_runtime_hours(shadows: Any) -> tuple[int | None, str | None]:
     return hours, None
 
 
-def lifetime_hours(state: Mapping[str, Any]) -> int:
-    """The hours the robot has run in its life; 0 when it does not say.
-
-    Why: docs/development/classic-robots.md#the-running-time-stands-in-one-of-two-places
-    """
-    for key in ("runtimeStats", "bbrun"):
-        block = state.get(key)
-        if not isinstance(block, Mapping):
-            continue
-        value = block.get("hr")
-        if value is None or isinstance(value, bool):
-            continue
-        try:
-            hours = int(value)
-        except (TypeError, ValueError):
-            continue
-        if hours > 0:
-            return hours
-    return 0
-
-
-def has_smart_map(state: dict[str, Any]) -> bool:
+def has_smart_map(state: Mapping[str, Any]) -> bool:
     """Whether the robot has stored maps."""
     return bool(state.get("pmaps"))
 
 
-def is_mop(state: dict[str, Any]) -> bool:
+def is_mop(state: Mapping[str, Any]) -> bool:
     """Whether the robot can mop. A Combo can too: for "has no brushes" ask `is_braava`."""
     return "detectedPad" in state
 
 
-def is_braava(state: dict[str, Any]) -> bool:
+def is_braava(state: Mapping[str, Any]) -> bool:
     """Whether it is a Braava, by the "m" of its part number: a field can be missing from
     a working robot's messages. Without a number, any robot that mops.
     """
@@ -1612,51 +1591,15 @@ def is_braava(state: dict[str, Any]) -> bool:
 CLEAN_BASE_SEEN_KEY: Final = "_roomba_plus_clean_base_seen"
 
 
-def clean_base_answers(state: dict[str, Any]) -> bool:
-    """Whether the dock answers as a Clean Base: with a firmware version or a part number.
-
-    Why: docs/development/classic-robots.md#a-clean-base-is-known-by-its-firmware-or-part-number
-    """
-    dock = state.get("dock") or {}
-    if not isinstance(dock, dict):
-        return False
-    return bool(dock.get("fwVer") or dock.get("pn"))
-
-
-def dock_is_silent(state: dict[str, Any]) -> bool:
-    """Whether the dock reports that it is there and nothing else."""
-    dock = state.get("dock")
-    if not isinstance(dock, dict):
-        return False
-
-    def empty(value: Any) -> bool:
-        return value is None or (
-            isinstance(value, dict) and all(empty(v) for v in value.values())
-        )
-
-    return all(empty(v) for k, v in dock.items() if k != "known")
-
-
-def has_clean_base(state: dict[str, Any]) -> bool:
+def has_clean_base(state: Mapping[str, Any]) -> bool:
     """Whether there is a Clean Base: it answers as one, or did before and is silent now.
 
     Why: docs/development/classic-robots.md#a-clean-base-is-known-by-its-firmware-or-part-number
     """
-    return clean_base_answers(state) or (
-        state.get(CLEAN_BASE_SEEN_KEY) is True and dock_is_silent(state)
+    dock = RobotDock.of(state)
+    return dock.answers_as_clean_base or (
+        state.get(CLEAN_BASE_SEEN_KEY) is True and dock.silent
     )
-
-
-def active_charge_cycles(bbchg3: dict[str, Any]) -> int | None:
-    """Charges of the battery that is in the robot now, or None.
-
-    Why: docs/development/classic-robots.md#the-batterys-capacity-is-scaled-on-a-900
-    """
-    nimh_cycles = bbchg3.get("nNimhChrg") or 0
-    if nimh_cycles > 0:
-        return int(nimh_cycles)
-    cycles = bbchg3.get("nLithChrg") or bbchg3.get("nAvail")
-    return int(cycles) if cycles else None
 
 
 def estcap_to_mah(

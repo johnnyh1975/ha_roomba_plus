@@ -12,7 +12,6 @@ from __future__ import annotations
 from tests.builders import make_config_entry
 from tests.config_entries import make_entry
 from tests.clients import classic_client, prime_client
-from tests.robot_maps import map_of
 from tests.runtime_data import runtime_data, set_cloud
 import pytest
 
@@ -29,6 +28,7 @@ from custom_components.roomba_plus.const import DOMAIN
 import inspect
 from homeassistant.components.select import SelectEntity
 from custom_components.roomba_plus.entity import IRobotEntity
+from tests.robot_maps import map_of
 
 
 def _boost_entity(carpet_boost=None, vac_high=None):

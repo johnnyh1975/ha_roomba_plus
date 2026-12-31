@@ -82,7 +82,7 @@ belongs to none: its room 1 could be any of theirs. Rooms and zones are kept apa
 
 A room's id is in `region_id` or in `id`, depending on the account.
 
-A record of the cloud becomes a `CloudMap` with a `MapRegion` for each room and zone; `robot_maps(state)` and
+A record of the cloud becomes a `CloudMap` with a `MapRegion` for each room and zone, which knows its map and the times the cloud is sure of; `robot_maps(state)` and
 `prime_maps(shadow)` give the lists the robots send themselves. Only `robot_map.py` knows the keys, and
 `scripts/check_package_rules.py` refuses `active_pmapv_details` and `p2maps` elsewhere.
 

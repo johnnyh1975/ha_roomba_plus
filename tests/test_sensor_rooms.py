@@ -2,6 +2,7 @@ from tests.builders import mission_store_with, sensor_entry
 from tests.config_entries import make_entry
 from tests.clients import classic_client
 from tests.runtime_data import let_robot_report, prime_data, runtime_data, set_cloud
+from tests.robot_maps import rooms_of, zones_of
 
 
 
@@ -157,10 +158,10 @@ class TestLastMissionSummarySensor:
             },
         })
         cc = MagicMock()
-        cc.regions = [
+        cc.regions = rooms_of([
             {"id": "19", "name": "Kitchen"},
             {"id": "21", "name": "Living Room"},
-        ]
+        ])
         sensor = _make_last_mission_summary_sensor(
             mission_store=mission_store_with(record), cloud_coordinator=cc,
         )
@@ -252,7 +253,7 @@ class TestLastMissionSummarySensor:
         record = record_of({"result": "completed", "last_cleaned_rooms": ["Hallway"],
                   "rooms_source": "requested"})
         cc = MagicMock()
-        cc.regions = [{"id": "5", "name": "Hallway"}]
+        cc.regions = rooms_of([{"id": "5", "name": "Hallway"}])
         sensor = _make_last_mission_summary_sensor(
             mission_store=mission_store_with(record), cloud_coordinator=cc,
         )
@@ -428,7 +429,7 @@ def _make_room_areas_sensor(umf_aligner=None, regions=None):
     entry = make_entry()
     rd = runtime_data()
     cc = MagicMock()
-    cc.regions = regions or []
+    cc.regions = rooms_of(regions or [])
     rd.umf_aligner = umf_aligner
     rd.cloud_coordinator = cc if umf_aligner is not None else None
     entry.runtime_data = rd
@@ -451,7 +452,7 @@ class TestIdToDisplayName:
     def test_user_set_name_used_directly(self):
         from custom_components.roomba_plus.sensor import _id_to_display_name
         cc = MagicMock()
-        cc.regions = [{"id": "1", "name": "Kitchen"}]
+        cc.regions = rooms_of([{"id": "1", "name": "Kitchen"}])
         cc.region_suggestions = []
         assert _id_to_display_name(cc) == {"1": "Kitchen"}
 
@@ -471,7 +472,7 @@ class TestIdToDisplayName:
     def test_user_name_never_overridden_by_suggestion(self):
         from custom_components.roomba_plus.sensor import _id_to_display_name
         cc = MagicMock()
-        cc.regions = [{"id": "1", "name": "My Custom Room"}]
+        cc.regions = rooms_of([{"id": "1", "name": "My Custom Room"}])
         cc.region_suggestions = [
             {"region_id": "1", "suggested_types": [
                 {"region_type": "living_room", "score": 0.9},
@@ -574,7 +575,7 @@ def _make_room_accessibility_sensor(
     entry = make_entry()
     rd = runtime_data()
     cc = MagicMock()
-    cc.regions = regions or []
+    cc.regions = rooms_of(regions or [])
     rd.umf_aligner = umf_aligner
     rd.cloud_coordinator = cc if umf_aligner is not None else None
     rd.grid_store = grid_store
@@ -796,9 +797,9 @@ class TestRoomsOverdueSensor:
         data = entry.runtime_data
         data.mission_store = ms
         set_cloud(data, True)
-        data.cloud_coordinator.regions = [
+        data.cloud_coordinator.regions = rooms_of([
             {"id": "7", "name": "Kitchen"}, {"id": "9", "name": "Hall"},
-        ]
+        ])
         data.robot_profile_store = rps
         entity._config_entry = entry
         return entity
@@ -1103,7 +1104,7 @@ class TestTheRegionMapCoversZonesAndPrime:
         )
 
         coordinator = SimpleNamespace(
-            regions=list(regions), zones=list(zones), data={},
+            regions=rooms_of(regions), zones=zones_of(zones), data={},
             regions_by_pmap={}, active_pmap_id=None, region_names_by_type={},
         )
         data = runtime_data(
@@ -1446,9 +1447,9 @@ class TestEveryEstimateLookupReadsOurMeasurements:
             remember(cache, "Room 3", 1290.0, "vacuum")
         entry = make_entry()
         data = entry.runtime_data
-        data.cloud_coordinator = SimpleNamespace(regions=[
-            {"id": "3", "name": "Room 3", "time_estimates": {"one_pass_sec": 852, "two_pass_sec": 1704}},
-        ])
+        data.cloud_coordinator = SimpleNamespace(regions=rooms_of([
+            {"id": "3", "name": "Room 3", "one_pass_sec": 852, "two_pass_sec": 1704},
+        ]))
         let_robot_report(data, {
             "sku": "j755020", "noAutoPasses": True, "twoPass": False,
             "cleanMissionStatus": {"cycle": "none", "phase": "charge"},
@@ -1676,8 +1677,8 @@ class TestTheWholeHome:
     99 % long before the robot was done."""
 
     REGIONS = [
-        {"id": "1", "name": "Kitchen", "time_estimates": {"one_pass_sec": 1452}},
-        {"id": "2", "name": "Dining Room", "time_estimates": {"one_pass_sec": 1500}},
+        {"id": "1", "name": "Kitchen", "one_pass_sec": 1452},
+        {"id": "2", "name": "Dining Room", "one_pass_sec": 1500},
     ]
 
     @classmethod
@@ -1697,7 +1698,7 @@ class TestTheWholeHome:
         data = entry.runtime_data
         data.roomba = roomba
         let_robot_report(data, reported)
-        data.cloud_coordinator = SimpleNamespace(regions=cls.REGIONS if regions is None else regions)
+        data.cloud_coordinator = SimpleNamespace(regions=rooms_of(cls.REGIONS if regions is None else regions))
         timer = MissionTimerStore()
         timer.mission_id = "m1"
         data.mission_timer_store = timer

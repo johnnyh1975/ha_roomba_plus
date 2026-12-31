@@ -24,6 +24,7 @@ from custom_components.roomba_plus.sensor import SENSORS
 from custom_components.roomba_plus.button import COMMAND_BUTTONS
 from custom_components.roomba_plus.mission_store import MissionStore
 from tests.mission_records import iso, record_of, records_of
+from custom_components.roomba_plus.robot_counters import BatteryCounters, RunCounters
 
 
 def _make_hass() -> MagicMock:
@@ -553,12 +554,11 @@ def _make_entity(vacuum_state: dict, bbchg3: dict | None = None, bbrun: dict | N
 
         @property
         def run_stats(self):
-            # Merges bbrun + runtimeStats (mirrors entity.py logic)
-            return {**(bbrun or {}), **vacuum_state.get("runtimeStats", {})}
+            return RunCounters.of({"bbrun": bbrun, **vacuum_state})
 
         @property
         def battery_stats(self):
-            return bbchg3 or vacuum_state.get("bbchg3", {})
+            return BatteryCounters.of({"bbchg3": bbchg3, **vacuum_state})
 
     return _FakeEntity()
 

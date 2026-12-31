@@ -14,6 +14,7 @@ from homeassistant.exceptions import ServiceValidationError
 from custom_components.roomba_plus import calendar as cal
 from tests.clients import classic_client, prime_client
 from tests.runtime_data import runtime_data
+from tests.robot_maps import rooms_of
 
 
 def _make_calendar(vacuum_state: dict | None = None, config_entry=None):
@@ -352,7 +353,7 @@ class TestRoomNamesFromTheAccount:
                       "'regions': [{'region_id': '23', 'type': 'rid'}]}",
         }]}
         robot = SimpleNamespace(master_state={"state": {"reported": reported}})
-        account = SimpleNamespace(regions=[{"id": "23", "name": "Kitchen"}], zones=[],
+        account = SimpleNamespace(regions=rooms_of([{"id": "23", "name": "Kitchen"}]), zones=[],
                                   regions_by_pmap={})
         entry = SimpleNamespace(entry_id="e1", options={}, title="Robbie", runtime_data=runtime_data(
             roomba=robot, prime_robot=None, cloud_coordinator=account))

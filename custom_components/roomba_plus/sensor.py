@@ -62,6 +62,8 @@ from .sensor_prime import (
 )
 
 from .prime_coordinator import add_prime_entities_when_available, prime_reported_state
+from .robot_counters import ContactCounters, MissionCounts
+from .robot_parts import RobotDock
 from .sensor_core import (
     RoombaSensor,
     RoombaSensorDescription,  # noqa: F401 — for the tests
@@ -217,9 +219,8 @@ async def async_setup_entry(
         entities.append(PrimeJobInitiatorSensor(data.blid, config_entry))
         # By the field: `dock.cap` does not say which docks report it.
         coordinator = config_entry.runtime_data.prime_status_coordinator
-        raw_dock = (((coordinator.data if coordinator is not None else None) or {})
-                    .get("ro-currentstate") or {}).get("dock") or {}
-        if isinstance(raw_dock, dict) and raw_dock.get("tankLvl") is not None:
+        shadows = (coordinator.data if coordinator is not None else None) or {}
+        if RobotDock.of(shadows.get("ro-currentstate")).tank_level is not None:
             entities.append(PrimeDockTankLevelSensor(data.blid, config_entry))
 
         # By the store and not by `has_cloud`, which is the account of a Classic robot.
@@ -458,12 +459,13 @@ _PRIME_MISSION_SENSORS: dict[str, Callable[[MissionStatus], Any]] = {
     "mission_id": lambda m: m.mission_id,
 }
 
-_PRIME_SHADOW_SENSOR_FIELDS: dict[str, tuple[str, str]] = {
-    "lifetime_completion_rate": ("bbmssn", "nMssnOk"),
-    "average_mission_time": ("bbmssn", "aMssnM"),
-    "dock_contact_chatters": ("bbchg", "nChatters"),
-    "dock_knockoffs": ("bbchg", "nKnockoffs"),
-    "dock_firmware_version": ("dock", "fwVer"),
+#: What each reads from the shadows. The sensor is made once it is there.
+_PRIME_SHADOW_SENSORS: dict[str, Callable[[dict[str, Any]], Any]] = {
+    "lifetime_completion_rate": lambda state: MissionCounts.of(state).done,
+    "average_mission_time": lambda state: MissionCounts.of(state).average_min,
+    "dock_contact_chatters": lambda state: ContactCounters.of(state).chatters,
+    "dock_knockoffs": lambda state: ContactCounters.of(state).knockoffs,
+    "dock_firmware_version": lambda state: RobotDock.of(state).firmware,
 }
 
 
@@ -481,9 +483,8 @@ def _add_prime_shared_sensors(
         return [
             PrimeSharedSensor(None, data.blid, description, config_entry)
             for description in SENSORS
-            if (fields := _PRIME_SHADOW_SENSOR_FIELDS.get(description.key)) is not None
-            and isinstance(state.get(fields[0]), dict)
-            and fields[1] in state[fields[0]]
+            if (of_shadows := _PRIME_SHADOW_SENSORS.get(description.key)) is not None
+            and of_shadows(state) is not None
             or (of_mission := _PRIME_MISSION_SENSORS.get(description.key)) is not None
             and of_mission(MissionStatus.of(state)) is not None
         ]

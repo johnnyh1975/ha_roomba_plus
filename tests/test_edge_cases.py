@@ -29,7 +29,6 @@ from custom_components.roomba_plus.callbacks import make_mission_callback
 from custom_components.roomba_plus.mission_timer_store import MissionTimerStore
 from custom_components.roomba_plus.mission_timer_store import _safe_float as _safe_float_v280_bug_hunt_r4
 from custom_components.roomba_plus.sensor import _compute_room_time_estimates
-from custom_components.roomba_plus.repairs import _safe_int_repairs
 from custom_components.roomba_plus.repairs import async_check_dock_health
 from custom_components.roomba_plus.sensor import _parse_netinfo_addr
 from custom_components.roomba_plus.mission_record import MissionRecord
@@ -42,6 +41,8 @@ from custom_components.roomba_plus.const import has_pose
 from custom_components.roomba_plus.sensor import SENSORS
 from custom_components.roomba_plus.cloud_coordinator import IrobotCloudCoordinator
 from tests.mission_statuses import status_of
+from tests.robot_maps import rooms_of
+from custom_components.roomba_plus.robot_counters import ContactCounters, NavigationCounters
 
 
 def _make_entry(mts: MissionTimerStore) -> MagicMock:
@@ -79,7 +80,7 @@ def _run_msg(nmssn: int = 1) -> dict:
 
 def _entry_with_regions(regions: list[dict], pass_mode: dict | None = None) -> MagicMock:
     cc = MagicMock()
-    cc.regions = regions
+    cc.regions = rooms_of(regions)
     entry = make_entry()
     entry.runtime_data.cloud_coordinator = cc
     let_robot_report(entry.runtime_data, {
@@ -310,27 +311,27 @@ class TestEntityStatsNoneGuard:
 
     def test_nav_stats_returns_empty_when_bbnav_none(self):
         e = self._entity({"bbnav": None})
-        assert e.nav_stats == {}
+        assert e.nav_stats == NavigationCounters()
 
     def test_nav_stats_get_does_not_crash(self):
         e = self._entity({"bbnav": None})
-        assert e.nav_stats.get("aMtrack") is None
+        assert e.nav_stats.tracking is None
 
     def test_nav_stats_returns_dict_when_bbnav_present(self):
         e = self._entity({"bbnav": {"aMtrack": 0.94}})
-        assert e.nav_stats == {"aMtrack": 0.94}
+        assert e.nav_stats == NavigationCounters(tracking=0.94)
 
     def test_dock_stats_returns_empty_when_bbchg_none(self):
         e = self._entity({"bbchg": None})
-        assert e.dock_stats == {}
+        assert e.dock_stats == ContactCounters()
 
     def test_dock_stats_get_does_not_crash(self):
         e = self._entity({"bbchg": None})
-        assert e.dock_stats.get("nChatters") is None
+        assert e.dock_stats.chatters is None
 
     def test_dock_stats_returns_dict_when_bbchg_present(self):
         e = self._entity({"bbchg": {"nChatters": 42}})
-        assert e.dock_stats == {"nChatters": 42}
+        assert e.dock_stats == ContactCounters(chatters=42)
 
 
 class TestSafeInt:
@@ -628,27 +629,22 @@ class TestMissionStartWiringTypeSafety:
 class TestTimeEstimatesNoneGuard:
     def test_time_estimates_explicit_none_does_not_crash(self):
         entry = _entry_with_regions(
-            [{"name": "Kitchen", "time_estimates": None}]
+            [{"name": "Kitchen", "one_pass_sec": None}]
         )
-        result = _compute_room_time_estimates(entry, ["Kitchen"])
-        assert result == [None]
-
-    def test_time_estimates_missing_key_still_works(self):
-        entry = _entry_with_regions([{"name": "Kitchen"}])
         result = _compute_room_time_estimates(entry, ["Kitchen"])
         assert result == [None]
 
     def test_valid_time_estimates_unaffected(self):
         entry = _entry_with_regions(
-            [{"name": "Kitchen", "time_estimates": {"one_pass_sec": 600}}]
+            [{"name": "Kitchen", "one_pass_sec": 600}]
         )
         result = _compute_room_time_estimates(entry, ["Kitchen"])
         assert result == [600]
 
     def test_mixed_none_and_valid_regions(self):
         entry = _entry_with_regions([
-            {"name": "Kitchen", "time_estimates": None},
-            {"name": "Hall", "time_estimates": {"one_pass_sec": 400}},
+            {"name": "Kitchen", "one_pass_sec": None},
+            {"name": "Hall", "one_pass_sec": 400},
         ])
         result = _compute_room_time_estimates(entry, ["Kitchen", "Hall"])
         assert result == [None, 400]
@@ -657,21 +653,21 @@ class TestTimeEstimatesNoneGuard:
 class TestRoomNameNoneGuard:
     def test_none_room_name_does_not_crash(self):
         entry = _entry_with_regions(
-            [{"name": "Kitchen", "time_estimates": {"one_pass_sec": 600}}]
+            [{"name": "Kitchen", "one_pass_sec": 600}]
         )
         result = _compute_room_time_estimates(entry, [None, "Kitchen"])
         assert result == [None, 600]
 
     def test_empty_string_room_name_does_not_crash(self):
         entry = _entry_with_regions(
-            [{"name": "Kitchen", "time_estimates": {"one_pass_sec": 600}}]
+            [{"name": "Kitchen", "one_pass_sec": 600}]
         )
         result = _compute_room_time_estimates(entry, ["", "Kitchen"])
         assert result == [None, 600]
 
     def test_all_none_room_names(self):
         entry = _entry_with_regions(
-            [{"name": "Kitchen", "time_estimates": {"one_pass_sec": 600}}]
+            [{"name": "Kitchen", "one_pass_sec": 600}]
         )
         result = _compute_room_time_estimates(entry, [None, None])
         assert result == [None, None]
@@ -780,23 +776,6 @@ class TestEstimateFailureIsolation:
 
         assert mts.total_estimated_sec == 600.0
         assert mts.room_estimates_sec == [600]
-
-
-class TestSafeIntRepairsHelper:
-    def test_valid_int(self):
-        assert _safe_int_repairs(42) == 42
-
-    def test_numeric_string(self):
-        assert _safe_int_repairs("45") == 45
-
-    def test_non_numeric_string(self):
-        assert _safe_int_repairs("high") == 0
-
-    def test_none_default_zero(self):
-        assert _safe_int_repairs(None) == 0
-
-    def test_custom_default(self):
-        assert _safe_int_repairs("bad", -1) == -1
 
 
 def _dock_store_seen_at_zero():
@@ -1549,7 +1528,7 @@ class TestSmberrTypeSafety:
     (async_check_smberr) into _smberr_elevated(), a shared helper now used
     as a confidence input by async_check_battery_contact_issue and
     async_check_dock_health. These tests moved with it — the type-safety
-    guarantees (_safe_int_repairs) still matter, just for the new home of
+    guarantees still matter, just for the new home of
     this logic."""
 
     def test_non_numeric_smberr_does_not_crash(self):
