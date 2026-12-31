@@ -13,6 +13,7 @@ from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.event import async_call_later
 from homeassistant.util import dt as dt_util
 
+from . import capabilities
 from .mission_status import MissionStatus, tells_mission
 from .const import CONF_MAP_ENABLED, DEFAULT_MAP_ENABLED, DOMAIN
 from .models import MapCapability
@@ -85,7 +86,7 @@ def async_watch_for_a_map(
         reported = roomba_reported_state(roomba)
         # By `cap.pmaps`: a Combo Essential reports `cap.maps` 4 and keeps
         # no map of rooms.
-        if reported.get("pmaps") or (Abilities.of(reported).room_maps or 0) < 1:
+        if capabilities.of_state(reported).has_smart_map or (Abilities.of(reported).room_maps or 0) < 1:
             return
         ir.async_create_issue(
             hass, DOMAIN, no_map_issue_id(entry.entry_id),
@@ -98,7 +99,7 @@ def async_watch_for_a_map(
 
     @callback
     def _on_message(_decoded: Any) -> None:
-        if roomba_reported_state(roomba).get("pmaps"):
+        if capabilities.of_state(roomba_reported_state(roomba)).has_smart_map:
             ir.async_delete_issue(hass, DOMAIN, no_map_issue_id(entry.entry_id))
 
     entry.async_on_unload(async_call_later(hass, NO_MAP_AFTER_SEC, _check))
@@ -172,7 +173,7 @@ def async_check_room_names(hass: HomeAssistant, entry: RoombaConfigEntry) -> Non
     if not (coordinator.data or {}).get("pmaps"):
         # Set up before the robot had a map, it never asked for any: the
         # reload the first map brings does (capabilities.py).
-        if not coordinator.asks_for_maps or not roomba_reported_state(data.roomba).get("pmaps"):
+        if not coordinator.asks_for_maps or not capabilities.of_state(roomba_reported_state(data.roomba)).has_smart_map:
             ir.async_delete_issue(hass, DOMAIN, issue_id)
             return
         key = "account_without_map"

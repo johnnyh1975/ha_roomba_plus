@@ -66,6 +66,7 @@ from .entity_cleanup import (
 )
 from . import capabilities
 from .const import (
+    model_number,
     CARE_GUIDE_ON_ERROR_CHOICES,
     SIGNAL_MAP_IMAGES_UPDATED,
     TROUBLESHOOTING_URL,
@@ -1867,7 +1868,7 @@ class RoombaPlusOptionsFlow(OptionsFlow):
         """Whether iRobot's app reviews pictures for this SKU."""
         roomba = self._loaded_data.roomba
         state = roomba_reported_state(roomba) if roomba is not None else {}
-        return offers_obstacle_review(state.get("sku") if isinstance(state, dict) else None)
+        return offers_obstacle_review(model_number(state) if isinstance(state, dict) else None)
 
     def _robot_reports_no_pose(self) -> bool:
         """Whether the robot has sent no position so far. True as well when it is not connected

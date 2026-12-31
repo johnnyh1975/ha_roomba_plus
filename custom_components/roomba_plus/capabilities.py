@@ -17,6 +17,7 @@ from homeassistant.helpers.storage import Store
 
 from .mission_status import MissionStatus
 from .const import (
+    model_number,
     CLEAN_BASE_SEEN_KEY,
     CONF_MAP_ENABLED,
     DEFAULT_MAP_ENABLED,
@@ -151,7 +152,7 @@ def compute(
 ) -> RobotCapabilities:
     """What the robot can do, from what it reports. `sku` is for Prime, whose state has none."""
     state: Mapping[str, Any] = reported if isinstance(reported, Mapping) else {}
-    raw_sku = sku if sku else state.get("sku")
+    raw_sku = sku if sku else model_number(state)
     robot_sku = raw_sku if isinstance(raw_sku, str) and raw_sku else None
     prime = transport is ConnectionType.CLOUD_ONLY
     battery = state.get("batteryType")

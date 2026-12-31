@@ -1573,6 +1573,12 @@ def has_smart_map(state: Mapping[str, Any]) -> bool:
     return bool(state.get("pmaps"))
 
 
+def model_number(state: Mapping[str, Any] | None) -> str | None:
+    """The part number the robot gives for itself, such as `i755840`."""
+    sku = (state or {}).get("sku")
+    return sku if isinstance(sku, str) and sku else None
+
+
 def is_mop(state: Mapping[str, Any]) -> bool:
     """Whether the robot can mop. A Combo can too: for "has no brushes" ask `is_braava`."""
     return "detectedPad" in state
@@ -1582,8 +1588,8 @@ def is_braava(state: Mapping[str, Any]) -> bool:
     """Whether it is a Braava, by the "m" of its part number: a field can be missing from
     a working robot's messages. Without a number, any robot that mops.
     """
-    sku = state.get("sku")
-    if not isinstance(sku, str) or not sku:
+    sku = model_number(state)
+    if sku is None:
         return is_mop(state)
     return sku[0].lower() == "m"
 

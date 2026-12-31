@@ -14,6 +14,7 @@ from homeassistant.util import dt as dt_util
 from .mission_status import MissionStatus
 from . import capabilities, mission_statistics
 from .const import (
+    model_number,
     MOP_BEHAVIOR_SLUGS,
     DOCKED_PHASES,
     DOCK_TASK_PHASES,
@@ -96,7 +97,7 @@ def _error_value(entity: "IRobotEntity") -> str | None:
     label = error_label(
         status.error or 0,
         prime=False,
-        sku=state.get("sku"),
+        sku=model_number(state),
         clean_base=capabilities.of_state(state).has_clean_base,
         robot_name=getattr(getattr(entity, "_config_entry", None), "title", None),
     ) or (entity.vacuum.error_message or None)
@@ -128,7 +129,7 @@ def _readiness_attributes(entity: "IRobotEntity") -> dict[str, Any]:
     text = not_ready_entry(
         raw,
         getattr(getattr(hass, "config", None), "language", None),
-        sku=(getattr(entity, "vacuum_state", None) or {}).get("sku"),
+        sku=model_number(getattr(entity, "vacuum_state", None)),
         robot_name=getattr(entry, "title", None),
     )
     attrs: dict[str, Any] = {}

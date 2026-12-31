@@ -31,6 +31,7 @@ from .care_guides import guide_id, guide_link
 from .parts_catalog import help_url_for
 from .battery_wait import SIGNAL_WAITING_START, waiting_start
 from .const import (
+    model_number,
     CLEANING_MODES_PRIME,
     DOMAIN,
     error_label,
@@ -451,7 +452,7 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
             attrs[ATTR_ERROR] = error_label(
                 self.vacuum.error_code,
                 prime=False,
-                sku=state.get("sku"),
+                sku=model_number(state),
                 clean_base=capabilities.of_state(state).has_clean_base,
                 robot_name=self._config_entry.title,
             ) or self.vacuum.error_message

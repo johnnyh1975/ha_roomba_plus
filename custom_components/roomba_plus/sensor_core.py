@@ -37,6 +37,7 @@ from .parts_catalog import guide_url_for, help_url_for
 from . import capabilities
 from .mission_record import FINISHED_RESULTS
 from .const import (
+    model_number,
     MAINTENANCE_DIAGNOSTIC_KEYS,
     CONF_PETS,
     DEFAULT_PETS,
@@ -248,7 +249,7 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
                     error_label(
                         max(set(_pauses), key=_pauses.count),
                         prime=False,
-                        sku=(e.vacuum_state or {}).get("sku"),
+                        sku=model_number(e.vacuum_state),
                         clean_base=capabilities.of_state(e.vacuum_state).has_clean_base,
                         robot_name=getattr(e._config_entry, "title", None),
                     )
@@ -1667,7 +1668,7 @@ class RoombaSensor(IRobotEntity, RestoreSensor):
                     role, self._config_entry.options
                 )
                 months = replacement_guidance_months(
-                    (self.vacuum_state or {}).get("sku"), role
+                    model_number(self.vacuum_state), role
                 )
                 if months is not None:
                     attrs["replace_every_months"] = list(months)
@@ -1684,7 +1685,7 @@ class RoombaSensor(IRobotEntity, RestoreSensor):
                 catalogue = get_localized_error_entry(
                     int(code), self.hass.config.language,  # type: ignore[arg-type]
                     prime=prime,
-                    sku=state.get("sku"),
+                    sku=model_number(state),
                     clean_base=capabilities.of_state(state).has_clean_base,
                     robot_name=self._config_entry.title,
                 )

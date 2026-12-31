@@ -16,6 +16,7 @@ from .mission_status import MissionStatus
 from .reported_state import roomba_reported_state
 from .availability import is_locally_available, local_availability_signal
 from .const import (
+    model_number,
     DOMAIN,
     neutral_object_id,
     maintenance_changed_signal,
@@ -98,8 +99,8 @@ class IRobotEntity(Entity):
                     (self.vacuum_state.get("hwPartsRev") or {}).get("navSerialNo")
                 ),
                 "manufacturer": "iRobot",
-                "model": self.vacuum_state.get("sku"),
-                "model_id": self.vacuum_state.get("sku"),   # IA74-MI: full SKU in device registry
+                "model": model_number(self.vacuum_state),
+                "model_id": model_number(self.vacuum_state),   # IA74-MI: full SKU in device registry
                 "name": self._resolve_name(self.vacuum_state, blid),
                 "sw_version": self.vacuum_state.get("softwareVer"),
                 "hw_version": str(self.vacuum_state.get("hardwareRev", "")),

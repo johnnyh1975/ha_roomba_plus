@@ -81,7 +81,7 @@ COMMAND_BUTTONS: tuple[RoombaButtonDescription, ...] = (
         name="Action – Start map training",
         entity_category=EntityCategory.CONFIG,
         command="train",
-        filter_fn=lambda s: bool(s.get("pmaps")),
+        filter_fn=lambda s: capabilities.of_state(s).has_smart_map,
         entity_registry_enabled_default=True,
     ),
     # In the protocol, and known to work on a 900. Off until the user wants them.
@@ -91,7 +91,7 @@ COMMAND_BUTTONS: tuple[RoombaButtonDescription, ...] = (
         name="Spot clean (experimental)",
         entity_category=EntityCategory.CONFIG,
         command="spot",
-        filter_fn=lambda s: not s.get("pmaps"),  # EPHEMERAL: no persistent pmaps
+        filter_fn=lambda s: not capabilities.of_state(s).has_smart_map,  # EPHEMERAL: no persistent pmaps
         entity_registry_enabled_default=False,
     ),
     RoombaButtonDescription(
@@ -100,7 +100,7 @@ COMMAND_BUTTONS: tuple[RoombaButtonDescription, ...] = (
         name="Quick clean (experimental)",
         entity_category=EntityCategory.CONFIG,
         command="quick",
-        filter_fn=lambda s: not s.get("pmaps"),
+        filter_fn=lambda s: not capabilities.of_state(s).has_smart_map,
         entity_registry_enabled_default=False,
     ),
     RoombaButtonDescription(
@@ -109,7 +109,7 @@ COMMAND_BUTTONS: tuple[RoombaButtonDescription, ...] = (
         name="Sleep (experimental)",
         entity_category=EntityCategory.CONFIG,
         command="sleep",
-        filter_fn=lambda s: not s.get("pmaps"),
+        filter_fn=lambda s: not capabilities.of_state(s).has_smart_map,
         entity_registry_enabled_default=False,
     ),
     RoombaButtonDescription(
@@ -118,7 +118,7 @@ COMMAND_BUTTONS: tuple[RoombaButtonDescription, ...] = (
         name="Power off (experimental)",
         entity_category=EntityCategory.CONFIG,
         command="off",
-        filter_fn=lambda s: not s.get("pmaps"),
+        filter_fn=lambda s: not capabilities.of_state(s).has_smart_map,
         entity_registry_enabled_default=False,
     ),
 )
