@@ -475,7 +475,7 @@ class TestAOnceScheduleIsDrawnOnce:
     knows how to do.
     """
 
-    def _occurrences(self, frequency):
+    def _occurrences(self, frequency, month=None):
         import datetime as dt
         from types import SimpleNamespace
 
@@ -503,6 +503,9 @@ class TestAOnceScheduleIsDrawnOnce:
         )
         start = dt.datetime(2026, 8, 1, tzinfo=dt.UTC)
         end = dt.datetime(2026, 9, 30, tzinfo=dt.UTC)
+        if month is not None:
+            start = dt.datetime(2026, month, 1, tzinfo=dt.UTC)
+            end = start + dt.timedelta(days=30)
         return parse_prime_schedule_occurrences([schedule], start, end)
 
     def test_once_produces_a_single_run(self):
@@ -531,6 +534,12 @@ class TestAOnceScheduleIsDrawnOnce:
 
         assert len(once) == 1
         assert str(once[0][0].date()) >= "2026-08-07"
+
+    def test_it_is_not_drawn_again_in_a_later_month(self):
+        from roombapy_prime.models.schedules_dnd import ScheduleFrequency
+
+        assert self._occurrences(ScheduleFrequency.ONCE, month=9) == []
+        assert self._occurrences(ScheduleFrequency.ONCE, month=7) == []
 
     def test_without_an_anchor_nothing_is_drawn(self):
         """Drawing it at an arbitrary spot is worse than not drawing it,
