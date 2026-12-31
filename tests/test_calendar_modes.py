@@ -1,13 +1,5 @@
-"""Recognising a cleaning mode in free text a user typed.
-
-Home Assistant does not translate calendar event summaries -- `Cleaning`
-is hardcoded English -- so the label written back is English whatever
-the user's language. Reading only English would make the recognition
-English too, which would be a step backwards from the room matcher,
-where names come from the robot and therefore work everywhere.
-
-So: recognised in eight languages, displayed in one.
-"""
+"""Recognising a cleaning mode in what a user typed: in eight languages, written back
+in English, because Home Assistant does not translate the summary of an event."""
 
 import pytest
 

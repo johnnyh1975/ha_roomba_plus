@@ -19,17 +19,9 @@ from tests.robot_maps import rooms_of, zones_of
 
 
 class TestBackendSelection:
-    """Which backend a robot gets — and None as a real answer.
-
-    None replaces the old `map_capability == SMART` gate, which was a
-    Classic-shaped question: has_smart_map() looks for a "pmaps" key and
-    Prime robots report "p2maps", so every Prime robot failed it even
-    after room cleaning was confirmed working on real hardware.
-
-    Redefining that flag was the obvious fix and the wrong one — it is
-    read in 32 places across seven modules, many of them Classic cloud
-    paths that do not exist for Prime. "Is there a backend" answers the
-    narrow question directly and cannot be misread at 32 call sites."""
+    """Which backend a robot gets, with None as a real answer. has_smart_map() is a
+    Classic question: Prime robots report "p2maps", not "pmaps". Whether there is a
+    backend says directly whether rooms can be cleaned."""
 
     def _entry(self, *, connection_type, prime_robot=None, prime_rest=None,
                map_capability=None, has_cloud=False):
@@ -89,17 +81,9 @@ class TestBackendSelection:
         assert async_get_room_cleaning_backend(entry) is None
 
     def test_a_smart_classic_robot_without_cloud_still_gets_one(self):
-        """CORRECTED from an earlier draft of this test, which asserted
-        the opposite and was wrong.
-
-        Room names live in config_entry.options (smart_zone_data); the
-        cloud coordinator only ENRICHES that list. Requiring cloud here
-        would lock out every Classic user running without credentials --
-        a real configuration, and one the gate this replaced allowed.
-
-        Three existing service tests caught it, which is the reason the
-        old gate's exact shape was worth preserving rather than
-        tightening on the way past."""
+        """Without a cloud account a robot with Smart Maps still has a backend: the
+        names are in config_entry.options (smart_zone_data), and the cloud only adds
+        to them."""
         from custom_components.roomba_plus.models import ConnectionType, MapCapability
         from custom_components.roomba_plus.room_cleaning import (
             ClassicRoomCleaning,
@@ -708,19 +692,9 @@ class TestPrimeRoomCleaning:
         assert params["suctionLevel"] == 2
 
     def test_operating_mode_is_offered_now_that_its_values_are_known(self):
-        """IT USED TO BE DELIBERATELY OMITTED, and this test used to pin
-        that. The reason was honest: "exposing a setting whose valid
-        range we cannot determine invites a call that is silently
-        rejected, or accepted and wrong."
-
-        The range is determined now -- 2 vacuum, 4 mop, 32 both at once,
-        512 vacuum then mop -- confirmed from schedules on two accounts,
-        from the app's own operating_mode_defaults, and from a real
-        robot's last start command. A user asked for the control
-        (@arielgr) and the objection no longer applies.
-
-        The test is kept, inverted: the reversal of a documented
-        decision should be as visible as the decision was."""
+        """The operating mode is offered, as its values are known: 2 vacuum, 4 mop, 32
+        both at once, 512 vacuum and then mop. They come from schedules, the app's
+        operating_mode_defaults and a robot's last start command."""
         import inspect
 
         from custom_components.roomba_plus.room_cleaning import PrimeRoomCleaning
@@ -856,15 +830,8 @@ class TestPrimeRoomCleaning:
 
 
 class TestRoomNameMatching:
-    """Matching typed names against a robot's actual rooms.
-
-    Extracted from the old Classic resolver `_resolve_rooms` (removed in
-    4.9, nothing called it) rather than reused: 51 of its 141 lines dealt
-    with pmap ids and cross-map conflicts, and it returned
-    (region_id, pmap_id) tuples that mean nothing to a Prime robot. The name matching itself is generation-independent, so only
-    that part moved.
-
-    The room names below are real ones from field testers' robots."""
+    """Typed names against the robot's rooms, the same for both generations. The room
+    names are real ones."""
 
     _ROOMS = {"Küche": "12", "Salle à manger": "10", "Salon": "13", "Cellier": "11"}
 
@@ -975,18 +942,8 @@ class TestRoomNameMatching:
 
 
 class TestCleanRoomUsesTheBackend:
-    """The service actually calls the backend it asked for.
-
-    Worth its own tests because the half-finished state was WORSE than
-    the original: the gate had been replaced, so a Prime robot passed
-    the check, and then the send path still called data.roomba, which is
-    None for every Prime entry. The user got through the door and
-    crashed behind it.
-
-    The whole suite stayed green throughout, because no test drove a
-    Prime robot through this service. That is the same pattern the
-    version plan names as the cause of four silent bugs: written,
-    unit-tested, never wired up."""
+    """The action calls the backend it asked for. The way that sends must not use
+    data.roomba, which is None on Prime."""
 
     def _call(self, rooms, *, two_pass=None, ordered=True):
         call = MagicMock()
@@ -1126,19 +1083,9 @@ class TestCleanRoomUsesTheBackend:
 
 
 class TestPrimeSegmentsForHomeAssistantAreaMapping:
-    """Prime's own segment id format, now agreed inside one class.
-
-    Producer and consumer share a prefix that nothing outside these two
-    methods would notice drifting apart. They lived in vacuum.py while
-    the Classic pair lived here, which split one contract across two
-    files -- and briefly across two files in opposite directions, after
-    the Classic half moved and the Prime half did not.
-
-    The original bug this covers: a11 advertised CLEAN_AREA to Home
-    Assistant and returned no segments for Prime, so the "map segments
-    to areas" dialog opened empty. A capability that appears present and
-    does nothing is worse than none -- both testers who hit it spent
-    their time looking for their own mistake."""
+    """Prime's segment ids are made and read by one class, so the two cannot drift
+    apart. A robot that offers CLEAN_AREA has segments, or the dialog that maps them
+    to areas would open empty."""
 
     def _backend(self, rooms):
         from unittest.mock import AsyncMock, MagicMock
@@ -1190,21 +1137,9 @@ class TestPrimeSegmentsForHomeAssistantAreaMapping:
 
 
 class TestConsumablePartNaming:
-    """Part names come from a table; UNITS come from the server.
-
-    The API identifies consumables by number. A sensor called
-    "Consumable - 67" is accurate and useless, so ids map to
-    translation keys -- and to keys rather than to a {part} placeholder,
-    because a placeholder cannot be translated: "Consommable - Edge
-    sweeping brush" looks like a translation that failed halfway.
-
-    UNITS ARE DELIBERATELY NOT IN THAT TABLE. An earlier version put
-    them there, inferred by comparing sensor values against app
-    screenshots -- 5100 against "85 heures restantes", and so on. The
-    inference was correct and hardcoding it was still wrong: a
-    diagnostics download then showed the server states count_type per
-    part outright. A hardcoded unit disagrees silently the moment a
-    robot reports something else."""
+    """A part's name comes from a table of translation keys, since the API gives
+    numbers. Its unit comes from the server, which states a count_type per part, and
+    is not in that table: another robot may report another unit."""
 
     _PARTS = {
         "67": "prime_part_edge_brush",
@@ -1212,25 +1147,12 @@ class TestConsumablePartNaming:
         "72": "prime_part_filter",
         "147": "prime_part_dirt_bag",
         "148": "prime_part_mop_pads",
-        # 213 added after @arielgr put the app's maintenance list beside
-        # Home Assistant's: four values agreed in sequence -- 14
-        # routines, 19, 92 hr, 300 hr -- so the one showing 19 is Cliff
-        # Sensors.
-        #
-        # That method needs two screenshots and settles an id outright.
-        # It is how 202 and 212 should be named, if anyone ever finds
-        # them in the app at all.
+        # 213 from the app's maintenance list beside the values here: 14 routines, 19,
+        # 92 h and 300 h in the same order, and the one with 19 is the cliff sensors.
         "213": "prime_part_cliff_sensors",
-        # @utkjmitch, by the same method: the app's robot-health screen
-        # beside the ids. "Washable mop pad, 8 routines" against 149,
-        # "Multi-surface brush, 179 hrs" against 69. 68 is by
-        # elimination -- the only remaining part on a robot the app
-        # warned needed a new filter -- and he called it the weakest of
-        # the three himself.
-        #
-        # THE SAME THREE PARTS AS 148 / 71 / 72 ABOVE, differently
-        # numbered. The part id space is per-SKU, so both sets belong
-        # here rather than one replacing the other.
+        # By the same comparison: 149 is the washable pad, 69 the brush. 68 is the
+        # filter by elimination, the least certain of the three. They are the same parts
+        # as 148, 71 and 72: the ids differ by model.
         "68": "prime_part_filter",
         "69": "prime_part_multi_surface_brush",
         "149": "prime_part_mop_pads",
@@ -1239,17 +1161,9 @@ class TestConsumablePartNaming:
     }
 
     def test_the_named_parts_match_the_field_reports(self):
-        """SCOPED TO THE NUMERIC IDS, which is what this table records.
-
-        It used to assert equality against the whole of `_KNOWN_PARTS`,
-        which was right while that dict held nothing else. App 3.0.0
-        added a second vocabulary of speaking `part_id` values
-        (`main_brush`, `bag`, `sensor` …), and mapping those broke this
-        assertion.
-
-        Narrowed rather than updated: the field reports behind these
-        seven are what the test is for, and folding the aliases in would
-        mean re-asserting a mapping that has its own test."""
+        """Only the numeric ids, which is what the reports behind this table are
+        about. The speaking names of the app (`main_brush`, `bag`) have a test of
+        their own."""
         from custom_components.roomba_plus.sensor_prime import _KNOWN_PARTS
 
         numeric = {k: v for k, v in _KNOWN_PARTS.items() if k.isdigit()}
@@ -1270,17 +1184,9 @@ class TestConsumablePartNaming:
         made-up label gets believed; a bare number invites a question."""
         from custom_components.roomba_plus.sensor_prime import _KNOWN_PARTS
 
-        # 202 and 212 ARE named now -- but for the counter and the
-        # action, never for the physical part.
-        #
-        # The app names two candidate dock components, a "pad washing
-        # roller" and a "pad washing basin", and the data does not say
-        # which is which: one part with two thresholds and two parts with
-        # one each fit equally well. Calling 202 "roller cleaning" would
-        # send someone to scrub the wrong component.
-        #
-        # What IS proven, on two accounts: counter `pad_washes_used`,
-        # thresholds 50 and 300, categories maintenance and replacement.
+        # 202 and 212 are named by the counter `pad_washes_used` and what to do
+        # (thresholds 50 and 300, care and replacement), not by the part: the app has a
+        # pad washing roller and a basin, and nothing says which one is meant.
         for key in ("prime_part_pad_wash_cleaning", "prime_part_pad_wash_replacement"):
             assert key in _KNOWN_PARTS.values()
 
@@ -1344,34 +1250,16 @@ class TestConsumablePartNaming:
             assert _PART_COUNT_UNITS.get(count_type), count_type
 
     def test_both_spellings_of_pad_washes_resolve(self):
-        """`asset_health_enum` in app 3.0.0 lists `padWashesUsed` AND
-        `pad_washes_used` side by side. Only the snake_case form was
-        here, so a robot reporting the other showed a bare number.
-
-        Same shape as the `reusablewet`/`reusableWet` bug: one vendor,
-        two spellings, and the capture we happened to have carried only
-        one of them."""
+        """The app has `padWashesUsed` and `pad_washes_used`, and both give the name."""
         from custom_components.roomba_plus.sensor_prime import _PART_COUNT_UNITS
 
         assert _PART_COUNT_UNITS["padWashesUsed"] == _PART_COUNT_UNITS["pad_washes_used"]
 
 
 class TestClassicRoomDataDetection:
-    """Decides whether a Classic robot is offered room cleaning at all,
-    and took three attempts to get right.
-
-    Draft one required `has_cloud` -- too strict. Room names live in
-    config_entry.options; the cloud coordinator only ENRICHES them, so
-    that locked out every Classic user without credentials. Six existing
-    service tests caught it.
-
-    Draft two accepted any SMART robot -- too loose. A smart map with no
-    named rooms anywhere has nothing to target, so the service would be
-    offered and could only fail. A vacuum test caught that one.
-
-    Neither draft was caught by a test of this function, because it had
-    none. Written after a bug hunt found three new functions with zero
-    test references between them."""
+    """Whether a Classic robot is offered room cleaning. Not only with a cloud
+    account, since names can be in config_entry.options, and not for every robot with
+    Smart Maps, since without a named room there is nothing to send it to."""
 
     def _check(self, *, zone_data=None, coordinator_data=None, has_coordinator=True):
         from unittest.mock import MagicMock
@@ -1411,31 +1299,16 @@ class TestClassicRoomDataDetection:
 
 
 class TestClassicBackendRequiresTheRoomListFirst:
-    """`clean_rooms` depends on state that `available_rooms` populates.
-
-    Classic needs each region's pmap_id alongside its id, and that is
-    recorded while reading the room list. A backend instance is created
-    fresh per request, so calling clean_rooms without having read the
-    rooms leaves the index empty.
-
-    This is a genuine ordering dependency between two methods of the
-    same object -- exactly the shape that has bitten this project
-    before, where step B silently used something step A was supposed to
-    have prepared. The difference here is that it fails loudly.
-
-    Worth stating in a test because the interface does not express it:
-    nothing in the signature says available_rooms must come first."""
+    """On Classic clean_rooms needs the rooms read first: available_rooms records each
+    region's pmap_id. The backend is made anew for each request, and without that call
+    it fails with an error. The interface does not show this, so it is here."""
 
     def _backend(self):
         from unittest.mock import MagicMock
 
         from custom_components.roomba_plus.room_cleaning import ClassicRoomCleaning
 
-        # The client comes off `data`, not from a positional argument --
-        # the constructor takes (data, config_entry, hass). Its
-        # `send_command` is awaited since roombapy 2.x, so a plain
-        # MagicMock fails on the await before the test reaches what it
-        # is checking.
+        # The client comes from `data`, and its `send_command` is awaited.
         data = runtime_data()
         data.roomba = classic_client()
         return ClassicRoomCleaning(data, MagicMock(), MagicMock())
@@ -1479,16 +1352,8 @@ class TestClassicBackendRequiresTheRoomListFirst:
 
 
 class TestPrimeMapConsistency:
-    """Room ids and the map to clean against come from two independent
-    sources, and nothing checked them against each other.
-
-    available_rooms() reads ids per map, from get_map_metadata(). The
-    map to send against comes from the robot's own report of where it
-    is. Both are correct individually; together they can disagree.
-
-    Found by feeding deliberately inconsistent data rather than by
-    reading code -- the pattern-based passes over this file had all come
-    back clean."""
+    """The room ids, from get_map_metadata(), and the map the robot says it is on come
+    from two sources and can disagree. The data here does so on purpose."""
 
     def _backend(self, *, maps, current):
         from unittest.mock import AsyncMock, MagicMock
@@ -1553,31 +1418,10 @@ class TestPrimeMapConsistency:
 
 
 class TestRoomIdsAreQualifiedByTheirMap:
-    """Room ids are per-map, so two floors both have a room "1".
-
-    THE ROBOT REPORTS NO MAP IN THESE. That is deliberate: they are
-    about ids staying distinguishable and payloads carrying the right
-    map, not about which rooms get offered. A robot that reports no
-    location falls back to offering every map, which is the pre-existing
-    behaviour and the case these were written against.
-
-    Which rooms are OFFERED when the robot does report a location is
-    covered separately, below.
-
-    Returning bare ids meant "Kitchen" downstairs and "Bedroom"
-    upstairs could both resolve to "1", and cleaning targeted whichever
-    map the robot happened to be on. Picking Kitchen while the robot
-    was upstairs cleaned the bedroom -- silently, because the id was
-    perfectly valid on that map too.
-
-    Two testers have multi-floor accounts, so this was reachable rather
-    than theoretical.
-
-    Found by feeding two maps with colliding ids. Every pattern-based
-    pass over this file had come back clean, because both halves are
-    individually correct: listing rooms per map is right, and sending
-    against the robot's current map is right. Only together are they
-    wrong."""
+    """A room id counts within its map, so two floors both have a room "1", and the id
+    handed out names the map too. Otherwise the kitchen would become the bedroom when
+    the robot is upstairs. The robot reports no map here, so every map is offered;
+    which rooms are offered when it does is tested below."""
 
     def _backend(self, rooms_by_map, maps, current=None):
         from unittest.mock import AsyncMock, MagicMock
@@ -1621,17 +1465,9 @@ class TestRoomIdsAreQualifiedByTheirMap:
 
     @pytest.mark.asyncio
     async def test_the_map_comes_from_the_room_not_from_the_robot(self):
-        """The command carries the ROOM's map, never the robot's.
-
-        That invariant is unchanged. What changed around it: a room is
-        only OFFERED when the robot is on its map, because a robot
-        cannot localise against a map it is not standing on -- it
-        accepts the start, fails, and sits on the dock with error 224
-        (@Thonno, three times, robot never moved).
-
-        So the robot's location decides WHICH rooms appear. Once one
-        does, its own map goes in the payload.
-        """
+        """The command carries the room's map, not the robot's. A room is offered only
+        when the robot is on its map, since it cannot find itself on another and would
+        stay on the dock with error 224."""
         backend, robot = self._backend(self._TWO_FLOORS, self._MAPS, current=None)
 
         rooms = await backend.available_rooms()
@@ -1670,21 +1506,9 @@ class TestRoomIdsAreQualifiedByTheirMap:
 
 
 class TestTheMissionPlanReachesTheTimerStore:
-    """The link that was missing after the timer store was wired.
-
-    MissionTimerStore was created for Prime and fed phase transitions,
-    but nothing called set_mission_plan() -- only the Classic MQTT
-    callback path does. Four things silently depended on it:
-
-      - the advance_room service, whose planned_rooms was always empty,
-        so it did nothing at all
-      - current_room and next_room, both blank
-      - the mission progress sensor, showing elapsed time and no
-        remaining estimate
-
-    Half working and looking whole, which is the shape this project keeps
-    producing: a store created, a store filled, a store read -- each step
-    tested fine on its own."""
+    """The plan of a mission reaches the timer store on Prime: set_mission_plan() is
+    called. Without it the advance_room action does nothing, and current room, next
+    room and the remaining time stay empty."""
 
     def _backend(self):
         from unittest.mock import AsyncMock, MagicMock
@@ -1782,24 +1606,9 @@ class TestTheMissionPlanReachesTheTimerStore:
 
 
 class TestTheFactoryNeverReadsHassOffTheConfigEntry:
-    """`ConfigEntry` has no `hass` attribute.
-
-    A version of this factory read `config_entry.hass` as a fallback when
-    the caller passed no hass. That raises AttributeError on a real
-    config entry -- and the factory is called from `supported_features`,
-    a property Home Assistant evaluates while registering the entity.
-
-    An exception there means the entity is never added. The vacuum
-    entity, the one that shows the robot and starts a clean, vanished for
-    a tester on v4.0.0a14 for exactly that reason.
-
-    WHY 4,577 TESTS MISSED IT. Every test passes a MagicMock as the
-    config entry, and a MagicMock answers any attribute access with
-    another MagicMock. The suite was green against code that raises on
-    the first real ConfigEntry it meets.
-
-    That is the general lesson, not a detail: a MagicMock cannot fail an
-    attribute the real object does not have."""
+    """`ConfigEntry` has no `hass`, so the factory does not read it. It is called from
+    `supported_features` while the entity is registered, and an error there would
+    leave the robot without its vacuum entity. A MagicMock entry would hide that."""
 
     def test_config_entry_really_has_no_hass_attribute(self):
         """The premise. If HA ever adds one, this test says so and the
@@ -1826,15 +1635,8 @@ class TestTheFactoryNeverReadsHassOffTheConfigEntry:
 
 
 class TestBothZoneKeysCount:
-    """Two keys for the same thing, and the check read the wrong one.
-
-    The naming flow writes `smart_zone_labels`. `smart_zone_data` is
-    written by exactly one path — the rest980 migration, for people
-    arriving from another integration. So a user who named their rooms
-    through our own flow still failed this check, and the docstring
-    saying "requiring cloud is too strict, room names live in options"
-    described a route that did not exist for them.
-    """
+    """Names count from both keys: `smart_zone_labels`, which the naming dialog
+    writes, and `smart_zone_data`, from the move from rest980."""
 
     def _has_rooms(self, options):
 
@@ -1863,15 +1665,8 @@ class TestBothZoneKeysCount:
 
 
 class TestPrimeSendsZonesAsZid:
-    """Zones are marked by a `zid_` prefix inside the same region-id
-    list as rooms. Classic has split on it since v2.7.0; Prime
-    hardcoded RID.
-
-    Found while wiring the clean_zone service for @chairstacker, whose
-    robot is Prime — the service would have looked correct and cleaned
-    nothing, or the wrong region if a room happened to carry that
-    number.
-    """
+    """A region id with the prefix `zid_` goes out as a zone on Prime too, not as a
+    room with that number."""
 
     def test_both_backends_share_one_constant(self):
         """A second literal is how the two would drift apart."""
@@ -1881,13 +1676,9 @@ class TestPrimeSendsZonesAsZid:
 
 
 class TestCleanZoneOnATwoMapRobot:
-    """@chairstacker's clean_zone failed on a two-map robot with "not
-    currently reporting which map", even mid-mission. _current_map_id
-    reads `cleanMissionStatus.p2mapId`, which his robot did not fill --
-    but a zone id belongs to exactly one map, and that map was already
-    recorded. The command should derive the map from the zone rather
-    than refuse.
-    """
+    """A robot with two maps that does not say which it is on
+    (`cleanMissionStatus.p2mapId`) still cleans a zone: a zone belongs to one map, and
+    that is taken from it."""
 
     @staticmethod
     def _room(room_id, name):
@@ -1950,23 +1741,10 @@ class TestCleanZoneOnATwoMapRobot:
 
 
 class TestClassicMopParamsMatchTheCapture:
-    """A user asked how to start mopping a Classic robot and could not
-    find a way.
-
-    A capture of the iRobot app's own outbound command, posted on
-    roomba_rest980's issue tracker, is what makes
-    these shapes safe rather than guessed:
-
-        vacuum          operatingMode 2
-        vacuum + mop    operatingMode 6, padWetness {disposable, reusable}
-        smart scrub     swScrub 1 (the app control was labelled)
-        wetness         1 light, 2 standard, 3 hard
-
-    These build the real payload rather than reading the source. Two
-    earlier drafts of this class asserted on `inspect.getsource` -- the
-    antipattern this project spent a day removing, written by the same
-    hand that removed it.
-    """
+    """Mopping on Classic, as a capture of the app's own command has it: operatingMode
+    2 vacuums, 6 vacuums and mops, padWetness {disposable, reusable} is 1 light, 2
+    standard, 3 hard, and swScrub 1 is smart scrub. The payload is built and looked
+    at."""
 
     @staticmethod
     def _params(**kwargs):
@@ -1988,10 +1766,7 @@ class TestClassicMopParamsMatchTheCapture:
 
         captured = {}
 
-        # CAPTURED AT THE ROBOT, not at the executor. Since roombapy 2.x
-        # the command goes straight to `send_command`, so intercepting
-        # `async_add_executor_job` would catch nothing and the test would
-        # assert against an empty dict.
+        # Captured at the robot: the command does not go through the executor.
         async def _send(name, params):
             captured["name"] = name
             captured["params"] = params
@@ -2038,18 +1813,8 @@ class TestClassicMopParamsMatchTheCapture:
 
 
 class TestPrimeOffersZonesForAreaMapping:
-    """A zone could not be mapped to a Home Assistant area, because it
-    was never in the list the mapping dialog shows.
-
-    `get_segments()` built from `available_rooms()`, which reads
-    `rooms_metadata` — rooms, not zones. Classic has offered its zones
-    all along, in this same file.
-
-    Not a decision: when this was written `available_rooms()` was the
-    only name source Prime had. `prime_room_names` came later, for the
-    map, and the places already reading the older source were never
-    revisited.
-    """
+    """Zones are among the segments that can be mapped to an area. `available_rooms()`
+    reads `rooms_metadata`; the zones' names are in `prime_room_names`."""
 
     @staticmethod
     def _backend(rooms, names):
@@ -2104,20 +1869,9 @@ class TestPrimeOffersZonesForAreaMapping:
 
     @pytest.mark.asyncio
     async def test_a_zone_segment_keeps_its_prefix(self):
-        """A `zid_` id must reach `clean_rooms` WITH its prefix.
-
-        This asserted the opposite -- that the prefix is stripped, like
-        `rid_` -- and shipped in 4.1.0. `_send_region_command()` decides
-        between RegionType.ZID and RegionType.RID by looking for exactly
-        that prefix, so a stripped zone went out as a room with an id no
-        room has: @chairstacker's robot left the dock, localised, found
-        nothing and declared the mission complete.
-
-        The old docstring worried that keeping the prefix would "clean
-        whatever room shared the remainder". That is the hazard for
-        `rid_`, whose remainder is a room id. For `zid_`, stripping is
-        what creates the collision.
-        """
+        """A `zid_` id reaches `clean_rooms` with its prefix, unlike `rid_`.
+        `_send_region_command()` tells a zone by it; without it the zone would go out
+        as a room that does not exist, and the robot would call the mission complete."""
         from unittest.mock import AsyncMock
 
         backend = self._backend(rooms={}, names={})
@@ -2141,19 +1895,8 @@ class TestPrimeOffersZonesForAreaMapping:
 
 
 class TestStoredZonesSurviveWithoutCloud:
-    """Stored zone data lives in the config entry options and needs no
-    cloud. A guard clause discarded it anyway.
-
-    The comment inside this method says a first version "lost every
-    user-named room on installs without cloud credentials" and that six
-    tests caught it. It came back four lines higher as
-    `if coordinator is None: return {}` — and nothing caught it the
-    second time, because every test builds a coordinator.
-
-    @Young9898 reported that local-only installs have no way to get
-    region ids, and proposed discovering them by launching real
-    missions one id at a time. The ids were already there.
-    """
+    """Stored zones are in the entry's options and need no cloud: without a
+    coordinator they are still there."""
 
     @staticmethod
     def _backend(zone_data, with_cloud):
@@ -2208,21 +1951,9 @@ class TestStoredZonesSurviveWithoutCloud:
 
 
 class TestAZoneCarriesItsMap:
-    """@chairstacker: rooms cleaned, zones failed with "this robot has 2
-    maps and is not currently reporting which one it is on".
-
-    `available_rooms()` returns `{p2map_id}/{room_id}`, and
-    `clean_rooms()` splits on that slash to learn which map the command
-    is for. Zone segment ids had no map in them, so there was nothing to
-    split and the two-map branch refused rather than guess. On a
-    one-map robot it would have worked by luck.
-
-    The two readers want the parts in opposite orders, which is the
-    whole difficulty: `clean_rooms()` wants the map first, and
-    `_send_region_command()` looks for `zid_` on what is left after the
-    split. So the id is `zid_<map>/<region>` in the UI and
-    `<map>/zid_<region>` on the way to the robot.
-    """
+    """A zone's id carries its map as a room's does: `zid_<map>/<region>` in Home
+    Assistant, `<map>/zid_<region>` on the way to the robot. clean_rooms() wants the
+    map first, and _send_region_command() looks for `zid_` on the rest."""
 
     @staticmethod
     def _backend():
@@ -2251,26 +1982,9 @@ class TestAZoneCarriesItsMap:
 
 
 class TestEveryRoomWasAlsoOfferedAsAZone:
-    """@theChef163's zone "Litter" was missing and every room was
-    duplicated. One line caused both.
-
-    `available_rooms()` has returned map-qualified ids since 4.1.0 --
-    `{p2map_id}/{room_id}` -- but the zone loop's "is this already a
-    room?" check inverted that dict and compared its keys against the
-    BARE region ids that `prime_room_names` is keyed by. "MAP-A/11"
-    never equals "11", so the check never matched and every room was
-    emitted a second time under a `zid_` id.
-
-    Invisible in the selector, which keys by name and collapsed each
-    pair back to one entry -- which is why it read as "the zone is
-    missing" rather than "everything is doubled". Visible in the
-    area-mapping dialog, which keys by id: @chairstacker reported
-    "they both still have rooms and zones in them", and I read it as a
-    description of the grouping rather than the bug it was.
-
-    Reproduced from his diagnostics before being fixed: 21 segments
-    where 11 were meant.
-    """
+    """A room is not offered as a zone as well. `available_rooms()` gives `<map>/<id>`
+    and `prime_room_names` bare ids, so the two are compared by the bare id. The
+    selector goes by name and would hide the double, the dialog for areas shows it."""
 
     @staticmethod
     def _backend(rooms, names):
@@ -2410,18 +2124,9 @@ class TestAdamvigsRoomsAndZones:
 
 
 class TestClassicOffersEveryMapToo:
-    """Parity with Prime for Home Assistant's area mapping.
-
-    `clean_rooms()` has resolved the map per region since 4.1.0 --
-    "every requested region carries its own map" -- but the segment
-    path was left behind. It built every id with the cloud-ACTIVE map's
-    prefix and, at clean time, dropped anything not matching it.
-
-    Two consequences. A room on a second floor could not be mapped to an
-    area at all. And a mapping that was correct when it was made stopped
-    working the moment the cloud's list order moved -- in silence, which
-    is the failure this project has spent a week removing.
-    """
+    """On Classic too, the rooms of every map can be mapped to an area, and a mapping
+    goes on working when the order of the cloud's list changes. Each id carries its
+    own map."""
 
     @staticmethod
     def _backend(by_map, active="MAP-A"):
@@ -2490,14 +2195,9 @@ class TestClassicOffersEveryMapToo:
         assert ids["Hallway"] == "MAP-A_11"
 
     async def test_a_stored_id_for_another_map_still_cleans(self) -> None:
-        """The regression risk: existing area mappings hold ids in this
-        exact format. One naming a non-active map was silently dropped;
-        it has to reach the robot now, not merely warn.
-
-        Asserts on the command sent: `clean_segments` builds and sends
-        the payload itself on Classic rather than delegating to
-        `clean_rooms()`, which is a thing worth knowing before writing
-        a test against it."""
+        """A stored mapping to a room on another map is cleaned, not left out. Checked
+        on the command: on Classic `clean_segments` sends it itself and does not use
+        `clean_rooms()`."""
         backend = self._backend(self._TWO_MAPS)
         backend._raise_if_map_updating = MagicMock()
 
@@ -2539,14 +2239,9 @@ class TestClassicOffersEveryMapToo:
 
 
 class TestBothGenerationsNameTheirMaps:
-    """Parity: the selector labels each room with its floor, and a raw
-    pmap id means nothing to a person.
-
-    Prime reads the name from `get_active_map_versions()`. Classic has
-    it too, but in a different place -- `active_pmapv_details.
-    map_header.name`, not at the top of the pmap entry, where there is
-    no name at all. Verified against a real /pmaps capture.
-    """
+    """Each room is labelled with its map's name. Prime takes it from
+    `get_active_map_versions()`, Classic from `active_pmapv_details.map_header.name`;
+    at the top of the entry there is none."""
 
     async def test_classic_reads_the_name_from_the_map_header(self) -> None:
         import json
@@ -2596,23 +2291,9 @@ class TestBothGenerationsNameTheirMaps:
 
 
 class TestARegionIdMeansNothingWithoutItsMap:
-    """@ScenicSystemsLLC's Braava ran a favourite against her "Second
-    Floor" map while a one-room "master bathroom" map was active. Both
-    maps have a region `1`.
-
-    The command was correct -- diagnostics confirm
-    `pmap_id: jUdHT1VfTZCaZklWE-_6tw`, regions `["1","5","16","10","18"]`
-    -- and the robot cleaned the right five rooms. The DISPLAY said
-    "Primary Bathroom" for the whole eighty minutes, because region `1`
-    resolved against the active map.
-
-    WORSE THAN THE BUG THIS HELPER WAS WRITTEN FOR. That one produced
-    "Room ID 18" -- obviously broken. This produces a real room name
-    from a real map, and nothing about it looks wrong.
-
-    Region ids are unique per map, never across maps. The only thing
-    that disambiguates them is which map the command named.
-    """
+    """A region id is looked up on the map the command named, not on the active one.
+    Every map has a region `1`, so the wrong map gives a real name of another room,
+    and nothing about it looks wrong."""
 
     @staticmethod
     def _coordinator():
@@ -2682,25 +2363,9 @@ class TestARegionIdMeansNothingWithoutItsMap:
 
 
 class TestTheRobotSaysWhichRegionsAreZones:
-    """@theChef163's "Clean selected room" started a mission that ended
-    71 seconds later, `completed`, with zero area cleaned.
-
-    His mission record shows why:
-
-        Region(region_id='100', region_type=RegionType.RID)
-
-    Region 100 is his zone "Litter". His rooms are 10-19; there is no
-    room 100. The robot accepted a room id that does not exist, found
-    nothing to clean and reported success.
-
-    `rooms_metadata` lists every region on the map -- zones included --
-    and each entry carries `region_type`, which the library reads from a
-    confirmed live response and maps to `rid` or `zid`. This code
-    ignored it and treated every entry as a room.
-
-    Absence still means room: not every capture carries the field, and
-    rooms outnumber zones by far.
-    """
+    """Whether a region is a room or a zone is in its `region_type` in
+    `rooms_metadata`, which lists both. Without that field it is a room. A zone sent
+    as a room does not exist: the robot cleans nothing and reports success."""
 
     @staticmethod
     def _backend(entries):
@@ -2741,17 +2406,8 @@ class TestTheRobotSaysWhichRegionsAreZones:
         ]
 
     async def test_a_zone_is_offered_but_never_as_a_room_id(self) -> None:
-        """The fault was the missing TYPE, not the zone being offered.
-
-        His "Litter" went out as a room id, the robot found no such
-        room, and the mission ended after 71 seconds having cleaned
-        nothing. Excluding zones fixed the symptom; carrying the `zid_`
-        prefix fixes the cause -- `_send_region_command()` types
-        anything with that prefix as `RegionType.ZID`.
-
-        So the zone is reachable by name now, and still cannot be sent
-        as a room.
-        """
+        """A zone is offered, with the prefix `zid_`, so that it is sent as
+        `RegionType.ZID` and never as a room."""
         backend = self._backend(self._his_map())
 
         rooms = await backend.available_rooms()
@@ -2796,14 +2452,7 @@ class TestTheRobotSaysWhichRegionsAreZones:
 
 
 class TestAZoneReachesTheRobotAsAZone:
-    """End to end for @theChef163's case: the zone has to survive from
-    the segment list to the wire.
-
-    Before the `region_type` fix his zone was offered as a ROOM, so the
-    command went out as `RegionType.RID` with region 100 -- an id no
-    room on his map has. The robot accepted it, found nothing and
-    reported `completed` in 71 seconds.
-    """
+    """From the list of segments to the command: a zone goes out as `RegionType.ZID`."""
 
     @staticmethod
     def _backend():
@@ -2844,21 +2493,9 @@ class TestAZoneReachesTheRobotAsAZone:
         assert region_ids == ["14"]
 
 class TestAZoneKnowsItsMapEvenWhenTheRobotDoesNot:
-    """@chairstacker's robot has two maps and does not populate
-    `cleanMissionStatus.p2mapId`. Cleaning a zone failed with:
-
-        This robot has 2 maps and is not currently reporting which one
-        it is on, so there is no way to tell which floor's rooms you
-        mean.
-
-    The map was knowable the whole time. `_region_to_map()` reads
-    `rooms_metadata`, which lists every region including zones, and is
-    keyed by BARE region id. A zone arrives as `zid_100`, so the lookup
-    missed and the map stayed unknown.
-
-    Invisible on a one-map robot -- the fallback picks the only map.
-    Fatal on two.
-    """
+    """A zone's map is known although the robot does not name its own.
+    `_region_to_map()` goes by bare region id, so the `zid_` of a zone comes off for
+    the look-up."""
 
     @staticmethod
     def _backend(region_to_map, map_ids):
@@ -2919,21 +2556,9 @@ class TestAZoneKnowsItsMapEvenWhenTheRobotDoesNot:
 
 
 class TestTheServiceKnowsTheRoomsTheDisplayShows:
-    """@mnsnyds passed "Guest Bath" and "Dining Room" to `clean_room`.
-    Both are real rooms on his robot -- they appear in his room names,
-    in the selector and in the display. The service answered:
-
-        Unknown room(s) for vacuum.ronald_roomba:
-        ['Guest Bath', 'Dining Room']
-
-    The name matcher handles both fine, including whitespace and case.
-    What was empty was the LIST it matched against.
-
-    TWO SOURCES FOR THE SAME NAMES. The display and the selector read
-    `prime_room_names`; `available_rooms()` read only `rooms_metadata`.
-    When map metadata is empty -- not fetched, or a failed fetch -- the
-    service sees no rooms at all while the names sit visible beside it.
-    """
+    """The action knows every room that the display and the selector show:
+    `available_rooms()` falls back to `prime_room_names` when the map's metadata is
+    empty, as after a failed fetch."""
 
     #: His nine rooms, from his own diagnostics.
     HIS_ROOMS = {
@@ -3021,17 +2646,9 @@ class TestTheServiceKnowsTheRoomsTheDisplayShows:
 
 
 class TestTheNameFallbackDoesNotUndoTheZoneFix:
-    """The cached-name fallback added for @mrsnyds nearly reintroduced
-    @theChef163's bug one release later.
-
-    `prime_room_names` is a flat id-to-name map with NO region types in
-    it. Building rooms from it offers every region as a room -- zones
-    included -- which is exactly the fault that made his "Clean selected
-    room" start a mission that ended in 71 seconds with nothing cleaned.
-
-    `discovered_zone_ids` on the config entry is the only zone knowledge
-    available when map metadata is not.
-    """
+    """`prime_room_names` is a flat list of ids and names without types. Made into
+    rooms, it would offer the zones as rooms; `discovered_zone_ids` on the entry is
+    what tells them apart when there is no metadata."""
 
     def _backend(self, names, zone_ids=()):
         from types import SimpleNamespace
@@ -3056,13 +2673,8 @@ class TestTheNameFallbackDoesNotUndoTheZoneFix:
         return backend
 
     async def test_a_known_zone_carries_the_zone_prefix(self) -> None:
-        """His layout: 100 is the zone "Litter", 10-19 are rooms.
-
-        The cache has no region types, so `discovered_zone_ids` is the
-        only thing that can tell them apart on this path. It still has
-        to, because an untyped zone id is what made his mission finish
-        in 71 seconds having cleaned nothing.
-        """
+        """100 is a zone and 10 to 19 are rooms. Without types in the list,
+        `discovered_zone_ids` decides, and the zone gets its prefix."""
         backend = self._backend(
             {"100": "Litter", "10": "Dining Room", "14": "Kitchen"},
             zone_ids=["100"],
@@ -3118,24 +2730,10 @@ class TestTheNameFallbackDoesNotUndoTheZoneFix:
 
 
 class TestClassicKnowsWhichFloorItIsOn:
-    """A Classic robot reports no `p2mapId` -- that is Prime's field --
-    so `where_the_robot_is()` returned nothing for it, and the wrong-floor
-    warning could never fire on the generation that needed it most.
-
-    IT DOES NOT NEED TO REPORT ONE. `lastCommand.pmap_id` names the map
-    the robot was last sent to, and a robot that finished a mission on a
-    floor is standing on that floor: it drove back to the dock there.
-
-    NOT `active_pmap_id`, which is the cloud's most-recently-updated map.
-    @ScenicSystemsLLC checked directly -- two missions against one map,
-    forced fresh reads, and the active map never moved off the other.
-    On his Braava and on @Thonno's i7+ the two disagree, and
-    `lastCommand` is the one that tracks reality.
-
-    @Thonno's start failed with "Smart Map localization failed" because
-    the robot was on the floor `lastCommand` names. Nothing in the log
-    connected the error to the floor.
-    """
+    """A Classic robot reports no `p2mapId`. The floor it is on is that of
+    `lastCommand.pmap_id`, where it was last sent and docked. Not `active_pmap_id`:
+    that is the map the cloud updated last, and a mission on another one does not
+    change it."""
 
     @staticmethod
     def _backend(last_command):
@@ -3179,24 +2777,10 @@ class TestClassicKnowsWhichFloorItIsOn:
 
 
 class TestTheFourCommandPathsStayInStep:
-    """There are four ways to tell a robot to clean a region, and they
-    grew from two directions: the segment pair from Home Assistant's
-    vacuum platform, the room pair from this project's own service.
-
-    The name-resolution difference between them is real -- one takes a
-    selection, the other takes typed text. Everything else is the same
-    question asked four times: which map, is it a zone, is the robot
-    even on that floor.
-
-    Nothing kept the answers in step, and they drifted. The wrong-floor
-    warning reached two paths, then a third, and was missing from the
-    fourth until somebody asked. `clean_zone` carried the mirror of a
-    fault fixed in `clean_room` for a release.
-
-    `scripts/check_command_path_parity.py` asks the question once. This
-    pins that it exists, runs, and is wired in -- a guard nobody runs is
-    not a guard.
-    """
+    """Four ways lead to a command for a region: the pair for Home Assistant's areas
+    and the pair for the action. Each has to ask which map, whether it is a zone, and
+    whether the robot is on that floor. `scripts/check_command_path_parity.py` checks
+    this; here it is checked that it runs."""
 
     def test_the_guard_passes_on_the_current_tree(self) -> None:
         import subprocess
@@ -3229,24 +2813,9 @@ class TestTheFourCommandPathsStayInStep:
 
 
 class TestTheServiceRemembersWhatTheButtonRemembers:
-    """@mrsnyds' button has worked since 4.1.3. His `clean_room` call
-    with the same rooms has never worked. Same robot, same rooms, same
-    moment.
-
-    THE DIFFERENCE WAS A MEMORY. The selector calls `get_segments()`,
-    and on failure returns early -- leaving its previous `{name: id}`
-    map in place. The button then cleans from the last list that
-    resolved, and the user sees the rooms in the dropdown the whole
-    time.
-
-    `available_rooms()` asked live every time. When the lookup yielded
-    nothing it returned nothing, and the service told him his rooms were
-    unknown while the same rooms sat in the dropdown beside it.
-
-    A slightly stale list beats "your rooms do not exist" -- which is
-    the selector's judgement already. This only makes the service share
-    it.
-    """
+    """The action remembers the rooms as the selector does. When the look-up gives
+    nothing, the last list is used, so that a room in the dropdown is not unknown to
+    the action."""
 
     @staticmethod
     def _backend(map_ids, metadata_rooms):
@@ -3326,27 +2895,10 @@ class TestTheServiceRemembersWhatTheButtonRemembers:
 
 
 class TestTheMapAndItsVersionTravelTogether:
-    """A command carries a map id and that map's version id. Sending one
-    map's id with another map's version asks the robot to localise
-    against a pairing that does not exist, and it answers with error
-    224, "Smart Map localization failed".
-
-    @Thonno hit it on a two-map i7+ standing on its own dock, having
-    moved nothing. It happened whenever he cleaned rooms on the map the
-    cloud did not call active -- which on a two-map robot is half the
-    time.
-
-    TWO PATHS, TWO SHAPES OF THE SAME FAULT:
-
-      - `clean_rooms` resolved the map per region correctly and then
-        attached `active_user_pmapv_id` regardless
-      - `clean_segments` grouped segments by their own map and then put
-        `active_pmap_id` in the payload, so map A's id went out with map
-        B's regions
-
-    Invisible on a one-map robot, where active and requested are always
-    the same map. That is most robots, which is why it survived.
-    """
+    """A command carries a map and that map's version. One map with the version of
+    another is a pair that does not exist, and the robot answers with error 224. Both
+    ways, `clean_rooms` and `clean_segments`, take the two from the same map; on a
+    robot with one map a mistake would not show."""
 
     @pytest.mark.asyncio
     async def test_clean_segments_sends_the_segments_own_map_and_its_version(self, hass) -> None:
@@ -3382,22 +2934,9 @@ class TestTheMapAndItsVersionTravelTogether:
 
 
 class TestAFailedCommandIsNotASourceOfTruth:
-    """`_resolve_pmapv_id` preferred `lastCommand.user_pmapv_id`, on the
-    reasoning that it is "the version the robot last accepted".
-
-    THE ROBOT ACCEPTS A START IT THEN REFUSES TO ACT ON. It records the
-    command, sets `error: 224` -- Smart Map localization failed -- and
-    stays on the dock. So a wrong version, once sent, is written into
-    `lastCommand` BY THE ROBOT and read back here as authoritative.
-
-    That is a feedback loop, and it is why 4.2.2 changed nothing for
-    @Thonno. 4.2.2 stopped producing the mismatched map/version pairing;
-    by then his robot was holding it, and every retry read it back out
-    of `lastCommand` and sent it again.
-
-    His `user_pmapv_id` was byte-identical across four diagnostics
-    spanning three releases -- the giveaway nobody read as one.
-    """
+    """`lastCommand` of a failed start is no source for the map's version. The robot
+    records a command before it refuses it with error 224, so a wrong version would be
+    read back from there and sent again and again."""
 
     @staticmethod
     def _resolve(state, pmap_id):
@@ -3476,24 +3015,10 @@ class TestAFailedCommandIsNotASourceOfTruth:
 
 
 class TestAZoneIsCleanableByName:
-    """`clean_room` refused a zone name as "unknown", and the zone/room
-    split is ours rather than the user's -- @mrsnyds has nine named
-    regions and eight the service would accept.
-
-    THE OLD EXCLUSION WAS A SYMPTOM FIX. @theChef163's zone went out as
-    a ROOM id, untyped; the robot found no such room and finished in 71
-    seconds having cleaned nothing. The fault was the missing type.
-
-    Classic never had this problem: it keeps zones in the list and
-    records the type in `_type_by_region`. Prime carries the type in the
-    id instead, as a `zid_` prefix, which `_send_region_command()` reads
-    to set `RegionType.ZID`.
-
-    So the chain is: `available_rooms()` offers `MAP/zid_100`,
-    `clean_rooms()` splits at the first `/` and passes `zid_100` on, and
-    the send path types it. The same shape `clean_segments()` already
-    built, so the two routes now agree.
-    """
+    """`clean_room` takes a zone's name too: the user sees one list of names.
+    `available_rooms()` offers `MAP/zid_100`, `clean_rooms()` splits at the first `/`,
+    and `_send_region_command()` makes it a `RegionType.ZID`, as `clean_segments()`
+    does."""
 
     @staticmethod
     def _backend(entries):
@@ -3569,27 +3094,10 @@ class TestAZoneIsCleanableByName:
 
 
 class TestOnlyTheMapTheRobotCanReach:
-    """A robot can only clean the map it is standing on. Offering rooms
-    from the others offers commands that cannot succeed: the robot
-    accepts the start, fails to localise, and sits on the dock with
-    error 224.
-
-    @Thonno hit that three releases running, each time with the robot on
-    its own dock having moved nowhere. His second map is his father's
-    house, where the robot used to live -- he will never clean it from
-    Home Assistant, and said so.
-
-    NOT `active_pmap_id`. That means "most recently updated", not "where
-    the robot is". @ScenicSystemsLLC checked it directly on a two-map
-    Braava: two missions against the Second Floor map, fresh reads after
-    each, and the active map stayed "master bathroom" throughout.
-    Running a mission does not bump that timestamp.
-
-    The order is: an explicit choice where a map selector exists, then
-    what the robot says it is on, then what it last said, then every map
-    when it has never said anything -- the pre-existing behaviour, kept
-    so a robot that never reports a location is no worse off.
-    """
+    """Only the rooms of the map the robot is on are offered; on another it stays on
+    the dock with error 224. In this order: the map chosen, where there is a selector,
+    then what the robot says, then what it last said, then every map. Not
+    `active_pmap_id`, which is the map updated last."""
 
     @staticmethod
     async def _offer(maps, *, on_map=None, chosen=None):
@@ -3637,25 +3145,9 @@ class TestOnlyTheMapTheRobotCanReach:
 
 
 class TestAParkedPrimeRobotStillSaysWhereItIs:
-    """A Prime robot reports its map while it is relocalised. Docked
-    between missions it reports nothing -- which is exactly when a user
-    is standing in the interface picking a room.
-
-    So "follow the robot" offered every map and narrowed nothing for a
-    robot sitting on its dock, and the only setting that worked was
-    choosing a map by hand (@chairstacker, who concluded the
-    follow-the-robot option was pointless -- which it was, in the state
-    he was using it).
-
-    WHERE IT LAST WORKED IS WHERE IT IS STANDING, unless somebody
-    carried it. Weaker than a live reading, much better than nothing,
-    and the caller already marks this branch as not-live.
-
-    NOT IF THAT COMMAND FAILED. @Thonno's Classic robot stored our own
-    rejected commands and handed them back as its location, which is how
-    a wrong map survived three releases. The guard 4.2.2 put on the map
-    version applies here to the map itself.
-    """
+    """A Prime robot on its dock names no map, and that is when someone picks a room.
+    Where it last worked is where it stands, unless it was carried, so that is used
+    and marked as not live. A command that failed says nothing about the place."""
 
     @staticmethod
     def _map_id(shadows):
@@ -3698,17 +3190,8 @@ class TestAParkedPrimeRobotStillSaysWhereItIs:
 
 
 class TestClassicRecordsWhatItSendsToo:
-    """The Prime region command records its payload; Classic's two send
-    paths did not. So a Classic robot that accepted a command and did
-    nothing left no record of whether one went out, or with what --
-    which is the first question every silent-failure report asks, and
-    the one that cost four rounds with one tester.
-
-    It also answers the map question directly: the summary carries
-    `pmap_id` and `user_pmapv_id`, so a download after a localisation
-    failure shows which map the command named without needing the robot
-    to be asked.
-    """
+    """Both Classic ways record what they send, with `pmap_id` and `user_pmapv_id`. A
+    download then shows whether a command went out and which map it named."""
 
     def test_the_summary_keeps_map_version_and_regions(self) -> None:
         from custom_components.roomba_plus.command_record import _summarise
@@ -3740,25 +3223,9 @@ class TestClassicRecordsWhatItSendsToo:
 
 
 class TestTheRoomListSurvivesACloudOutage:
-    """Two methods on the same class offer the same rooms, and only one
-    of them worked without the cloud.
-
-    `available_rooms()` starts from the saved zone data, so cleaning by
-    name kept working. `get_segments()` returned nothing, so the
-    dropdown emptied. The same rooms reachable one way and absent the
-    other, at the same moment, is an inconsistency no user could
-    explain.
-
-    A PRECAUTION, NOT A FIX: nobody reported it. It is here because the
-    two methods disagreed, found by walking the early-return pattern
-    rather than by waiting for a report.
-
-    THE GUARD ITSELF WAS RIGHT. A segment id without a map prefix is
-    what produces "this robot has N maps and is not reporting which one"
-    when it is sent. The saved data carries `pmap_id` per region, so the
-    prefix is known rather than guessed -- and an entry lacking one is
-    skipped rather than offered.
-    """
+    """The dropdown keeps its rooms without the cloud, as cleaning by name does:
+    `get_segments()` uses the saved zone data too. The map comes from each region's
+    `pmap_id`, and a region without one is left out."""
 
     @staticmethod
     def _segments(saved):
@@ -3802,14 +3269,9 @@ class TestTheRoomListSurvivesACloudOutage:
         assert self._segments({}) == []
 
 
-# ── formerly tests/test_coverage_room_cleaning.py ───────────────────────────────
-#
-# room_cleaning.py — quality scale, test-coverage.
-#
-# Starting a room clean on a Classic robot: segments are validated against
-# the map they name, rooms on two floors are refused, stale room ids are
-# healed through their names, and the start command carries the map and
-# its version. A wrong room id would send the robot somewhere else.
+# ── Starting a room clean on a Classic robot ── Segments fit the map they name, rooms
+# on two floors are refused, an old room id is found again by its name, and the command
+# carries the map and its version.
 
 def _classic(*, regions=None, by_pmap=None, active="p1", pmapv="v7", labels=None):
     b = rc.ClassicRoomCleaning.__new__(rc.ClassicRoomCleaning)
@@ -4209,17 +3671,9 @@ class TestPrimeWithoutRobot:
 
 @pytest.mark.usefixtures("no_command_watch")
 class TestOneVersionForEveryRoomCommand:
-    """#183 (@cburrell16): a single-map i-series on lewis 22.52.10 failed
-    every room clean with error 224 -- "Smart Map localization failed",
-    never left the dock -- because every room command carried the map's
-    uncommitted version 260913T011853. The iRobot app and his favourites
-    sent 250610T143229 and worked.
-
-    Four senders, three orders: `clean_room`/`clean_area` asked the cloud
-    (active map only, and the wrong field of it), `send_command` and the
-    repeat button never asked the cloud at all and fell through to the
-    robot's own `pmaps`. All of them go through resolve_user_pmapv_id now.
-    """
+    """Every room command takes the map's version from resolve_user_pmapv_id:
+    `clean_room`, `clean_area`, `send_command` and the repeat button. With a version
+    that was not committed the robot answers with error 224 and stays on the dock."""
 
     _MAP = "ejhUEjqiTK2h2KedgFwzqQ"
     _GOOD = "250610T143229"
@@ -4652,18 +4106,9 @@ class TestClassicZonesGoOutAsZones:
 
 
 class TestTheSameRoomOnTwoMaps:
-    """Two saved maps of the same floor: a re-mapped home keeps the old
-    map, and both have a "Hallway" numbered 1.
-
-    While the robot names its map (`lastCommand.pmap_id`), only that
-    map is offered. A dock, a stop or a whole-home start leaves the last
-    command without one, every map is offered, and the other map's
-    `<map>/1` followed the active map's `1` under the same name. The
-    branch that gives a stored bare id its zone type compared `rid`
-    with the bare id, and a map-qualified id differs from it as well:
-    `clean_room: Hallway` went out with the other map's `pmap_id`, and
-    the robot cleaned whatever that map calls room 1.
-    """
+    """Two saved maps of one floor both have a "Hallway" numbered 1. After a dock, a
+    stop or a whole clean the last command names no map, so both maps are offered; the
+    name then leads to the active map's room, not to the other's `<map>/1`."""
 
     @staticmethod
     def _backend(last_command):
@@ -5313,13 +4758,9 @@ class TestARoomCleanFromTheActionToTheRobot:
         self, hass, monkeypatch, aioclient_mock, enable_custom_integrations,
         last_map, garage,
     ):
-        """A second, older map with a Garage: a robot last sent to the
-        i3+ map is offered that map's rooms only, in the room list and
-        as Clean Area segments; a robot that has never said which map it
-        is on is offered both (@Thonno's father's house). The rule had
-        tests of its own and a check that all four offering methods
-        call it, but nothing showed that it reaches them (mutmut,
-        room_cleaning: the rule could be asked about no robot at all)."""
+        """A robot last sent to one map is offered that map's rooms only, in the list
+        of rooms and as segments; one that never said where it is gets those of both.
+        Here it is shown that the rule reaches all of them."""
         import copy
         from dataclasses import dataclass
 

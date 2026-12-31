@@ -1,10 +1,6 @@
-"""A start that waits until the battery covers its rooms (C11).
-
-The rule is @msva17's: a J9+ and a Braava jet m6 taking turns room by
-room, each started only once its battery covers the room, with a reserve
-and a margin on what the room used before. The figures below are from
-his recordings (tests/fixtures/recordings/classic_j9_rooms_one_by_one_*).
-"""
+"""A start that waits until the battery covers its rooms, with a reserve and a margin
+on what each room used before. The figures are from recordings of a J9+ and a Braava
+jet m6 taking turns (tests/fixtures/recordings/classic_j9_rooms_one_by_one_*)."""
 
 from __future__ import annotations
 

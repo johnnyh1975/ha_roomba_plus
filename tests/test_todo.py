@@ -1,10 +1,6 @@
-"""Tests for todo.py: the maintenance list on both generations.
-
-4.5.0 builds the list from the maintenance entries (maintenance_model.py):
-one item per part and care task, a "check" item while an error points to
-a care task, open from "due", ticking = maintenance_done. The Prime list
-module went with it; its tests that still apply live here.
-"""
+"""The maintenance list on both generations, made of the maintenance entries
+(maintenance_model.py): an item per part and care task, a "check" item while an error
+points to a task, open from "due" on, and ticking one is maintenance_done."""
 from __future__ import annotations
 
 from tests.config_entries import make_entry

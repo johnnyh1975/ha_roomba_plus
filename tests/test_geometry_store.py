@@ -237,13 +237,9 @@ class TestDriftAutoWindow:
         assert gs.drift_recovered() is False  # only 1 sample, min is 3
 
     def test_migration_empty_window_no_immediate_trigger(self):
-        """Synthetic regression for the field-reported 5820mm case: a store
-        loaded from before DRIFT-AUTO has a high cumulative_drift_mm but no
-        recent_drifts_mm field. After _restore_from_dict, the window must be
-        empty and the next single normal-magnitude drift must NOT trigger —
-        the window rebuilds itself over subsequent missions instead of firing
-        an immediate false-positive Repair Issue.
-        """
+        """A store from before `recent_drifts_mm` has a high cumulative_drift_mm and
+        no window. The window starts empty, so the next normal drift does not raise a
+        notice."""
         gs = GeometryStore()
         legacy_payload = {
             "version": 2,

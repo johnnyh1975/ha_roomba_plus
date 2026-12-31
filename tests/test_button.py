@@ -53,14 +53,8 @@ class TestMaintenanceResetButtonCurrentHrNullRegression:
 
 
 class TestDockButtonAvailability:
-    """The rules come from the app's own res/raw availability specs.
-
-    Until now this class had no `available` at all: every dock button was
-    pressable whenever the capability existed. @chairstacker pressed Wash
-    Pad with a tank removed, the robot spoke a complaint and the dock
-    reported 671 -- the app would not have offered the button, because
-    pw_state was not 601.
-    """
+    """When a dock button can be pressed follows the app's rules: Wash Pad needs
+    pw_state 601, for example. With a tank removed the robot refuses with 671."""
 
     def _button(self, key, *, dock=None, cycle=None):
         from types import SimpleNamespace
@@ -147,17 +141,7 @@ class TestDockButtonAvailability:
         ) is True
 
 
-# ============================================================================
-# FAVOURITE BUTTONS
-#
-# Moved here from test_sensors.py (August 2026). This file's own header
-# says button.py "had zero test coverage" -- it did have some, filed
-# under sensors, where nobody looked.
-#
-# `make_config_entry` and `_make_roomba` are COPIED, not moved: tests
-# still in test_sensors.py use them. Two copies of a fixture beats a
-# cross-file import between test modules.
-# ============================================================================
+# ── Favourite buttons ──
 
 
 def _make_roomba():
@@ -166,10 +150,6 @@ def _make_roomba():
     return r
 
 
-# The six CloudSmartZoneSelect classes that stood here moved to
-# test_select.py (August 2026) -- they tested `select.py` from a file
-# named for sensors. `make_config_entry` and `_make_roomba` above stay:
-# tests in this file still use them.
 
 
 def _fav_button(favorite):
@@ -330,15 +310,9 @@ class TestFavoriteButton:
 # ── select.py: cloud vs MQTT routing in async_setup_entry ─────────────────────
 
 
-# ── formerly tests/test_coverage_button.py ──────────────────────────────────────
-#
-# button.py — quality scale, test-coverage.
-#
-# The "clean zone" button finds the chosen zone among this robot's zone
-# pickers, completes the map from the zone data or the last command, and
-# starts. Whenever a piece is missing — no zone, the map mid-update, the
-# zone's map gone after a retrain — it sends nothing and says why. Until
-# 4.2.11 these returned silently: a press that did nothing, with no reason.
+# ── The "clean zone" button ── It finds the chosen zone among this robot's pickers,
+# completes the map from the zone data or the last command, and starts. When a piece is
+# missing it sends nothing and says why.
 
 def _zone_button(monkeypatch, *, pickers=(), state=None, options=None, pmapv="v7"):
     from homeassistant.helpers import entity_platform as ep
@@ -377,10 +351,8 @@ class TestCleanZoneButton:
         await b.async_press()
         p = _sent(b)
         assert p["pmap_id"] == "p1"
-        # NOT pinned: whether user_pmapv_id is sent. This button omits it for
-        # a `rid` command, citing a clean_room comment that no longer exists;
-        # room_cleaning.py sends it for rooms (field rule v2.7.0: omit only
-        # for pure zone commands, error 224). Open question, needs a robot.
+        # Not pinned: whether user_pmapv_id is sent. This button leaves it out for a
+        # `rid` command, room_cleaning.py sends it for rooms. No recording settles it.
         assert p["regions"][0]["region_id"] == "3"
         assert p["regions"][0]["params"] == {"noAutoPasses": True, "twoPass": True}
 
@@ -709,18 +681,9 @@ class TestResetButtonsRefreshTheSensors:
         assert sent == [maintenance_changed_signal("B")]
 
 
-# ── formerly tests/test_button_cloud_parts.py ─────────────────────────
-#
-# Reset buttons for consumables that exist only as an iRobot cloud counter.
-#
-# The filter and main brushes have local MaintenanceStore slots; the edge
-# brush and dust bag do not, so the cloud counter IS their state and these
-# buttons write it directly. They are created only when the account actually
-# reports the part, so a robot without a Clean Base gets no bag button
-# rather than one that silently does nothing.
-#
-# Part payloads are a real capture from an i3+ — see
-# tests/fixtures/irobot_parts_i3plus.json.
+# ── Reset buttons for parts only the cloud counts ── Edge brush and dust bag have no
+# local counter, so these buttons write the cloud's, and exist only when the account
+# reports the part. Payloads: tests/fixtures/irobot_parts_i3plus.json.
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -884,14 +847,9 @@ class TestPressWritesTheCloudCounter:
 
 
 class TestPressFailureHandling:
-    """A cloud outage must not cost the user their local reset.
-
-    A Classic robot never receives consumable_parts at all.
-
-    Both buttons write locally, save, then
-    report to the cloud best-effort. `_async_push_part_reset_to_cloud`
-    catches its own exceptions, so a press never raises either way.
-    """
+    """A cloud outage does not cost the user the local reset: both buttons write
+    locally, save, and only then report to the cloud, which may fail without raising.
+    A Classic robot never receives consumable_parts."""
 
     @pytest.mark.asyncio
     async def test_cloud_outage_still_records_the_reset_locally(self):
@@ -961,11 +919,8 @@ class TestTheZoneButtonGoesOnTheRecord:
         assert entry["payload"]["region_types"] == ["zid"]
 
 
-# ── Reset buttons on a j-series: the hours the sensors read ──────────────
-#
-# @msva17, j9+/j7+: the reset buttons read `bbrun.hr`, which these robots
-# do not carry, so every reset recorded 0 hours. See lifetime_hours() and
-# its tests in tests/test_const.py.
+# ── Reset buttons on a j-series, which has no `bbrun.hr` ── The hours come from
+# lifetime_hours(), as for the sensors; see tests/test_const.py.
 
 _J_SERIES_STATE = {
     "bbrun": {"nStuck": 12, "nPanics": 3},

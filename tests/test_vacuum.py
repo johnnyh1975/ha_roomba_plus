@@ -77,10 +77,8 @@ def _make_vacuum_entity(state: dict | None = None, runtime_data=None):
         entry.runtime_data = runtime_data
     else:
         entry.runtime_data = _make_smart_data()
-    # HA 2026.x made `last_seen_segments` a @final @property with no
-    # setter. The integration only ever READS it -- assigning to it is
-    # what broke every vacuum entity in a38 -- but these tests need to
-    # control the value, so the subclass gives them somewhere to put it.
+    # In Home Assistant 2026 `last_seen_segments` is a final property without a setter.
+    # Roomba+ only reads it; the subclass is where these tests put a value.
     class _Settable(IRobotVacuum):  # noqa: N801
         last_seen_segments = None
 
@@ -121,12 +119,8 @@ def _make_vacuum_entity_v270_ia74_zone(coordinator=None, vacuum_state=None):
     # The room-cleaning backend awaits this since roombapy 2.x.
     data.roomba = roomba
     set_cloud(data, True)
-    # SMART is now required for segment cleaning, where the old code
-    # checked only has_cloud. Not a new restriction in practice: HA only
-    # ever offers Clean Area when a backend exists, and a backend
-    # requires SMART -- so a non-SMART robot never had segments to clean
-    # in the first place. The gate is simply consistent now instead of
-    # differing between the produce and consume sides.
+    # Cleaning segments needs SMART. Home Assistant offers it only when there is a
+    # backend, which needs SMART as well.
     data.map_capability = MapCapability.SMART
     data.cloud_coordinator = coordinator or _make_coordinator()
     data.cloud_coordinator.regions = coordinator.regions if coordinator else []
@@ -636,16 +630,9 @@ class TestAsyncGetSegmentsNonePmapGuard:
 
 
 class TestPmapUnderscoreRegression:
-    """v2.4.3 — partition('_') splits on first underscore, producing a wrong
-    pmap_id when the pmap_id itself contains underscores (URL-safe base64).
-
-    Affected user: ronluba (pmap_id='2Bly_kGURy6OcUVTX7FN3w').
-    vacuum.clean_area raised no_valid_segments for every call — all segments
-    were silently rejected because '2Bly' != '2Bly_kGURy6OcUVTX7FN3w'.
-
-    Fix: use startswith(f'{active_pmap_id}_') + suffix extraction instead of
-    partition, which correctly handles any pmap_id regardless of underscores.
-    """
+    """A map id can contain underscores, being base64 (`2Bly_kGURy6OcUVTX7FN3w`), so a
+    segment id is split after the known map id and not at the first underscore.
+    Otherwise every segment would be refused."""
 
     @pytest.mark.asyncio
     async def test_clean_area_succeeds_when_pmap_id_contains_underscore(self):
@@ -1103,11 +1090,8 @@ class TestCloudOnlyVacuumActions:
 
         attrs = v.extra_state_attributes
 
-        # `idle`, not None. A Prime entry has no local robot and so no
-        # `current_state`, and this attribute used to report nothing at
-        # all for every V4 robot -- an automation templating on `status`
-        # got None. @jouwdan (#88) pointed the fallback at `activity`,
-        # which is derived from the mission phase and always answers.
+        # `idle`, not None: a Prime entry has no local robot and no `current_state`, so
+        # the status comes from `activity`.
         assert attrs["status"] == "idle"
         assert "error" not in attrs
         assert "error_code" not in attrs
@@ -1205,12 +1189,7 @@ class TestLocalPushVacuumActionsUnaffected:
         v.vacuum.send_command.assert_awaited_once_with("find")
 
 
-# =========================================================================
-# CLOUD_ONLY activity/extra_state_attributes derived from PrimeCoordinator
-# (this session) -- see PrimeCoordinator's own module docstring and
-# MISSION_EVENT_TYPE_TO_ACTIVITY's docstring (const.py) for the full
-# evidence trail and per-event-type confidence breakdown.
-# =========================================================================
+# ── Activity and attributes of a cloud-only robot, from PrimeCoordinator ──
 
 
 class TestCloudOnlyActivityFromMissionTimeline:
@@ -1329,13 +1308,9 @@ class TestPrimeCoordinatorListenerRegistration:
 
 
 class TestPrimeActivityPrefersCleanMissionStatusPhase:
-    """NEW (this session, real field report -- chairstacker): the
-    mission-timeline event type alone cannot express "heading home".
-    His own log showed "travel" firing both for room-to-room travel
-    mid-mission AND for the trip back to the dock, so a completed
-    mission still reported CLEANING all the way home. phase
-    (cleanMissionStatus, ro-currentstate) is CONFIRMED LIVE for Prime
-    and draws exactly that distinction."""
+    """A Prime robot's activity comes from the phase first. "travel" in the mission
+    timeline is a drive between two rooms as well as the way home, and only the phase
+    tells them apart."""
 
     def _entity_with(self, *, phase=None, event_type=None, cycle="clean"):
         from homeassistant.components.vacuum import VacuumActivity  # noqa: F401
@@ -1406,22 +1381,9 @@ class TestPrimeActivityPrefersCleanMissionStatusPhase:
 
 
 class TestPrimeActivityStuckOnReturning:
-    """FIELD REPORT (DaRealGuGu): the vacuum's activity stayed on
-    "Returning to dock" for several minutes after the robot had
-    genuinely finished -- while the SEPARATE dock-status sensor, read
-    from the same coordinator's ro-currentstate, had already gone
-    emptying -> ready. Ruling out stale coordinator data: if the dock
-    sensor updated, this coordinator's data updated too.
-
-    UNCONFIRMED ROOT CAUSE. No real capture yet shows the exact stuck
-    phase/cycle combination -- this applies the same corroboration this
-    project already learned the hard way for cleanMissionStatus.error
-    (see PrimeErrorSensor's own docstring): the firmware may not always
-    flip `phase` to a rest value once a mission genuinely ends, and
-    `cycle` dropping to "none" is the same corroborating signal used
-    there. This correction can only turn a wrong RETURNING into DOCKED,
-    never the reverse, so it cannot make a real in-progress return
-    disappear."""
+    """A robot whose phase says that it is going home while `cycle` is "none" is
+    docked: the phase may not go back to rest when a mission ends. This only turns a
+    wrong RETURNING into DOCKED, never the other way."""
 
     def _prime_vacuum(self, ro_currentstate: dict):
         from custom_components.roomba_plus.models import ConnectionType
@@ -1455,19 +1417,8 @@ class TestPrimeActivityStuckOnReturning:
         assert v.activity == VacuumActivity.DOCKED
 
     def test_a_missing_cycle_field_is_NOT_treated_as_idle(self):
-        """REVERSED (this session). a9 defaulted a missing cycle to
-        "none", which made an absent field indistinguishable from a
-        finished mission.
-
-        Consolidating both branches onto _prime_cycle_is_idle() adopted
-        its stricter rule instead: absent means UNKNOWN, and unknown
-        must not be read as idle -- otherwise a robot genuinely on its
-        way home, whose status shadow happens to be sparse, would be
-        reported as already docked.
-
-        The correction may only ever turn a wrong RETURNING into
-        DOCKED. Guessing on missing data is how it would start doing
-        the reverse."""
+        """A missing cycle is unknown and not idle. Taken for idle, a robot on its way
+        home with little in its shadow would be shown as docked."""
         from homeassistant.components.vacuum import VacuumActivity
 
         v = self._prime_vacuum({"cleanMissionStatus": {"phase": "hmPostMsn"}})
@@ -1485,21 +1436,9 @@ class TestPrimeActivityStuckOnReturning:
 
 
 class TestSendVerbIsSharedByTheUniformActions:
-    """Four methods -- stop, pause, locate and the Prime side of start
-    -- each carried an identical copy of the same transport branch.
-
-    Four copies of one decision is four chances to update three of
-    them, and that is not hypothetical: a fix belonging in one of these
-    branches has already been put in the wrong one once in this
-    project's history.
-
-    Deliberately NOT solved with an IRobotVacuumPrime subclass, which
-    an earlier architecture note had proposed. The entity class is
-    chosen by device capability (BraavaJet / RoombaVacuumCarpetBoost /
-    RoombaVacuum) and connection type is orthogonal to it -- a Prime
-    robot can be any of the three, so subclassing would need
-    BraavaJetPrime, RoombaVacuumCarpetBoostPrime and so on. A
-    combinatorial explosion to remove one if-statement."""
+    """Stop, pause, locate and Prime's start go through one place that chooses the way
+    to the robot. No subclass for Prime: the class follows what the device can do, and
+    a Prime robot can be any of the three."""
 
     def _vacuum(self, connection_type):
         from custom_components.roomba_plus.vacuum import IRobotVacuum
@@ -1508,10 +1447,7 @@ class TestSendVerbIsSharedByTheUniformActions:
         v._connection_type = connection_type
         v._prime_robot = prime_client()
         v._config_entry = make_entry()
-        # Both clients are async now -- the Prime one always was, the
-        # local one since roombapy 2.x. A MagicMock here made the two
-        # branches of this very test behave differently for a reason
-        # that has nothing to do with what it checks.
+        # Both clients are async.
         v.vacuum = classic_client()
         v.hass = MagicMock()
         v.hass.async_add_executor_job = AsyncMock()
@@ -1556,22 +1492,9 @@ class TestSendVerbIsSharedByTheUniformActions:
 
 
 class TestReturningCorrectionCoversBothBranches:
-    """a9 added the stale-RETURNING correction to the phase branch only.
-    A field report came back saying the status still stuck at "returning
-    to dock" while the robot sat on it.
-
-    The reason: when the phase branch does not resolve, the EVENT branch
-    takes over, and that one had no corroboration at all. It also maps
-    `evac` to RETURNING -- and evacuation happens AT the dock. The robot
-    has arrived, not still travelling.
-
-    The tester's sequence produces exactly that: mission stopped ->
-    returns -> docks -> evacuates. Last event `evac`, RETURNING forever.
-
-    The original reasoning for evac -> RETURNING was that a
-    self-emptying base can evac mid-mission, so the robot is "not
-    reliably docked". That conflates *where the robot is* with *whether
-    the mission is over*. `cycle` answers the second properly."""
+    """The correction holds for both ways to an activity, by the phase and by the last
+    event. `evac` leads to RETURNING, although it happens on the dock; whether the
+    mission is over is what `cycle` says."""
 
     def _vacuum(self, *, phase=None, cycle="none", event_type=None):
         from unittest.mock import MagicMock
@@ -1582,13 +1505,9 @@ class TestReturningCorrectionCoversBothBranches:
         v = built(IRobotVacuum)
         v._connection_type = ConnectionType.CLOUD_ONLY
         entry = make_entry(runtime_data=prime_data())
-        # The status shadow is ALWAYS seeded here, even when no phase is
-        # set. That matters: _prime_cycle_is_idle() deliberately returns
-        # False when the shadow is missing -- unknown must not be read as
-        # idle, or a genuine trip home would be reported as docked. A
-        # test that omits the shadow therefore exercises "we don't know",
-        # not the reported scenario, where the shadow is present and the
-        # cycle is genuinely finished.
+        # The shadow is always there, even without a phase. _prime_cycle_is_idle() is
+        # False without it, since unknown is not idle, and the test would be about
+        # something else.
         status: dict[str, object] = {"cycle": cycle}
         if phase is not None:
             status["phase"] = phase
@@ -1659,14 +1578,8 @@ class TestReturningCorrectionCoversBothBranches:
         assert self._vacuum(event_type="pause").activity == VacuumActivity.PAUSED
 
     def test_both_branches_go_through_the_same_correction(self):
-        """Guards against the a9 mistake recurring: fixing one branch and
-        forgetting its sibling.
-
-        WAS A SOURCE-TEXT COUNT of `_prime_cycle_is_idle()` calls,
-        pinned at two. That broke the moment a third correct use was
-        added -- at a change, not at a fault -- and it never verified
-        that either branch behaved. This exercises both.
-        """
+        """Both ways are run, by the phase and by the event, so that neither is
+        corrected alone."""
         from homeassistant.components.vacuum import VacuumActivity
 
         # Phase branch: a stale RETURNING with no cycle is really docked.
@@ -1690,25 +1603,9 @@ class TestReturningCorrectionCoversBothBranches:
 
 
 class TestVacuumSubscribesToTheStatusCoordinator:
-    """ROOT CAUSE of a report that survived two attempted fixes.
-
-    A tester's vacuum showed "Returning to dock" while the robot sat on
-    it. His diagnostics download then showed `phase: "charge"`,
-    `cycle: "none"` -- data that maps cleanly to DOCKED. The data was
-    correct the whole time. Nothing ever asked the entity to look at it
-    again.
-
-    `activity` reads cleanMissionStatus.phase from the STATUS
-    coordinator, but the entity only subscribed to the cloud and
-    mission-event coordinators. So it re-rendered when a mission event
-    arrived and never when the phase changed -- and a phase settling to
-    "charge" after the last event was simply never displayed.
-
-    Both earlier attempts corrected the MAPPING instead. That was the
-    wrong layer: no mapping fix helps an entity that is not re-reading
-    its source. Worth remembering as a diagnostic habit -- when the
-    data is right and the display is wrong, the bug is in the
-    subscription, not the logic."""
+    """The vacuum listens to the status coordinator, where `activity` reads
+    cleanMissionStatus.phase. Listening to the mission events only, it would never
+    show a phase that settles to "charge" after the last event."""
 
     def _added_listeners(self):
         from unittest.mock import AsyncMock, MagicMock, patch
@@ -1804,19 +1701,9 @@ class TestVacuumSubscribesToTheStatusCoordinator:
 
 
 class TestDockActivityAttribute:
-    """What the dock is doing, alongside the vacuum's own state.
-
-    Requested by @DaRealGuGu: a robot having its pad washed shows as
-    "docked", which is true and unhelpful -- the dock is busy and he
-    wants that visible on the entity people look at.
-
-    AN ATTRIBUTE, NOT A STATE. VacuumActivity has exactly six members --
-    cleaning, docked, idle, paused, returning, error -- and a vacuum
-    entity reporting anything else is broken rather than extended. So
-    "pad washing" cannot be a state however much it deserves to be one.
-
-    As an attribute it feeds a template sensor, a card's secondary line
-    or an automation condition, which is what the request is for."""
+    """What the dock does is an attribute of the vacuum: a robot whose pad is washed
+    shows as docked. It cannot be a state, since VacuumActivity has six and none for
+    it."""
 
     def _activity(self, dock):
         from unittest.mock import MagicMock
@@ -1875,23 +1762,9 @@ class TestDockActivityAttribute:
 
 
 class TestCleaningModeAttribute:
-    """Vacuuming or mopping, from cleanMissionStatus.operatingMode.
-
-    `cycle` stays "clean" for an entire vacuum-then-mop job, so this is
-    the only field that distinguishes the two halves.
-
-    CONFIRMED across four captures from one Combo (@DaRealGuGu),
-    including the mopping half of a scheduled vacuum-then-mop run --
-    which is the capture that had been missing for two days:
-
-        docked          2   vacuum
-        combo running   6   2|4, both together
-        mopping half    4   mop only
-
-    THE COMMAND USES THE SAME NAME FOR DIFFERENT NUMBERS. A command asks
-    for 512 (vacuum then mop) or 32 (combined); neither appears in the
-    status. Reading one table against the other made 6 look impossible
-    for two days."""
+    """Vacuuming or mopping, from cleanMissionStatus.operatingMode: 2 vacuum, 6 both
+    together, 4 mop, as captures show, while `cycle` stays "clean". A command uses
+    other numbers under the same name: 512 vacuum then mop, 32 combined."""
 
     def _mode(self, status):
         from unittest.mock import MagicMock
@@ -1938,13 +1811,9 @@ class TestCleaningModeAttribute:
 
 
 class TestCommandsAreRefusedWhileTheDockWorks:
-    """From the iRobot app's own res/raw availability spec.
-
-    While a mission is under way AND the dock is emptying, refilling,
-    washing or drying, the app offers NO robot controls at all -- an
-    empty button list, not a greyed-out one. A command sent then is one
-    the robot will not act on.
-    """
+    """While a mission runs and the dock empties, refills, washes or dries, the app
+    offers no controls at all, and the robot would not act on a command. So it is
+    refused here."""
 
     def _vacuum(self, *, cycle="clean", dock=None, cloud=True):
         from types import SimpleNamespace
@@ -2047,14 +1916,8 @@ class TestCommandsAreRefusedWhileTheDockWorks:
 
 
 class TestReturnToBaseGoesThroughTheDockGuard:
-    """"dock" was listed in _DOCK_GUARDED_VERBS and never reached it.
-
-    The Prime branch of async_return_to_base called send_simple_command()
-    directly, so Return to base was the one control that still fired
-    while the dock was mid-cycle -- exactly the case the guard exists
-    for. The app's own spec shows NO buttons at all during an
-    evacuation, refill, pad wash or pad dry.
-    """
+    """Return to base goes through the guard for a working dock too, in the Prime
+    branch as well."""
 
     def _entity(self, *, dock, cycle="clean"):
         from types import SimpleNamespace
@@ -2127,15 +1990,9 @@ class TestReturnToBaseGoesThroughTheDockGuard:
 
 
 class TestUndeliveredCommandsAreReported:
-    """`send_simple_command()` returns whether the broker acknowledged
-    the publish, and every call site threw that away.
-
-    A command that never reached iRobot looked exactly like one the robot
-    chose to ignore: the press succeeded, the service returned, nothing
-    happened. A field report described it as "no reaction from the logo"
-    for start, locate and dry pad alike -- three controls, one silent
-    transport, four days spent looking at the controls.
-    """
+    """A command that never reached iRobot is reported. `send_simple_command()`
+    returns whether the publish was acknowledged; without looking at it, it seems that
+    the robot ignored the command."""
 
     @pytest.mark.asyncio
     async def test_an_unacknowledged_command_raises(self):
@@ -2188,23 +2045,9 @@ class TestUndeliveredCommandsAreReported:
 
 
 class TestACombosRoomCleaningIsNotTakenAway:
-    """`is_mop()` answers "can it mop" by looking for `detectedPad`. A
-    Combo has a pad AND brushes AND stable region ids, so gating
-    CLEAN_AREA on `not is_mop()` excluded it as though it were a Braava.
-
-    @connormxy's j7+ Combo advertised no CLEAN_AREA, Home Assistant
-    filtered the entity out of its own service picker, and he reinstalled
-    three integrations looking for the cause. His diagnostics show the
-    cloud coordinator holding twelve regions the whole time.
-
-    The fourteenth site of this same mistake, and `is_mop`'s own
-    docstring already said which one to use.
-
-    THE FLAG ITSELF CANNOT BE ASSERTED HERE: this test environment runs
-    Home Assistant 2025.1, where `VacuumEntityFeature.CLEAN_AREA` does
-    not exist. So these check the predicate that decides it, which is
-    where the bug was.
-    """
+    """A Combo has CLEAN_AREA. `is_mop()` only says that a robot can mop, and a Combo
+    has brushes and rooms as well. The test looks at the condition, since CLEAN_AREA
+    itself does not exist in the oldest supported Home Assistant."""
 
     def _excluded(self, state):
         from custom_components.roomba_plus.const import is_braava
@@ -2260,21 +2103,8 @@ class TestACombosRoomCleaningIsNotTakenAway:
 
 
 class TestOnlyARealBraavaGetsTheBraavaClass:
-    """`BraavaJet.supported_features` deliberately excludes CLEAN_AREA —
-    a Braava has no regions to clean, and that is right.
-
-    **The class was being chosen by `is_mop()`**, which is true for
-    anything with a pad, so every Combo was built as a Braava and
-    inherited an exclusion meant for a different robot.
-
-    The same `is_mop`/`is_braava` substitution was corrected inside the
-    base class weeks ago for @connormxy. It was the right condition in a
-    place his robot never reached: the class was already wrong.
-
-    His a30 diagnostics said so and it was misread — `withheld_features`
-    came back **empty**, meaning the base class considered the feature
-    offered. It did. Nothing asked it.
-    """
+    """Only a real Braava is a `BraavaJet`, whose features leave out CLEAN_AREA.
+    Chosen by `is_mop()`, every Combo would be one too."""
 
     def _selection(self):
         import inspect
@@ -2310,16 +2140,9 @@ class TestWhatHomeAssistantOwnsOnTheVacuum:
 
 
 class TestPrimeMissionPhases:
-    """Phase names from the firmware 3.8.126 `cleanMissionStatus.phase`
-    enum, mapped to activities.
-
-    The list came from a firmware image, not from watching a robot --
-    an external source, so it is trusted the way this project trusts
-    external sources: cross-checked where it can be. `room`, `zone` and
-    `refill` were already confirmed from real data before the enum
-    existed, which is the evidence that the rest name real phases and
-    not a decoder's invention.
-    """
+    """Each phase of the firmware's `cleanMissionStatus.phase` has an activity. The
+    list comes from a firmware image; `room`, `zone` and `refill` were seen on robots
+    too."""
 
     def test_cleaning_sub_phases_all_read_as_cleaning(self):
         from custom_components.roomba_plus.const import PHASE_TO_ACTIVITY
@@ -2367,20 +2190,9 @@ class TestPrimeMissionPhases:
 
 
 class TestAPrimeRobotToppingUpIsNotDocked:
-    """@chairstacker (#71): his activity timeline read Cleaning, then
-    Docked for about 70 seconds, then Cleaning again — three times over
-    one morning. It looks like the mission ended and a new one started.
-
-    `charge` maps to DOCKED, but a robot returning to top up mid-run is
-    not finished: its cycle is still `clean`. The Classic path has had
-    this rule for a long time — an active cycle while idle or docked
-    means paused — and only the Prime branch checked the cycle in one
-    direction (RETURNING) and not the other.
-
-    Worse than cosmetic: an automation reacting to "docked" fires
-    mid-clean, and one reacting to "cleaning" fires several times per
-    run.
-    """
+    """A robot that charges in the middle of a mission is paused, not docked: its
+    cycle is still `clean`. "Docked" would start automations in the middle of a
+    cleaning. The same rule as on Classic."""
 
     @staticmethod
     def _activity(phase, cycle):
@@ -2436,23 +2248,10 @@ class TestAPrimeRobotToppingUpIsNotDocked:
 
 
 class TestDockOnADockedRobotIsAnEvacuation:
-    """`async_return_to_base`'s docstring said sending `dock` to a docked
-    robot was a "no-op on robot side". It is not.
-
-    @AlakazipLabs sent exactly one `dock` to an i3 sitting at 100% on
-    its dock, with nothing before it and nothing for 125 s after, and
-    captured the wire: the robot accepted it, opened `cycle: evac`, ran
-    the bin-empty and dock handshake for 22 seconds, and went back to
-    idle. `nMssn` never moved.
-
-    NOT GUARDED, DELIBERATELY. Suppressing the send would mean this
-    integration deciding the robot is docked, and `activity` is not
-    reliable enough for that on either generation. A wrong guess
-    swallows a real recall and leaves a robot stranded mid-floor, which
-    is worse than an unwanted bin empty. The behaviour is documented
-    instead -- in docs/development/vacuum.md, and in TROUBLESHOOTING.md where a user
-    wondering why the bin emptied will actually look.
-    """
+    """`dock` to a docked robot empties its bin: an i3 opened `cycle: evac` for 22
+    seconds. It is sent all the same, since a wrong guess that the robot is docked
+    would leave one standing in the room. Written down in docs/development/vacuum.md
+    and in TROUBLESHOOTING.md."""
 
     @pytest.mark.asyncio
     async def test_dock_is_sent_to_a_docked_robot_too(self, monkeypatch) -> None:
@@ -2477,21 +2276,9 @@ class TestDockOnADockedRobotIsAnEvacuation:
 
 
 class TestStaleRoomsDoNotSurviveIntoANewMission:
-    """`last_cleaned_rooms` is served from a sticky cache when the live
-    lookup yields nothing. Between missions that is right -- a momentary
-    resolution failure should not blank the attribute.
-
-    During a mission it is a false claim. A whole-house start carries no
-    region list at all, so nothing resolves, and the attribute went on
-    reporting an EARLIER mission's rooms while the robot worked.
-    @ScenicSystemsLLC saw `["Guest Bathroom"]` on a bare `vacuum.start`
-    -- a real room from the previous day that nobody saw the robot enter
-    on that run.
-
-    He flagged it as probably stale rather than offering it as a
-    room-visit data point, which is the only reason it did not become
-    evidence for something else.
-    """
+    """`last_cleaned_rooms` keeps its last value between missions and not during one.
+    A start of the whole house names no rooms, and the attribute would show those of
+    an earlier mission."""
 
     @pytest.mark.parametrize(("phase", "shown"), [("charge", ["Guest Bathroom"]), ("run", None)])
     def test_the_last_rooms_show_only_between_missions(self, phase, shown) -> None:
@@ -2507,21 +2294,9 @@ class TestStaleRoomsDoNotSurviveIntoANewMission:
 
 
 class TestClassicSuctionSendsBooleans:
-    """`RoombaVacuumCarpetBoost` is the class chosen for CLASSIC robots
-    with carpet boost, and it writes the `carpetBoost`/`vacHigh` pair --
-    correctly, and always has.
-
-    WHAT WAS WRONG WAS THE VALUES. It sent the Python strings "True" and
-    "False". Nothing explained that, and its confirmed-working sibling
-    -- cleaning passes, verified on hardware across two firmware
-    families -- sends real booleans through the same call.
-
-    A NOTE ON HOW THIS WAS FOUND. The base class has its own
-    `async_set_fan_speed` that writes Prime's `suctionLevel`, and this
-    subclass overrides it. A source-level fix aimed at the base class
-    would have been dead code. These tests instantiate the class that is
-    actually used, which is why they caught it.
-    """
+    """The class for Classic robots with carpet boost writes the pair `carpetBoost`
+    and `vacHigh` as True and False, not as text. It overrides async_set_fan_speed of
+    the base class, which is Prime's, so this class is what is tested."""
 
     @staticmethod
     async def _set(fan_speed):
@@ -2579,17 +2354,8 @@ class TestClassicSuctionSendsBooleans:
 
 
 class TestClassicRobotsGetTheFavouritesAttribute:
-    """The `favorites` attribute read only Prime's list, and the comment
-    beside it said Classic "has no equivalent concept".
-
-    IT HAS. The cloud coordinator fetches them from `/user/favorites`,
-    `async_run_classic_favorite()` runs them, and they already appear as
-    buttons -- @ScenicSystemsLLC's Braava reports eight of them.
-
-    So on Classic the buttons worked while automations that iterate,
-    templates that list, and the map-card menu got nothing. The comment
-    made that read as a hardware fact rather than a gap.
-    """
+    """The `favorites` attribute is there on Classic too, from the cloud coordinator,
+    as the buttons are."""
 
     @staticmethod
     def _attribute(raw, blid="BLID1"):
@@ -2657,13 +2423,7 @@ class TestClassicRobotsGetTheFavouritesAttribute:
         assert out == [{"id": "4", "name": ""}]
 
 
-# ── formerly tests/test_coverage_vacuum.py ──────────────────────────────────────
-#
-# vacuum.py — quality scale, test-coverage.
-#
-# The vacuum entity's attributes carry most of what a dashboard shows:
-# error text, position, mission time, the planned room order. Built with
-# the existing Classic helper from test_vacuum.
+# ── The attributes of the vacuum: error text, position, mission time, planned rooms ──
 
 def _attrs(state, **kw):
     v = _make_vacuum_entity(state, **kw)

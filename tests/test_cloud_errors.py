@@ -1,15 +1,6 @@
-"""Cloud errors reach the user by reason, in their language (4.3).
-
-Until 4.2 every translated cloud message had an `{error}` slot filled
-with the library's English text, so a German user read German around an
-English sentence -- and the English part was the one that said what to
-do. roombapy-prime names the cause (CloudError.reason); cloud_errors.py
-turns it into one translation key per reason.
-
-These tests hold the TEXTS to the library's closed set of reasons: a
-reason added upstream without a text here must fail the build, not
-reach a user as a bare key.
-"""
+"""Cloud errors reach the user by their reason, in their language. roombapy-prime
+names it (CloudError.reason), cloud_errors.py turns it into a translation key. A
+reason added there without a text here fails these tests."""
 from __future__ import annotations
 
 import json

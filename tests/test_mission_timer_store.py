@@ -114,10 +114,8 @@ def _msg(phase: str, cycle: str = "clean", error: int = 0, nmssn: int = 42) -> d
 
 
 def _make_entry(mts: MissionTimerStore) -> MagicMock:
-    # entry_mock(), not a bare MagicMock: production now schedules
-    # background work through entry.async_create_task(), and a bare
-    # mock swallows the coroutine unawaited -- which this suite
-    # treats as an error.
+    # entry_mock(): work is scheduled through entry.async_create_task(), and a bare mock
+    # drops the coroutine.
     entry = tests.conftest.entry_mock()
     entry.entry_id = "test_entry"
     entry.data = {"blid": "ABC123"}
@@ -137,10 +135,8 @@ def _make_entry(mts: MissionTimerStore) -> MagicMock:
 
 
 def _make_entry_v280_auto_advance_room_live(mts: MissionTimerStore) -> MagicMock:
-    # entry_mock(), not a bare MagicMock: production now schedules
-    # background work through entry.async_create_task(), and a bare
-    # mock swallows the coroutine unawaited -- which this suite
-    # treats as an error.
+    # entry_mock(): work is scheduled through entry.async_create_task(), and a bare mock
+    # drops the coroutine.
     entry = tests.conftest.entry_mock()
     entry.entry_id = "test_entry"
     entry.data = {"blid": "ABC123"}
@@ -356,13 +352,8 @@ class TestElapsedSecHelper:
         """Helper adds monotonic delta when phase=run and _last_phase_ts is set."""
         from custom_components.roomba_plus.sensor import RoombaMissionProgress
 
-        # Clock pinned, same reasoning as the flush tests below: a
-        # tolerance window against the real clock only holds while the
-        # two monotonic() calls land close together, which under load
-        # they sometimes do not.
-        # Patched on the time module itself: sensor_rooms imports it
-        # INSIDE the function, so there is no module-level attribute to
-        # replace.
+        # A fixed clock, not a tolerance. Patched on the time module, which sensor_rooms
+        # imports inside the function.
         with patch("time.monotonic", return_value=1000.0):
             mts = self._make_mts(run_sec=60.0, last_phase_ts=970.0)
             elapsed = RoombaMissionProgress._elapsed_sec(mts, "run")
@@ -507,12 +498,9 @@ class TestAttributesUseElapsedSec:
         mts = MagicMock()
         mts.mission_id = "m1"
         mts.effective_elapsed_min = 6.0  # 360s effective — no recharge involved
-        # SPELLED OUT, because a bare MagicMock answers 1 to everything.
-        # This test is about the elapsed value feeding the formula; with
-        # the tracking fields left as mocks, `current_room_idx` reads 1
-        # and `time_in_current_room_sec / expected_room_sec` reads 1.0,
-        # so the observed-room route returns 99% and the elapsed value
-        # under test never shows.
+        # Set explicitly, since a MagicMock is 1 as a number: `current_room_idx` would
+        # be 1, the observed room would give 99 %, and the elapsed value under test
+        # would not show.
         mts.current_room_idx = 0
         mts.room_progress_observed = False
         mts.time_in_current_room_sec = 0.0
@@ -669,11 +657,8 @@ class TestCurrentRoomPrefersEstimate:
             "custom_components.roomba_plus.sensor_rooms._get_planned_room_order",
             return_value=["Bathroom", "Corridor"],
         ), patch(
-            # v2.9.0 — the shared _resolve_smart_tier_room_state() function
-            # (extracted from this method) calls _compute_room_time_estimates
-            # directly, not the RoombaMissionProgress instance's
-            # _room_estimates() wrapper — patch the module-level function
-            # that's actually invoked now.
+            # Patched where it is called: _resolve_smart_tier_room_state() uses the
+            # function of the module, not the sensor's _room_estimates().
             "custom_components.roomba_plus.sensor_rooms._compute_room_time_estimates",
             return_value=[60, 120],  # Estimates: Bathroom=60s, Corridor=120s
         ):
@@ -696,20 +681,9 @@ class TestOnPhaseOtherFlush:
         return mts
 
     def test_flush_adds_pending_delta_to_run_sec(self):
-        """Delta since last phase=run is flushed into run_sec on phase transition.
-
-        TIME IS PINNED RATHER THAN TOLERATED (this session). This used
-        to build a timestamp from the real clock and allow ±5 s of slack
-        against whatever time.monotonic() returned inside the code under
-        test. That holds only while the two calls happen close together
-        -- and in a 4,294-test suite under load they sometimes do not.
-        It failed exactly once here, could not be reproduced across ten
-        random orderings, and would have gone on failing occasionally in
-        CI for reasons nobody could pin down.
-
-        Controlling the clock removes the guess entirely: the assertion
-        becomes exact, and a failure means the arithmetic is wrong
-        rather than that the machine was busy."""
+        """The time since the last phase=run goes into run_sec when the phase changes.
+        With a fixed clock, so the number is exact and does not depend on the load of
+        the machine."""
         with patch("custom_components.roomba_plus.mission_timer_store.time") as mock_time:
             mock_time.monotonic.return_value = 1000.0
             mts = self._make_mts(run_sec=120.0, last_phase_ts=970.0)
@@ -739,18 +713,8 @@ class TestOnPhaseOtherFlush:
         assert mts.run_sec == 60.0   # large gap rejected, run_sec unchanged
 
     def test_elapsed_does_not_drop_at_transition(self):
-        """Simulates the bounce-back pattern: elapsed stays continuous
-        through transition.
-
-        TIME IS PINNED (this session). This called time.monotonic() twice
-        -- once to build the store and once inside the code under test --
-        and asserted the difference fell in a 10-second window. Under
-        load the two calls drift, and it failed once in a full run while
-        passing three times in isolation.
-
-        Four other tests in this file had the same shape and were pinned
-        earlier today. This one was missed because it reads as a logic
-        test rather than a timing one."""
+        """The elapsed time goes on through the change and does not drop. With a fixed
+        clock."""
         from unittest.mock import patch
 
         from custom_components.roomba_plus.sensor import RoombaMissionProgress
@@ -862,16 +826,9 @@ class TestGetPlannedRoomOrderFallback:
         assert result == ["Kitchen", "Study"]
 
     def test_falls_back_on_partial_resolution(self):
-        """v2.9.0 — region_ids has entries, but cc.regions only resolves
-        SOME of them (e.g. cloud mid-refresh resolves room 1 of 2). The
-        pre-v2.9.0 code only fell back when `result` was COMPLETELY empty,
-        missing this partial-match case entirely — a genuine 2-room mission
-        (Thonno's exact field report: Corridoio + Camera da letto) would
-        silently shrink to 1 room mid-mission, corrupting every
-        elapsed/estimate calculation derived from planned_order. Must now
-        fall back to the full mts.planned_rooms snapshot instead of
-        returning the truncated partial result.
-        """
+        """When the cloud names only some of the region_ids, as in the middle of a
+        refresh, the whole of mts.planned_rooms is used. A plan cut short would turn a
+        mission of two rooms into one of one and falsify every estimate."""
         from custom_components.roomba_plus.sensor import _get_planned_room_order
         from unittest.mock import MagicMock
 
@@ -937,16 +894,9 @@ class TestSetMissionPlanCallSignature:
 
 
 class TestNamesExtractionRidFormat:
-    """v2.9.0 (D) — _names construction (callbacks.py, AUTO-ADVANCE-ROOM/
-    set_mission_plan wiring) only recognised region_id/region_name keys,
-    missing the {"rid": ...} format lewis 22.52.10+ reports when a mission
-    is started directly from the iRobot app (not via roomba_plus.clean_room).
-    _get_planned_room_order() (sensor.py, live display) already handled all
-    three formats correctly via MissionStore._extract_rid() — this was an
-    inconsistency between the display path and the AUTO-ADVANCE-ROOM
-    wiring path, leaving mts.planned_rooms empty for iRobot-app-started
-    missions on lewis firmware.
-    """
+    """A mission started in the iRobot app names its rooms as {"rid": ...} on newer
+    firmware, not as region_id and region_name. The names for mts.planned_rooms are
+    read in all three forms, as in the display."""
 
     @pytest.mark.asyncio
     async def test_rid_only_regions_now_populate_planned_rooms(self):
@@ -1059,16 +1009,9 @@ class TestNamesExtractionRidFormat:
 
 
 class TestNamesPrefersCloudName:
-    """v2.9.0 (H) — NAME-PRIORITY CONSISTENCY. _names construction
-    (callbacks.py, builds mts.planned_rooms) must use the SAME name
-    priority as _get_planned_room_order() (sensor.py, the live display
-    path): cloud_coordinator.regions[*].name first, region_name/zone-alias/
-    raw-id only as fallbacks when cloud data is unavailable. Before this
-    fix, _names preferred region_name/zone-alias over the cloud name —
-    a custom alias differing from the cloud's own name could make the
-    fallback path (mts.current_room) and the live precision path
-    (extra_state_attributes) show two different strings for the same room.
-    """
+    """mts.planned_rooms takes a room's name from the cloud first, then region_name,
+    the local name and the id, as _get_planned_room_order() does. With another order
+    the same room would have two names in the display."""
 
     def test_cloud_name_preferred_over_region_name_and_alias(self):
         mts = MissionTimerStore()
@@ -1615,10 +1558,8 @@ class TestAutoAdvanceRoomIntegration:
         ):
             cb = make_mission_callback(hass, entry)
             cb(_msg("run", cycle="clean"))
-            # The plan as the mission start sets it. Set before the first
-            # "run", it was the previous mission's, which a new mission
-            # replaces since 4.3.4 -- with no rooms in this message, by
-            # none.
+            # The plan as the mission's start sets it. Set before the first "run" it
+            # would be that of the mission before, which a new one replaces.
             mts.planned_rooms = ["Kitchen", "Hall", "Bedroom"]
             mts.total_estimated_sec = 900.0  # 300s/room average
             mts.run_sec = 250.0  # >= 300*0.5=150 → confidence check passes
@@ -1944,21 +1885,10 @@ class TestCallbacksWiresRealEstimates:
 
     @pytest.mark.asyncio
     async def test_total_estimated_sec_falls_back_to_mission_duration_mean(self):
-        """v2.9.0 (A) — CONFIRMED ROOT CAUSE fix. When every planned room
-        uses Auto pass mode (or none has reached GOOD_CONFIDENCE cloud
-        history), _known_secs is empty and total_estimated_sec used to stay
-        None for the WHOLE mission — meaning expected_room_sec's uniform-
-        split fallback had nothing to divide, and AUTO-ADVANCE-ROOM could
-        never advance current_room_idx past 0, for the entire mission,
-        regardless of how many rooms the robot actually visited. Likely the
-        majority case in the field, since Auto is the default pass mode.
-
-        Falls back to robot_profile_store.mission_duration_mean (already
-        used by mission_progress's "no room sequence" branch for exactly
-        this purpose) so AUTO-ADVANCE-ROOM gets at least a coarse uniform
-        estimate instead of nothing, as long as the robot has completed at
-        least one prior mission.
-        """
+        """Without an estimate for any room, as in auto pass mode, the total comes
+        from robot_profile_store.mission_duration_mean. Otherwise expected_room_sec
+        has nothing to divide and current_room_idx stays at 0 for the whole mission.
+        It needs one finished mission."""
         mts = MissionTimerStore()
         entry = _make_entry_v280_auto_advance_room_live(mts)
         rps = MagicMock()
@@ -2110,14 +2040,9 @@ class TestCallbacksWiresRealEstimates:
 
 
 class TestEstimateRetry:
-    """v2.9.0 (E) — RETRY for missing estimates. set_mission_plan() only ran
-    once, at the first phase=="run" message. If cloud TE1 data simply hadn't
-    synced yet at that exact moment, total_estimated_sec stayed None for the
-    rest of the mission with no chance to recover. AUTO-ADVANCE-ROOM's
-    evaluation point now retries once via update_estimates() — which must
-    refresh ONLY the estimate fields, never touching mission_id/run_sec/
-    current_room_idx/planned_rooms.
-    """
+    """Estimates that were missing at the start are asked for once more when the next
+    room is judged. update_estimates() changes only them, not mission_id, run_sec,
+    current_room_idx or planned_rooms."""
 
     @pytest.mark.asyncio
     async def test_retry_refreshes_estimates_without_resetting_progress(self):
@@ -2404,13 +2329,9 @@ class TestGenuineMissionEndClearsMTS:
 
     @pytest.mark.asyncio
     async def test_mts_cleared_on_charge_with_cycle_none(self):
-        """phase=charge + cycle=none (true end) → MTS IS cleared.
-
-        v2.8.1: charge is debounced (ambiguous with inter-room transitions) —
-        two consecutive charge messages confirm a genuine end.
-        v2.8.3: also requires END_SIGNAL_MIN_HOLD_SECONDS gap — provided by
-        _patch_callbacks_time() which makes each monotonic() call 10 s later.
-        """
+        """phase=charge with cycle=none is the end, and the store is cleared. charge
+        can also be a pause between rooms, so it takes two messages and
+        END_SIGNAL_MIN_HOLD_SECONDS between them, which the patched clock gives."""
         mts = _make_mts_v280_inter_room_recharge()
         entry = _make_entry(mts)
         hass = MagicMock()
@@ -2530,14 +2451,9 @@ class TestGenuineMissionEndClearsMTS:
 
 
 class TestEndDebounceV281:
-    """v2.8.1 (END-DEBOUNCE) — regression coverage for the Thonno multi-room
-    report: a single transient cycle misreport on an ambiguous phase
-    (charge/hmPostMsn) must NOT clear MissionTimerStore or reset run_sec,
-    since the mission is genuinely still running. A genuine end must still
-    be detected once the signal is confirmed across two consecutive
-    messages, and unambiguous terminal phases (stop/completed/cancelled)
-    must still confirm on a single message as before.
-    """
+    """One odd cycle in an ambiguous phase (charge, hmPostMsn) neither clears the
+    store nor resets run_sec. Two messages in a row confirm an end; stop, completed
+    and cancelled still need only one."""
 
     def test_single_transient_charge_blip_does_not_clear_mts(self):
         """One inter-room MQTT message momentarily misreporting cycle on
@@ -2626,13 +2542,9 @@ class TestEndDebounceV281:
         ), patch(
             "custom_components.roomba_plus.callbacks._time_mod"
         ) as tmock:
-            # Monotonic call sequence for run(cycle=clean) → charge(cycle=none) × 2:
-            #   call 1: end_signal_first_ts = 1.0  (set when streak 0→1 on first charge)
-            #   call 2: time_held on first charge  = 4.0 → held = 3.0 s (just logged; streak=1<2)
-            #   call 3: time_held on second charge = 4.0 → held = 3.0 s (no burst: 3.0 ≥ 2.0)
-            #   call 4: fire-condition check       = 4.0 → 4.0−1.0=3.0 ≥ 2.0 → FIRE ✓
-            # Note: first value must be > 0; if 0.0 the `end_signal_first_ts > 0` guard
-            # short-circuits all time_held checks, giving time_held=0.0 always → burst reject.
+            # run, then charge twice. The first value is end_signal_first_ts, the others
+            # put each check 3 s later, above the 2 s it has to hold. The first has to
+            # be above 0, which means "not set".
             tmock.monotonic.side_effect = [
                 1.0,   # end_signal_first_ts recorded on first charge
                 4.0,   # time_held check on first charge (logged; streak=1, no action)
@@ -2651,13 +2563,9 @@ class TestEndDebounceV281:
         )
 
     def test_rapid_burst_of_two_end_looking_messages_does_not_clear_mts(self):
-        """v2.8.3 regression — lewis firmware 22.52.10 sends exactly two
-        cleanMissionStatus messages ~21 ms apart during an inter-room
-        transition, both with cycle outside {'clean','quick'} and phase in
-        {'charge','hmPostMsn'}.  The v2.8.1 count-only debounce
-        (END_SIGNAL_DEBOUNCE_COUNT=2) was exactly satisfied by this burst,
-        causing MissionTimerStore.clear() to fire and progress to reset to 0%.
-        The v2.8.3 time gate must block the burst: time_held < 2.0 s."""
+        """Newer firmware sends two messages 21 ms apart between two rooms, both
+        looking like an end. The time gate (2.0 s) stops them; by the count alone the
+        store would be cleared and the progress reset to 0 %."""
         mts = _make_mts_v280_inter_room_recharge()
         entry = _make_entry(mts)
         hass = MagicMock()
@@ -2760,17 +2668,9 @@ class TestEndDebounceV281:
 
 
 class TestPeriodicStuckMissionRecheck:
-    """v2.9.0 — recheck_stuck_end_state() periodic safety-net regression
-    tests. Confirmed via Thonno's field log: once the robot stops sending
-    cleanMissionStatus *changes* (steady-state charging — only bbchg3/
-    batPct/etc. keep arriving), the end-phase confirmation logic — including
-    the 90s UNVISITED_ROOMS_MAX_SUPPRESSION_SECONDS safety cap — never runs
-    again, since _on_mission_message bails out immediately on any message
-    that doesn't include 'cleanMissionStatus'. This attribute, attached to
-    the callback returned by make_mission_callback(), re-injects the cached
-    last-known state on a timer so the safety cap gets a chance to fire
-    even during total cleanMissionStatus silence.
-    """
+    """recheck_stuck_end_state() feeds the last known state to the callback on a
+    timer. A robot that charges sends no more cleanMissionStatus, and without a
+    message the end gate and its 90 s cap would never run again."""
 
     def _make_clock(self, start: float = 0.0):
         clock = [start]
@@ -2855,10 +2755,7 @@ class TestPeriodicStuckMissionRecheck:
 
             assert mts.mission_id is not None, "must still be open before the cap"
 
-            # Cache the last-known reported state, exactly as
-            # entry.runtime_data.roomba_reported_state() would return it —
-            # this is what the periodic recheck reads instead of a new
-            # MQTT message.
+            # The last known state, which the recheck reads instead of a new message.
             entry.runtime_data.roomba_reported_state.return_value = (
                 charge_msg["state"]["reported"]
             )
@@ -2875,23 +2772,10 @@ class TestPeriodicStuckMissionRecheck:
         )
 
     def test_recheck_does_not_disturb_mqtt_staleness_watchdog(self):
-        """A synthetic re-check must not mask genuine MQTT silence from the
-        RoombaMqttStale binary sensor.
-
-        v3.2.1 — REWRITTEN for the stamping relocation: the timestamp stamp
-        moved from make_mission_callback (inline, cleanMissionStatus-gated)
-        to make_mqtt_stamp_callback, registered ahead of the platforms in
-        __init__.py.  The invariants this test now asserts:
-
-          1. make_mission_callback NEVER stamps — neither on a real message
-             nor on a synthetic recheck.  (Previously: real=stamp,
-             synthetic=skip via the _synthetic flag.)
-          2. make_mqtt_stamp_callback DOES stamp on a real message.
-          3. The synthetic recheck path calls _on_mission_message directly
-             and structurally never reaches the stamp callback — so the
-             original "synthetic must not mask silence" guarantee holds
-             without any flag.
-        """
+        """A recheck does not hide that the robot is silent. Only
+        make_mqtt_stamp_callback stamps the time of a message; make_mission_callback
+        never does, neither for a real message nor for a recheck, which does not reach
+        the stamp at all."""
         mts = _make_mts_v280_inter_room_recharge()
         mts.planned_rooms = ["A", "B"]
         mts.current_room_idx = 0
@@ -3000,10 +2884,7 @@ class TestStoreEncapTimerApi:
         store = MagicMock()
         mts._ha_store = store
         mts.schedule_save(hass, "entry1")
-        # A debounced save was scheduled on the store. Previously this
-        # asserted that `call_soon_threadsafe` received the loop-side
-        # half — pinning how the save was dispatched rather than that
-        # it happened.
+        # A delayed save was scheduled on the store.
         store.async_delay_save.assert_called_once()
 
 
@@ -3074,10 +2955,7 @@ class TestDelaySave:
         store.async_save = AsyncMock()
         for _ in range(5):
             mts.on_phase_run("m_1", hass, "entry1")
-        # The OUTCOME, not the mechanism: every save went through the
-        # debounced path and none wrote immediately. This used to count
-        # `hass.loop.call_soon_threadsafe` calls — an internal hand-off
-        # that no longer exists, and never was the property that mattered.
+        # Every save was a delayed one, and none wrote at once.
         assert store.async_delay_save.call_count == 5
         store.async_save.assert_not_called()  # no immediate disk writes
 
@@ -3116,19 +2994,9 @@ class TestUnloadFlush:
 
 
 class TestElapsedTimeSurvivesAQuietRobot:
-    """Run time was accumulated from the gaps between MQTT messages and
-    any gap over 120 seconds was thrown away -- a clamp meant for
-    recharges, pauses and host restarts.
-
-    It cannot tell those apart from a robot that simply has nothing new
-    to say, and during steady cleaning there often is nothing new. Real
-    run time went in the bin and the total lagged the wall clock.
-
-    @Thonno's i7+ showed 0% progress for a whole mission and reports
-    `mssnM: 0`, so the robot's own counter was no help either. Two
-    symptoms, one cause: everything downstream was reading a clock that
-    had stopped.
-    """
+    """The running time does not lose the time in which the robot had nothing to say.
+    A gap of over 120 s between messages is ordinary in steady cleaning, and `mssnM`
+    is 0 on some robots, so there is no other clock."""
 
     @pytest.mark.parametrize(("phase_between", "gap", "counted"), [
         (False, 300, 310),       # quiet, and running all along
@@ -3151,13 +3019,7 @@ class TestElapsedTimeSurvivesAQuietRobot:
         assert store.run_sec == counted
 
 
-# ── formerly tests/test_coverage_small_gaps.py ──────────────────────────────────
-#
-# Small gaps in eight modules — quality scale, test-coverage (Silver).
-#
-# Mostly error branches and edge cases: a malformed input must not crash,
-# must not return something wrong, and where the code logs, it must log.
-# Each test pins what the branch is for, not only that it ran.
+# ── Malformed input: no crash, no wrong value, and a log line where the code logs ──
 
 class TestMissionTimerStoreEdges:
 

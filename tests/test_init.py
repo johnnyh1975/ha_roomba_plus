@@ -31,22 +31,9 @@ from tests.runtime_data import runtime_data
 
 
 class TestUnknownSkuIsReportedAfterSetup:
-    """An unrecognised SKU produces a report request AFTER the account
-    setup succeeds, not at discovery time.
-
-    The timing is the whole point. At discovery all that exists is an
-    SKU string, and whether the robot is really Prime is a guess. By the
-    time setup has succeeded it is a fact -- account-based setup only
-    works for a Prime-generation robot -- and a diagnostics download
-    exists carrying the capability flags and shadow structure.
-
-    That is what makes a new model worth reporting. Every capability gap
-    this project has found came from exactly that data, and each
-    surfaced only because a tester pasted raw output nobody had thought
-    to ask for.
-
-    Asking earlier would also have asked more people: an unrecognised
-    SKU at discovery is sometimes just a Classic robot the table missed."""
+    """An unknown SKU is reported after the setup from the account, not when the robot
+    is found. Only then is it certain that it is a Prime robot, and there is a
+    download that shows what it can do."""
 
     def _warn_for(self, sku):
         from unittest.mock import patch
@@ -120,15 +107,8 @@ class TestUnknownSkuIsReportedAfterSetup:
 
 
 class TestRepairIssuesAreClearedOnUnload:
-    """@ScenicSystemsLLC: after rolling back from a38 and reinstalling,
-    a `smart_zones_need_naming` issue was still showing — timestamped
-    from the failed attempt, for zones that were already named.
-
-    Home Assistant keeps issues in its own registry, so nothing about
-    unloading or removing an integration clears them. An issue raised
-    by a condition that no longer exists sends someone to check
-    something that is already fine.
-    """
+    """Notices go when the integration is unloaded. Home Assistant keeps them in a
+    registry of its own and clears nothing by itself."""
 
     def test_unload_clears_them(self):
         from unittest.mock import MagicMock, patch
@@ -196,26 +176,9 @@ class TestRepairIssuesAreClearedOnUnload:
 
 
 class TestTheTlsContextIsBuiltOffTheLoop:
-    """Home Assistant caught this on a live install:
-
-        Detected blocking call to load_default_certs ... inside the
-        event loop by custom integration 'roomba_plus' at
-        __init__.py, line 355: roomba = RoombaClient(
-
-    The 4.2 migration took the client construction out of the executor
-    with the comment "the constructor does no I/O". It does:
-    `RoombaClient.__init__` builds a TLS context, and
-    `load_default_certs()` reads the system trust store from disk.
-
-    roombapy caches that context, so the cost is paid once per process
-    -- but once in the event loop is still once in the event loop, on
-    every fresh start.
-
-    Nothing in this project's own guards catches this shape. They check
-    that coroutines are awaited rather than threaded; a synchronous
-    constructor doing hidden file I/O is the opposite mistake, and only
-    Home Assistant's own loop protection sees it.
-    """
+    """The client is made in the executor: `RoombaClient.__init__` builds a TLS
+    context, which reads the system's certificates from disk. Only Home Assistant's
+    own loop protection reports that."""
 
     async def test_it_is_built_in_a_thread_before_the_client(self, hass, monkeypatch) -> None:
         import threading
@@ -241,19 +204,10 @@ class TestTheTlsContextIsBuiltOffTheLoop:
 
 
 class TestNoErrorLookupOpensAFile:
-    """4.5.0b2 on a live install, at the first entity state write:
-
-        Detected blocking call to read_text ... inside the event loop
-        by custom integration 'roomba_plus' at const.py, line 2268:
-        classic_vendor_error(number, lang, sku=sku, clean_base=clean_base)
-
-    roombapy-prime 0.8.0 read its Classic table (500 KB of JSON) at the
-    first lookup; 0.8.1 reads it when the module is imported, which Home
-    Assistant does in its executor. This holds the pinned library to
-    that, so a pin to a version that reads lazily again fails here
-    rather than in a user's log. HA's loop guard does not report in
-    tests, and an earlier test would have filled the cache anyway: the
-    module is imported afresh and the read itself is watched."""
+    """roombapy-prime reads its table of Classic errors when it is imported, not at
+    the first lookup in the event loop. The loop protection does not report in tests
+    and the table may be cached, so the module is imported afresh and the read itself
+    is watched."""
 
     async def test_a_lookup_in_the_event_loop_reads_no_file(self, hass, monkeypatch) -> None:
         import importlib
@@ -272,14 +226,9 @@ class TestNoErrorLookupOpensAFile:
         assert error_label(3, prime=True)  # Prime falls back to it
 
 
-# ── formerly tests/test_coverage_init.py ────────────────────────────────────────
-#
-# __init__.py — quality scale, test-coverage.
-#
-# `async_connect_or_timeout` decides whether a Classic setup succeeds; every
-# test replaced it. It must wait for the robot's name, give a smart-map
-# robot time to report its maps, and turn every connection failure into
-# CannotConnect so the entry retries instead of crashing.
+# ── `async_connect_or_timeout` ── It waits for the robot's name, gives a robot with
+# Smart Maps time to report them, and turns every failure into CannotConnect, so that
+# the entry tries again.
 
 class _Robot:
     """Reports connected and its name after `steps` polls."""
@@ -900,20 +849,9 @@ class TestPresenceAtSetup:
         await _teardown(hass, entry)
 
 
-# ── formerly tests/test_config_entry_removal.py ───────────────────────
-#
-# v3.4.0 bug-hunt fix — tests for async_remove_entry().
-#
-# Found during the README/docs review: __init__.py had async_unload_entry
-# (runs on every reload too) but no async_remove_entry (HA's hook that
-# fires ONLY on permanent config-entry deletion) — meaning none of the
-# 15 hass.storage files this integration persists were ever actually
-# deleted when a user removed the integration, contradicting the
-# TROUBLESHOOTING.md claim that deletion "removes... cleanly".
-#
-# These tests verify every expected storage key gets a removal attempt
-# with the correct entry_id substituted, and that one failing removal
-# doesn't prevent the rest from being attempted.
+# ── async_remove_entry() ── Removing the integration deletes every file it stored, each
+# with the right entry id, and one that fails does not stop the others.
+# async_unload_entry runs on every reload and deletes nothing.
 
 def _make_entry(entry_id: str = "test_entry_123"):
     entry = make_entry()
@@ -927,34 +865,9 @@ class TestStorageKeyRegistry:
     on every removal, same class of bug this whole fix addresses."""
 
     def test_expected_key_count(self):
-        """16 stores: 13 STORAGE_KEY_PREFIX modules + image.py's 3 own
-        keys (the third is the Prime map PNG, added this session).
-
-        A count assertion looks brittle and earns its place here. It
-        fired the moment a new Store was added without a removal entry
-        -- which is the whole failure mode: nothing else notices a
-        forgotten key until a user uninstalls and a file with a picture
-        of their home stays behind.
-
-        Bumping this number is the point at which you confirm you added
-        the entry deliberately rather than making a test pass.
-
-        19 (4.5.0b3): the turns of requested positions learned per map,
-        `roomba_plus_path_turn_<entry>` -- map ids and counts.
-        20 (4.6.0): the Prime mission archive,
-        `roomba_plus_prime_mission_archive_<entry>`.
-        21 (4.7): the events already fired, kept over a restart
-        (@liblit), `roomba_plus_event_latch_<entry>`.
-        22 (4.7): the capability decisions,
-        `roomba_plus_capabilities_<entry>`, kept since 4.7.0b3 and left
-        behind on removal until a review of ARCHITECTURE.md found it.
-        23 (4.8.2): what presence scheduling paused,
-        `roomba_plus_presence_<entry>` -- schedule ids and two flags.
-        24 (4.9): the running mission kept for a restart,
-        `roomba_plus_mission_flow_<entry>` -- its start, battery and
-        recharge so far.
-        25 (4.9.2): the account's rooms, maps and floor plan,
-        `roomba_plus_cloud_maps_<entry>`."""
+        """The number of files removed with an entry. A new store without a line in
+        the removal shows here; otherwise a file, perhaps with a picture of a home,
+        stays behind. Raise the number only after adding the key to the removal."""
         assert len(_STORAGE_KEYS_TO_REMOVE) == 25
 
     def test_no_duplicate_keys(self):
@@ -1090,10 +1003,8 @@ class TestAsyncRemoveEntry:
         from an earlier tier."""
         entry = _make_entry()
         hass = MagicMock()
-        # Deliberately do NOT set up entry.runtime_data — if the
-        # implementation ever started gating on it, this test would
-        # fail with an AttributeError on a MagicMock-default access
-        # that wasn't anticipated, surfacing the coupling immediately.
+        # No entry.runtime_data on purpose: removal must not need it, and this fails if
+        # it does.
         del entry.runtime_data
 
         with patch("homeassistant.helpers.storage.Store") as mock_store_cls:
@@ -1103,12 +1014,7 @@ class TestAsyncRemoveEntry:
         assert mock_store_cls.call_count == len(_STORAGE_KEYS_TO_REMOVE)
 
 
-# ── formerly tests/test_init_wiring.py ────────────────────────────────
-#
-# Consolidated domain test file (TEST-REORG).
-#
-# Merged by the v2.8.x test reorganisation from multiple version-named
-# test files; see git history for provenance.
+# ── The wiring of the setup ──
 
 SQFT_TO_M2 = 0.092903  # from const.py
 
@@ -1402,37 +1308,24 @@ class TestSeedL5FromArchive:
 
 
 class TestUpdateRobotProfileStoreMissionStats:
-    """v2.10.2 bug-hunt fix: update_mission_stats() existed since at least
-    v2.6.0 (docstring: "L3/L8 — called after each mission from the
-    callback chain") but had no caller anywhere in the codebase — the
-    mission_duration_mean/mission_area_mean baseline this feeds never
-    populated in production regardless of how much MissionStore history
-    existed. _async_update_robot_profile_store() is that callback chain
-    (L5/L6/J already lived there); these tests cover the new L3/L8 block."""
+    """A finished mission goes into the robot profile:
+    _async_update_robot_profile_store() calls update_mission_stats(), which feeds
+    mission_duration_mean and mission_area_mean."""
 
     @staticmethod
     def _make_entry(entry_id: str = "e"):
         entry = make_entry()
         entry.entry_id = entry_id
         entry.runtime_data.grid_store = None  # skip L6 cleanly
-        # Real dict (not a bare MagicMock) for the J section's
-        # roomba_reported_state() lookup chain — a bare MagicMock's
-        # auto-configured __float__ would otherwise make float(_sqft)
-        # silently succeed with a fake value instead of hitting the
-        # "no sqft reading" None path this test class wants.
+        # A real dict: a MagicMock's float() succeeds with an invented value, and "no
+        # sqft" would not be tested.
         entry.runtime_data.roomba = classic_client()
         entry.runtime_data.roomba.master_state = {"state": {"reported": {}}}
         return entry
 
     @staticmethod
     def _ms_with_records(n: int, duration_min: int = 45, area_sqft: float = 300.0):
-        # v3.2.0 bug-hunt fix: was hardcoded to "2026-06-01T07:00:00+00:00",
-        # a fixed absolute date. query(days=30)'s cutoff is relative to
-        # wall-clock "now" — once real time passed the point where that
-        # fixed date fell outside the 30-day window, this test started
-        # failing not because of a code bug, but because the fixture
-        # itself had quietly gone stale. Use a relative offset instead so
-        # this can't happen again regardless of when the suite runs.
+        # Relative to now: query(days=30) counts from the clock.
         from homeassistant.util import dt as dt_util
         import datetime
         started = dt_util.now() - datetime.timedelta(days=5)
@@ -1696,13 +1589,8 @@ class TestCareReminderEntitiesLeaveWithTheOption:
 
 
 class TestReloadOnOptionsChangeIncludesCalendar:
-    """NEW (this session) -- CONF_ENABLE_SCHEDULE_CALENDAR added to the
-    reload-trigger key set (renamed _CONNECTION_KEYS ->
-    _RELOAD_TRIGGER_KEYS internally). Without this, saving the option
-    would silently do nothing until the user manually reloaded the
-    integration -- unlike every other option on this form, which is
-    read fresh at render/runtime rather than baked into the platforms
-    list at setup time."""
+    """CONF_ENABLE_SCHEDULE_CALENDAR reloads the entry when saved. It decides which
+    platforms are set up, unlike the options that are read when they are used."""
 
     @pytest.mark.asyncio
     async def test_reload_triggered_when_the_maintenance_list_is_switched_on(self):
@@ -1914,34 +1802,13 @@ class TestReloadOnOptionsChangeIncludesCalendar:
         hass.config_entries.async_reload.assert_not_awaited()
 
 
-# ── formerly tests/test_setup_phases.py ───────────────────────────────
-#
-# The setup phase chain, exercised against a real hass.
-#
-# WHY THIS FILE EXISTS. `__init__.py` sits at 41% coverage — the lowest in
-# the integration, and it is the code every user runs on every start. The
-# gap was known and reasoned, not overlooked: `test_const.py` records that
-# `_phase_spatial` needs a real hass, config entry and HA storage because
-# `GeometryStore.async_load` reaches for them, and that no test had built
-# that scaffolding. The boolean conditions were tested in isolation
-# instead.
-#
-# This is that scaffolding. `pytest-homeassistant-custom-component`
-# provides a working `hass` with storage, so the phases can be driven
-# rather than read.
-#
-# WHAT IT DELIBERATELY DOES NOT DO. It does not drive `_phase_connect`,
-# which talks to a robot, nor `_phase_cloud`, which talks to iRobot. Those
-# need their own doubles and belong in their own file. What is here is the
-# part that decides which stores and capabilities an entry ends up with —
-# the Classic/Prime split that `ARCHITECTURE.md` calls the load-bearing
-# decision, and which until now nothing executed.
+# ── The phases of the setup, against a real hass with storage ── Which stores and
+# capabilities an entry ends up with, Classic or Prime. `_phase_connect`, which talks to
+# the robot, and `_phase_cloud` are tested with doubles further down.
 
 def _entry(**options: Any) -> MagicMock:
-    # entry_mock(), not a bare MagicMock: the phases schedule background
-    # work through `config_entry.async_create_task`, and a bare mock
-    # accepts the coroutine and drops it unawaited — which this suite
-    # treats as an error, correctly.
+    # entry_mock(): the phases schedule work through the entry, and a bare mock drops
+    # the coroutine.
     from tests.conftest import entry_mock
 
     entry = entry_mock()
@@ -1992,14 +1859,9 @@ def _ctx_for_finalize(hass: Any) -> _SetupContext:
 
 
 class TestPhaseSpatialDecidesMapCapability:
-    """The gate is `(has_pose or has_smart_map) and map_enabled`.
-
-    It used to be `has_pose and map_enabled`, which skipped Smart Map
-    robots whose `cap` omits "pose" — and with it the cloud coordinator,
-    which is gated on map_capability != NONE. Valid cloud credentials
-    sat unused, there was no map, and total cleaned area fell back to
-    the known-unreliable bbrun.sqft.
-    """
+    """Maps for `(has_pose or has_smart_map) and map_enabled`: a robot with Smart Maps
+    may have no "pose" in `cap`, and without a map capability there is no cloud
+    coordinator either."""
 
     @pytest.mark.asyncio
     async def test_a_pose_robot_gets_a_map_capability(self, hass: Any) -> None:
@@ -2130,20 +1992,9 @@ class TestPhaseDataLoadsTheStoresItPromises:
 
 
 class TestBuildRuntimeDataCarriesEveryPhaseResult:
-    """`_build_runtime_data` is the seam where the phases' work becomes
-    the object every entity reads.
-
-    A field the phases populated on the context but which this function
-    forgets to pass on is invisible: no error, no log line, and the
-    feature that depends on it simply never works. `check_never_filled.py`
-    exists because that shape hit this project four times in one day —
-    `cleaned_in_room`, `_zone_polygons`, `prime_map_versions`,
-    `last_known_map_id`.
-
-    Rather than list fields by hand (a list that rots), this walks the
-    context: every attribute the phases set to something non-None must
-    arrive on RoombaData under the same name.
-    """
+    """`_build_runtime_data` hands everything the phases set to RoombaData, under the
+    same name. A forgotten field gives no error, only a feature that never works. The
+    context itself is walked, so no list has to be kept."""
 
     @pytest.mark.asyncio
     async def test_no_populated_context_field_is_dropped(
@@ -2198,15 +2049,9 @@ class TestBuildRuntimeDataCarriesEveryPhaseResult:
 
 
 class TestPhaseCloudGatesOnCredentialsAndCapability:
-    """Phase 4 creates the cloud coordinator and everything downstream of
-    it — UMF aligner, outline store, trajectory store.
-
-    THE GATE IS AN AND. Map capability AND a username AND a password.
-    Getting it wrong in either direction is expensive: too strict and a
-    user's valid credentials sit unused with no map and area figures
-    falling back to the unreliable bbrun.sqft; too loose and setup tries
-    to talk to iRobot for a robot that has nothing to fetch.
-    """
+    """The cloud coordinator and what hangs on it need a map capability, a username
+    and a password, all three. Too strict leaves a valid account unused, too loose
+    asks iRobot for a robot without anything to fetch."""
 
     def _ctx_with(self, hass: Any, *, state: dict, creds: bool) -> _SetupContext:
         ctx = _ctx(hass, state)
@@ -2281,15 +2126,9 @@ class TestPhaseCloudGatesOnCredentialsAndCapability:
 
 
 class TestUnloadFlushesAndDisconnects:
-    """`async_unload_entry` is where a reload either keeps a user's data
-    or loses it.
-
-    The delayed-save path is the reason: `Store.async_delay_save` holds
-    a write for a few seconds, and unload cancels the timer. Without an
-    explicit flush here, a mission record written just before a reload
-    is simply gone. The comment in the source says so; nothing executed
-    it until now.
-    """
+    """`async_unload_entry` writes what is pending. `Store.async_delay_save` holds a
+    write for some seconds and unloading cancels its timer, so a record written just
+    before a reload would be lost."""
 
     def _entry_with_runtime(self, hass: Any) -> Any:
         from unittest.mock import AsyncMock
@@ -2429,16 +2268,9 @@ class TestUnloadFlushesAndDisconnects:
 
 
 class TestPhaseFinalizeWiresTheRobotUp:
-    """Phase 5 registers the MQTT callbacks, forwards the platforms and
-    publishes the REST views.
-
-    REGISTRATION ORDER IS LOad-BEARING here, and the source says so: the
-    MQTT stamp callback must be registered BEFORE the platforms, so it
-    runs before any entity's own on_message. Otherwise the staleness
-    sensor evaluates the very message that ends a silence against a
-    not-yet-refreshed timestamp — the false "Problem" blip at
-    Zwischenladung resume.
-    """
+    """Phase 5 registers the callbacks, sets up the platforms and the REST views. The
+    callback that stamps each message comes before the platforms, or the staleness
+    sensor would judge a message by the time of the one before."""
 
     def _ctx(self, hass: Any) -> Any:
         from unittest.mock import AsyncMock
@@ -2450,15 +2282,8 @@ class TestPhaseFinalizeWiresTheRobotUp:
 
     @staticmethod
     def _teardown(ctx: Any) -> None:
-        """Run what the entry collected through `async_on_unload`.
-
-        The phase registers a 30-second interval that rechecks a stuck
-        end state, and a real config entry cancels it on unload. A mock
-        entry just records the callback, so without this the timer
-        outlives the test and HA's harness fails it as lingering —
-        correctly: a timer nobody cancels is a timer that fires against
-        a torn-down entry.
-        """
+        """Run what the entry collected through `async_on_unload`, as a real entry
+        does. The phase sets a 30 s interval that would otherwise outlive the test."""
         for aufruf in ctx.config_entry.async_on_unload.call_args_list:
             if aufruf.args and callable(aufruf.args[0]):
                 aufruf.args[0]()
@@ -2523,15 +2348,9 @@ class TestPhaseFinalizeWiresTheRobotUp:
 
 
 class TestPhaseConnectFailureIsRetryable:
-    """Phase 1 opens the local connection.
-
-    WHAT MATTERS HERE IS THE FAILURE, not the success. A robot that is
-    off, asleep or on a changed IP must raise `ConfigEntryNotReady` —
-    Home Assistant then retries with backoff and the entry recovers by
-    itself. Any other exception, or a silent return, leaves the entry
-    permanently broken and the user restarting Home Assistant to fix
-    something that would have fixed itself.
-    """
+    """A robot that is off, asleep or at another address raises `ConfigEntryNotReady`,
+    so Home Assistant tries again and the entry recovers by itself. With any other
+    error it stays broken."""
 
     def _ctx(self, hass: Any) -> _SetupContext:
         ctx = _ctx(hass, _STATE_POSE_ONLY)
@@ -2540,11 +2359,8 @@ class TestPhaseConnectFailureIsRetryable:
             "password": "pw",
             "host": "192.0.2.11",
         }
-        # The phase migrates options out of data for a fresh entry, and
-        # `async_update_entry` refuses an entry hass does not know. The
-        # mock entry is deliberate here — registering a real one would
-        # drag in the whole entry lifecycle for a test about the
-        # connection's failure mode.
+        # The phase moves options out of data for a new entry, and `async_update_entry`
+        # refuses an entry that hass does not know.
         hass.config_entries.async_update_entry = MagicMock()
         return ctx
 
@@ -2619,15 +2435,9 @@ class TestPhaseConnectFailureIsRetryable:
 
 
 class TestPhaseCloudWithCredentials:
-    """The other half of phase 4: what happens when the gate opens.
-
-    The coordinator's first refresh is a network call, so it is stubbed.
-    What is NOT stubbed is everything the phase does with the result —
-    seeding the pmap id from local state, handing raw records to the
-    mission store, attaching the UMF aligner. Those are the steps that
-    turn a successful login into a map, and each of them was reachable
-    only through a real cloud until now.
-    """
+    """What the cloud phase does once it may run: take the map id from the local
+    state, hand the raw records to the mission store, attach the UMF aligner. Only the
+    coordinator's first refresh, a network call, is replaced."""
 
     def _ctx(self, hass: Any) -> _SetupContext:
         ctx = _ctx(hass, _STATE_POSE_ONLY)
@@ -2716,14 +2526,9 @@ class TestPhaseCloudWithCredentials:
 
 
 class TestSetupEntryOrchestration:
-    """`async_setup_entry` decides which chain runs and stops the right
-    way when a phase refuses.
-
-    THE GENERATION SPLIT IS THE FIRST DECISION. A Prime entry must never
-    enter the Classic phase chain — it has no local connection to make,
-    and `_phase_connect` would raise ConfigEntryNotReady forever against
-    a robot that is perfectly reachable through the cloud.
-    """
+    """`async_setup_entry` first decides the generation. A Prime entry never enters
+    the Classic phases: it has no local connection, and `_phase_connect` would raise
+    ConfigEntryNotReady for ever."""
 
     @pytest.mark.asyncio
     async def test_a_prime_entry_takes_the_prime_path(
@@ -2775,15 +2580,9 @@ class TestSetupEntryOrchestration:
 
 
 class TestPhaseDataSeedsAndWiresManagers:
-    """Two branches of phase 3 that only run for particular installs.
-
-    THE SEED IS FOR A ROBOT THAT ALREADY HAS HOURS ON IT. Installing
-    Roomba+ on a robot used for months through the official app would
-    otherwise treat its entire prior lifetime as overdue maintenance —
-    "0h remaining" the moment the integration is added. The seed says
-    "assume current as of now" instead, and must NOT fire again on later
-    restarts or it would erase a real reset the user performed.
-    """
+    """A robot with hours on it starts with its parts taken as current, or its whole
+    earlier life would count as overdue maintenance at once. This happens once only: a
+    later restart must not undo a real reset."""
 
     def _ctx(self, hass: Any, *, hours: int = 0, **options: Any) -> _SetupContext:
         state = dict(_STATE_POSE_ONLY)
@@ -2884,17 +2683,9 @@ class TestPhaseDataSeedsAndWiresManagers:
 
 
 class TestRobotProfileArrivesLate:
-    """`_set_robot_profile_on_sku` fills in the robot's profile when the
-    SKU shows up after setup.
-
-    A robot that was asleep during setup reports its SKU on the first
-    real message, not before. Without this callback the profile stays
-    empty for the whole session — and with it the battery capacity every
-    self-calibrating feature uses as its prior.
-
-    It must also stop once filled: re-resolving on every message would
-    overwrite a profile the user's own history has since refined.
-    """
+    """`_set_robot_profile_on_sku` fills in the profile when the SKU comes after the
+    setup, as from a robot that was asleep. Self-calibrating figures start from its
+    battery capacity. Once filled it stops, so that what was learned since is kept."""
 
     def _callback(self, hass: Any):
         from unittest.mock import AsyncMock
@@ -3348,14 +3139,9 @@ class TestPrimePrefixReload:
         assert hass.data[init_mod._PRIME_PREFIX_RELOADS] == {kept.entry_id: 1.0}
 
 
-# ── The real lifecycle, with two robots (4.7-2) ──────────────────────────────
-#
-# Through Home Assistant's entry manager, with a real roombapy client
-# (Classic) and the account's robot replaced by a fake without a network
-# (Prime): tests/replay.py. Setup, reload and unload as Home Assistant
-# drives them, and two robots at once -- the case most field reports of
-# the 4.6 line came from (one robot's repair, event or timer reaching the
-# other).
+# ── The real lifecycle, with two robots ── Setup, reload and unload through Home
+# Assistant's entry manager (tests/replay.py), and two robots at once, where one's
+# notice, event or timer must not reach the other.
 
 _CLASSIC_STATE = {
     "name": "Downstairs", "cap": {"pose": 1}, "batPct": 90,

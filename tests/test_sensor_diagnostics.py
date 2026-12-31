@@ -1,12 +1,5 @@
-"""`sensor_diagnostics.py` -- firmware version and the reset-diagnostics
-button sensor.
-
-New file (August 2026). Both classes were in test_sensors.py; this
-module had no test file of its own, so nothing named for it existed to
-look in.
-
-`_make_sensor` is COPIED from test_sensors.py: tests there still use it.
-"""
+"""Firmware version and the button for resetting the diagnostics
+(`sensor_diagnostics.py`)."""
 
 from tests.config_entries import make_entry
 from unittest.mock import MagicMock
@@ -135,12 +128,7 @@ class TestResetDiagnosticsSensor:
         assert sensor.suggested_object_id == "reset_diagnostics"
 
 
-# ── formerly tests/test_coverage_mid_gaps.py ────────────────────────────────────
-#
-# Mid-sized coverage gaps — quality scale, test-coverage (Silver).
-#
-# Error branches and fallbacks: bad cloud values, missing fields, foreign
-# entities. Each test pins what the branch protects against.
+# ── Bad cloud values, missing fields, foreign entities ──
 
 class TestRawStateSensor:
 

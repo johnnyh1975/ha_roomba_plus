@@ -116,10 +116,8 @@ class TestMigrateEntryV1ToV2:
                     "homeassistant.helpers.entity_registry.async_get",
                     return_value=fake_reg,
                 ), patch(
-                    # HA 2026.x: migrations reach the device registry as
-                    # well, and it raises rather than returning None when
-                    # no hass has set it up. Older versions tolerated the
-                    # bare MagicMock hass these tests use.
+                    # The migrations also ask the device registry, which raises in Home
+                    # Assistant 2026 when no hass has set it up.
                     "homeassistant.helpers.device_registry.async_get",
                     return_value=MagicMock(devices={}),
                 ):
@@ -1435,15 +1433,9 @@ class TestMigrationV23ToV24:
 
 
 class TestMigrationV24ToV25:
-    """v24 → v25: re-enable the current-room device_tracker entity for
-    EXISTING installations whose entity was auto-disabled by the old
-    (pre-v2.10.3) entity_registry_enabled_default=False behaviour.
-
-    Community-report-driven (see device_tracker.py's root-cause comment,
-    "Thonno's report" / feature request #2 item 1): the code-level fix
-    only affects newly-registered entities, not ones already present in
-    the registry as disabled from before the fix shipped.
-    """
+    """v24 to v25 enables the tracker of the current room on existing installations,
+    where an older default had registered it disabled. The new default reaches new
+    entities only."""
 
     BLID = "TEST_BLID_000000000000000000000000"
 
@@ -1573,15 +1565,7 @@ class TestMigrationV24ToV25:
 
 
 class TestMigrationV24ToV25MatchesRealEntity:
-    """v24 → v25 — verifies the migration's hardcoded expected_uid pattern
-    against the REAL RoombaDeviceTracker class (not just a hand-written
-    fake), given this codebase's own history of locale-slug regressions
-    (v2.1.1: 37 entities renamed German→English slugs; v2.5.0: further
-    locale-dependent slug fixes). unique_id itself is never
-    locale-derived (set directly in code, never from a translated
-    string) — but this test proves that directly rather than relying on
-    that reasoning alone.
-    """
+    """The unique_id the step looks for, checked against the real RoombaDeviceTracker."""
 
     def test_real_class_unique_id_matches_migration_expectation(self):
         from custom_components.roomba_plus.device_tracker import RoombaDeviceTracker
@@ -1613,15 +1597,9 @@ class TestMigrationV24ToV25MatchesRealEntity:
 
 
 class TestMigrationsLiveInTheirOwnModule:
-    """async_migrate_entry moved out of __init__.py into migrations.py
-    (2,145 lines, roughly sixty percent of that file).
-
-    The move is only safe as long as Home Assistant can still find the
-    function where it looks for it: on the integration module itself.
-    A dropped re-export would not fail loudly -- HA would simply
-    conclude the integration has no migrations, and every existing
-    install would silently stop being upgraded. That is the failure
-    this guards."""
+    """Home Assistant looks for async_migrate_entry on the integration itself, while
+    it lives in migrations.py. Without the re-export it would take it that there is
+    nothing to migrate, and say nothing."""
 
     def test_home_assistant_can_still_find_it_on_the_package(self):
         import custom_components.roomba_plus as pkg
@@ -1658,41 +1636,14 @@ class TestMigrationsLiveInTheirOwnModule:
         assert named == {2, 3, *range(10, RoombaPlusConfigFlow.VERSION + 1)}
 
 
-# ── formerly tests/test_migrations.py ──────────────────────────────────────────────
-#
-# Same subject, two files apart: this one held four tests about the jump
-# that skips the early config-entry versions, while everything else about
-# migrating lived here. Splitting a topic across a plural and a singular
-# filename costs a search every time somebody looks for it.
+# ── The jump over the early versions ──
 
-# A byte-for-byte copy of the class below sat in a second file,
-# `test_migrations.py` -- the same name in the plural, holding nothing
-# else. Its four tests ran twice, in two files, proving the same thing
-# each time.
-#
-# Removed August 2026. The surviving file keeps the singular name even
-# though the module is `migrations.py`: renaming it would be the tidier
-# choice, but it is 1,814 lines that nineteen classes and a lot of git
-# history point at, and the plural name is now free rather than
-# confusing.
 
 
 class TestNoVersionIsStranded:
-    """Every schema version from 1 to 24 must reach 25.
-
-    The two guards next to `test_the_jump_covers_every_early_version`
-    assert on the SOURCE of `async_migrate_entry` -- they search it for
-    the literal `"3 <= current < 10"`. That passes whether or not the
-    chain works: rewriting the condition as `current in range(3, 10)`
-    turns them red for no behavioural change, and breaking the condition
-    while leaving the string somewhere keeps them green.
-
-    This one runs the chain instead. `async_migrate_entry` advances
-    `entry.version` step by step and each branch matches on `==`, so a
-    version with no matching branch never advances -- and Home Assistant
-    then refuses to load the entry, silently, for anyone who happened to
-    be on it.
-    """
+    """Every schema version from 1 to 24 reaches 25. The chain is run: each branch
+    matches one version with `==`, and an entry on a version without a branch would
+    never advance, so Home Assistant would refuse to load it."""
 
     def test_every_version_from_one_to_current_arrives_at_25(self):
         import asyncio
@@ -1727,15 +1678,9 @@ class TestNoVersionIsStranded:
         )
 
 
-# ── formerly tests/test_migration_registry.py ───────────────────────────────────
-#
-# Entity-registry migrations, run against the REAL registry.
-#
-# Each schema step renames entities: localised ids to English suffixes, old
-# names to new. The existing migration tests patch the registry; these
-# register real entities on a real config entry at the old version, run the
-# whole chain to the current version, and check what a user who upgrades
-# actually ends up with.
+# ── Migrations against the real entity registry ── Real entities on a real entry at the
+# old version go through the whole chain, and the test looks at what a user has after
+# the update.
 
 BLID = "MIGRATEBLID1"
 
@@ -2000,10 +1945,9 @@ class TestV16GermanEdges:
         entry = _entry(hass, 16)
         self._on(hass, entry, "_x", "robbie_wartung_bursten")
         await async_migrate_entry(hass, entry)
-        # Step 16 cannot rename it (no usable device name), so step 18
-        # removes it as a stale German entry, by design: the sensor then
-        # registers itself afresh under its English id. A separate step,
-        # because HA reuses a just-deleted id within the same session.
+        # Step 16 cannot rename it, as the device has no usable name, so step 18 removes
+        # it and the sensor registers anew under its English id. A step of its own,
+        # since Home Assistant reuses an id deleted in the same session.
         assert _eid(hass, "sensor", "_x") is None
 
     @pytest.mark.asyncio
@@ -2012,10 +1956,9 @@ class TestV16GermanEdges:
         dev = self._dev(hass, entry, "!!!")
         self._on(hass, entry, "_x", "robbie_wartung_bursten", dev)
         await async_migrate_entry(hass, entry)
-        # Step 16 cannot rename it (no usable device name), so step 18
-        # removes it as a stale German entry, by design: the sensor then
-        # registers itself afresh under its English id. A separate step,
-        # because HA reuses a just-deleted id within the same session.
+        # Step 16 cannot rename it, as the device has no usable name, so step 18 removes
+        # it and the sensor registers anew under its English id. A step of its own,
+        # since Home Assistant reuses an id deleted in the same session.
         assert _eid(hass, "sensor", "_x") is None
 
     @pytest.mark.asyncio

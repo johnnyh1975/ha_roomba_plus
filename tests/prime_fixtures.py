@@ -1,26 +1,7 @@
-"""Realistic Prime test data, built through roombapy-prime's own models.
-
-WHY THIS MODULE EXISTS.
-
-Every Prime test file used to build its own fakes by hand. Three of them
-contained no `roombapy_prime` import at all, and one of those --
-test_prime_schedule_switch.py -- declared a `_Schedule` dataclass with
-`schedule_id` and `options` as ATTRIBUTES. The library returns dicts
-there. The tests passed against a shape no server has ever sent, while
-the feature created zero entities for every real user.
-
-A hand-built fake records what someone believed the shape was. It cannot
-notice when that belief is wrong, and it makes the question "is this
-covered?" answer yes.
-
-So: the JSON below is the server's side of the wire, and everything else
-is derived from it by calling the same parsers the integration calls. If
-a library shape changes, tests using this fail -- which is the point.
-
-MagicMock is specifically what this replaces. `getattr(m, "anything")`
-on a MagicMock returns a truthy MagicMock, so every dict-vs-attribute
-mistake reads as working.
-"""
+"""Prime test data, built by roombapy-prime's own parsers. The JSON below is the
+server's side of the wire, and everything else is derived from it with the calls the
+integration makes. A fake built by hand shows what its author believed the shape to
+be, and a MagicMock takes a dict for an object."""
 
 from __future__ import annotations
 
@@ -33,10 +14,8 @@ from tests.clients import prime_client
 
 CURRENT_STATE: dict[str, Any] = {
     "batPct": 84,
-    # tankLvl present: only some docks report it (fwVer 24 / pd 3 does,
-    # fwVer 20 / pd 2 does not), and the tank sensor gates on presence.
-    # gwTankLvl is deliberately absent -- it appears in no real capture
-    # and is not modelled.
+    # Only some docks report `tankLvl`, and the tank sensor is there only with it.
+    # `gwTankLvl` is in no capture.
     "dock": {"known": True, "state": 301, "pwState": 601, "pdState": 701,
              "tankLvl": 90, "cap": {"evac": 1, "pd": 3, "pw": 1, "pwo": 1}},
     # mssnStrtTm and missionId: both live in the chairstacker capture,
@@ -140,13 +119,8 @@ def favorites_attribute() -> list[dict[str, str]]:
 
 
 def schedule_containers():
-    """What PrimeScheduleCoordinator.data holds: (container_id, [parsed]).
-
-    Parsed HouseholdSchedule objects, not the raw dicts the library
-    returns from SchedulesList.schedules -- reading attributes off those
-    dicts is the bug that left the schedule switches with zero entities
-    for their entire life.
-    """
+    """What PrimeScheduleCoordinator.data holds: (container_id, [parsed]). Parsed
+    HouseholdSchedule objects, not the raw dicts of SchedulesList.schedules."""
     from roombapy_prime.models.schedules_dnd import HouseholdSchedule
 
     return [
@@ -170,13 +144,8 @@ def prime_robot() -> AsyncMock:
 
 
 def cloud_only_config_entry() -> MagicMock:
-    """A CLOUD_ONLY config entry carrying realistic data throughout.
-
-    The config entry itself stays a MagicMock -- it is Home Assistant's
-    object, not this project's, and nothing here branches on a shape it
-    could get wrong. Everything that crossed the roombapy-prime boundary
-    does not.
-    """
+    """A CLOUD_ONLY entry with realistic data throughout. The entry itself is a
+    MagicMock; everything that comes from roombapy-prime is not."""
     from roombapy_prime.models import RobotSerialInfo
 
     from custom_components.roomba_plus.models import ConnectionType
@@ -201,14 +170,9 @@ def cloud_only_config_entry() -> MagicMock:
     data.prime_parts_coordinator = MagicMock()
     data.prime_parts_coordinator.data = dict(PARTS)
 
-    # CLOUD REGIONS, because a realistic Prime account has them and
-    # because the per-region "last cleaned" sensors are BUILT from this
-    # list -- a fixture without it would let a platform that creates no
-    # entities pass the coverage guard.
-    #
-    # Two maps with an overlapping region id, which is the case that
-    # matters: ids repeat across maps (@dduff617's four-map account),
-    # so anything keyed on the id alone merges two floors' rooms.
+    # The "last cleaned" sensors per region are built from this list. Two maps share a
+    # region id, as on real accounts, so whatever goes by the id alone merges two
+    # floors.
     data.cloud_coordinator = MagicMock()
     data.cloud_coordinator.regions_by_pmap = {
         "MAP-A": {"10": "Kitchen", "101": "Sofa corner"},

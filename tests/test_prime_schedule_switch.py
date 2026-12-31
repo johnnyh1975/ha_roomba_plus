@@ -1,23 +1,7 @@
-"""Enabling and disabling Prime cleaning schedules.
-
-THESE FIXTURES BUILD THEIR DATA THROUGH THE LIBRARY, NOT BY HAND, AND
-THAT IS THE POINT OF THIS FILE.
-
-An earlier version declared its own `_Schedule` dataclass with
-`schedule_id` and `options` as ATTRIBUTES. The library does not return
-that: `SchedulesList.schedules` is `list[dict]`, as its own docstring
-says. Every test here passed against a shape no server has ever sent,
-while the feature created zero switches for every real user for its
-entire life.
-
-The test did not merely miss the bug. It recorded the wrong shape as
-correct, so anyone checking "is this covered?" got yes.
-
-So the fixtures below start from real server JSON and go through
-`SchedulesResponse.from_json()` -- the same call the integration makes.
-If the library's shape changes, these fail, which is what a test is
-for.
-"""
+"""The switches of Prime schedules. The data comes from real server JSON through
+`SchedulesResponse.from_json()`, the call the integration makes:
+`SchedulesList.schedules` is `list[dict]`, and a hand-made object with attributes
+would pass where the feature makes no switch."""
 
 from __future__ import annotations
 
@@ -69,13 +53,9 @@ def _entry(containers=None, raises=False):
 
 
 class TestReadingScheduleContainers:
-    """`get_schedules()` returns a two-level structure, and the write
-    endpoint addresses the OUTER level.
-
-    The calendar flattens straight to the inner schedules because
-    occurrences are all it needs -- which throws away the
-    household_schedule_id that update_schedules() requires. So this
-    reads the structure itself rather than reusing that view."""
+    """`get_schedules()` has two levels, and a write goes to the outer one. The
+    calendar needs only the inner schedules; here the household_schedule_id that
+    update_schedules() needs is kept."""
 
     @pytest.mark.asyncio
     async def test_the_container_id_is_preserved(self):
@@ -232,14 +212,8 @@ class TestSwitchState:
 
 
 class TestNamingIsTranslated:
-    """The schedule NAME comes from the iRobot app and cannot be
-    translated. The word "Schedule" can be, and a first draft here set
-    _attr_name to the bare name -- leaving an entity called just
-    "Weekdays" with no indication of what it controls.
-
-    The fallback was worse: an unnamed schedule got
-    f"Schedule {id}" in hard-coded English, which is exactly what a
-    translation file is for."""
+    """The name of a schedule is the user's, the word "Schedule" before it is
+    translated. That holds for one without a name as well."""
 
     def _switch(self, name="Weekdays", schedule_id="s1"):
         from custom_components.roomba_plus.prime_schedule_switch import (
@@ -316,22 +290,9 @@ class TestScheduleSwitchesDoNotPoll:
 
 
 class TestTheSchedulesAreParsedNotReadOffDicts:
-    """The bug this whole file's fixtures were rewritten for.
-
-    `SchedulesList.schedules` is `list[dict]`. `async_read_schedule_containers`
-    used to pass those dicts straight through, and every caller read
-    `.schedule_id` / `.options` off them -- which returns None on a dict.
-
-    Three consequences, one cause:
-      - switch.py skipped every schedule, so NO SWITCH WAS EVER CREATED
-        for any user, for the entire life of this feature
-      - async_update read the enabled flag as False
-      - the write path would have handed dicts to update_schedules(),
-        which does `[s.to_json() for s in schedules]` -> AttributeError
-
-    None of it raised. The feature was simply absent, and its tests were
-    green against a shape no server sends.
-    """
+    """The schedules are parsed before anyone reads `.schedule_id` or `.options`. A
+    dict has neither, and without an error there would be no switch, no state, and a
+    write that fails in `s.to_json()`."""
 
     @pytest.mark.asyncio
     async def test_containers_carry_parsed_schedules(self):
@@ -395,18 +356,9 @@ class TestTheSchedulesAreParsedNotReadOffDicts:
 
 
 class TestAFailedReadIsNotAnEmptyOne:
-    """Found in the a18 bug hunt.
-
-    `async_read_schedule_containers` returned [] both when the cloud call
-    failed and when it succeeded with nothing to report. Two very
-    different situations, one value -- the recurring shape of every bug
-    this feature has had.
-
-    The consequences were real:
-      - a schedule deleted in the app left its switch showing "on"
-        forever, available and doing nothing when pressed
-      - a write could have been built on a list that was never read
-    """
+    """A read that failed is not a list with nothing in it. Taken for one, a deleted
+    schedule would keep its switch, and a write could be made from a list that was
+    never read."""
 
     def _switch(self, entry):
         from custom_components.roomba_plus.prime_schedule_switch import (
@@ -469,15 +421,8 @@ class TestAFailedReadIsNotAnEmptyOne:
 
 
 class TestTheSwitchBelongsToTheRobotDevice:
-    """Found in the a18 bug hunt: PrimeScheduleSwitch was the only Prime
-    entity in the integration that did not inherit IRobotEntity, so it
-    had no device_info. The switches would have shown up outside the
-    robot's device page, and with has_entity_name and no device to
-    prefix them, two robots' schedules would have been
-    indistinguishable.
-
-    Nothing surfaced it because no instance was ever created.
-    """
+    """The switch belongs to the robot's device. Without device_info the schedules of
+    two robots could not be told apart."""
 
     def _switch(self):
         from tests import prime_fixtures
@@ -505,18 +450,9 @@ class TestTheSwitchBelongsToTheRobotDevice:
 
 
 class TestConcurrentTogglesDoNotOverwriteEachOther:
-    """Found in the a18 bug hunt.
-
-    Toggling is a read-modify-write of the WHOLE container --
-    update_schedules() replaces the list, so there is no way to send one
-    schedule alone. Two switches in the same container toggled at once
-    both read the same state and both wrote it back carrying only their
-    own change, so the second write silently reverted the first while
-    Home Assistant showed both as changed.
-
-    Not an exotic interleaving: `switch.turn_off` against a group, or an
-    automation disabling several schedules, does exactly this.
-    """
+    """Two switches of one container at once keep both changes. A write replaces the
+    whole list, so each must read what the other wrote. A group that is switched off
+    does exactly this."""
 
     def _setup(self):
         from unittest.mock import AsyncMock
@@ -579,21 +515,8 @@ class TestConcurrentTogglesDoNotOverwriteEachOther:
 
 
 class TestTheEntityListFollowsTheScheduleList:
-    """@DaRealGuGu's four-row test matrix, a19.
-
-    a19 added a coordinator so a schedule toggled in the iRobot app
-    reaches Home Assistant without a reload. It refreshes the STATE of
-    switches that already exist -- and entities were still built exactly
-    once, at setup. So:
-
-        create a schedule in the app  -> no switch until a reload
-        delete a schedule in the app -> switch goes unavailable, then
-                                        stays there forever
-
-    His diagnostics proved the read side was never the problem: the file
-    he took at the moment HA showed the old value already contained the
-    new one. The staleness was entirely in the entity list.
-    """
+    """A schedule made in the app gets its switch without a reload, and a deleted one
+    loses it. The coordinator brings both the state and the list."""
 
     def _entry_and_add(self, containers):
         from unittest.mock import MagicMock
@@ -690,19 +613,7 @@ def _parsed(schedule_id, days=None, enabled=True):
 
 
 class TestVanishedSchedulesLoseTheirSwitch:
-    """a20 claimed this and only shipped half of it.
-
-    Its release notes said a deleted schedule's switch "will disappear".
-    Only the additive half had been written: `_sync_entities` compared
-    against a set of known ids and added what was missing, and never
-    looked the other way. @DaRealGuGu tested it and reported three
-    switches still sitting there greyed out well past the refresh
-    interval -- which was exactly right.
-
-    The additive half did work: a schedule created in the app got its
-    switch on the next cycle. So the feature looked like it worked from
-    one direction.
-    """
+    """A deleted schedule's switch goes. Adding what is missing is only half of it."""
 
     def _setup(self, containers, ok=True):
         from unittest.mock import MagicMock
@@ -720,13 +631,8 @@ class TestVanishedSchedulesLoseTheirSwitch:
         return entry, coordinator, listeners
 
     async def _run(self, entry, registry):
-        """Returns the created list AND a live patch context.
-
-        The entity registry lookup happens when a listener fires, not
-        during setup, so the patch has to outlive async_setup_entry --
-        an earlier version of this test let it expire and saw no
-        removals for that reason rather than a real one.
-        """
+        """Returns the created list and a patch that is still active: the entity
+        registry is read when a listener fires, after the setup."""
         from unittest.mock import MagicMock
 
         from custom_components.roomba_plus import switch as switch_module
@@ -747,14 +653,8 @@ class TestVanishedSchedulesLoseTheirSwitch:
             self._patchers.pop().stop()
 
     def _registry(self, existing=()):
-        """A registry holding entries, because that is what the removal
-        reads now.
-
-        The first version of this test faked `async_get_entity_id`, which
-        matched an implementation that only knew about entities the
-        current session had added -- and that was exactly the bug: an
-        orphan from a previous run was invisible to it.
-        """
+        """A registry with entries, since the removal reads those: a switch left from
+        an earlier run is not in anything this session added."""
         from types import SimpleNamespace
         from unittest.mock import MagicMock
 
@@ -801,14 +701,8 @@ class TestVanishedSchedulesLoseTheirSwitch:
 
     @pytest.mark.asyncio
     async def test_an_orphan_from_a_previous_run_is_removed(self):
-        """THE BUG a21 SHIPPED. Removal compared against a set of ids
-        this session had added, so after a restart the difference was
-        empty by construction and an entity whose schedule vanished while
-        Home Assistant was down could never be reached.
-
-        @DaRealGuGu had four of them still sitting there on a21, with
-        release notes saying they would go.
-        """
+        """A switch whose schedule went while Home Assistant was off is removed after
+        the restart. It is found in the registry, not in what this session added."""
         entry, _coordinator, _listeners = self._setup([("c1", [_parsed("s1")])])
         blid = entry.runtime_data.blid
         registry = self._registry(
@@ -894,13 +788,9 @@ class TestVanishedSchedulesLoseTheirSwitch:
 
     @pytest.mark.asyncio
     async def test_a_schedule_can_come_back(self):
-        """Removed and then re-added must produce a switch again --
-        otherwise the id set would remember a schedule the user
-        recreated and silently skip it.
-
-        The registry entry stays in place while the schedule vanishes:
-        that is the real sequence. Removing it from the fake first would
-        skip the very code path that prunes the id set."""
+        """Removed and made again, a schedule gets a switch again. The registry entry
+        stays while the schedule is gone, as in use; without it the code that forgets
+        the id would not run."""
         entry, coordinator, listeners = self._setup([("c1", [_parsed("s1")])])
         registry = self._registry([f"{entry.runtime_data.blid}_schedule_s1"])
         created, patcher = await self._run(entry, registry)
@@ -918,35 +808,16 @@ class TestVanishedSchedulesLoseTheirSwitch:
 
 
 class TestSwitchLabelsTellSchedulesApart:
-    """@chairstacker's a20 screenshot: six switches, all reading
-    "Schedule - Regular Schedule".
-
-    The `name` field cannot distinguish them, and APK analysis
-    established why: it is a hard-coded default with no user relation.
-    The app shows no name anywhere and offers no field to set one. Nine
-    schedules across two accounts all read "Regular Schedule"; the only
-    different value came from our own CLI call.
-
-    So the label is built the way the app's own list is -- from the
-    rooms a schedule cleans -- plus the start time.
-    """
+    """The label is made of the rooms and the start time. The `name` does not help:
+    the app sets it to "Regular Schedule" and shows it nowhere."""
 
     _NAMES = {"13": "Kitchen", "10": "Bathroom", "12": "Hallway",
               "11": "Living room", "14": "Study"}
 
     def _label(self, regions=(), room_names=None, **kwargs):
-        """Built THROUGH the parser, not by hand.
-
-        An earlier version constructed ScheduleOptions directly with the
-        wire shape `{"command": {"regions": [...]}}`. ScheduleOptions
-        .from_json() unwraps that, so a parsed schedule holds the inner
-        dict -- and the code under test only understood the wrapper. The
-        hand-built fixture agreed with the bug and every test passed
-        while no real schedule resolved a single room name.
-
-        Exactly what tests/prime_fixtures.py exists to prevent, made
-        inside a test instead of in the code.
-        """
+        """Built through the parser: ScheduleOptions.from_json() takes the inner dict
+        out of `{"command": {"regions": [...]}}`, and a hand-made object would keep
+        the wrapper."""
         from roombapy_prime.models.schedules_dnd import HouseholdSchedule
 
         from custom_components.roomba_plus.prime_schedule_switch import (
@@ -1034,13 +905,8 @@ class TestSwitchLabelsTellSchedulesApart:
 
 
 class TestWeekdaysInTheLabel:
-    """Rooms plus time was not enough, and a real account proved it.
-
-    Two of @DaRealGuGu's three schedules clean the SAME four rooms at
-    the SAME time and differ only in which days they run -- so the
-    room-based label produced two identical entries, reintroducing the
-    problem it was built to solve.
-    """
+    """The weekdays are in the label, since two schedules can clean the same rooms at
+    the same time on other days."""
 
     _ROOMS = {"13": "Kitchen", "10": "Bathroom", "12": "Hallway",
               "11": "Living room"}
@@ -1107,13 +973,8 @@ class TestWeekdaysInTheLabel:
 
 
 class TestTheLabelFollowsTheSchedule:
-    """The label was computed once, in __init__, and never again.
-
-    Invisible while the only way to change a schedule was the iRobot
-    app, which offers no rename field. It surfaced the moment someone
-    built a service that CAN rename one (@utkjmitch, #49): the data
-    updated and the cosmetics lagged.
-    """
+    """The label follows the schedule: a renamed or changed one shows it without a
+    reload."""
 
     _ROOMS = {"13": "Kitchen", "10": "Bathroom"}
     _DAYS = {1: "Mon", 2: "Tue", 5: "Fri"}
@@ -1190,17 +1051,8 @@ class TestTheLabelFollowsTheSchedule:
 
 
 class TestQuietHoursAreNotCleaningSchedules:
-    """They arrive in the same list, and we rendered all of it.
-
-    @DaRealGuGu set Do Not Disturb in the OLD iRobot app and two
-    switches appeared in Home Assistant for his PRIME robot -- matching
-    the quiet-hours times, shown nowhere in the Roomba app. Deleting the
-    quiet hours made them go away again.
-
-    A switch for one is worse than a missing switch: toggling writes the
-    whole container back, so a user "turning off a schedule" would have
-    been rewriting their quiet hours from whatever we managed to parse.
-    """
+    """Quiet hours come in the same list and get no switch. Toggling writes the whole
+    container back, so it would rewrite them from what was parsed."""
 
     def _switches(self, options):
         from roombapy_prime.models.schedules_dnd import HouseholdSchedule
@@ -1259,13 +1111,8 @@ class TestQuietHoursAreNotCleaningSchedules:
         assert sorted(s._schedule_id for s in switches) == ["S1", "S3"]
 
 
-# ── formerly tests/test_coverage_mid_gaps_3.py ──────────────────────────────────
-#
-# Mid-sized coverage gaps, third batch — quality scale, test-coverage.
-#
-# Prime schedules come from the cloud as nested, loosely typed structures.
-# The readers must skip what they cannot read, never guess a day or a time,
-# and never crash the switch that shows them.
+# ── Prime schedules, nested and loosely typed ── What cannot be read is skipped, no day
+# or time is guessed, and the switch does not crash.
 
 class TestScheduleReaders:
 

@@ -1,10 +1,5 @@
-"""RobotCapabilities (4.7-4): one place decides, and it decides as before.
-
-The first class is the acceptance test of the move: for every robot
-state the suite knows -- iRobot's own sample states per platform and the
-hand-built ones -- `compute` gives the same answers as the functions it
-replaces. A difference there is a behaviour change, not a refactor.
-"""
+"""RobotCapabilities: one place decides. For every robot state the suite knows,
+iRobot's own samples and the hand-built ones, `compute` gives the expected answers."""
 
 from __future__ import annotations
 
@@ -250,14 +245,10 @@ class TestAnR6LeavesThe900Profile:
 
 
 class TestTheReadersDecideAsBefore:
-    """The acceptance test of moving the readers (4.7-4 step 4): which
-    sensors and command buttons a robot gets, and what a recorded mission
-    of it is assumed to have done, for every known robot state.
-
-    `tests/fixtures/capability_decisions.json` was written by the code
-    BEFORE the move (a4255d2), so a difference here is a change of
-    behaviour, not of structure. Regenerate it only with a reason.
-    """
+    """Which sensors and command buttons a robot gets, and what a mission of it is
+    assumed to have done, for every known robot state. A difference from
+    `tests/fixtures/capability_decisions.json` is a change of behaviour; write the
+    file again only with a reason."""
 
     @pytest.mark.parametrize("name", sorted(_known_states()))
     def test_the_same_entities_and_defaults(self, name):
@@ -503,13 +494,9 @@ class TestASilentCleanBase:
 
 
 class TestRecordedDocks:
-    """Two recordings from #286, played through the real setup.
-
-    @azeiop's i7 on a plain dock reports `dock.state: 300` each time it
-    leaves, with firmware and part number empty: 4.8.4 took the 300 for a
-    Clean Base, and 4.8.5 remembered it. @msva17's Clean Base reports a
-    firmware version or a part number in every message, `unknown` at
-    times, never empty."""
+    """Two recordings through the real setup. A plain dock reports `dock.state: 300`
+    whenever the robot leaves, with firmware and part number empty; a Clean Base
+    reports one of the two in every message, `unknown` at times, never empty."""
 
     @staticmethod
     def _recording(name):
@@ -557,14 +544,10 @@ class TestRecordedDocks:
     async def test_a_silent_clean_base_reloads_after_the_mission(
         self, hass, monkeypatch, freezer, enable_custom_integrations,
     ):
-        """@chebedewel's J7+: the Clean Base is silent at setup and answers
-        when the robot docks to empty its bin, before the mission is
-        reported finished. 4.8.5 reloaded there, set the entry up again on
-        the running mission and reported it as started twice; a reload at
-        the first message without a cycle lost the mission's end (review
-        of 4.8.7). The reload is real, and Home Assistant's timers run on
-        the recording's time in steps of 15 s: one start, one end, one
-        record, then the Clean Base."""
+        """A Clean Base that is silent at setup answers when the robot empties its
+        bin, before the mission is reported finished. The reload waits for the end:
+        one start, one end, one record, then the Clean Base. The reload is real, and
+        Home Assistant's timers run on the recording's time."""
         from datetime import timedelta
 
         from homeassistant.util import dt as dt_util

@@ -1,14 +1,7 @@
-"""Cloud-synced maintenance consumables.
-
-All four consumables (filter, main brush, side brush, Clean Base bag)
-read iRobot's own per-part counters when the account serves them, and
-fall back to the same local reset-baseline/threshold estimate when it
-does not. Replacements recorded here are pushed back to iRobot so the
-app and this integration agree.
-
-Every payload here is a real capture from an i3+ (sku i355640, firmware
-daredevil+2.6.0) — see tests/fixtures/irobot_parts_i3plus.json.
-"""
+"""Filter, main brush, side brush and Clean Base bag read iRobot's own counters when
+the account serves them, and fall back to the local estimate. A replacement recorded
+here is reported to iRobot. Payloads are real, from an i3+:
+tests/fixtures/irobot_parts_i3plus.json."""
 from __future__ import annotations
 
 from tests.runtime_data import runtime_data
@@ -156,16 +149,9 @@ class TestCloudRemainingHours:
 
 
 class TestSetRobotPartCounter:
-    """The write contract, confirmed live against the API.
-
-    Static analysis of the app suggested PUT with a flat {"part_id": ...}
-    body; both are wrong. PUT/PATCH are unrouted (403), and the flat body
-    is accepted with 200 but silently applies nothing (num_parts 0).
-
-    The request lives in roombapy-prime since 4.3 (ClassicRestClient),
-    which pins the bytes and the signature itself. What stays pinned here
-    is the part this integration relies on.
-    """
+    """What Roomba+ relies on when it writes a part counter. A flat {"part_id": ...}
+    body is accepted with 200 and changes nothing (num_parts 0). The request and its
+    signature are tested in roombapy-prime (ClassicRestClient)."""
 
     def _api(self) -> tuple[ClassicRestClient, AsyncMock]:
         api = ClassicRestClient(

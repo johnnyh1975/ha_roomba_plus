@@ -51,11 +51,6 @@ class _FakeEntity:
 
 
 def _make_hass():
-    # `hass_mock()` already closes coroutines handed to
-    # `async_create_task`. A local copy of that logic used to sit here
-    # and overwrote the shared one with a plain function -- which works
-    # for the closing, but loses `call_args`, and left this file's other
-    # coroutines leaking because it only covered `async_create_task`.
     hass = hass_mock()
     hass.loop = None
     return hass
@@ -106,10 +101,8 @@ def _entity(battery_stats: dict = None, vacuum_state: dict = None,
     profile.estcap_scale_liion = 1.0
     profile.estcap_scale_nimh  = 1.0
     e._config_entry.runtime_data.robot_profile = profile
-    # v3.1.0 L9-BATTERY — explicit None (not an auto-generated MagicMock)
-    # so _estimated_battery_eol's self-calibration gate correctly takes the
-    # "no RobotProfileStore" fallback path rather than treating a bare
-    # MagicMock as a usable (but nonsensical) store.
+    # None and not a MagicMock, so that _estimated_battery_eol takes the way without a
+    # RobotProfileStore.
     e._config_entry.runtime_data.robot_profile_store = None
     return e
 
@@ -905,16 +898,9 @@ class TestInspectResetMethods:
 
 
 class TestMaintenanceColdStartBaseline:
-    """v3.4.1 MAINTENANCE-COLD-START — field-confirmed (mdarocha, i3+, 412
-    missions / 294h prior runtime, no reset ever recorded in this
-    integration). The actual seeding logic lives in __init__.py's async
-    setup flow (no existing test scaffolding exercises that directly —
-    see test_const.py's MapCapabilityGatingNoLocalPose for the same
-    situation on a different fix in this release). These tests cover
-    the MaintenanceStore-level pieces the fix depends on: the new
-    persisted flags default correctly, survive save/load, and stay
-    backward compatible with pre-v3.4.1 stored data.
-    """
+    """What a first start with a used robot needs from MaintenanceStore: the flags
+    have a default, survive saving and loading, and may be missing in older files. The
+    seeding itself is in the setup (test_init.py)."""
 
     def test_baseline_seeded_flags_default_false(self):
         store = MaintenanceStore()
@@ -1227,24 +1213,9 @@ class TestMaxHoursPerRole:
 
 
 class TestPartsTheRobotDoesNotHave:
-    """A tester's Roomba 980 (R980020) reported a Clean Base bag due.
-
-    It charges on a plain dock. There is no bag. Every per-part entity
-    was already suppressed for it by `has_clean_base` -- no
-    `clean_base_status`, no wear-rate sensor, no reset button -- but
-    `due_items()` iterated all four consumable roles regardless.
-
-    The cloud never contradicted it, because there is no cloud record
-    for a part the robot does not have: `_cloud_exhaustion_state()`
-    returned None and `_is_due()` fell through to the local hour count,
-    which counts RUNTIME rather than bag use. With the bag never reset
-    (nothing to reset) and a 30-hour default, it went due at 30 hours
-    and reported 75 overdue at his 105.
-
-    The report also suggested gating `side_brush` the same way. That
-    would be wrong: a 980 has a side brush, and gating it would stop
-    legitimate reminders on every robot without a Clean Base.
-    """
+    """A part the robot does not have is never due. A 900-series on a plain dock has
+    no bag; there is no cloud record for it, and the local count is running time. The
+    side brush is not such a part: every robot has one."""
 
     #: The dock exactly as his diagnostics carry it.
     _NO_CLEAN_BASE = {"bbrun": {"hr": 105}, "dock": {"known": False}}
@@ -1291,12 +1262,7 @@ class TestPartsTheRobotDoesNotHave:
         assert CONSUMABLE_ROLES[next(iter(gated))].slot == "clean_base_bag"
 
 
-# ── formerly tests/test_coverage_mid_gaps.py ────────────────────────────────────
-#
-# Mid-sized coverage gaps — quality scale, test-coverage (Silver).
-#
-# Error branches and fallbacks: bad cloud values, missing fields, foreign
-# entities. Each test pins what the branch protects against.
+# ── Bad cloud values, missing fields, foreign entities ──
 
 def _store():
     from custom_components.roomba_plus.maintenance_store import MaintenanceStore
@@ -1481,14 +1447,9 @@ class TestDueOnAJSeries:
 
 
 class TestLearnedLifespanIgnoresWhatIsNotALifespan:
-    """@msva17, j9+, on 4.3.0: filter, edge brush and bag all read 1556 h,
-    remaining and `max_hours` alike, right after their resets.
-
-    Their histories held a reset at 0 h from the 4.2 buttons (see
-    `lifetime_hours()`), and the first correct reset at 1556 h made an
-    interval of the robot's whole life -- the whole median after two
-    resets.
-    """
+    """A reset at 0 hours, as older versions stored it, makes the first real one an
+    interval as long as the robot's whole life. Such an interval is no lifespan and
+    does not go into the learned one."""
 
     def test_an_interval_from_a_zero_hour_reset_is_not_learned(self) -> None:
         store = MaintenanceStore()
@@ -1723,10 +1684,7 @@ class TestSeriesProfileIsTheFallback:
         assert "profile_hours" not in saved
 
 
-# ── 4.5.0 — the maintenance model ────────────────────────────────────────────
-#
-# maintenance_model.py's tests live here: tests/ is at its file limit,
-# and the model is built from this store.
+# ── The maintenance model (maintenance_model.py), which is built from this store ──
 
 from custom_components.roomba_plus import maintenance_model as mm  # noqa: E402
 
@@ -2149,10 +2107,7 @@ class TestMaintenanceTracker:
         store = MaintenanceStore()
         store.profile_hours = {"filter": 50}
         tracker = _tracker(hass, store=store)
-        # The snooze and the level count from the wall clock, so the
-        # whole test does. Starting at the fixed _NOW made the entry
-        # "overdue" instead of "due" from 2026-10-21 on: a week after
-        # _NOW had passed by the second refresh.
+        # The snooze and the level count from the clock, so the whole test does.
         await tracker.async_refresh(dt_util.now())
         got = _listen(hass, "snoozed")
         await tracker.async_snooze("replace.filter", 2)

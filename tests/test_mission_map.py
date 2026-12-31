@@ -161,16 +161,9 @@ class TestBugHuntRound3:
 
 
 class TestEscapeEvents:
-    """v3.4.0 GS-SMART-COVERAGE — escape_events layer extraction.
-
-    Shape verified against a real UMF payload (PyRoomba's committed
-    mission_map.txt sample, fetched 2026-07): {"layer_type":
-    "escape_events", "geometry": {"type": "pose2dconcise_event",
-    "list": [...]}}. Structural shape is confirmed; whether
-    lewis-firmware robots actually populate it for a real stuck
-    incident remains the separate, still-open Feldverifikations-Gate
-    item (plan §4.3) — these tests only cover parsing.
-    """
+    """The escape_events layer in the shape of a real UMF: {"layer_type":
+    "escape_events", "geometry": {"type": "pose2dconcise_event", "list": [...]}}.
+    Parsing only; no recording shows a robot filling it after it got stuck."""
 
     _EVENTS = [
         {"pose": [4.4767, 0.1159, -1.5911], "event": "brush_stall_detected"},
@@ -244,24 +237,14 @@ class TestEscapeEvents:
 
 
 class TestRenderMissionMapPngRotation:
-    """v3.4.1 ROTATE-PARAM — requested by Thonno (i7/lewis) after finding
-    the unrotated map sideways relative to his dashboard layout.
-
-    Direction is verified empirically (find the actual coverage dot in
-    the output image) rather than trusted from PIL's documented transpose
-    semantics alone — a backwards rotation constant is exactly the kind
-    of subtle, easy-to-get-wrong bug this test exists to catch."""
+    """The map turned by ?rotate. The direction is checked by where the coverage dot
+    ends up, since a constant for the wrong way round is easy to miss."""
 
     @staticmethod
     def _find_marker_quadrant(png_bytes: bytes) -> str:
-        """Locate the single coverage dot's quadrant in the rendered PNG.
-
-        Uses a coverage point placed far into one corner of the content
-        bounding box with a room polygon covering the whole canvas, so
-        the dot's rendered quadrant unambiguously reflects any rotation
-        applied. Returns one of "top_left", "top_right", "bottom_left",
-        "bottom_right".
-        """
+        """The corner in which the one coverage dot lies: "top_left", "top_right",
+        "bottom_left" or "bottom_right". The point is far in one corner and a room
+        covers the whole picture, so the corner shows the rotation."""
         import io
         from PIL import Image
 

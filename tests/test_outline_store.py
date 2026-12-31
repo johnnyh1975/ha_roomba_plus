@@ -1,15 +1,5 @@
-"""Consolidated domain test file (TEST-REORG).
-
-Merged by the v2.8.x test reorganisation from multiple version-named
-test files; see git history for provenance.
-
-v3.2.1 — rewritten wholesale for the OutlineStore redesign: contour
-extraction moved from per-mission PNG edge-detection + EMA-blend
-(extract_contour_from_png / _merge_contours, removed) to direct boundary
-derivation from GridStore.cells (compute_boundary_points_mm). See
-outline_store.py module docstring and PAYLOAD_VERSION 4 comment for the
-two field-confirmed bugs (offset, clipping) that drove this.
-"""
+"""The outline of the rooms, made from the cells of the grid
+(compute_boundary_points_mm), and its store."""
 from __future__ import annotations
 
 import io
@@ -171,17 +161,9 @@ class TestOutlineStore:
 
     @pytest.mark.asyncio
     async def test_async_recompute_increments_mission_count_only_once(self):
-        """v3.2.1 FIELD FIX — async_recompute() must call recompute_sync()
-        internally EXACTLY once per invocation. Field-confirmed risk: if
-        a caller ALSO calls recompute_sync() directly for the same
-        mission (as image.py now does, for freeze-snapshot freshness)
-        and then separately calls the full async_recompute() too,
-        mission_count would silently double-count — this test pins
-        async_recompute()'s OWN contract (one call in, one increment
-        out) so that contract can't quietly regress even though the
-        image.py-level double-call risk is a wiring concern, not this
-        method's own.
-        """
+        """async_recompute() calls recompute_sync() once and counts one mission.
+        image.py calls recompute_sync() itself as well, so a second count here would
+        add up."""
         store = OutlineStore()
         hass = MagicMock()
         cells = {(x, 0): 1.0 for x in range(60)}
@@ -263,33 +245,9 @@ class TestOutlineStore:
 
 
 class TestRealStoreVersionRegression:
-    """v2.8.3 — every test above mocks homeassistant.helpers.storage.Store
-    entirely, which means none of them ever exercised HA's *own* on-disk
-    version-mismatch handling. That blind spot is exactly how the v2.8.2
-    field crash (NotImplementedError from Store._async_migrate_func, every
-    EPHEMERAL install with pre-existing outline data on disk) shipped
-    despite a fully green suite.
-
-    A genuine real-Store, real-hass round-trip test was attempted here and
-    deliberately dropped: `pytest_homeassistant_custom_component`'s
-    `async_test_home_assistant()` is not currently wired into this project's
-    pytest-asyncio setup (no `hass` fixture is used anywhere else in this
-    suite), and using it ad hoc in a single test corrupted the event loop
-    for unrelated, later tests in the same run, and separately broke this
-    project's `custom_components` namespace-package import when done from
-    inside the HA test context. Wiring up real-hass testing properly is a
-    test-infrastructure project of its own, not something to bolt on
-    mid-hotfix.
-
-    The fix was instead confirmed directly against the real (unmocked)
-    `homeassistant.helpers.storage.Store` class in a standalone script
-    outside pytest: constructing `Store(hass, 2, key)` against an on-disk
-    file saved with `Store(hass, 1, key)` reproduces the exact field
-    NotImplementedError; constructing `Store(hass, 1, key)` (matching the
-    pinned `_HA_STORE_VERSION` below) against the same file loads cleanly.
-    The cheap guard rail below is what's practical to keep permanently in
-    this suite.
-    """
+    """The version given to Home Assistant's Store stays _HA_STORE_VERSION. A higher
+    one makes Store call _async_migrate_func, which raises NotImplementedError for
+    every file already on disk. The tests above replace Store and would not see it."""
 
     def test_ha_store_version_is_pinned(self):
         """Guard rail: _HA_STORE_VERSION must never change again unless a
@@ -460,13 +418,7 @@ class TestOutlineStoreCorruptionResilience:
         assert isinstance(os_._contour_points, list)
 
 
-# ── formerly tests/test_coverage_small_gaps.py ──────────────────────────────────
-#
-# Small gaps in eight modules — quality scale, test-coverage (Silver).
-#
-# Mostly error branches and edge cases: a malformed input must not crash,
-# must not return something wrong, and where the code logs, it must log.
-# Each test pins what the branch is for, not only that it ran.
+# ── Malformed input: no crash, no wrong value, and a log line where the code logs ──
 
 class TestOutlineStoreEdges:
 

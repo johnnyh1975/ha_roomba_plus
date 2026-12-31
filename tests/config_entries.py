@@ -1,13 +1,6 @@
-"""A config entry, for tests.
-
-A `MagicMock` in its place answers any name and hands out runtime data
-with every field filled, so code that asks for a field the robot does not
-have, or that a renamed one, passes. This one has the names of the real
-`ConfigEntry` only, no options, and the real `RoombaData`.
-
-    entry = make_entry()
-    entry = make_entry(options={...}, runtime_data=prime_data())
-"""
+"""A config entry for tests: `make_entry()`, or `make_entry(options={...},
+runtime_data=prime_data())`. It has the names of the real `ConfigEntry` only, no
+options, and the real `RoombaData`, where a `MagicMock` would answer any name."""
 
 from __future__ import annotations
 

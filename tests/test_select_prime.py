@@ -1,15 +1,4 @@
-"""Prime select entities -- `select_prime.py`.
-
-A NOTE ON IMPORTS. The original half of this file imports `pytest`
-locally inside each method, and has no module-level imports at all. The
-cleaning-mode tests merged in below use `@pytest.mark.parametrize`,
-which is a decorator and therefore cannot be imported locally -- so the
-file now needs one module-level import that it did not before.
-
-Kept as the single exception rather than rewriting seven parametrized
-tests into loops: a loop that fails tells you the class failed, a
-parametrized case tells you which value did.
-"""
+"""Prime select entities (`select_prime.py`)."""
 
 from tests.config_entries import make_entry
 import pytest
@@ -28,16 +17,10 @@ from tests.entities import built
 from tests.runtime_data import prime_data, runtime_data
 
 class TestTheSixControlsFromIssue46:
-    """Six rw-settings pickers, built from the vendor's own enums rather
-    than from the per-SKU picker lists.
-
-    That distinction is the whole point. `getListBySKU` returns what one
-    product mode's picker shows, and a robot can sit outside it:
-    @chairstacker reports `autoevacFreq = 1` and `pwReturn = 2`, neither
-    of which appears in the SKU list for his model, and both correct. A
-    control built from the narrow list could not have shown his own
-    settings, and his first tap would have changed one silently.
-    """
+    """Six settings of rw-settings, with the values of the vendor's own enums and not
+    of the picker list per model. A robot can hold a value outside that list
+    (`autoevacFreq = 1`, `pwReturn = 2`), and a select from the list could not show
+    it."""
 
     @staticmethod
     def _by_key(key):
@@ -83,13 +66,8 @@ class TestTheSixControlsFromIssue46:
 
 
 class TestAutoevacOptionsFollowTheCapabilityLevel:
-    """`CapAutoEvac` is a level, not a flag, and it selects which
-    `ClearFreqType` values apply.
-
-    CONFIRMED AGAINST A SCREENSHOT: @chairstacker reports
-    `cap.autoevac = 1` and his Auto-Empty Frequency screen shows exactly
-    three options. Level 1 is `freqModes` and `freqModes` is 0/1/2.
-    """
+    """`CapAutoEvac` is a level that says which `ClearFreqType` values there are.
+    Level 1 has three, 0, 1 and 2, as in the app of a robot with `cap.autoevac = 1`."""
 
     @staticmethod
     def _options(level):
@@ -126,15 +104,9 @@ class TestAutoevacOptionsFollowTheCapabilityLevel:
 
 
 class TestControlsFollowTheKeySetNotTheHardware:
-    """@utkjmitch's Y351020 has an auto-empty dock with a bag in it and
-    reports `cap.autoevac = 1`. It has no `autoevacFreq` key, and the
-    iRobot app offers him no frequency control anywhere.
-
-    So the hardware is present and the setting is not. His reading is
-    the one that fits: the key set tracks what is USER-CONFIGURABLE on
-    the SKU, not what is installed — and no capability flag can answer
-    that question.
-    """
+    """A setting has a select when its key is in the shadow, not when the hardware is
+    there. A robot with an auto-empty dock and `cap.autoevac = 1` can have no
+    `autoevacFreq`, and the app offers it nothing either."""
 
     def test_a_reported_key_set_is_returned(self):
         from types import SimpleNamespace
@@ -232,16 +204,8 @@ class TestTheValueSetsMatchTheDartEnums:
 
 
 class TestHeatOptionsFollowTheDockCapability:
-    """`DockPadWashingType` turns `dock.cap.pw` from an opaque graduated
-    flag into four named states:
-
-        0 notSupported · 1 supported · 2 heatedSupported · 3 highHeatSupported
-
-    chairstacker's dock reads 1, which is why he has no `pwHeat` key.
-    The case key presence cannot catch is a dock that HAS the key but
-    not every level — a static 0/1/2 would offer high heat to a level-2
-    dock that cannot produce it.
-    """
+    """`dock.cap.pw` has four states: 0 not supported, 1 supported, 2 heated, 3 high
+    heat. A dock of level 2 has the `pwHeat` key and still no high heat to offer."""
 
     @staticmethod
     def _options(level):
@@ -284,26 +248,9 @@ class TestHeatOptionsFollowTheDockCapability:
 
 
 class TestValueSetsAgreeWithTheVendorReference:
-    """THE GUARD THAT REPLACES REMEMBERING.
-
-    A full decode of app 3.0.0 produced 130 enums with wire values, and
-    two of the six controls were still built from recall: `padDryDur`
-    shipped claiming no vendor enum existed (`DryDurType` was in the
-    extract), and `pwHeat` shipped with wrong labels and no dock gate
-    (`HeatType`, `DockPadWashingType`). Both were caught by somebody
-    asking.
-
-    Reading a document does not make its contents available at the
-    moment of writing code. This test does: every value table names its
-    vendor enum, and the named enum is checked against the extract that
-    ships with roombapy-prime.
-
-    DECLARED, NOT DISCOVERED. Matching by shape produces false hits --
-    `{0, 1, 2}` "exactly matches" `CleanPathDensity`, `HeatType` and
-    `CheckFurnitureValidCode` alike. Small integer sets collide, the
-    same way short lowercase words collided in an earlier literal
-    search. A match is only evidence when the name came first.
-    """
+    """Every table of values names its vendor enum, and that enum is checked against
+    the extract that ships with roombapy-prime. The name comes first, since by its
+    values alone `{0, 1, 2}` fits `CleanPathDensity`, `HeatType` and others alike."""
 
     @staticmethod
     def _table(name):
@@ -376,15 +323,9 @@ class TestValueSetsAgreeWithTheVendorReference:
 
 
 class TestOptionListsNarrowByProductMode:
-    """`getListBySKU` narrows five product modes to shorter interval and
-    duration lists than the enums declare.
-
-    None of the current testers is one of them — G1, N1, W1, Y3 and Y4
-    all take the standard lists. But **V1 and Z1 were added to
-    PRIME_SKU_PREFIXES in the same session these controls were built**,
-    so a robot that had only just become recognisable would have been
-    offered intervals its own app does not show.
-    """
+    """`getListBySKU` gives five product modes shorter lists of intervals and
+    durations than the enums have. V1 and Z1 are Prime as well and must not be offered
+    what their app does not show."""
 
     @staticmethod
     def _narrow(wire_key, sku):
@@ -402,14 +343,8 @@ class TestOptionListsNarrowByProductMode:
             assert self._narrow("pwAreaInterval", sku) == {6, 8, 10, 15, 20}, sku
 
     def test_only_z1_of_the_new_prefixes_is_narrowed(self):
-        """V1 and Z1 both became Prime this session, and only one of
-        them is narrowed.
-
-        The first version of this test asserted overrides for V1 that do
-        not exist -- it was written against a table built from the
-        report's prose rather than from `v3_sku_value_lists.json`, where
-        V1 has its own branch and no overrides in it. Seven of ten
-        entries were invented, and the tests agreed with them."""
+        """Of V1 and Z1 only Z1 has shorter lists. V1 has its own branch in
+        `v3_sku_value_lists.json`, without overrides."""
         assert self._narrow("padDryDur", "Z105020") == {4, 5, 6}
         assert self._narrow("autoevacFreq", "Z105020") == {0, 15, 30}
 
@@ -431,33 +366,19 @@ class TestOptionListsNarrowByProductMode:
         assert self._narrow("padDryDur", "QQ00000") == {2, 3, 4, 5, 6}
 
     def test_autoevac_is_not_narrowed_by_sku(self):
-        """A screenshot outranks the extraction here. The SKU list gives
-        [0, 10, 15, 25, 30] for a standard robot; @chairstacker's G1
-        shows three options — every routine, every 2, every 3 — which is
-        0/1/2 and matches his `cap.autoevac = 1` exactly.
-
-        The SKU extraction says of itself that its branch assignment is
-        partly inferred. The photograph is not."""
+        """The list per model gives [0, 10, 15, 25, 30] here, but the app of such a
+        robot shows every routine, every 2 and every 3. That is 0, 1 and 2 and fits
+        its `cap.autoevac = 1`, so the list is not used."""
         assert self._narrow("autoevacFreq", "G185020") == {
             0, 1, 2, 4, 10, 15, 25, 30, 50
         }
 
 
 class TestTheHeatGateIsMarkedAsAnInference:
-    """`_pad_wash_heat_options` narrows the heat levels by
-    `dock.cap.pw`, reading `DockPadWashingType`'s member names as the
-    rule. Nobody has read what actually gates `pwHeat`.
-
-    The research's own correction table records "gate über dock.cap.pw"
-    as WRONG for the neighbouring wash-frequency screen — `setWashFreq`
-    calls `ProductMode::getModeBySku()` first, so the SKU decides which
-    UI appears, not a capability field.
-
-    Kept because the risk points the safe way: a level-2 dock offered
-    high heat would accept the write and not produce it, silently. A
-    wrong gate instead hides an option on a capable dock, and someone
-    reports that.
-    """
+    """`_pad_wash_heat_options` offers heat levels by `dock.cap.pw`. That is an
+    inference from the names in `DockPadWashingType`; what the app itself goes by is
+    not known. Too narrow, someone misses an option and says so; too wide, the dock
+    would take a level it cannot do."""
 
     def test_it_still_fails_open(self):
         from custom_components.roomba_plus.select_prime import (
@@ -469,13 +390,9 @@ class TestTheHeatGateIsMarkedAsAnInference:
 
 
 class TestPadWetnessIsTheOneGuessedValueSet:
-    """The gate `cap.ppWetLvl`. The range was a guess until
-    APK_WISCHNAESSE_RECHERCHE (8.12.): 1 up to `ppWetLvl`, at most 3
-    (CleanWaterLevel). @chairstacker's robot reported 4 beside
-    `ppWetLvl: 3`, most likely from this select's own write while it was
-    a setting; @ratpic83's 405 Combo reports `ppWetLvl: 0` and gets no
-    control at all.
-    """
+    """The gate is `cap.ppWetLvl`, the range 1 to `ppWetLvl` and at most 3
+    (CleanWaterLevel). A robot with `ppWetLvl: 0` gets no select. One reported 4
+    beside `ppWetLvl: 3`, most likely from a write of this select."""
 
     def test_the_robot_s_count_narrows_it(self):
         """APK_WISCHNAESSE_RECHERCHE: `ppWetLvl` is a count, the app
@@ -508,21 +425,9 @@ class TestPadWetnessIsTheOneGuessedValueSet:
 
 
 class TestLabelsMustBeTheVendorsWordsNotOurs:
-    """`PAD_WASH_RETURN_MODES` carried all six of `ReturnByMode`'s values
-    — exactly right — and labelled 100/101/102 "standard | medium |
-    high". The vendor calls them `mission`, `refill` and
-    `refillAndRoom`. Nothing grades them; the labels came from assuming
-    a three-value range must be a scale.
-
-    The value check passed it every time, because the values were never
-    wrong.
-
-    WHAT A WRONG LABEL COSTS: @ratpic83 read those three beside a dock
-    reporting `pw: 3`, reported the heat levels as present and
-    confirmed, then went into the app, found no heat control anywhere,
-    and retracted his own correct observation as "noise". A wrong value
-    gets rejected by the robot. A wrong label gets believed.
-    """
+    """100, 101 and 102 of `ReturnByMode` are `mission`, `refill` and `refillAndRoom`
+    in the vendor's words, not low, medium and high. A wrong value is refused by the
+    robot, a wrong label is believed."""
 
     def test_the_upper_range_uses_the_vendor_names(self):
         from custom_components.roomba_plus.select_prime import (
@@ -544,13 +449,7 @@ class TestLabelsMustBeTheVendorsWordsNotOurs:
 
 
 class TestTheSkuTableAgreesWithTheVendorFile:
-    """The first version of `_SKU_VALUE_LISTS` was written from the
-    research report's prose and had seven of its ten entries wrong.
-
-    The data file was in the same package the whole time. This test
-    reads it, so the table can never drift from it again — and so the
-    next person does not have to trust that somebody transcribed it.
-    """
+    """`_SKU_VALUE_LISTS` agrees with the vendor's file, which this reads."""
 
     VENDOR_FILE = "/home/claude/apk/v3_paket/v3_sku_value_lists.json"
 
@@ -611,18 +510,8 @@ class TestTheSkuTableAgreesWithTheVendorFile:
 
 
 class TestTheUpperRangeIsCumulativeNotExclusive:
-    """@chairstacker's Mop Wash Frequency screen spells out what each of
-    the upper three values does, and each adds a trigger to the one
-    below it:
-
-        100 mission        before and after cleaning routines
-        101 refill         ALSO during refills
-        102 refillAndRoom  ALSO in between rooms
-
-    The first labels read as exclusive events — "At mission end", "On
-    refill", "On refill or new room". Two were incomplete and the first
-    was wrong: it is before AND after.
-    """
+    """Each of the upper three adds a trigger to the one below: 100 before and after a
+    routine, 101 also during refills, 102 also between rooms. The labels say so."""
 
     def test_the_labels_read_as_additive(self):
         import json
@@ -651,27 +540,13 @@ class TestTheUpperRangeIsCumulativeNotExclusive:
 
 
 class TestAValueOutsideTheListIsShown:
-    """Issue #46 promised: "Show a value even when it is outside the
-    list. Otherwise we reproduce the app's 'not set', and it looks like
-    our bug rather than theirs."
-
-    The code did the opposite — an unknown value returned None, which
-    made the entity `unavailable`.
-
-    Not hypothetical: @DaRealGuGu's 515 holds `pwAreaInterval = 8`,
-    which belongs to the 410's value set and not to his. His iRobot app
-    cannot render it, and neither could we.
-    """
+    """A value outside the list is shown. The app shows "not set" for it, and None
+    would make the entity unavailable. A robot can hold `pwAreaInterval = 8`, which
+    belongs to another model's list."""
 
     @staticmethod
     def _select(reported):
-        """Drives the REAL `current_option` through the shadow.
-
-        The first version of this patched `current_option` itself and
-        asserted against its own mock — it passed against the code it
-        was written to reject. A test that stubs the thing it is
-        testing tests nothing.
-        """
+        """The real `current_option`, fed through the shadow."""
         from types import SimpleNamespace
 
         from custom_components.roomba_plus.select_prime import (
@@ -680,13 +555,8 @@ class TestAValueOutsideTheListIsShown:
         )
 
         entity = PrimeSettingSelect.__new__(PrimeSettingSelect)
-        # @DaRealGuGu'S ACTUAL SITUATION, not the full list.
-        #
-        # His 515 is narrowed to the 505 series' set, and holds
-        # `pwAreaInterval = 8` -- a value from the 410's set. The first
-        # version of this test used the FULL list, where 8 is present,
-        # so it passed against the very code it was written to reject.
-        # Third time today a test of mine did that.
+        # A model with the short list and the value 8 from another model's. In the full
+        # list 8 is present, and the test would say nothing.
         entity._values = {
             v: label for v, label in PAD_WASH_AREA_INTERVALS.items()
             if v in (10, 15, 20)
@@ -694,13 +564,8 @@ class TestAValueOutsideTheListIsShown:
         entity.entity_description = SimpleNamespace(
             model_attr="pad_wash_area_interval"
         )
-        # THE REAL SHADOW, PARSED BY THE REAL `RobotSettings`.
-        #
-        # No patching at all: `pwAreaInterval` is the wire key, and
-        # letting the actual parser read it means this test exercises
-        # the same path production does. Patching `RobotSettings` failed
-        # anyway, because `current_option` imports it inside the
-        # function.
+        # The real shadow through the real `RobotSettings`: `pwAreaInterval` is the key
+        # the robot sends.
         coordinator = SimpleNamespace(
             data={"rw-settings": {"pwAreaInterval": reported}}
         )
@@ -750,18 +615,7 @@ class TestEveryControlPointsAtSomethingReal:
         assert {c.key: c.model_attr for c in controls if c.model_attr not in known} == {}
 
 
-# ============================================================================
-# CLEANING MODE -- vacuum, mop, or both.
-#
-# Moved here from test_prime_cleaning_mode.py (August 2026). It tested
-# `select_prime.py` all along, under a filename that gave no hint of
-# which module to look in -- so a change to select_prime would not lead
-# anyone here.
-#
-# Asked for by @arielgr: the app offers the choice when starting a
-# clean, and this integration had a suction control and nothing for the
-# mode. The values had been confirmed for weeks; nobody had asked.
-# ============================================================================
+# ── Cleaning mode: vacuum, mop, or both ──
 
 
 def _select(last_command=None, restored=None):
@@ -911,17 +765,7 @@ class TestTheUsersPickIsTheFallback:
 
 
 class TestSuctionOnTheVacuumCard:
-    """@arielgr went looking for suction and cleaning mode on the card
-    that opens when you click the robot, because that is where the
-    iRobot app puts them. Both existed only as separate selects under
-    Configuration -- a different screen.
-
-    Home Assistant renders a speed control on the vacuum card when the
-    entity advertises FAN_SPEED. Two Classic classes did; Prime, which
-    uses the base class directly, did not -- so the one control Home
-    Assistant CAN show there was missing on the generation with the
-    richest settings.
-    """
+    """Suction is on the vacuum card too, as FAN_SPEED, for Prime as for Classic."""
 
     def _vacuum(self, *, prime=True, suction=None):
         from types import SimpleNamespace  # noqa: PLC0415
@@ -970,13 +814,7 @@ class TestTheServiceFieldOutranksTheSelect:
     """
 
     def test_the_service_translates_the_name_to_a_wire_value(self):
-        """A caller names a mode; the robot needs a number.
-
-        WAS A SOURCE-TEXT CHECK for one exact call expression, which
-        broke the moment that lookup became tier-aware -- at a rename,
-        not at a fault. It never verified a translation happened, only
-        that a particular line was written. This calls the resolver.
-        """
+        """The action takes the name of a mode and sends the robot its number."""
         from unittest.mock import MagicMock
 
         from custom_components.roomba_plus.models import ConnectionType
@@ -1013,18 +851,7 @@ class TestTheServiceFieldOutranksTheSelect:
         assert "vacuum_then_mop" in block
 
 
-# ============================================================================
-# MAP SELECTION -- which saved map the robot should use.
-#
-# Moved here from test_prime_map_select.py (August 2026), same reason as
-# the block above: it tested `select_prime.py` under a filename that led
-# nowhere near it.
-#
-# Its `_select` helper was renamed `_map_select` on the way in. Both
-# files defined one, for different entities, and the second definition
-# would have silently won -- leaving the cleaning-mode tests running
-# against a map picker.
-# ============================================================================
+# ── Map selection ── Which saved map the robot is to use.
 
 
 def _map_select(*, versions=None, selected=None, restore=None):
@@ -1158,17 +985,9 @@ class TestTheChoiceSurvivesARestart:
 
 
 class TestOnlyModesTheRobotCanActuallyPerform:
-    """The cleaning-mode selector offered all four modes to every robot.
-
-    @chairstacker picked a mopping mode on a robot that vacuums. The
-    selection stuck, and the robot went off and vacuumed -- no error, no
-    log line, just something other than what was asked for. An option
-    that can never work, presented as though it can.
-
-    `cap.oMode` is a capability mask in the same bits as
-    `operatingMode`: bit 1 vacuum, bit 2 mop. Observed values from real
-    diagnostics: an S9+ reports 2, a Braava jet m6 reports 4.
-    """
+    """Only modes the robot can do are offered. `cap.oMode` is a mask with the bits of
+    `operatingMode`, 2 vacuum and 4 mop: an S9+ has 2, a Braava jet m6 has 4. A robot
+    takes a mode it cannot do without an error and does something else."""
 
     def test_a_vacuum_is_not_offered_mopping(self) -> None:
         """@ScenicSystemsLLC's S9+, `cap.oMode: 2`."""
@@ -1229,19 +1048,9 @@ class TestOnlyModesTheRobotCanActuallyPerform:
 
 
 class TestTheCapabilityIsReadOnBothGenerations:
-    """The capability filter read `cap.oMode` from the MQTT state only.
-
-    That is where CLASSIC robots put it. Prime carries it in the shadow
-    instead, and `device.capabilities` is empty there -- every Prime
-    diagnostics file on hand reports `oMode: None` at the Classic path.
-
-    So the filter was a no-op on exactly the generation @chairstacker
-    runs, which is the generation the report came from.
-
-    A Roomba Combo reports **38 = 2|4|32** -- vacuum, mop, and the combo
-    mode. It decodes cleanly against the enum in `const.py`, which is
-    good evidence the two are the same vocabulary.
-    """
+    """`cap.oMode` is read on both generations: Classic has it in the MQTT state,
+    Prime in the shadow. A Roomba Combo has 38, which is 2, 4 and 32: vacuum, mop, and
+    both."""
 
     def test_the_combo_value_decodes_to_its_three_jobs(self) -> None:
         assert [b for b in (2, 4, 32, 256) if 38 & b] == [2, 4, 32]
@@ -1258,19 +1067,10 @@ class TestTheCapabilityIsReadOnBothGenerations:
 
 
 class TestTheFilterCannotHideWhatTheRobotDoes:
-    """Two gaps the capability filter opened, and how they are closed.
-
-    **The current value.** `current_option` reports the mode of the last
-    start command -- what the robot really did. If that fell outside the
-    filtered list, Home Assistant would log it as invalid on every
-    update, and the filter would be hiding a mode the robot demonstrably
-    performs. The current value is therefore always included.
-
-    **Service calls.** Filtering `options` shapes the dropdown only. An
-    automation calling `select.select_option` directly would set an
-    impossible mode, have it stick, and have the robot quietly do
-    something else -- the exact failure the filter exists to stop.
-    """
+    """The mode the robot has now is always in the list, also when the filter would
+    leave it out, or Home Assistant logs it as invalid at every update. And an action
+    naming a mode the robot cannot do is refused, since the filter covers the dropdown
+    only."""
 
     @staticmethod
     def _vacuum(last_mode=None, o_mode=2):
@@ -1327,19 +1127,8 @@ class TestTheFilterCannotHideWhatTheRobotDoes:
 
 
 class TestChoosingAMapRefreshesWhatDependsOnIt:
-    """The zone select's options depend on which map is chosen, and it
-    learns about changes through `SIGNAL_PRIME_ROOM_NAMES` -- which only
-    the floor-plan build ever sent.
-
-    So after picking a map, the zone list stayed on the old one until a
-    build happened to run, which reads as a long lag or needs a page
-    refresh (@chairstacker).
-
-    FOURTH INSTANCE OF THE SAME SHAPE TODAY: something is set, and
-    nothing asks for what depends on it to be recomputed. The others
-    were the entity options that needed a reload, the region sensors
-    behind them, and the zone polygons that were never collected.
-    """
+    """Choosing a map renews what depends on it: the zones learn of it through
+    `SIGNAL_PRIME_ROOM_NAMES`, which is not only sent when a floor plan is built."""
 
     @staticmethod
     def _select(hass):
@@ -1395,13 +1184,8 @@ class TestChoosingAMapRefreshesWhatDependsOnIt:
         assert entity._config_entry.runtime_data.prime_selected_map_id == "MAP-2"
 
 
-# ── formerly tests/test_coverage_select_prime.py ────────────────────────────────
-#
-# select_prime.py — quality scale, test-coverage.
-#
-# The Prime room picker loads its rooms through the room-cleaning backend.
-# A cloud error while loading must not wipe the rooms already known, and a
-# failing map lookup must not take the room list with it.
+# ── The Prime room picker ── An error while the rooms load leaves those already known,
+# and a failing look-up of the map leaves the rooms.
 
 def _zone(segments=None, selected=None):
     """Through the constructor (AGENTS.md rule 3; review of 1706010, F8)."""

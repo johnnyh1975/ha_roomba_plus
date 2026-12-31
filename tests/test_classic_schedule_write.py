@@ -1,11 +1,5 @@
-"""Writing a Classic robot's own cleaning schedule.
-
-FIELD-CONFIRMED on a 900-series: the schedule was read, written back
-unchanged, read again identical, and the iRobot app still showed it
-afterwards. That last step is the one that counts -- this project has a
-setting which accepts a write, reads back changed, and is ignored
-entirely.
-"""
+"""Writing a Classic robot's own cleaning schedule. On a 900-series a schedule written
+back unchanged was read again as the same, and the iRobot app still showed it."""
 
 import pytest
 import datetime
@@ -176,13 +170,7 @@ class TestWhatTheFormatCannotHold:
         self._reject(name="Morning clean")
 
 
-# ── formerly tests/test_coverage_small_gaps.py ──────────────────────────────────
-#
-# Small gaps in eight modules — quality scale, test-coverage (Silver).
-#
-# Mostly error branches and edge cases: a malformed input must not crash,
-# must not return something wrong, and where the code logs, it must log.
-# Each test pins what the branch is for, not only that it ran.
+# ── Malformed input: no crash, no wrong value, and a log line where the code logs ──
 
 class TestClassicScheduleWrite:
 
@@ -218,21 +206,9 @@ class TestClassicScheduleWrite:
         assert out[0]["start"]["hour"] == 9
 
 
-# ── formerly tests/test_schedule2_write.py ────────────────────────────
-#
-# Writing the modern schedule format.
-#
-# WHY THIS FILE EXISTS. The calendar wrote a LEGACY-shaped object under
-# the MODERN key on every i/s/j robot, and nothing caught it: the tests
-# all read, none wrote and read back. The firmware rejects the type
-# outright (`'cleanSchedule2' is NOT of type: ARRAY`), so the schedule
-# silently never changed -- and a rejected write looks exactly like an
-# unchanged schedule to a user.
-#
-# The proof needed no robot: feed a real entry through the writer and
-# back through this project's own parser, and the count goes from one to
-# zero. That round trip is the test that was missing, and it is the first
-# one below.
+# ── Writing the modern schedule format ── Written and read back by this project's
+# parser. A legacy object under the modern key is refused (`'cleanSchedule2' is NOT of
+# type: ARRAY`), which looks like an unchanged schedule.
 
 _REAL_ENTRY = {
     "enabled": True,
@@ -338,10 +314,8 @@ class TestWhatTheFirmwareRequires:
         validation path before the schedule is taken -- so the whole
         write very likely goes, not just the surplus entry. Raising here
         turns a silent loss into a message."""
-        # DAYS 0-5 ONLY, deliberately. A first version used `d % 7`,
-        # so three of the 21 entries carried day 6 and were replaced
-        # rather than added -- 19 entries, no overflow, and a test that
-        # passed for the wrong reason.
+        # Days 0 to 5 only: an entry with day 6 would replace one instead of adding one,
+        # and the list would not overflow.
         full = [
             schedule2_entry(weekdays=[d % 6], hour=h, minute=0)
             for d, h in zip(range(21), range(21), strict=True)
@@ -369,17 +343,9 @@ class TestRemoval:
 
 
 class TestTheCalendarPicksTheRightFormat:
-    """The branch that was actually broken.
-
-    The builders above can be perfect and the calendar still write the
-    wrong one -- which is precisely what happened. Reverting the branch
-    in `calendar.py` leaves every test in this file passing unless
-    something exercises the branch itself, so these call it directly.
-
-    Unbound, with `self` as None: the methods use only their arguments,
-    and a full entity would need a Home Assistant instance to test one
-    `if`.
-    """
+    """The branch in `calendar.py` that chooses the format, called directly: the
+    builders can be right and the calendar still write the wrong one. Unbound with
+    `self` as None, since the methods use only their arguments."""
 
     def test_a_modern_robot_gets_an_array(self) -> None:
         from custom_components.roomba_plus.calendar import RoombaScheduleCalendar

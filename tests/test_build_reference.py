@@ -1,10 +1,7 @@
-"""The generated reference pages (scripts/build_reference.py, 4.6.0).
-
-The pages under docs/reference/ are written from the code. These tests
-fail when the code changed and the pages were not written again, and
-check the few places where the generator reads the code's structure
-rather than a value.
-"""
+"""The pages under docs/reference/ are written from the code
+(scripts/build_reference.py). These tests fail when the code changed and the pages
+were not written again, and check where the generator reads the code's structure
+rather than a value."""
 from __future__ import annotations
 
 import importlib.util

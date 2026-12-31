@@ -644,10 +644,9 @@ class _FakeBackend:
         self._available = available
         self.bare_map = bare_map
         self._zones = zones or {}
-        # `echo`: build one region per resolved room, as classic_region_start
-        # would, so the whole _update flow (and the carry of a kept room's
-        # stored params) can be checked here, where the fake robot captures
-        # the write. Off by default: a canned single-region command.
+        # `echo`: build one region per resolved room, as classic_region_start does, so
+        # that the whole update can be checked. Off by default: a canned command with
+        # one region.
         self._echo = echo
         self._cmd = cmd if cmd is not None else {
             "ordered": 1, "pmap_id": "map1",
@@ -742,10 +741,9 @@ class TestRoomSchedules:
         assert err.value.translation_placeholders == {"room": "Hall"}
 
     def test_carry_keeps_whole_params_and_overlays_named_options(self) -> None:
-        # Review U2.2: Kitchen (rid 12) stays with its stored one-pass,
-        # operatingMode and gentle mode; the call renames only its passes,
-        # so noAutoPasses/twoPass take the new build and the rest is kept.
-        # Hall (rid 7) is new, so it keeps what was just built.
+        # Kitchen (rid 12) stays: its passes take the new build, its stored
+        # operatingMode and gentle mode are kept. Hall (rid 7) is new and keeps what was
+        # just built.
         cmd = {"pmap_id": "map1", "regions": [
             {"region_id": "12", "type": "rid",
              "params": {"noAutoPasses": True, "twoPass": True}},

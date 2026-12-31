@@ -7,14 +7,9 @@ from tests.robot_maps import rooms_of, zones_of
 
 
 class TestAFinishedMissionReadsOneHundred:
-    """@chairstacker (#72 follow-up): a favourite that completed
-    successfully — 4 minutes, 20 sq ft, app header "Cleaning
-    Completed" — froze at **34%**.
-
-    The percentage is elapsed time against a per-room estimate, and his
-    estimate was three times the real duration. Holding the last value
-    (a38) was right for an aborted run and wrong for a completed one.
-    """
+    """A mission that completed reads 100 %. The percentage is the time against an
+    estimate, which can be three times the real duration. An aborted one keeps its
+    last value."""
 
     @staticmethod
     def _sensor(phase, last):
@@ -55,15 +50,7 @@ class TestAFinishedMissionReadsOneHundred:
         assert RoombaMissionProgress.native_value.fget(sensor) is None
 
 
-# ============================================================================
-# ROOM SENSORS -- areas, cleaning history, accessibility, last mission.
-#
-# Moved here from test_sensors.py (August 2026). All four entity classes
-# are defined in this module.
-#
-# `mission_store_with` is COPIED: TestSensorSetupEntryCloud stays behind and
-# still uses it.
-# ============================================================================
+# ── Room sensors: areas, cleaning history, accessibility, last mission ──
 
 
 from unittest.mock import MagicMock, patch  # noqa: E402
@@ -125,15 +112,10 @@ class TestLastMissionSummarySensor:
         assert sensor.extra_state_attributes["result"] is None
 
     def test_completed_mission_all_fields(self):
-        """Completed mission → native_value = 'completed', attributes populated.
-
-        v3.1.1 ROOM-COVERAGE-IN-SUMMARY: cleaned_rooms/room_coverage now come
-        from MissionStore.latest_cleaned_rooms()/latest_room_coverage() via
-        timeline.finEvents, not a literal "last_cleaned_rooms" record key
-        (which never actually exists on a real record — that was the bug
-        this fix corrected). Fixture below uses the same finEvents shape
-        test_mission_store.py's region-map tests use.
-        """
+        """A completed mission gives 'completed' with its attributes. cleaned_rooms
+        and room_coverage come from timeline.finEvents through
+        MissionStore.latest_cleaned_rooms() and latest_room_coverage(), as a record
+        has no key of its own for them."""
         record = record_of({
             "result": "completed",
             "duration_min": 45,
@@ -644,16 +626,9 @@ class TestRoomAccessibilityScoresSensor:
         assert "limiting_factor" in attrs["Kitchen"]
 
     def test_room_polygons_umf_accessed_as_property_not_method(self):
-        """Regression guard, real bug (field-caught via BouIIIx's debug
-        log, 2026-07-04): sensor.py called aligner.room_polygons_umf()
-        with parentheses, but UmfAligner declares it as a @property (a
-        dict, not callable) — crashed with 'dict' object is not callable
-        on every entity setup. A bare MagicMock() masks this entirely
-        (any attribute access "succeeds"); spec=UmfAligner restricts the
-        mock to the real class's actual interface, so calling a real
-        property as a method raises the same TypeError production code
-        would raise.
-        """
+        """room_polygons_umf is a property of UmfAligner, a dict, and is not called.
+        With spec=UmfAligner the mock raises as the real class does; a bare one takes
+        either."""
         from custom_components.roomba_plus.umf_aligner import UmfAligner
 
         aligner = MagicMock(spec=UmfAligner)
@@ -752,14 +727,7 @@ class TestRoomAccessibilityScoresSensor:
 # ─────────────────────────────────────────────────────────────────────────────
 
 
-# ============================================================================
-# ROOMS-OVERDUE and DIRT-CORRELATION sensors.
-#
-# Moved here from test_sensors.py (August 2026). Both entity classes are
-# defined in this module; each carries its own `self._sensor` builder,
-# so only `_rec` came with them -- COPIED, since tests elsewhere still
-# build records with it.
-# ============================================================================
+# ── Rooms overdue, and what dirt goes with ──
 
 
 def _rec(done="done", done_raw="done", pause_id=0, chrgs=0, evacs=0,
@@ -905,14 +873,8 @@ class TestDirtCorrelationSensor:
 
 
 class TestPrimeRoomsOverdueSensor:
-    """Prime had no overdue sensor -- the Classic one sits behind a
-    `map_capability` check in a branch CLOUD_ONLY entries never reach.
-
-    It matters more here than on Classic: Prime robots have zones as
-    well as rooms (@chairstacker: seven rooms, twelve zones), so there
-    is more to fall behind, and watching for that is his stated use for
-    the integration.
-    """
+    """Prime has the overdue sensor too, for its rooms and zones. The Classic one is
+    in a branch that cloud-only entries do not reach."""
 
     @staticmethod
     def _sensor(merged):
@@ -1006,18 +968,8 @@ class TestPrimeRoomsOverdueSensor:
 
 
 class TestSuggestedIntervalsResolveAcrossMaps:
-    """@dduff617 (#94, follow-up): the history fix landed and this
-    neighbour kept raw ids.
-
-    `suggested_interval_days` resolved through `_region_maps_for` — the
-    active-map view, filtered on purpose so a room COMMAND cannot go to
-    the wrong floor (#8). A suggested interval is not a command. It is a
-    statement about a room that exists somewhere, and on his four-map
-    household most rooms are not on whichever map is active.
-
-    Same distinction the history fix rested on: naming a room is not
-    deciding where to send the robot.
-    """
+    """A suggested interval names rooms of every map. The view of the active map only
+    is for commands, so that none goes to the wrong floor."""
 
     @staticmethod
     def _attrs(active, per_map, suggested):
@@ -1082,18 +1034,9 @@ class TestSuggestedIntervalsResolveAcrossMaps:
 
 
 class TestTheRegionMapCoversZonesAndPrime:
-    """@ibernstone asked how to enumerate map zones in a template. The
-    only place that list exists is the `rooms` attribute on the overdue
-    sensor — and it was built from `cloud_coordinator.regions` alone.
-
-    That property holds **rooms**. Clean zones live in a separate
-    `zones` property, so no zone ever appeared. And a Prime robot has no
-    cloud coordinator at all, so it got an empty list.
-
-    Sixth instance of the shape a build guard was written for this week:
-    a better-populated source appeared later and the readers of the
-    older one were never revisited.
-    """
+    """The `rooms` attribute of the overdue sensor has the zones as well, which are in
+    `zones` of the cloud coordinator and not in `regions`, and it is filled on Prime,
+    which has no such coordinator."""
 
     @staticmethod
     def _map(regions=(), zones=(), prime=None, has_cloud=True):
@@ -1209,24 +1152,10 @@ class TestAPlanIsNotAnObservation:
 
 
 class TestProgressUsesTheRobotsOwnStartTime:
-    """Mission progress read 0% for a whole mission on @Thonno's i7+.
-
-    Both of its sources were accumulated from MQTT message gaps, and
-    that accumulation discards long gaps. His robot also reports
-    `mssnM: 0`, so its own minute counter gave nothing either.
-
-    `cleanMissionStatus.mssnStrtTm` was there the whole time -- a
-    wall-clock timestamp of when the mission began. Nothing to
-    accumulate, nothing to clamp, no dependence on how talkative the
-    robot is.
-
-    WALL TIME, pauses included (recharges are not, see
-    TestARechargeIsNotProgress): "how far through is this mission" is a
-    question about the clock on the wall.
-    `run_sec` stays what it is, and the room-transition guard keeps
-    using it, because "has this room had enough cleaning" is a
-    different question.
-    """
+    """The progress counts from `cleanMissionStatus.mssnStrtTm`, by the clock and with
+    pauses (not recharges, see TestARechargeIsNotProgress). `mssnM` is 0 on some
+    robots, and time added up from messages has gaps. `run_sec` stays for "has this
+    room had enough cleaning"."""
 
     @staticmethod
     def _elapsed(status):
@@ -1283,26 +1212,8 @@ class TestProgressUsesTheRobotsOwnStartTime:
 
 
 class TestAMeasuredRoomTimeIsActuallyUsed:
-    """4.2.6 measured how long each room took and kept it. Nothing ever
-    read it back.
-
-    The lookup returned early when the cloud offered no estimates at
-    all, and the fallback to our own measurement sat below that return.
-    So the one situation the measurement exists for -- auto pass mode,
-    where the cloud gives nothing by design -- was the one situation
-    that never reached it.
-
-    @ScenicSystemsLLC measured Guest Bathroom three times across three
-    missions (232s, 220s, 197s), each logged as "kept for next time",
-    and every run still started with `estimates=[None, None]`. He ran
-    the same pairing three times specifically to rule out a timing
-    fluke.
-
-    SAME SHAPE AS THE FAULT BEFORE IT -- a fallback behind a guard the
-    affected case never passes -- which is twice in two releases, so
-    these tests exercise the whole write-then-read path rather than
-    checking that the code contains a particular line.
-    """
+    """A room time the robot measured is used when the cloud has none, as in auto pass
+    mode. The tests write a time and read it back, over the whole way."""
 
     @staticmethod
     def _entry():
@@ -1328,10 +1239,7 @@ class TestAMeasuredRoomTimeIsActuallyUsed:
             _remember_measured_room_time(entry, "Guest Bathroom", seconds)
         _remember_measured_room_time(entry, "Hallway", 780.0)
 
-        # THE MEAN, not the last one. Four runs of this room measured
-        # 232, 220, 197 and 250 seconds -- a 25% spread that the
-        # estimate followed exactly while it kept only the latest
-        # (@ScenicSystemsLLC). 216 is the average of the three here.
+        # The mean of the three, 216, not the last one.
         assert _prime_room_time_estimates(
             entry, ["Guest Bathroom", "Hallway"]
         ) == [216, 780]
@@ -1390,24 +1298,9 @@ class TestTheCountdownUsesTheObservedRoom:
 
 
 class TestEveryEstimateLookupReadsOurMeasurements:
-    """Three functions answer "how long does this room take", and the
-    fallback to what the robot measured itself went into them one at a
-    time, over three releases, each time after a tester found the gap:
-
-      - the display lookup (4.2.7)
-      - the transition gate (4.2.7, found by searching for siblings)
-      - the cloud-credentials lookup (4.2.10, @Thonno)
-
-    His log showed both halves of the last one in a single mission:
-    `measured Bagno principale at 665s, kept for next time`, and then
-    `estimates=[None, None, 1900]` for the whole run. Measured, kept,
-    never read.
-
-    THE MISTAKE IS REPAIRING WHERE THE REPORT POINTS. Fixing one branch
-    and leaving its siblings is what made this take three attempts, so
-    this test asserts the property across all of them rather than
-    checking the one that was reported.
-    """
+    """Every function that says how long a room takes falls back to what the robot
+    measured: the display, the gate between two rooms, and the look-up with a cloud
+    account. The test covers them together."""
 
     @staticmethod
     def _measured(**prime) -> SimpleNamespace:
@@ -1488,13 +1381,9 @@ class TestEveryEstimateLookupReadsOurMeasurements:
         assert _compute_room_time_estimates(self._classic(3), ["Room 3"]) == [1290]
 
 
-# ── formerly tests/test_coverage_sensor_rooms.py ────────────────────────────────
-#
-# sensor_rooms.py — quality scale, test-coverage.
-#
-# Mission progress and the per-room estimates. Progress must never go
-# backwards mid-mission, must reach 100 % when the robot docks, and must
-# say plainly why it has no estimates rather than showing a made-up number.
+# ── Mission progress and the estimates per room ── It never goes back during a mission,
+# reaches 100 % on the dock, and says why there are no estimates instead of showing a
+# made-up number.
 
 def _entry(*, cloud=True, reported=None, estimates=None, mts=None, rps=None, planned=None):
     entry = make_entry()

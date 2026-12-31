@@ -16,17 +16,9 @@ from tests.mission_records import record_of
 
 def _favorite(fav_id="f1", name="Evening", commands=None, deleted=False,
               hidden=False, robot="BLID"):
-    """`robot` is the favourite's `commanddefs[].robot_id`.
-
-    Defaults to the blid `_entry()` uses, because the common case is a
-    favourite belonging to the robot it is shown under. Pass a different
-    value to build another robot's favourite, or `None` for one that
-    names no robot at all.
-
-    The old default was a bare `MagicMock()` for `command_defs`, whose
-    `asset_id` is a Mock rather than a blid -- which, once favourites
-    were filtered per robot, made every fixture look like it belonged to
-    somebody else."""
+    """`robot` is the favourite's `commanddefs[].robot_id`: by default the robot of
+    `_entry()`, another value for another robot's favourite, `None` for one that names
+    none."""
     if commands is None:
         commands = [MagicMock(asset_id=robot)] if robot else []
     favorite = MagicMock(
@@ -229,17 +221,10 @@ class TestLocateButton:
 
 
 class TestFavoritesAttributeAndService:
-    """Three routes to the same favourites, each answering a case the
-    others cannot.
-
-    Buttons need no setup and work by voice. The `favorites` attribute
-    costs no entity and covers automations that iterate, templates, and
-    the xiaomi-vacuum-map-card menu, which reads attributes. The
-    run_favorite service keys on the ID.
-
-    THE ID IS THE POINT. A name is what the user typed in the iRobot app
-    and can change there at any time; an automation keyed on it breaks
-    silently. A button or a select could only ever offer the name."""
+    """Three ways to the favourites: buttons for voice and without setup, the
+    `favorites` attribute for templates and card menus, and the run_favorite action,
+    which goes by the id. A name can change in the iRobot app at any time and would
+    break an automation."""
 
     @pytest.mark.asyncio
     async def test_the_attribute_carries_id_and_name(self):
@@ -340,16 +325,8 @@ class TestFavoriteButtonsAreOptional:
 
 
 class TestDockButtons:
-    """The three dock controls the iRobot app shows.
-
-    Requested by @chairstacker, who screenshotted the app's dock panel:
-    Empty Bin, Wash mop / rinse dock, Stop mop dry.
-
-    The wire strings were then confirmed from CommandType's @SerialName
-    annotations -- the same source as `find`, which already works. Not
-    guessed, which matters: a command the robot accepts and ignores is
-    worse than an absent button, and that is why `schedHold` never
-    shipped."""
+    """The three dock controls of the iRobot app: Empty Bin, Wash mop / rinse dock,
+    Stop mop dry. The commands are the names in the app's CommandType, not guessed."""
 
     def test_the_commands_are_the_confirmed_ones(self):
         from custom_components.roomba_plus.button_prime import PRIME_DOCK_COMMANDS
@@ -359,17 +336,9 @@ class TestDockButtons:
         }
 
     def test_drying_can_be_started(self):
-        """REVERSED after @DaRealGuGu explained the cost.
-
-        `drypad` was excluded because the app does not offer it. But
-        stopping the drying leaves no way to restart it except another
-        full wash -- a tank of water for nothing.
-
-        The original reasoning conflated two things: guessing at a
-        COMMAND is what this project refuses to do, while offering a
-        WORKFLOW the app does not is a separate question. `drypad` is a
-        confirmed wire string from the same enum as the three a tester
-        has now pressed successfully."""
+        """Drying can be started too, although the app does not offer it: otherwise
+        the only way back after a stop is another full wash. `drypad` is in the same
+        list of commands."""
         from custom_components.roomba_plus.button_prime import PRIME_DOCK_COMMANDS
 
         assert "drypad" in {c.command for c in PRIME_DOCK_COMMANDS}
@@ -393,11 +362,8 @@ class TestDockButtons:
         assert "stopwashpad" not in {c.command for c in PRIME_DOCK_COMMANDS}
 
     def test_buttons_appear_when_the_dock_supports_them(self):
-        # BUILT BY THEIR OWN FUNCTION NOW, not by async_build_prime_buttons.
-        # Dock buttons are the ones whose gate reads a shadow field that
-        # moves, so button.py re-runs this builder on every shadow
-        # instead of once at setup. The gate rule itself is unchanged;
-        # only who calls it, and how often.
+        # Dock buttons have their own function: they depend on a shadow field that
+        # changes, so button.py runs it on every shadow and not only at setup.
         from custom_components.roomba_plus.button_prime import (
             PrimeDockButton,
             build_prime_dock_buttons,
@@ -473,15 +439,9 @@ class TestDockButtons:
 
 
 class TestFavouriteButtonsFollowTheList:
-    """Buttons were built exactly once, at setup. A favourite created in
-    the iRobot app never got one, and a deleted favourite left its
-    button behind pointing at an id the server no longer knows.
-
-    This is @DaRealGuGu's schedule-switch problem with a different
-    entity type, and it reuses that fix's two lessons: match on the id
-    rather than the content, and read the registry rather than a set of
-    what this session added.
-    """
+    """A favourite created in the app gets its button, and a deleted one loses it.
+    Matched by the id, not the content, and read from the registry, not from what this
+    session added."""
 
     @staticmethod
     def _entry(favourites):
@@ -546,23 +506,8 @@ class TestFavouriteButtonsFollowTheList:
 
 
 class TestEveryFavouriteButtonIsRegisterable:
-    """Home Assistant will not register an entity without a unique id.
-    It lives in the state machine and not the registry: it cannot be
-    renamed, hidden, assigned to an area, or referred to reliably. The
-    UI calls that "Unmanageable".
-
-    `PrimeFavoriteButton` never set one, and no test noticed across
-    5445 of them.
-
-    @chairstacker chased it for three rounds as a leftover registry
-    entry. His last report ruled that out: the entity tracks his
-    favourites exactly — appears when he creates one, updates when he
-    adds another, disappears when he deletes it. A stale entry does none
-    of those. It was never stale; it was never registered.
-
-    @ratpic83's log carried the other half from a different robot:
-    "attempts to attach a device to an entity without a unique ID".
-    """
+    """Every favourite button has a unique id. Without one Home Assistant does not
+    register it: it cannot be renamed, hidden or put in an area."""
 
     def test_the_button_has_a_unique_id(self):
         from custom_components.roomba_plus.button_prime import (
@@ -605,20 +550,9 @@ class TestEveryFavouriteButtonIsRegisterable:
 
 
 class TestTheRemovalPrefixMatchesTheActualUniqueId:
-    """Adding and removing failed differently, which made a wiring bug
-    look like a timing one.
-
-    Adding compares against the wanted set and never touches the prefix,
-    so a new favourite got its button immediately. Removing scans the
-    registry BY prefix — and the prefix was `{blid}_favorite_` while the
-    ids are `roomba_plus_{blid}_favorite_`. It matched nothing, so no
-    button was ever removed.
-
-    @chairstacker: "Creating a favorite in the app makes it show up in
-    HA within a reasonable amount of time. Deleting it in the app has
-    not yet removed it." He attributed it to the six-hour refresh. It
-    would not have gone away after any amount of waiting.
-    """
+    """Buttons are removed by the prefix of their unique id,
+    `roomba_plus_{blid}_favorite_`, so the prefix has to match the real ids. With a
+    wrong one, adding works and nothing is ever removed."""
 
     def test_the_prefix_is_derived_the_same_way_the_id_is(self):
         """Not asserted as a literal string: a test that hardcodes the
@@ -656,18 +590,9 @@ class TestTheRemovalPrefixMatchesTheActualUniqueId:
 
 
 class TestFavouritesBelongToOneRobot:
-    """`GET /v1/user/favorites` is ACCOUNT-level. Every config entry was
-    building a button for every favourite on the account, so a two-robot
-    household saw both robots' favourites under each of them.
-
-    Reported by @scenicsystemsllc, whose severity analysis is the part
-    worth keeping: pressing a mislabelled button commands the robot it
-    is displayed under — correctly, over that robot's own connection —
-    but with a payload built from a *different* robot's map. Usually a
-    no-op or an error. In the worst case a region id is coincidentally
-    valid on the receiving robot's map too, and it cleans somewhere
-    nobody asked for.
-    """
+    """`GET /v1/user/favorites` covers the whole account. A button under the wrong
+    robot would send it region ids of another map: mostly an error, at worst a
+    cleaning somewhere nobody asked for."""
 
     @pytest.mark.asyncio
     async def test_another_robots_favourite_is_excluded(self):
@@ -720,15 +645,8 @@ class TestFavouritesBelongToOneRobot:
 
 
 class TestBothFavouritePathsFilterByRobot:
-    """@scenicsystemsllc (#80): the same favourites showed live on
-    every robot in his household, including "Vacuum Everywhere" on a
-    mop-only Braava.
-
-    `_favorite_is_for` existed and was correct \u2014 wired into the
-    favourites *attribute* only. The buttons were built for every
-    favourite the account has, and nothing in the filter's own tests
-    covered the path that creates entities.
-    """
+    """Both the attribute and the buttons keep to this robot's favourites
+    (`_favorite_is_for`): no "Vacuum Everywhere" on a robot that only mops."""
 
     FOREIGN = "OTHER_ROBOT_BLID"
     MINE = "MY_BLID"
@@ -820,16 +738,9 @@ class TestInternalFavouritesAreHidden:
 
 
 class TestTheSupersededPadDryButtons:
-    """@chairstacker asked for the pad-dry button PAIR to be replaced by
-    one switch. A switch was built beside them instead, so he ended up
-    with three entities for one action — and the logbook noise he was
-    trying to get rid of.
-
-    Hidden by default rather than deleted: an automation already calling
-    one of these keeps working, and Home Assistant applies this default
-    only at first registration, so nobody loses a button they already
-    have.
-    """
+    """One switch replaces the pair of pad-dry buttons. The buttons are hidden by
+    default, not deleted: an automation that calls one keeps working, and Home
+    Assistant applies the default only at first registration."""
 
     @staticmethod
     def _spec(key):
@@ -849,13 +760,8 @@ class TestTheSupersededPadDryButtons:
         assert self._spec("prime_empty_bin").deprecated_by is None
 
 
-# ── formerly tests/test_coverage_mid_gaps_3.py ──────────────────────────────────
-#
-# Mid-sized coverage gaps, third batch — quality scale, test-coverage.
-#
-# Prime schedules come from the cloud as nested, loosely typed structures.
-# The readers must skip what they cannot read, never guess a day or a time,
-# and never crash the switch that shows them.
+# ── Prime schedules, nested and loosely typed ── What cannot be read is skipped, no day
+# or time is guessed, and the switch does not crash.
 
 BLID = "PRIMEBTN01"
 

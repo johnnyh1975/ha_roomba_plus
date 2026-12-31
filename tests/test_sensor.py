@@ -254,13 +254,8 @@ class TestRoombaSensorPeriodicTick:
 
 
 class TestTotalCleanedAreaArchiveSource:
-    """v2.9.0 (J) — SOURCE CHANGE. total_cleaned_area uses MissionArchive's
-    cumulative_sqft (cloud-derived, immune to whatever mechanism freezes
-    bbrun.sqft, AND immune to FIFO eviction once MAX_RECORDS is exceeded)
-    instead of trusting the robot's own onboard lifetime counter, which
-    was field-confirmed to barely change over a very long period despite
-    continued active use.
-    """
+    """total_cleaned_area comes from MissionArchive's cumulative_sqft. The robot's own
+    counter can stand still for weeks while it cleans."""
 
     def _make_entity(self, archive, run_stats_sqft=None):
         entity = MagicMock()
@@ -287,14 +282,8 @@ class TestTotalCleanedAreaArchiveSource:
         assert result == pytest.approx(111.5, abs=0.1)
 
     def test_survives_fifo_eviction_unlike_a_live_resum(self):
-        """The whole point of using cumulative_sqft instead of summing
-        the stored missions live: a robot with more than
-        MAX_RECORDS lifetime missions must NOT see this number decrease
-        just because old missions aged out of the FIFO-capped list.
-        cumulative_sqft is a running total incremented before any trim —
-        this test simply confirms the sensor reads that field directly,
-        not a live recomputation that would be vulnerable to eviction.
-        """
+        """cumulative_sqft is a running total. Summed from the stored missions, the
+        figure would fall when old ones drop out at MAX_RECORDS."""
         from custom_components.roomba_plus.sensor import SENSORS
         desc = next(s for s in SENSORS if s.key == "total_cleaned_area")
 
@@ -334,15 +323,9 @@ class TestTotalCleanedAreaArchiveSource:
         assert result == pytest.approx(9290.3, abs=0.1)
 
     def test_uses_onboard_counter_when_it_is_larger_than_archive_sum(self):
-        """v2.9.0 — explicit user request: the raw onboard counter should
-        always win when it is LARGER than the archive's cumulative total.
-        Both sources are only lower bounds on the true lifetime total (the
-        archive only accumulates from whenever cloud credentials were
-        first configured, and the onboard counter can freeze, but
-        whatever it captured before freezing was real, already-cleaned
-        area). A genuine lifetime total can never decrease relative to
-        either source.
-        """
+        """The robot's own counter is used when it is larger. Both are at most the
+        true total: the archive starts with the cloud account, and the counter can
+        stand still, but what it holds was cleaned."""
         from custom_components.roomba_plus.sensor import SENSORS
         desc = next(s for s in SENSORS if s.key == "total_cleaned_area")
 
@@ -365,10 +348,8 @@ class TestTotalCleanedAreaArchiveSource:
         from custom_components.roomba_plus.sensor import SENSORS
         desc = next(s for s in SENSORS if s.key == "total_cleaned_area")
 
-        # ≈27 871 m². Raised from 50 000 ft² when `bbrun.sqft` gained
-        # its ×100 scaling: the onboard counter now reads 17 484 m²
-        # from the same 1882, so the archive has to clear that to
-        # still be the larger source this test is about.
+        # About 27,871 m², more than the 17,484 m² of the robot's counter (1882 times
+        # 100 ft²), so that the archive is the larger of the two here.
         archive = self._make_archive(cumulative_sqft=300_000.0)
         # ≈17 481 m² once scaled: `bbrun.sqft` counts in units of
         # 100 ft², so the onboard counter dwarfs a small archive.
@@ -684,10 +665,6 @@ class TestLifetimeCompletionRate:
 # (August 2026).
 
 
-# TestMissionsPerChargeSensor lives in test_sensor_cloud.py. A copy
-# stood here after a bad cut during the August 2026 reorg -- the same
-# five tests ran twice, in two files, which is the kind of duplicate
-# that quietly doubles a suite and proves nothing extra.
 
 
 class TestDockFirmwareVersion:
@@ -1098,12 +1075,7 @@ class TestNextFromScheduleV1:
         assert _next_clean({"cleanSchedule": {}}) is None
 
 
-# ═══════════════════════════════════════════════════════════════════════
-# Merged from test_cloud_entities.py (TEST-REORG, v2.9.1) — cloud-sourced
-# entities: CloudSmartZoneSelect (options/current_option/region_id/attrs/
-# multi-pmap), FavoriteButton, select.py async_setup_entry cloud-vs-MQTT
-# routing, SmartZoneSelect naming-issue suppression when cloud active.
-# ═══════════════════════════════════════════════════════════════════════
+# ── Entities from the cloud ──
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -1113,10 +1085,6 @@ def _make_roomba():
     return r
 
 
-# The six CloudSmartZoneSelect classes that stood here moved to
-# test_select.py (August 2026) -- they tested `select.py` from a file
-# named for sensors. `make_config_entry` and `_make_roomba` above stay:
-# tests in this file still use them.
 
 
 # `_fav_button` and TestFavoriteButton moved to test_button.py
@@ -1132,10 +1100,6 @@ def _make_roomba():
 
 
 
-# The cloud mission-history classes that stood here moved to
-# test_sensor_cloud.py (August 2026) -- nine classes, 46 tests. The
-# make_history* helpers above stay: TestSensorSetupEntryCloud and
-# TestNextFromScheduleV1 still use them.
 
 
 class TestSensorSetupEntryCloud:
@@ -1344,16 +1308,8 @@ class TestMopSensorSlugConsistency:
 
 
 class TestConsumablePartsAppearWhenDiscovered:
-    """Parts get sensors as they are discovered, not only at setup.
-
-    A first version added them once during setup and called the rest a
-    known limitation. That was too convenient: the parts fetch is
-    best-effort, so a cloud hiccup at startup would have meant the user
-    never saw these sensors until they reloaded the config entry -- for
-    a failure that resolves itself within hours.
-
-    Home Assistant supports adding entities later; not doing so was a
-    choice, not a constraint."""
+    """A part gets its sensor when it is found, not only at setup: the parts may fail
+    to load at a start and come hours later."""
 
     def _wire(self, initial):
         from unittest.mock import MagicMock
@@ -1430,17 +1386,9 @@ class TestConsumablePartsAppearWhenDiscovered:
 
 
 class TestBraavaVersusMoppingRobots:
-    """`is_mop()` answers "can it mop" and was being used to ask "has it
-    no brushes". On a Braava those coincide, which is why thirteen brush
-    and bin gates were written as `not is_mop(state)` and nobody noticed.
-
-    On a Combo they do not: it has a pad AND brushes, so it would lose
-    its filter sensors to a question about mopping.
-
-    Nobody found this in the field because every tester's robot sits
-    cleanly on one side -- Braava m6, i-series, s9, 900-series. It needs
-    a Classic Combo, and nobody in the group owns one.
-    """
+    """`is_mop()` says that a robot can mop, not that it has no brushes. A Braava has
+    none, a Combo has a pad and brushes, so the sensors for filter and brushes are not
+    left out by it."""
 
     def _state(self, sku=None, pad=False):
         state = {}
@@ -1505,14 +1453,9 @@ class TestBraavaVersusMoppingRobots:
         assert not [d for d in SENSORS if d.key in moved and d.filter_fn(state)]
 
     def test_observed_while_doing_this_two_filter_sensors_are_ungated(self):
-        """`filter_remaining_hours` and `filter_last_replaced` carry no
-        gate at all, so a Braava gets them -- and a Braava has no filter.
-
-        Pre-existing, untouched here, and pinned rather than fixed: it is
-        a different question from the brush/pad split and deserves its
-        own decision. Without this test it would look like the split
-        missed something.
-        """
+        """`filter_remaining_hours` and `filter_last_replaced` have no gate, so a
+        Braava, which has no filter, gets them too. Not fixed here, only held as it
+        is."""
         from custom_components.roomba_plus.sensor_core import SENSORS
 
         state = self._state("m611020", pad=True)
@@ -1538,12 +1481,7 @@ class TestBraavaVersusMoppingRobots:
         assert shown == {"pad_last_replaced"}
 
 
-# ── formerly tests/test_sensor_resilience.py ───────────────────────────────────────
-#
-# Three tests about filter_fn and value_fn surviving malformed states.
-# They are about sensors, and the file about sensors is here -- a separate
-# file for "the resilience ones" is a distinction nobody makes when
-# looking for a sensor test.
+# ── filter_fn and value_fn with malformed states ──
 
 
 import copy
@@ -1654,20 +1592,9 @@ class TestSensorFilterFnResilience:
 
 
 class TestSensorValueFnResilience:
-    """value_fn(entity) resilience is covered comprehensively by the per-sensor
-    test files (test_sensors.py etc.), which build properly-wired entities.
-
-    A platform-wide value_fn stress test was evaluated here but a minimal mock
-    entity cannot distinguish a real crash from MagicMock-arithmetic noise (a
-    value_fn reading entity._config_entry.runtime_data.* gets a MagicMock, and
-    `MagicMock / int` raises TypeError that would not occur with a real
-    entity). The meaningful platform-failure guard is the filter_fn test above:
-    filter_fn takes the raw state dict directly and runs in the single list
-    comprehension that can take down the whole platform.
-
-    This placeholder documents that the value_fn path is intentionally covered
-    elsewhere rather than with an unreliable platform-wide mock.
-    """
+    """value_fn is tested per sensor, with entities that are wired up. For all at once
+    a mock cannot tell a real crash from `MagicMock / int`. filter_fn, tested above,
+    is what can take down the whole platform."""
 
     def test_real_state_is_well_formed(self):
         """Guard the test fixture itself: the reconstructed 980 state has the
@@ -1680,22 +1607,9 @@ class TestSensorValueFnResilience:
 
 
 class TestTheOnboardAreaCounterIsScaled:
-    """`bbrun.sqft` is not square feet. It counts in units of 100 ft².
-
-    A 900-series reporting `sqft: 1947` over `hr: 450` gives 0.40 m² per
-    operating hour read as square feet. A 980 cleans 30–60. The time
-    counters on the same robot are consistent, so the fault is in the
-    area field alone.
-
-    dorita980's own README example — `sqft: 251` over `hr: 103` on a
-    different robot — gives 0.23 m²/h the same way, and 22.6 with the
-    factor. Two robots, one plausible reading.
-
-    Not protocol-proven: two field observations and one prior
-    implementation (@ia74's `roomba_rest980`, which applies the factor
-    in one code path and not in another). Applied because the
-    uncorrected value has no reading under which it is true.
-    """
+    """`bbrun.sqft` counts in units of 100 ft². Read as square feet, 1947 in 450 hours
+    is 0.40 m² per hour, where a 980 cleans 30 to 60. Another robot's figures say the
+    same. Concluded from the figures, not documented anywhere."""
 
     def test_the_real_robots_numbers_come_out_plausible(self):
         """The two values this was derived from, as a regression fence."""
@@ -1722,15 +1636,9 @@ class TestTheOnboardAreaCounterIsScaled:
 # A stray singular-named file the v2.8 consolidation missed. This file
 # is the one its own header names as the consolidated home.
 class TestDayScopedSensorsRollOver:
-    """@chairstacker (#78): "Area cleaned today" kept yesterday's figure
-    past midnight, and a reload cleared it.
-
-    That pairing is the diagnosis. The calculation was always right — it
-    reads today's date on every call. Nothing called it: the value comes
-    from `mission_store`, written at mission end, so between the last run
-    of one day and the first of the next there is no event to recompute
-    on. A reload recomputes everything, which is why that worked.
-    """
+    """"Area cleaned today" goes back at midnight. It is computed right on every call,
+    but between the last mission of one day and the first of the next nothing would
+    call it."""
 
     def test_area_cleaned_today_is_registered_for_midnight(self):
         from custom_components.roomba_plus.sensor_core import RoombaSensor
@@ -1865,17 +1773,8 @@ class TestDayScopedSensorsRollOver:
         )
 
 
-# ── Merged from test_sensor_resilience.py ────────────────────────────
-# Sensor platform behaviour, and this file is the sensor platform's
-# consolidated home.
-#
-# THE NAMES ARE SUFFIXED because both files had classes called
-# TestSensorFilterFnResilience and TestSensorValueFnResilience, plus
-# four identically named shape helpers. Appending one to the other
-# let the second definition shadow the first -- eight tests vanished
-# from the suite total with everything still green. Merging by
-# concatenation is safe only after checking for collisions; there is
-# now a guard for it.
+# ── More on malformed states ── The names have a suffix, since a second class of the
+# same name in this file would hide the first.
 REAL_980_STATE = {
     "batPct": 100,
     "batteryType": "F12432712",
@@ -1955,20 +1854,9 @@ class TestSensorFilterFnResilienceFromResilienceFile:
 
 
 class TestSensorValueFnResilienceFromResilienceFile:
-    """value_fn(entity) resilience is covered comprehensively by the per-sensor
-    test files (test_sensors.py etc.), which build properly-wired entities.
-
-    A platform-wide value_fn stress test was evaluated here but a minimal mock
-    entity cannot distinguish a real crash from MagicMock-arithmetic noise (a
-    value_fn reading entity._config_entry.runtime_data.* gets a MagicMock, and
-    `MagicMock / int` raises TypeError that would not occur with a real
-    entity). The meaningful platform-failure guard is the filter_fn test above:
-    filter_fn takes the raw state dict directly and runs in the single list
-    comprehension that can take down the whole platform.
-
-    This placeholder documents that the value_fn path is intentionally covered
-    elsewhere rather than with an unreliable platform-wide mock.
-    """
+    """value_fn is tested per sensor, with entities that are wired up. For all at once
+    a mock cannot tell a real crash from `MagicMock / int`. filter_fn, tested above,
+    is what can take down the whole platform."""
 
     def test_real_state_is_well_formed(self):
         """Guard the test fixture itself: the reconstructed 980 state has the
@@ -1981,15 +1869,8 @@ class TestSensorValueFnResilienceFromResilienceFile:
 
 
 class TestLastMissionArea:
-    """`area_cleaned_today` sums the day and resets at midnight, so it
-    never shows what the last completed mission covered. There was no
-    counterpart to `last_mission_duration` for area (@zenyatta80).
-
-    ASKED BEFORE BUILDING: "area" means two things in Home Assistant --
-    square metres, or which rooms. He meant square metres, wanted no
-    long-term statistics, and runs an i7+. Building the other reading
-    would have been a plausible guess and the wrong entity.
-    """
+    """The area of the last finished mission in m², beside `area_cleaned_today`, which
+    sums the day. Without long-term statistics."""
 
     @staticmethod
     def _value(record):
@@ -2025,11 +1906,7 @@ class TestLastMissionArea:
         recorded against it."""
 
 
-        # THE DESCRIPTION, NOT THE SOURCE TEXT. The comment above the
-        # field explains why there is no state_class, so a substring
-        # search over the source finds the word in its own explanation --
-        # which is how an earlier version of this test failed on a
-        # correct implementation.
+        # The description itself, not the source text.
         from custom_components.roomba_plus.sensor_core import SENSORS
 
         description = next(
@@ -2039,13 +1916,7 @@ class TestLastMissionArea:
         assert description.state_class is None
 
 
-# ── formerly tests/test_coverage_small_gaps.py ──────────────────────────────────
-#
-# Small gaps in eight modules — quality scale, test-coverage (Silver).
-#
-# Mostly error branches and edge cases: a malformed input must not crash,
-# must not return something wrong, and where the code logs, it must log.
-# Each test pins what the branch is for, not only that it ran.
+# ── Malformed input: no crash, no wrong value, and a log line where the code logs ──
 
 class TestSmartMapSensorsAreCreated:
     """On a Classic robot with a smart map and a cloud account, setup adds

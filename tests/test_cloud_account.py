@@ -1,11 +1,6 @@
-"""One iRobot cloud login per account (cloud_account.py, 4.3).
-
-Until 4.2 every config entry logged in on its own: three robots on one
-account ran the full Gigya + iRobot login three times, within a second
-of each other on every restart. These tests hold the registry to what
-replaces that -- one login, shared, released by the last entry out, and
-a failure answering the others instead of each trying again.
-"""
+"""One iRobot login per account (cloud_account.py), however many robots it has:
+shared, released by the last entry out, and a failure answers the others instead of
+each trying again."""
 from __future__ import annotations
 
 import asyncio
@@ -200,15 +195,10 @@ class TestRelease:
         assert hass_.data[DATA_KEY][next(iter(hass_.data[DATA_KEY]))].account is offered
 
     def test_a_slot_changing_hands_is_not_pruned(self, hass_, clock):
-        """asyncio.Lock.locked() is False for the moment the lock passes
-        to the next waiter (verified on Python 3.14). A prune in that
-        moment -- another entry unloading -- must not delete the slot the
-        waiter is about to use, or its entry lands in a slot nobody can
-        find and the next entry logs in a second time.
-
-        The moment itself cannot be staged reliably with asyncio's
-        scheduler, so this pins the rule: a slot with a coroutine inside
-        async_acquire() survives a prune even with its lock free."""
+        """A slot that a coroutine inside async_acquire() uses survives a prune, even
+        with its lock free: asyncio.Lock.locked() is False for the moment the lock
+        passes to the next waiter. Without the slot the next entry would log in a
+        second time."""
         async_offer(hass_, _account(), "user@example.com", "pw")
         clock.now += OFFER_TTL_SECONDS + 1      # nothing else keeps it
         slot = next(iter(hass_.data[DATA_KEY].values()))
@@ -406,14 +396,8 @@ class TestPrimeGetsAFreshToken:
 
 
 class TestCredentialsNeverReachTheLog:
-    """A debug line once printed the whole first robot record from the
-    cloud, which carries that robot's cloud PASSWORD in plaintext.
-    Anyone who turned on debug logging wrote a live credential into
-    their log -- and into every log they attached to an issue
-    (@ScenicSystemsLLC found it and did not paste the value).
-
-    The line moved from cloud_api.py to cloud_account.py in 4.3, and the
-    rule moved with it: field names, never values."""
+    """The log names the fields of a robot record from the cloud, never their values:
+    the record holds the robot's cloud password, and logs are attached to issues."""
 
     @pytest.mark.asyncio
     async def test_the_robots_line_names_fields_not_values(self, hass_, login, caplog):

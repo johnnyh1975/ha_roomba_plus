@@ -38,19 +38,8 @@ class TestConnectionType:
 
 
 class TestRoombaDataHasNoDeadFields:
-    """Guards against scaffolding outliving the feature it served.
-
-    v3.5.0 removed the F6a/F6b Repair Issues and left four fields
-    behind. Two were never written again; two were recomputed on every
-    cloud update -- including a median over ten mission records, in two
-    separate places -- for a consumer that had not existed for two
-    minor versions.
-
-    What made it survive: a comment claiming "this now only maintains
-    the cached values other code reads". An assertion that a consumer
-    exists is exactly what stops anyone looking for one.
-
-    scripts/check_package_rules.py does the looking."""
+    """No field of RoombaData is left over from a feature that is gone.
+    scripts/check_package_rules.py looks for them."""
 
     def _fields(self):
         import dataclasses
@@ -75,14 +64,7 @@ class TestRoombaDataHasNoDeadFields:
         assert kept <= self._fields()
 
 
-# ── formerly tests/test_coverage_mission_archive.py ─────────────────────────────
-#
-# mission_archive.py — quality scale, test-coverage.
-#
-# The archive is filled once from the cloud's mission history, page by page
-# backwards, and then grows mission by mission. It must stop cleanly on a
-# failing or empty page, never store a mission twice, and classify every
-# mission from the record's own fields.
+# ── The accessors of RoombaData ──
 
 class TestModelAccessors:
 

@@ -1,11 +1,5 @@
-"""v3.4.0 TODO — tests for zone_naming.py's collect_region_ids()/
-unlabelled_zone_ids(), extracted from select.py's SmartZoneSelect.
-
-The behaviour itself (via SmartZoneSelect's public interface) is
-already covered in test_select.py; this file targets the extracted
-pure functions directly since todo.py will call them without going
-through any entity at all.
-"""
+"""collect_region_ids() and unlabelled_zone_ids() of zone_naming.py by themselves.
+Through the select they are tested in test_select.py."""
 from __future__ import annotations
 
 from custom_components.roomba_plus.zone_naming import (
@@ -99,13 +93,9 @@ class TestUnlabelledZoneIds:
 
 
 class TestMalformedInputResilience:
-    """v3.4.0 bug hunt — every field here is untrusted MQTT/options
-    data. Two distinct failure classes found: malformed shapes
-    (entries that aren't dicts, non-list "regions") and — more subtly
-    — options with an EXPLICIT None value under a key, which
-    dict.get(key, default) does not guard against (only a missing key
-    does). This is the exact dict.get() pitfall already documented as
-    a standing lesson elsewhere in this project; it recurred here."""
+    """Fields from the robot or the options can have any shape: entries that are no
+    dicts, "regions" that is no list, and a key with the value None, which
+    dict.get(key, default) does not guard."""
 
     def test_clean_schedule2_entries_not_dicts(self):
         state = {"cleanSchedule2": ["garbage", 123, None]}

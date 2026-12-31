@@ -1,15 +1,6 @@
-"""Tests for the V4/Prime setup/unload path in __init__.py:
-_connection_type(), _async_setup_entry_prime(), and the CLOUD_ONLY
-branch in async_unload_entry().
-
-NEW (V4/Prime implementation). No existing test file covers
-async_setup_entry()/async_unload_entry() or the phase functions
-directly anywhere in this suite (confirmed before writing this file) --
-those are tested indirectly, through the platform tests that construct
-RoombaData by hand. This file establishes its own pattern for the new
-CLOUD_ONLY path specifically, since it's a genuinely separate code path
-from the existing 4-phase pipeline.
-"""
+"""Setup and unload of a Prime robot: _connection_type(), _async_setup_entry_prime()
+and the CLOUD_ONLY branch of async_unload_entry(). A path of its own beside the
+Classic phases (test_init.py)."""
 from __future__ import annotations
 
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -587,22 +578,9 @@ class TestAsyncUnloadEntryCloudOnly:
 
 
 class TestNothingWasFetchingTheTimeEstimates:
-    """`_async_fetch_prime_time_estimates` fills
-    `runtime_data.prime_time_estimates`. The calendar reads it to give
-    schedule occurrences a real duration instead of a flat hour, and
-    `mission_progress` needs it for a denominator.
-
-    **Nothing called it.** Both readers got `None` for the whole life of
-    the feature.
-
-    @utkjmitch traced `mission_progress` reading `unknown` on a robot
-    with 50 imported missions and found the profile-store half of it
-    (`hass_ref`, read twice and written never). This is the other half.
-
-    Found by listing private functions whose name appears exactly once
-    in the source — the same shape as `hass_ref` and as
-    `_readable_part_name`, which was written and never called.
-    """
+    """`_async_fetch_prime_time_estimates` is called and fills
+    `runtime_data.prime_time_estimates`. The calendar takes the length of an
+    occurrence from it, and `mission_progress` its total."""
 
     @pytest.mark.asyncio
     async def test_setup_calls_it(self):
@@ -737,17 +715,9 @@ class TestPhaseAndCycleLabelsCoverTheVendorsEnums:
 
 
 class TestStopPadDrySurvivesTheAppsBlanketLock:
-    """App 3.0.0's Dock Controls sheet greys out all three controls once
-    any dock task starts — "Dock task in progress. Try again later". So
-    a drying cycle cannot be stopped from the app once it has begun.
-
-    `stoppaddry` sent from here during a running cycle works, confirmed
-    on the same account and dock. The app's block is client-side, not a
-    refusal from the robot.
-
-    This test exists because the obvious "fix" would be to match the
-    app, and matching it would remove a working capability.
-    """
+    """The drying of the pad can be stopped while it runs, although the app greys out
+    its dock controls then. The robot does not refuse it; the block is in the app
+    only."""
 
     def test_stop_is_available_exactly_while_drying_runs(self):
         from custom_components.roomba_plus.button_prime import PRIME_DOCK_COMMANDS
@@ -781,22 +751,8 @@ class TestStopPadDrySurvivesTheAppsBlanketLock:
 
 
 class TestStopPadDryStaysAvailableWhileDrying:
-    """The one control where this integration deliberately does MORE
-    than the iRobot app, at a tester's explicit request.
-
-    App 3.0.0 greys out every Dock Control once a dock task starts —
-    tapping any of them answers "Dock task in progress. Try again
-    later". So a drying cycle cannot be stopped from the app once begun.
-    @chairstacker calls that the big drawback of the new UI, and being
-    able to stop it from Home Assistant the reason to keep ours as it
-    is.
-
-    The block is client-side: `stoppaddry` sent during a running dry
-    cycle works, confirmed on the same account and the same dock.
-
-    This test exists because "align with the app" is a plausible-sounding
-    future change that would silently remove a working capability.
-    """
+    """The button to stop the drying stays available while the dock dries. Here
+    Roomba+ does more than the app on purpose, so it is not to be aligned with it."""
 
     @staticmethod
     def _command(key):
@@ -835,16 +791,9 @@ class TestStopPadDryStaysAvailableWhileDrying:
 
 
 class TestClassicShapedReadsOnPrime:
-    """`roomba_reported_state()` returns `{}` on a CLOUD_ONLY entry BY
-    DESIGN. Every caller reading the Classic shape therefore gets an
-    empty dict for the life of the entry, and any gate built on it is
-    decided before the robot says anything.
-
-    @utkjmitch found the first instance — `mission_progress` stayed
-    `unknown` through a whole mission while its own attributes rendered
-    the elapsed time and the estimate. Three more had the same shape,
-    and two of them failed OPEN.
-    """
+    """`roomba_reported_state()` is `{}` on a cloud-only entry. Whatever decides by
+    the Classic state gets nothing there, for the life of the entry, so each such
+    place has a Prime source."""
 
     @staticmethod
     def _prime_entry(**shadows):
@@ -876,24 +825,9 @@ class TestClassicShapedReadsOnPrime:
 
 
 class TestThePrimeDiagnosticsBranchLosesNothingItNeeds:
-    """The Prime path returns its own dict and never reaches the Classic
-    code below. That early return exists for a real crash — this
-    function used to touch `data.roomba`'s attributes unconditionally,
-    which is None on every CLOUD_ONLY entry.
-
-    Fixing the crash quietly decided that everything below was Classic,
-    and that was never checked block by block. Four blocks were not:
-
-      favourites            built for the favourites bug, unreachable
-                            from the tier reporting it
-      vendor_capabilities   its own docstring says "Empty for a Classic
-                            robot" — written for Prime, placed where
-                            Prime cannot see it
-      never_succeeded       takes no arguments; a global record of what
-                            has never once worked
-      warnings              asks whether HA's core roomba integration
-                            is also loaded, which is generation-blind
-    """
+    """The Prime branch of the diagnostics returns early, as `data.roomba` is None
+    there. What does not depend on the generation is in it too: favourites,
+    vendor_capabilities, never_succeeded, and the warnings."""
 
     @staticmethod
     def _prime_keys():
@@ -908,16 +842,9 @@ class TestThePrimeDiagnosticsBranchLosesNothingItNeeds:
         return set(re.findall(r'^\s{12}"([a-z_]+)":', source[start:end], re.M))
 
     def test_the_favourites_block_carries_the_raw_response(self):
-        """The count alone cannot separate "option off" from "list
-        arrived empty" from "one entry failed to parse".
-
-        Was a name check for `_prime_favorites_raw`, which the
-        favourites rework folded into `_favourites_diagnostics` -- the
-        old function reported only the Prime tier, and a Classic robot
-        came back as zero favourites while the cloud section in the
-        same download said six. Checked by calling it now, since a
-        name check passes whether or not the raw response is there.
-        """
+        """The favourites as the cloud sent them are in the download. The number alone
+        does not tell "option off" from "an empty list" and "one entry could not be
+        read"."""
         import asyncio
         from types import SimpleNamespace
         from unittest.mock import AsyncMock

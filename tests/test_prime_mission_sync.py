@@ -31,13 +31,9 @@ def _entry(**kwargs):
 
 
 class TestFieldMapping:
-    """MissionStore is the basis for mission statistics, dirt-spike and
-    excessive-recharge detection, rolling means and cleaning intervals --
-    around 30 sensor lookups. For Prime it has been empty since v4.0.0a0
-    while the data was available over REST the whole time.
-
-    The mapping is one-for-one, so most of the risk is in what happens
-    to fields that are absent."""
+    """What a Prime history entry becomes in MissionStore, on which the statistics,
+    the checks for dirt and recharges and the cleaning intervals rest. Most of the
+    risk is in fields that are absent."""
 
     def _record(self, **kwargs):
         from custom_components.roomba_plus.prime_mission_sync import (
@@ -432,18 +428,8 @@ class TestFallbackMissionIdentity:
 
 
 class TestMissionSensorsExistForPrime:
-    """Filling MissionStore was only half the fix.
-
-    The Prime branch of sensor.async_setup_entry returns before the
-    mission sensors are created, so a filled store had nothing reading
-    it. That is the third instance of the same shape in this project:
-    PrimeMapImage was unreachable for a release because IMAGE was
-    missing from PRIME_PLATFORMS, and CLEAN_AREA was advertised without
-    the method supplying the room list.
-
-    Working data that no entity consumes looks exactly like broken data
-    from the outside, and is harder to diagnose because every individual
-    piece tests fine."""
+    """The mission sensors exist on Prime. sensor.async_setup_entry returns early in
+    its Prime branch, and a filled store that no entity reads looks like missing data."""
 
     _EXPECTED = {
         "area_cleaned_today",
@@ -482,13 +468,8 @@ class TestMissionSensorsExistForPrime:
         assert _PRIME_MISSION_SENSOR_KEYS <= known
 
     def test_area_cleaned_today_is_now_included(self):
-        """It was excluded while its has_pose() gate looked like a real
-        capability check. It is not: the gate exists because the
-        600-series reports no square footage at all, and Prime does --
-        area_sqft is in every mission record.
-
-        Bypassing the gate for Prime is right; rewriting it for Classic
-        would change behaviour for robots this was never about."""
+        """Prime reports the area of every mission, so this sensor is made there. Its
+        has_pose() gate is for the 600 series, which reports none."""
         from custom_components.roomba_plus.sensor import _PRIME_MISSION_SENSOR_KEYS
 
         assert "area_cleaned_today" in _PRIME_MISSION_SENSOR_KEYS
@@ -609,16 +590,9 @@ class TestMissionSensorsExistForPrime:
 
 
 class TestRecordsAreActuallyPersisted:
-    """`async_append` only mutates memory.
-
-    Classic follows every append with its own `async_save`; this path had
-    none, so the whole sync was lost on every restart. It would have
-    looked like it worked, because the REST endpoint returns the same
-    history again and the store refills -- until a mission aged out of
-    the endpoint's window and vanished for good.
-
-    Found by checking whether each newly wired store is ever written,
-    rather than by anything failing."""
+    """The sync saves what it added: `async_append` changes memory only. Without it
+    the store would fill again from the cloud after each restart, until a mission is
+    too old for the cloud's list."""
 
     def _entry(self, history):
         from unittest.mock import AsyncMock, MagicMock
@@ -703,13 +677,8 @@ class TestRecordsAreActuallyPersisted:
 
 
 class TestConcurrentSyncsCannotDuplicate:
-    """HA's DataUpdateCoordinator does not serialise its updates --
-    verified against the installed version, which has no lock in
-    _async_refresh. So a manual async_request_refresh() can overlap the
-    six-hourly one.
-
-    This function reads all known ids, then appends. Under overlap both
-    runs see the same set and both append."""
+    """Two syncs at once store nothing twice. DataUpdateCoordinator does not wait for
+    a running update, and both would read the same known ids before they append."""
 
     @pytest.mark.asyncio
     async def test_the_second_waits_for_the_first(self):
@@ -752,18 +721,9 @@ class TestConcurrentSyncsCannotDuplicate:
 
 
 class TestLongTermStatisticsAreBackfilled:
-    """HA long-term statistics, so a statistics graph card shows history
-    rather than starting from the day the integration was installed.
-
-    Classic has done this since v3.5.0. The Prime setup path did not
-    inherit it, and the store's own docstring says duration and
-    completion count work for all robots -- only the area series needs
-    `area_sqft`, which the Prime translation supplies.
-
-    THE ORDERING IS THE INTERESTING PART. Setup fires the backfill before
-    any sync has run, so on a first install the store is empty at that
-    moment and statistics stay blank until the next restart. So it runs
-    again after records arrive."""
+    """Prime missions go into Home Assistant's long-term statistics too. The backfill
+    of the setup runs before the first sync, when the store may be empty, so it runs
+    again after records came."""
 
     def _entry(self, history):
         from unittest.mock import AsyncMock, MagicMock
@@ -863,16 +823,8 @@ class TestLongTermStatisticsAreBackfilled:
 
 
 class TestPartsRefreshOnMissionEnd:
-    """Consumable counters move only when the robot cleans, and the parts
-    coordinator polls every six hours.
-
-    A tester's mission ended at 06:08 and his four maintenance sensors
-    showed unchanged values until 12:14, when he restarted Home
-    Assistant. Six hours of stale data on values that changed once, at a
-    moment the mission timeline tells us about.
-
-    Polling faster would be the wrong fix -- a cloud request every few
-    minutes for data that moves twice a day."""
+    """The counters of the parts are read when a mission ends, since only cleaning
+    moves them. The regular poll is every six hours."""
 
     def _coordinator(self, report):
         from unittest.mock import AsyncMock, MagicMock
@@ -958,16 +910,9 @@ class TestPartsRefreshOnMissionEnd:
 
 
 class TestRoomDataFromTheRealTimeline:
-    """Per-room data from the mission timeline, in the shape the library
-    actually delivers (4.2.21).
-
-    THE OLD TESTS BUILT EVENTS WITH DATETIMES. roombapy-prime parses
-    `ts`/`ets` as Unix-second integers in every release, and the old
-    conversion called `.total_seconds()` on their difference -- an
-    AttributeError, caught per event. Every Prime record went without
-    room data; these tests passed throughout. Everything here goes
-    through `MissionHistoryEntry.from_json`, the parser the sync uses.
-    """
+    """The data per room from the mission timeline, through
+    `MissionHistoryEntry.from_json`, the parser the sync uses. It gives `ts` and `ets`
+    as whole seconds, not as datetimes."""
 
     #: Fields of a real Prime room event (@chairstacker's Combo, the
     #: live capture in roombapy-prime's own tests): `p2mapId`, integer
@@ -1337,24 +1282,9 @@ class TestRoomEstimates:
 
 
 class TestQueryIsCalledWithItsRequiredArgument:
-    """`MissionStore.query(days, result=None)` requires `days`.
-
-    Three call sites omitted it. Every one raised TypeError before doing
-    any work:
-
-      - the mission sync's duplicate check, so EVERY sync since the
-        feature shipped failed at the first line and logged at debug
-        level. The store stayed empty and nothing said why.
-      - the same sync's statistics update.
-      - the diagnostics store summary, which caught the TypeError and
-        reported `mission_store: unreadable` -- a store that was fine,
-        described as broken.
-
-    A tester's diagnostics download surfaced it (@DaRealGuGu, a15). The
-    test suite could not: every test replaces `query` with a MagicMock,
-    and a MagicMock accepts any signature. Same shape as the
-    `config_entry.hass` bug two hours earlier -- mocks cannot fail a
-    contract the real object enforces."""
+    """`MissionStore.query(days, result=None)` needs `days`. A MagicMock takes any
+    call, so the sync, the statistics and the diagnostics are tested with the real
+    store."""
 
     def test_the_real_signature_requires_days(self):
         """The premise, asserted rather than assumed. If the library ever
@@ -1369,16 +1299,8 @@ class TestQueryIsCalledWithItsRequiredArgument:
 
     @pytest.mark.asyncio
     async def test_every_stored_record_counts_as_known_however_old(self):
-        """Replaces a test that grepped the source for `days=3650`.
-
-        Its concern was right -- a mission missing from the known set is
-        re-added on every run -- but it only thought of the DATE side of
-        the filter. `store.query()` also skips any record without a
-        parseable `started_at`, and that is what re-added @1lyra's
-        mission every hour while this test stayed green. Known ids now
-        come from every stored record, so neither age nor a missing
-        start can hide one.
-        """
+        """Every stored record is known, however old and even without a `started_at`,
+        which `store.query()` skips. An unknown one is added again on every run."""
         from unittest.mock import AsyncMock as _AsyncMock
 
         from custom_components.roomba_plus import prime_mission_sync as pms
@@ -1401,18 +1323,9 @@ class TestQueryIsCalledWithItsRequiredArgument:
 
 
 class TestTheFirstSyncRunsWhenItCanSucceed:
-    """The sync used to ride the parts coordinator's first refresh, and
-    setup awaits that refresh BEFORE assigning `config_entry.runtime_data`.
-
-    So the first attempt reached for runtime data that did not exist,
-    raised AttributeError, and a best-effort except filed it at DEBUG.
-    The next attempt was that coordinator's own interval -- six hours.
-
-    Net effect: after every restart, clean streak, last mission, last
-    duration and area cleaned today read "unknown" for six hours. Which
-    is also why they were reported as permanently unknown -- nobody
-    watches a sensor for six hours (@utkjmitch).
-    """
+    """The first sync runs when `config_entry.runtime_data` is there. Tied to the
+    first refresh of the parts, which the setup awaits earlier, it would fail, and the
+    mission sensors would be unknown for six hours after each restart."""
 
     async def test_the_missions_are_there_when_setup_is_done(
         self, hass, monkeypatch, enable_custom_integrations
@@ -1459,22 +1372,9 @@ class TestTheFirstSyncRunsWhenItCanSucceed:
 
 
 class TestTheHistoryIsParsedBeforeItIsConverted:
-    """46 missions on the endpoint, 0 imported (@utkjmitch, Y351020).
-
-    `get_mission_history()` returns the **raw** response by design — its
-    own docstring calls conversion "a separate, optional step". Nothing
-    took that step, so this iterated plain dicts and asked them for
-    attributes: `getattr(dict, "mission_id", None)` is None on every
-    entry, so every entry converted to None and every one was dropped.
-
-    **Silently, because dropping id-less entries is the correct handling
-    of a malformed record.** The data was not malformed; it was
-    unparsed.
-
-    The third life of this call site: a wrong `days` argument, then a
-    missing `blid`, now a missing parse. Each fix moved the failure one
-    layer deeper — and no test covered the path, which is how.
-    """
+    """`get_mission_history()` returns raw dicts, and turning them into objects is the
+    caller's step. Without it every entry has no `mission_id` and is dropped, as a
+    damaged one rightly is."""
 
     def test_raw_dicts_convert_to_nothing(self):
         """The failure mode itself, pinned: this is what the sync saw
@@ -1504,17 +1404,9 @@ class TestTheHistoryIsParsedBeforeItIsConverted:
 
 
 class TestTheMissionErrorComesFromTheTimeline:
-    """@utkjmitch's 49-mission archive on a Y351020: `error_code` was
-    `None` on **all 49 records**, on a robot with 16 missions ending
-    `stuck`.
-
-    The timelines were not empty — 111 error events across them, and
-    **93 of those were error 48**, the blocked-entrance code. One number
-    that describes that household completely.
-
-    So a mission that plainly failed reported no error at mission level,
-    and the record said nothing was wrong.
-    """
+    """A mission's error comes from its timeline. The entry's own field can be empty
+    on a mission that failed, as on a robot whose timelines held 93 errors 48, the
+    blocked entrance."""
 
     @staticmethod
     def _error_code(*errors, **fields):
@@ -1549,17 +1441,8 @@ class TestTheMissionErrorComesFromTheTimeline:
 
 
 class TestTheDoneCodeTableMatchesTheRealEnum:
-    """@chairstacker (#68, #69): `clean_streak` and `area_cleaned_today`
-    both read 0 on a robot with 128 stored missions.
-
-    The table mapped eight invented keys — `success`, `completed`,
-    `failed`, `aborted` and so on. `DoneCode` in roombapy-prime carries
-    nineteen entirely different ones, and the confirmed real value is
-    `ok`, from his own mission history.
-
-    So every mission he ever ran mapped to "unknown", which no sensor
-    counts.
-    """
+    """The table of done codes has the names of roombapy-prime's `DoneCode`, `ok`
+    among them. A code it does not know is "unknown", which no sensor counts."""
 
     def test_the_confirmed_value_maps_to_completed(self):
         from custom_components.roomba_plus.prime_mission_sync import (
@@ -1598,11 +1481,8 @@ class TestTheDoneCodeTableMatchesTheRealEnum:
             _DONE_CODE_TO_RESULT,
         )
 
-        # THE ELEVEN CONFIRMED ONES, not all nineteen. Eight members
-        # of DoneCode appear nowhere in app 3.0.0 -- not as written,
-        # not as the abbreviations the confirmed values predict. They
-        # are placeholders, and mapping them would claim coverage that
-        # does not exist.
+        # The eleven confirmed ones. The other eight of DoneCode appear nowhere in the
+        # app.
         confirmed = {
             "ok", "busy", "dndEnd", "returnHomeEnd", "timeboxEnd",
             "cncl", "usrSlp", "plcDoc", "usrEnd", "usrSpt", "batcncl",
@@ -1645,22 +1525,10 @@ class TestStuckAndIncompleteRuns:
 
 
 class TestALegacyRecordIsNotReAddedEveryHour:
-    """@1lyra: "finished cleaning" in the Activity log every hour, robot idle.
-
-        MissionStore: duplicate record p_01M2B4… dropped (MQTT re-delivery)
-        roomba_plus: added 1 mission record(s) from Prime history
-
-    A Prime record written before `started_at` fell back to the end time
-    has no `started_at`. `store.query()` skips such records, so the sync's
-    `known` set never contained its id and every poll rebuilt it as new.
-    `async_append` then recognised the duplicate and dropped it -- but
-    returned nothing, so the sync counted it as added anyway, saved,
-    backfilled statistics and fired EVENT_MISSION_COMPLETED.
-
-    WHY NO TEST CAUGHT IT. Every reconciliation test replaced
-    `store.query` with a mock returning ready-made ids -- exactly the
-    filter that caused this never ran. These use a real MissionStore.
-    """
+    """An old record without `started_at` is not added again at every poll.
+    `store.query()` skips it, and `async_append` drops the duplicate, which must not
+    count as added, or the mission is announced as finished every hour. With a real
+    MissionStore."""
 
     MISSION = "01M2B4YPD1CQ7ZMVMM2MMV3FCJ"
     ENDED = datetime(2026, 9, 20, 9, 30, tzinfo=timezone.utc)
@@ -1806,10 +1674,7 @@ class TestPrimeMissionCompletedHasTheClassicShape:
                        timestamp=datetime(2026, 9, 20, 9, tzinfo=timezone.utc)),
             ]
         )
-        # The backfill the sync schedules goes onto the entry (4.5.0);
-        # close_entry_tasks closes it. A bare MagicMock leaves it
-        # unawaited, and pytest then reports it against whichever test
-        # happens to be running.
+        # The sync schedules the backfill on the entry, and close_entry_tasks closes it.
         from tests.conftest import close_entry_tasks, hass_mock
 
         close_entry_tasks(entry)

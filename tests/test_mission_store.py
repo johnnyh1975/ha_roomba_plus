@@ -67,26 +67,9 @@ TYPICAL_TIMELINE = {
 
 
 def _iso(days_ago: float = 0, hour: int = 10) -> str:
-    """Return an ISO datetime string N days in the past, in HA's LOCAL
-    timezone.
-
-    NOT UTC, and the difference is a real bug this hid for months.
-    `MissionStore.clean_streak()` compares against `dt_util.now().date()`
-    -- local. Building the record in UTC and comparing against a local
-    date means that whenever the two disagree about which day it is, the
-    record lands on the wrong side of the boundary and the streak counts
-    one day off.
-
-    HA's test environment pins US/Pacific, so the two disagree from
-    00:00 to 08:00 UTC -- eight hours a day, and the nightly CI run is
-    scheduled at 00:00 UTC, inside the window. The failure was invisible
-    only because every other run happened at a different hour.
-
-    The irony is that clean_streak()'s own comment is about exactly this
-    class of bug: @chairstacker reported a streak of 0 just after
-    midnight. The production code was fixed; these helpers kept the
-    assumption.
-    """
+    """An ISO time N days ago in Home Assistant's local time.
+    `MissionStore.clean_streak()` compares with the local date, so a record made in
+    UTC falls on the wrong day for some hours of each day."""
     dt = dt_util.now() - datetime.timedelta(days=days_ago)
     return dt.replace(hour=hour, minute=0, second=0, microsecond=0).isoformat()
 
@@ -101,10 +84,8 @@ def _make_record(
 ) -> dict:
     global _make_record_counter
     _make_record_counter += 1
-    # EACH RECORD ITS OWN MINUTE. Records with one shared 08:00-09:00
-    # window are one mission recorded twice to the store since 4.3.1
-    # (_same_mission), and folded; a robot cleans one mission at a time.
-    # Five minutes apart, one minute long, all before 15:30.
+    # Each record has its own minute: the store folds records with one start into one
+    # mission (_same_mission). Five minutes apart, one minute long, all before 15:30.
     offset = datetime.timedelta(minutes=5 * (_make_record_counter % 90))
     start_dt = dt_util.parse_datetime(_iso(days_ago, hour=8)) + offset
     started = start_dt.isoformat()
@@ -317,11 +298,8 @@ def _make_record_v250_api_export(id_: str, started_at: str = "2026-05-01T08:00:0
 
 
 def _make_mission_store(records: list[dict]) -> MissionStore:
-    # v3.3.0 STORE-ENCAP — real store instead of MagicMock: the views now
-    # go through .records / .append_validated(), and a MagicMock silently
-    # auto-mocks both (export saw 0 records, import "imported" duplicates).
-    # Exactly the mock-mirrors-misunderstanding class from process
-    # standard 1 — the real store is dependency-free and behaves.
+    # The real store: a MagicMock would answer .records and .append_validated() with
+    # nothing in them.
     ms = MissionStore()
     ms._records = records_of(list(records))
     ms.async_save = AsyncMock()  # instance-level patch; views await it
@@ -878,11 +856,8 @@ class TestRoomCoverageHealth:
         """Perfectly regular intervals (stdev=0) fall back to a
         multiplier-based threshold (1.5x mean) rather than dividing by
         zero or never triggering "overdue" at all."""
-        # THE FOUR RECORDS IN ONE ROW OF _make_record's minutes: its
-        # offset wraps every 90 records, and a wrap between two of these
-        # made one interval 445 minutes shorter -- a spread, and
-        # "overdue" -- whenever the tests before it in the same worker
-        # happened to end on the wrap.
+        # The four records in one row of _make_record's minutes: its offset wraps every
+        # 90 records, and a wrap between two of them would change an interval.
         globals()["_make_record_counter"] = 0
         store = MissionStore()
         for days_ago in (40, 30, 20, 10):
@@ -1314,19 +1289,9 @@ class TestBackfillCloudMerge:
 
 
 class TestMergeCloudFieldsB1Ext:
-    """v2.10.2 B1-EXT: generalised result correction from cloud done/done_raw.
-
-    B1 (existing, not touched) handles the narrow case of pauseId==224 +
-    local 'stuck'. B1-EXT covers two new correction triggers that were
-    confirmed in the field on a real archive (980 OG, 26.06.2026):
-      - done=='bat' with local 'completed' or 'stuck_and_resumed' → 'error'
-      - done_raw=='usrEnd' with local 'completed' or 'stuck_and_resumed' → 'cancelled'
-
-    'stuck_and_abandoned' is deliberately NOT corrected by either trigger
-    (own stopping criterion, independent of user/battery). Generic 'error'/
-    'cancelled' (not 'error_battery'/'cancelled_by_user') are used so that
-    the corrected values stay within the documented local result enum.
-    """
+    """The cloud corrects a local 'completed' or 'stuck_and_resumed': done 'bat' makes
+    it 'error', done_raw 'usrEnd' makes it 'cancelled'. 'stuck_and_abandoned' has a
+    rule of its own and stays. The values are those of the local result."""
 
     @staticmethod
     def _merge(local_result, done="done", done_raw="done",
@@ -1481,27 +1446,10 @@ class TestAnAbandonedStuckTheTimelineContradicts:
 
     @freeze_time("2026-07-10 12:00:00")
     def test_query_by_day_completed_count_after_b1ext_correction(self):
-        """End-to-end repro of the field bug (980 OG, 26.06.2026):
-        before B1-EXT, summary showed completed:3 for a day that had one
-        error_battery and one cancelled_by_user mission, because both local
-        records had result='completed' and were never corrected.
-
-        After B1-EXT fires via backfill_from_cloud(), query_by_day() must
-        show completed:0 for that day (the third missing mission is a
-        separate RECORDS-UNION issue, not tested here).
-
-        REAL FLAKY-TEST BUG FIXED (found via a live CI failure, not just
-        theoretical): query_by_day(days=28) computes its cutoff from
-        dt_util.now() -- genuinely real, correct production behavior for
-        "last N days from now", nothing wrong with the underlying code.
-        But this test's own data is pinned to a REAL historic date from
-        the field archive (2026-06-26) with NO frozen time at all, so it
-        only ever passed while the real wall-clock date happened to be
-        within 28 days of that fixed date -- which stopped being true the
-        moment CI ran on/after ~2026-07-24. Freezing time to a fixed date
-        safely mid-window (14 days after the archive date, comfortably
-        clear of both edges) makes this deterministic forever, independent
-        of whenever this test actually runs."""
+        """A day with an empty battery and a mission the user ended shows no completed
+        one once the cloud's data is merged by backfill_from_cloud(). The time is
+        frozen, since query_by_day(days=28) counts from now and the records carry a
+        real date."""
         store = MissionStore()
         ts1 = 1782457275  # 07:01 UTC
         ts2 = 1782464921  # 09:08 UTC — both from the real field archive
@@ -2080,19 +2028,9 @@ class TestBackfillBasicCorrection:
         assert store._records[0].area_sqft == 120
 
     def test_backfills_area_sqft_even_when_timestamps_already_accurate(self):
-        """Field bug (v2.10.1, confirmed against a real archive: 24/24
-        local records on an i/s-series-accurate-timestamp robot had
-        area_sqft permanently None despite "sqft" correctly carrying
-        real cloud values every time).
-
-        area_sqft previously only backfilled inside the timestamp-
-        correction branch (delta_start >= 300) — so a mission whose
-        local started_at/ended_at were ALREADY accurate (the common
-        case on i/s-series, and apparently even on this 980) never
-        reached the backfill line at all, regardless of how much cloud
-        data was available. area_sqft must populate independently of
-        whether a timestamp correction was needed.
-        """
+        """area_sqft comes from the cloud also when the times of the local record were
+        already right. Most missions of the i and s series need no correction of the
+        time."""
         start_ts = 1700000000
         end_ts   = 1700003600  # local already accurate — delta_start == 0
         local = _local_rec(started_ts=start_ts, ended_ts=end_ts, area_sqft=None)
@@ -2560,15 +2498,9 @@ class TestRechargeAccumulation:
 
 
 class TestRechargeAccumulationDoubleCountingFix:
-    """v2.9.0 — F4e bugfix regression: repeated hmMidMsn messages within the
-    SAME charge leg must not double-count rechrgM (it's already cumulative
-    for that one leg — must be SET, not added, on each message). Found
-    while wiring recharge_min into MissionTimerStore for live exposure
-    (mission_progress's new mission_duration_min/effective_elapsed_min
-    attributes) — previously only mattered for the final mission-end
-    record, where this bug had gone undetected since the only prior test
-    (test_recharge_min_in_record) sent exactly one hmMidMsn message.
-    """
+    """rechrgM is cumulative within one charge leg, so repeated hmMidMsn messages set
+    it and do not add to it. recharge_min is also shown while the mission runs, so a
+    double count is visible."""
 
     def _msg(self, phase: str, recharge_m: int | None = None) -> dict:
         mission = {"phase": phase, "mssnStrtTm": 1700000000, "sqft": 100}
@@ -2650,12 +2582,8 @@ class TestRechargeAccumulationDoubleCountingFix:
             _t.sleep(0.05)
             cb(self._msg("hmMidMsn"))  # still no rechrgM — stays on fallback path
             cb(self._msg("run"))       # leg ends — fallback computes elapsed minutes
-            # A real wall-clock gap under 1 minute rounds down to 0 via the
-            # fallback's int(.../60) — the live mirror only writes when the
-            # value actually CHANGES, so for a sub-minute fallback leg it
-            # correctly never fires at all (mts.recharge_min stays whatever
-            # it started as). The real assertion here is just "no exception"
-            # — confirms the fallback path itself didn't break after the fix.
+            # Less than a minute of real time rounds to 0, and a value that did not
+            # change is not written. The test is that the fallback does not raise.
             assert mts.recharge_min is not None  # MagicMock or a real number — both fine
         finally:
             patcher.stop()
@@ -2711,19 +2639,10 @@ class TestLatestCleanedRooms:
         assert result == ["Bathroom"]
 
     def test_status_5_with_cleaned_floor_now_counts(self):
-        """Mission 799: paused and docked from the app, status 5, 40 of 251
-        area units cleaned. Excluded until 4.2.11 — the test asserted it.
-
-        CHANGED DELIBERATELY. The iRobot app does not evaluate `status`
-        (APK 7.18.0) and shows this room as cleaned; @Thonno's Kitchen was
-        missing from the history for the same reason. Room history now
-        asks "did the robot clean floor here", and it did.
-
-        THE COST, stated: a room cleaned 16 % now resets its last-cleaned
-        time. Room COVERAGE still excludes it — see
-        test_status_5_excluded_from_coverage — because coverage is a
-        measurement and a partial pass would understate it.
-        """
+        """Status 5 with cleaned floor counts for the room history: paused and docked
+        from the app after 40 of 251 area units. The question there is whether the
+        robot cleaned floor in the room. Coverage leaves it out, since a partial pass
+        would understate it (test_status_5_excluded_from_coverage)."""
         ms = _ms_with_timeline({
             "plan": {"upcoming": []},
             "finEvents": [
@@ -2940,15 +2859,9 @@ class TestLatestRoomCoverage:
         assert pytest.approx(result["Bathroom"], abs=0.01) == 50 / 76
 
     def test_a_single_pass_room_is_covered_by_its_pass_area(self):
-        """Thonno's lewis 22.52.10 data: status 6, no totalArea, passArea
-        16 of 37. This test used to assert the room is SKIPPED, and
-        explained the missing totalArea by status 6.
-
-        The firmware says otherwise (`end_given_room_or_zone_event`, lewis
-        and ruby): `totalArea` is written only from the SECOND pass on,
-        whatever the status. This was a single pass. Its covered area is
-        `passArea`, and skipping it hid coverage for every one-pass room.
-        """
+        """Status 6, no totalArea, passArea 16 of 37: a single pass, whose covered
+        area is passArea. The firmware writes `totalArea` from the second pass on,
+        whatever the status."""
         ms = _ms_with_timeline({
             "plan": {"upcoming": ["23"]},
             "finEvents": [
@@ -3603,15 +3516,7 @@ class TestRoomsOverdueMerged:
     def _now(self) -> str:
         return "2026-07-04T12:00:00+00:00"
 
-    # SAME TIME-BOMB CLASS as
-    # test_query_by_day_completed_count_after_b1ext_correction above
-    # (found empirically by re-running this file under a frozen future
-    # clock, rather than by reading the code): the fixture data is
-    # pinned to real historic dates, but the lookback window inside the
-    # queried method derives from the REAL clock -- so the test only
-    # passed while today happened to sit close enough to those dates.
-    # Frozen to the same 2026-07-04 these tests already pass in as
-    # their own "now", making them deterministic forever.
+    # Frozen: the records carry real dates, and the method counts back from now.
     @freeze_time("2026-07-04 12:00:00")
     def test_configured_overrides_learned_with_x1_threshold(self):
         """Kitchen's learned cadence is ~4 days -> healthy at 4 days
@@ -3754,17 +3659,9 @@ class TestPmapsInfoMerge:
 
 
 class TestHistoryResolvesAgainstTheMissionsOwnMap:
-    """@dduff617 (S9+, four Smart Maps) saw historical rooms rendered
-    as raw region ids -- `"2"` and `"5"` -- beside correctly named ones.
-
-    `cloud_coordinator.regions` deliberately holds ONLY the active
-    map's regions, so a room COMMAND cannot go to the wrong floor (#8).
-    That filter is right. But every historical record was resolved
-    against it too, so a mission run on a different map had no entry
-    and its ids survived unresolved. The iRobot app shows those
-    missions correctly -- the account has the context; we were looking
-    at one map's dictionary.
-    """
+    """A mission's rooms are named from the map it ran on. `cloud_coordinator.regions`
+    holds only the active map, which is right for a command and leaves raw ids in the
+    history of a robot with several maps."""
 
     BY_PMAP = {
         "MAP-UPSTAIRS": {"2": "Guest room", "5": "Landing"},
@@ -3899,13 +3796,8 @@ class TestRegionLastCleaned:
         assert result["MAP-B/2"] == "2026-08-20T10:00:00+00:00"
 
     def test_newest_wins_per_region(self):
-        """The store APPENDS, so its records are oldest first.
-
-        This test used to list the newer record first and passed while
-        the method scanned the list forwards -- in a real store that
-        returned the OLDEST clean of every region (4.2.21). The order
-        here is the order `async_append` produces.
-        """
+        """The store appends, so its records are oldest first, as here. The newest one
+        counts for each region."""
         store = self._store([
             self._rec("M1", "MAP-A", ["2"], "2026-08-01T10:00:00+00:00"),
             self._rec("M2", "MAP-A", ["2"], "2026-08-21T10:00:00+00:00"),
@@ -3965,15 +3857,9 @@ class TestRegionLastCleaned:
 
 
 class TestPrimeRecordsAreADifferentShape:
-    """Prime stores no `timeline`. `prime_mission_sync` walks the
-    library's timeline objects (attributes, and the field is
-    `region_id`, not `rid`) and keeps `room_durations_sec` --
-    `{region_id: seconds}`.
-
-    Reading only the Classic shape returned [] for every Prime mission,
-    so the per-region sensors would all have sat at "unknown" forever,
-    looking like a robot that had never cleaned anything.
-    """
+    """A Prime record has no `timeline` but `room_durations_sec`, {region_id:
+    seconds}, which `prime_mission_sync` takes from the library's objects. Read as a
+    Classic one it gives nothing, and the sensors per region stay unknown."""
 
     def test_a_prime_record_yields_its_regions(self):
         from custom_components.roomba_plus.mission_store import MissionStore
@@ -4017,14 +3903,9 @@ class TestPrimeRecordsAreADifferentShape:
 
 
 class TestOverdueAndCountsResolvePerMap:
-    """Same fault as the history sensor, two functions further on.
-
-    @dduff617's report named `room_cleaning_history`, but
-    `room_coverage_health` and `room_visit_counts` share the resolver.
-    An unresolved raw id counts as its own room there: never cleaned,
-    so permanently overdue, and one real room's visits split across two
-    entries. Fixed together because they are one bug in one place.
-    """
+    """`room_coverage_health` and `room_visit_counts` name rooms by the map of the
+    mission too. A raw id would count as a room of its own: never cleaned, always
+    overdue, and with half the visits of the real one."""
 
     BY_PMAP = {"MAP-UPSTAIRS": {"2": "Guest room"}}
 
@@ -4088,20 +3969,10 @@ class TestOverdueAndCountsResolvePerMap:
 
 
 class TestStuckRecoveryReadsTheRecord:
-    """@ScenicSystemsLLC's Braava got stuck, was freed by hand 16 minutes
-    later, then cleaned four more rooms and docked — 168 minutes, 524
-    sqft, a genuine `dest: dock` finish. Recorded
-    `stuck_and_abandoned`.
-
-    The classifier measured elapsed time since `stuck_cleared_ts`,
-    reading it as "when the robot resumed". It is not: the edge that
-    sets it fires on **every** re-entry into an active phase after a
-    stuck, so the last one wins. His final room ran under five minutes,
-    and that is all the clock was measuring.
-
-    His own suggestion: decide from what the mission recorded. Rooms
-    finished after the stuck, or a real dock finish.
-    """
+    """A mission that got stuck was resumed when rooms were finished after it, or when
+    it ended on the dock. The time since `stuck_cleared_ts` does not tell: it is set
+    anew on every return to an active phase, so it can be a few minutes in a long
+    mission."""
 
     STUCK = 1_789_000_000   # wall clock of the stuck, Unix seconds
 
@@ -4193,22 +4064,10 @@ class TestStuckRecoveryReadsTheRecord:
 
 
 class TestThePickCounterIsNotALiftWitness:
-    """`bbrun.nPicks` was read as "the robot was picked up". It is not.
-
-    @AlakazipLabs made that claim in August and retracted it after
-    reviewing every increment in his archive: eight of ten had no
-    wheel-drop reading at all, six of those eight fell inside a
-    dock-leave or dock-contact window, and the counter did not move
-    when he placed the robot on its dock by hand.
-
-    So it counts something around dock contact. A lift may or may not be
-    part of it, and nobody has seen one witnessed.
-
-    The number stays -- it correlates with missions that went wrong --
-    under a name that says what was measured. `robot_lifted` is kept
-    beside it because it is a published API key; correcting a belief and
-    breaking a consumer are separate decisions.
-    """
+    """`bbrun.nPicks` counts something around the contact with the dock, not only a
+    lift: it did not move when a robot was set on its dock by hand. The number stays
+    under a name that says so; `robot_lifted` stays beside it, as it is a published
+    key of the API."""
 
     @staticmethod
     def _explanation(npicks_delta):
@@ -4233,14 +4092,7 @@ class TestThePickCounterIsNotALiftWitness:
         assert self._explanation(0)["pick_events"] is False
 
 
-# ── formerly tests/test_coverage_mission_archive.py ─────────────────────────────
-#
-# mission_archive.py — quality scale, test-coverage.
-#
-# The archive is filled once from the cloud's mission history, page by page
-# backwards, and then grows mission by mission. It must stop cleanly on a
-# failing or empty page, never store a mission twice, and classify every
-# mission from the record's own fields.
+# ── Stored files, old and damaged ──
 
 class TestMissionStorePersistence:
 
@@ -4361,14 +4213,9 @@ class TestDuplicateMissionsAreDroppedOnLoad:
         assert store.records[0].unread == {"n": 1}
 
 
-# ── formerly tests/test_statistics_backfill_cumulative.py ───────────────────────
-#
-# The mission statistics are cumulative, one entry per hour.
-#
-# Home Assistant reads `sum` of a `has_sum` statistic as a running total and
-# shows each period's change as `sum - previous sum`. Writing each mission's
-# own value there made a 20 m² mission followed by a 15 m² one read as a
-# change of -5 m², and two missions in one hour collided on one start time.
+# ── The mission statistics are cumulative, one entry per hour ── Home Assistant reads
+# `sum` as a running total. With each mission's own value there, 20 m² and then 15 m²
+# would show as -5 m², and two missions in an hour would collide.
 
 def _rec(started, sqft=None, minutes=30, result="completed"):
     r = {"id": started, "started_at": started, "ended_at": started,
@@ -4506,13 +4353,9 @@ async def test_a_mission_without_area_counts_for_duration_only(hass, monkeypatch
 
 
 class TestMissionsMissingLocallyAreRecordedFromTheCloud:
-    """4.2.13. backfill_from_cloud() only enriches missions recorded
-    here. A mission lost to the 4.2.11/4.2.12 recording failure -- two
-    j7+ missions in a row -- stayed missing for good, and on Classic its
-    rooms with it, because the cloud's room events are merged INTO the
-    local record. adopt_missing_from_cloud() records such missions from
-    the cloud.
-    """
+    """A mission that was not recorded here is taken from the cloud, with its rooms
+    (adopt_missing_from_cloud()). backfill_from_cloud() only adds to missions that are
+    here."""
 
     _NOW = 1_790_000_000
 
@@ -5094,13 +4937,9 @@ class TestTheSecond980sWholeStore:
 
 
 class TestTheCloudsCopyOfAnErrorMission:
-    """4.3.3. The maintainer's 980 stored 15 of its 79 missions twice: once
-    as the robot wrote it, once taken from the cloud. A mission that ends
-    in an error is closed by the cloud at the error (54 minutes, error 17)
-    while the robot reports it over hours later (413 minutes), so the ends
-    never agree and the end-only pairing recorded the cloud's copy as a
-    mission of its own. The start is what they share.
-    """
+    """A mission that ends in an error is closed by the cloud at the error, while the
+    robot reports it over hours later. The two records share their start, so they are
+    one mission; by the ends it would be stored twice."""
 
     # Mission 458 as both records hold it (the fixture below).
     _START = 1_791_529_200

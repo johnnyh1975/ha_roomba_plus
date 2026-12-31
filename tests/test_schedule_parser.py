@@ -216,14 +216,9 @@ class TestParseScheduleOccurrences:
 
 
 class TestMalformedInputResilience:
-    """v3.4.0 bug hunt — cleanSchedule2/cleanSchedule fields come
-    straight from MQTT, untrusted, and vary across firmware (the exact
-    concern behind the CAL plan's Feldverifikations-Gate). Before this
-    fix, a non-numeric day/hour/minute raised TypeError from inside
-    _weekly_occurrences(), crashing the ENTIRE parse — not just the one
-    malformed entry. Every case here must return cleanly, and a
-    malformed entry must not suppress a valid sibling in the same
-    schedule."""
+    """The schedule comes straight from the robot and differs between firmware. A day,
+    hour or minute that is no number is skipped, and the other entries of the same
+    schedule are still read."""
 
     def _range(self):
         start = _on_weekday(0, 0, 0)
@@ -349,14 +344,8 @@ class TestParsePrimeScheduleOccurrences:
         assert parse_prime_schedule_occurrences([schedule], start, end) == []
 
     def test_once_schedules_are_computed(self):
-        """ADDED after @chairstacker reported the calendar still showing
-        "Off" during a schedule-driven mission, even after the
-        ongoing-occurrence fix.
-
-        That fix was correct and never saw his schedule: only WEEKLY was
-        computed, so a one-off produced no occurrences at all. ONCE is
-        the shape an automation creates -- run this, at this time, not
-        again."""
+        """A schedule that runs once is in the calendar. It is what an automation
+        makes."""
         from roombapy_prime.models.schedules_dnd import ScheduleFrequency
 
         from custom_components.roomba_plus.schedule_parser import (
@@ -367,18 +356,9 @@ class TestParsePrimeScheduleOccurrences:
         assert callable(parse_prime_schedule_occurrences)
 
     def test_biweekly_and_monthly_are_still_skipped(self):
-        """DECISION (this session): even though a reasoned hypothesis
-        exists for BI_WEEKLY specifically (options.after as a cadence
-        anchor), it is NOT wired into this function for
-        now. Verifying any such hypothesis needs a real device test
-        that waits days/weeks to observe whether the robot actually
-        fires as expected -- a materially different, higher risk
-        profile than this project's other staged tests (immediate,
-        observable effect). Combined with a real decompilation finding
-        that BI_WEEKLY/MONTHLY are referenced nowhere in the app's own
-        code at all (suggesting these may be legacy-only), the decision
-        for now is to skip all three non-weekly frequencies rather than
-        ship an unverified guess -- even with an anchor present."""
+        """Every two weeks and monthly are left out, although options.after could be
+        the start of the count. Only a robot watched for weeks could show whether it
+        cleans then, and the app does not use the two anywhere."""
         from roombapy_prime.models.schedules_dnd import ScheduleDateEntry, ScheduleFrequency
 
         start, end = self._range()
@@ -403,15 +383,7 @@ class TestParsePrimeScheduleOccurrences:
 
 
 class TestAOnceScheduleIsDrawnOnce:
-    """@DaRealGuGu created a single cleaning from the Home Assistant
-    calendar. The robot stored it as ONCE and the iRobot app showed it
-    that way; Home Assistant painted it on every Thursday for the next
-    two months.
-
-    The frequency gate lets ONCE through -- correctly, the run exists --
-    and the generator then repeated it, because repeating is all it
-    knows how to do.
-    """
+    """A schedule that runs once is drawn once, not on that weekday every week."""
 
     def _occurrences(self, frequency, month=None):
         import datetime as dt
@@ -426,15 +398,8 @@ class TestAOnceScheduleIsDrawnOnce:
             options=SimpleNamespace(
                 enabled=True, deleted=None, frequency=frequency, name=None,
                 start=SimpleNamespace(day=[4], hour=8, min=26),
-                # A ONCE schedule is anchored to a real date. Without one
-                # it cannot be placed, and the earlier version of this
-                # test did not supply it -- which is why it passed while
-                # the calendar drew the event wherever the user happened
-                # to be scrolled.
-                # THE MODEL'S REAL FIELDS. An earlier version of this
-                # fixture invented `date=`, which meant it agreed with
-                # the invented parser and neither was checked against
-                # ScheduleDateEntry.
+                # The real date of a ONCE schedule, in the fields of ScheduleDateEntry.
+                # Without one it cannot be placed.
                 after=SimpleNamespace(year=2026, month=8, day_of_month=7),
                 commands=[],
             ),
@@ -458,14 +423,8 @@ class TestAOnceScheduleIsDrawnOnce:
         assert len(self._occurrences(ScheduleFrequency.WEEKLY)) > 4
 
     def test_the_single_run_sits_on_its_anchor_date(self):
-        """NOT the first occurrence of the displayed window.
-        `_weekly_occurrences` yields runs inside the requested range, so
-        taking the first of them means "the first matching weekday you
-        happen to be looking at" -- @DaRealGuGu saw one event land on 31
-        July, 29 June and 10 August depending on the month shown.
-
-        `options.after` is the real date, and only the run on or after it
-        counts."""
+        """The run is on the date in `options.after`, not on the first such weekday in
+        the range shown, or it would move with the month the user looks at."""
         from roombapy_prime.models.schedules_dnd import ScheduleFrequency
 
         once = self._occurrences(ScheduleFrequency.ONCE)

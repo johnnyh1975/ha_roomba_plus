@@ -697,14 +697,8 @@ class TestMissionArchiveStorage:
 
     @pytest.mark.asyncio
     async def test_cumulative_sqft_seeded_on_first_load_for_existing_installs(self):
-        """v2.9.0 (J) — MIGRATION. An existing installation already has
-        archived records from before this field existed. On first load
-        without a persisted "cumulative_sqft" key, the accumulator must
-        be SEEDED from whatever's currently held — starting at 0.0 would
-        undercount for a long time until enough NEW missions accumulate
-        to "catch up", which is worse than the old live-recompute
-        behaviour this field replaces.
-        """
+        """A file without "cumulative_sqft" starts from the records it holds. From 0.0
+        the total would be too low until enough new missions came."""
         archive = MissionArchive()
         store_mock = MagicMock()
         store_mock.async_load = AsyncMock(return_value={
@@ -943,19 +937,10 @@ class TestMissionArchiveDedupV1:
 
     @pytest.mark.asyncio
     async def test_nmssn_discontinuity_does_not_permanently_block_new_missions(self):
-        """v2.9.0 — DISCONTINUITY GUARD. Without this fix, a robot's nMssn
-        counter resetting (factory reset, RMA replacement, etc.) would
-        cause every future mission to silently collide with already-
-        archived nMssn values from before the reset and get dropped
-        forever, since nMssn alone is the dedup key.
-
-        v2.8.6 — a genuine reset must ALSO look chronologically newer than
-        the existing high-water mark (see async_delta_update's discontinuity
-        guard) — pass an explicit start_time far in the future of the
-        pre-reset history to simulate that correctly; using the default
-        (n_mssn-derived) timestamp would make this look like an ordinary
-        OLD duplicate of mission 1, not a reset.
-        """
+        """A robot whose nMssn starts again, after a factory reset or a replacement,
+        has its missions archived again. nMssn alone tells duplicates, so they would
+        all be dropped. A reset also has to be newer than what is stored, hence the
+        late start_time."""
         archive = MissionArchive()
         # Pre-reset history: missions 1 through 5 already archived.
         for i in range(1, 6):
@@ -967,11 +952,7 @@ class TestMissionArchiveDedupV1:
         store_mock.async_save = AsyncMock()
         with patch("custom_components.roomba_plus.mission_archive.Store",
                    return_value=store_mock):
-            # Robot's counter has reset — reports "mission 1" again, but
-            # this is a genuinely NEW, different mission that happened
-            # long after the original mission 5 (hence the far-future
-            # start_time — that's what makes this a reset, not a stale
-            # duplicate of the original mission 1).
+            # "Mission 1" again, long after mission 5: a reset, not an old duplicate.
             result = await archive.async_delta_update(
                 cloud_missions([_raw(n_mssn=1, start_time=_NOW_TS + 30 * 86400)]), hass, "e",
             )
@@ -1058,27 +1039,10 @@ class TestMissionArchiveDedupV1:
 
     @pytest.mark.asyncio
     async def test_unarchived_older_record_below_highwater_is_not_a_discontinuity(self):
-        """v2.8.6 CONFIRMED FIELD BUG (Thonno) — async_delta_update() is, in
-        practice, re-fed the entire recent cloud-history window on EVERY
-        coordinator refresh (not only once per genuinely-new mission,
-        despite the docstring). The oldest record in that window is
-        routinely BELOW the high-water mark simply because it's an older,
-        legitimately-never-archived gap-filler — not a counter reset.
-
-        Before the fix, this numerically-lower-but-never-seen-before value
-        alone triggered the discontinuity clear on EVERY refresh, which in
-        turn caused every already-archived record in the same re-fed
-        window to be silently RE-appended as a duplicate (confirmed in the
-        field: 109 -> 209 -> 309 records across two refreshes ~83 min
-        apart, same robot, same "reported=742, high-water mark=858"
-        warning both times).
-
-        The fix requires the value to ALSO already be a collision in
-        _archived_nmssns (a true recycled value) before declaring a
-        discontinuity — an older never-archived record is numerically
-        lower but is NOT a collision, so it must now just append
-        normally, with NO warning and NO dedup-set clear.
-        """
+        """Every refresh hands over the whole recent history again. An old mission
+        that was never archived has a lower number than the highest one and is no
+        reset: a reset needs a number that is already archived. Taken for one, every
+        refresh would store all records once more."""
         archive = MissionArchive()
         # Recent missions already archived — high-water mark is 858.
         for n in (850, 851, 852, 856, 858):
@@ -1277,14 +1241,9 @@ class TestMissionArchiveCorruptionResilience:
         assert ma._records == []
 
 
-# ── formerly tests/test_coverage_mission_archive.py ─────────────────────────────
-#
-# mission_archive.py — quality scale, test-coverage.
-#
-# The archive is filled once from the cloud's mission history, page by page
-# backwards, and then grows mission by mission. It must stop cleanly on a
-# failing or empty page, never store a mission twice, and classify every
-# mission from the record's own fields.
+# ── Filling the archive ── Once from the cloud's history, page by page backwards, then
+# mission by mission. It stops at a failing or empty page, stores no mission twice, and
+# classifies each from the record's own fields.
 
 def _raw_m(n, ts, **extra):
     return {"nMssn": n, "startTime": ts, "done": "ok", "durationM": 30, **extra}

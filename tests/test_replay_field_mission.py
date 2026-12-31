@@ -1,35 +1,8 @@
-"""A real mission, replayed: i755840 (lewis 22.52.10), 18 Sep 2026.
-
-SOURCE. home-assistant_2026-09-18T17-10-07_230Z.log from the entry
-01M2J5YH…, three planned rooms — Bagno principale, Corridoio, Cucina —
-51 minutes, recorded as completed. Almost certainly Thonno's i7+ after a
-re-install (same SKU and firmware; the entry id changes exactly at the
-4.2.3/4.2.4 boundary of his diagnostics).
-
-WHY THIS MISSION. It exercises every block Group 5 lifted out of the
-mission callback, in one run: mission start, a dock drive that must NOT
-advance the room, two drive ends that must, a drive end inside
-`hmPostMsn` (a room-transition candidate) that must not, and then the
-end gate refusing a docking burst three times before it lets the mission
-close. That last part runs through the gate computation Group 5
-consolidated, including the `first_ts == 0` case the log shows as
-`time_held=0.000s`.
-
-WHAT IS ASSERTED, AND FROM WHERE. Every expectation below is taken from
-the field log — what the released code actually decided on the robot —
-not from a run of the current code. A test that pinned today's output
-would only prove the code agrees with itself. Before Group 5 and after
-it, this replay produced identical output; with the time gate broken on
-purpose, the three refusals disappeared. Both were checked when this
-file was written.
-
-WHAT IT CANNOT SHOW. The log records decisions, not raw MQTT values. The
-input sequence is rebuilt so that it produces those decisions; the exact
-agreement of the three refusal times (0.042 / 1.251 / 1.286 s) is what
-says the rebuild is faithful. The phase names, cycle transitions and
-drive durations are the robot's; the operatingMode values between drives
-are the minimum that yields the logged edges.
-"""
+"""A real mission of an i7+ with three rooms, rebuilt from the integration's log. It
+has a drive from the dock that must not advance the room, two ends of drives that
+must, one inside `hmPostMsn` that must not, and an end gate that refuses three times.
+What is expected is what the log shows, not a run of the code; the times of the three
+refusals show that the rebuild is right."""
 
 from __future__ import annotations
 
@@ -188,20 +161,9 @@ class TestThonnoMissionOf18September:
         assert mission["aufgezeichnet"] == [pytest.approx(3070.02)]
 
 
-# ── The same mission through the real setup (4.7.0) ─────────────────────────
-#
-# The fixture above drives the mission callback alone, with its
-# dependencies built by hand. Here the robot is set up through Home
-# Assistant's entry manager with a real roombapy client and a cloud that
-# answers with the three rooms (tests/replay.py), and the mission goes in
-# as MQTT payloads: every callback the setup registered sees every
-# message, and the room course comes from the stores setup made. Nothing
-# about the mission timer is set by hand.
-#
-# The cloud's estimates are the ones the fixture above used; the field
-# log does not show them, and the room gates need them. Everything else
-# -- the plan, the clock in the timer, the end gate -- is the
-# integration's own.
+# ── The same mission through the real setup ── As messages to a real roombapy client
+# (tests/replay.py), with every callback the setup registered. The estimates are those
+# used above, as the log does not show them.
 
 THONNO_ROOMS = [("1", "Bagno principale", 600), ("2", "Corridoio", 500), ("3", "Cucina", 1900)]
 

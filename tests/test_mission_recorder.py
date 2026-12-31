@@ -1,13 +1,7 @@
-"""The mission recorder (4.7.0): what it keeps, what it leaves out, and
-that a recording replays to the decisions the robot's mission produced.
-
-The last class is the one the recorder exists for: a mission is
-recorded while it runs through the real setup, and the recording, played
-into a fresh setup, gives the same rooms, the same end gate and the same
-close. If a key the mission course needs were missing from the
-allow-list, or a value were redacted that it reads, that is where it
-would show.
-"""
+"""The mission recorder: what it keeps, what it leaves out, and that a recording
+replays to the same decisions. The last class records a mission through the real setup
+and plays it into a fresh one, which shows a key missing from the allow-list or a
+value redacted that the course reads."""
 
 from __future__ import annotations
 

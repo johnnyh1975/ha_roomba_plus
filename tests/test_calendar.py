@@ -85,20 +85,9 @@ class TestEventProperty:
         assert "Estimated" in event.description
 
     def test_a_running_occurrence_is_the_event(self):
-        """THE BUG FROM ISSUE #23, and this test used to assert it.
-
-        It read: "an occurrence exactly at (or before) now is not 'the
-        next one'", borrowing sensor.*_next_clean's strictly-future
-        semantics. That is right for a "next clean" sensor and wrong
-        for a calendar: Home Assistant derives a calendar entity's
-        on/off state from whether `event` covers `now`, so the strict
-        rule made the entity report "Off" for the whole duration of a
-        running, schedule-triggered mission.
-
-        Reported on a Prime robot, fixed there, and left here for a
-        release -- so every Classic user kept the symptom while the
-        reporter's went away.
-        """
+        """A running occurrence is the event: Home Assistant shows the calendar as on
+        while `event` covers now. A "next clean" sensor is different, it looks only
+        ahead."""
         state = {
             "cleanSchedule2": [
                 {"enabled": True, "start": {"hour": 8, "min": 0, "day": [2]}},  # Tue 08:00
@@ -367,15 +356,9 @@ class TestRoomNamesFromTheAccount:
 
 def _make_prime_calendar(prime_household_id="hh1", prime_robot=None,
                          schedule_containers=None):
-    """Minimal PrimeScheduleCalendar — bypasses IRobotEntity.__init__,
-    same pattern as _make_calendar() above.
-
-    `schedule_containers` feeds PrimeScheduleCoordinator.data, which is
-    where this calendar now reads its schedules from. It used to call
-    get_schedules() itself; the switches needed a refresh source anyway,
-    and two timers against one endpoint for one account was one too
-    many. Coordinator data is parsed HouseholdSchedule objects, not the
-    raw dicts the library returns."""
+    """A PrimeScheduleCalendar without IRobotEntity.__init__. `schedule_containers`
+    feeds PrimeScheduleCoordinator.data, where the calendar reads its schedules:
+    parsed HouseholdSchedule objects, not raw dicts."""
     from custom_components.roomba_plus.calendar import PrimeScheduleCalendar
 
     cal = PrimeScheduleCalendar.__new__(PrimeScheduleCalendar)
@@ -474,13 +457,8 @@ class TestPrimeScheduleCalendarAsyncUpdate:
     @pytest.mark.asyncio
     @freeze_time("2026-07-23 16:05:00")
     async def test_fetches_with_start_shifted_back_by_default_event_duration(self):
-        """REAL BUG (this session, chairstacker) -- see async_update()'s
-        own docstring. Fetching from exactly `now` meant an occurrence
-        that already started today was pushed a full week ahead by
-        _weekly_occurrences()'s own logic, never even entering the
-        returned list. Confirms the fetch window's start is shifted
-        back, not just that `event` handles ongoing occurrences once
-        they're already in the cache (covered by TestPrimeScheduleCalendarEvent)."""
+        """The fetch starts earlier than now: from exactly now, an occurrence that
+        began today would be moved a week ahead and never be in the list."""
         from custom_components.roomba_plus.schedule_parser import DEFAULT_EVENT_DURATION
 
         cal = _make_prime_calendar()
@@ -602,26 +580,10 @@ class TestAsyncSetupEntryRoutesByConnectionType:
 
 
 class TestThePrimeCalendarIsDrivenByTheCoordinator:
-    """The reason the entity said "off" for its entire existence.
-
-    IRobotEntity sets `_attr_should_poll = False` -- right for Classic,
-    whose entities are driven by roombapy's MQTT push -- and this class
-    inherits it. `async_update()` is the only thing that fills
-    `_cached_occurrences`, and Home Assistant never called it. The list
-    stayed empty, `event` returned None, and the state was permanently
-    off.
-
-    THE CALENDAR VIEW WAS NEVER BROKEN, which is why it survived:
-    `async_get_events()` fetches directly with no cache, so the
-    schedules were visible on screen the whole time. Reported exactly
-    that way (issue #23) -- "the same schedule was plainly visible in
-    the calendar view".
-
-    The fix made then -- check for an ongoing occurrence, widen the
-    fetch window -- was correct and could not take effect, because it
-    reads a cache nobody fills. Two releases of a fix that ran on empty
-    input.
-    """
+    """The coordinator fills the cache behind `event`. IRobotEntity sets
+    `_attr_should_poll = False`, so Home Assistant never calls `async_update()` itself
+    and the entity would stay off, while the calendar view, which fetches directly,
+    looks right."""
 
     def _calendar(self, containers, occurrences=None):
         from unittest.mock import AsyncMock, MagicMock
@@ -714,16 +676,9 @@ class TestThePrimeCalendarIsDrivenByTheCoordinator:
 
 
 class TestAFailedReadDoesNotCostTheCalendarEntity:
-    """Found in the a21 bug hunt.
-
-    An exception in `async_update()` propagated out of
-    `async_added_to_hass`, so Home Assistant would not add the entity at
-    all -- a single malformed schedule would leave the user with no
-    calendar rather than an empty one.
-
-    Not hypothetical: a null inside `commands` crashed the schedule
-    parser earlier in this same release.
-    """
+    """A schedule that cannot be read leaves an empty calendar, not none: an exception
+    in `async_update()` would leave `async_added_to_hass`, and Home Assistant would
+    not add the entity."""
 
     def _calendar(self, update_effect=None):
         from unittest.mock import AsyncMock, MagicMock
@@ -780,15 +735,9 @@ class TestAFailedReadDoesNotCostTheCalendarEntity:
 
 
 class TestCalendarEventsCanBeEdited:
-    """Without UPDATE_EVENT, Home Assistant shows no save button, so
-    editing a schedule meant deleting it and creating another -- which
-    works, and which nobody expects.
-
-    The edit REPLACES rather than patches, because that is what the
-    dialog hands back: the whole event, including the title and
-    description the user is looking at. Those are the ones written back
-    after the last edit, which is why round-tripping them matters.
-    """
+    """With UPDATE_EVENT the dialog has a save button. An edit replaces the event,
+    because the dialog hands back all of it, with the title and description written
+    there the last time."""
 
     def _calendar(self, rooms=None):
         import datetime as dt_stdlib
@@ -902,15 +851,9 @@ class TestCalendarEventsCanBeEdited:
 
 
 class TestTheEventShowsWhatWasUnderstood:
-    """Events are not stored, they are regenerated from the schedule on
-    every read. So a user who types "kuche und flur" sees "Küche, Flur"
-    afterwards, and their own wording is gone entirely -- a mis-read
-    shows up at the place they typed it, without anything having to
-    remember what they wrote.
-
-    That is also what makes editing safe: the dialog opens on the
-    canonical labels, which parse back to the same rooms.
-    """
+    """Events are made anew from the schedule on every read, so what was typed as
+    "kuche und flur" comes back as "Küche, Flur". The user sees what was understood,
+    and an edit starts from labels that parse to the same rooms."""
 
     _ROOMS = {"13": "Küche", "10": "Flur"}
 
@@ -956,19 +899,9 @@ class TestTheEventShowsWhatWasUnderstood:
 
 
 class TestTheCalendarFollowsTheRobotNotOnlyTheSchedule:
-    """Two coordinators, and both matter.
-
-    The schedule coordinator says WHICH schedules exist and runs every
-    fifteen minutes, which is fine for something that changes only when
-    somebody edits it. The status coordinator says what the robot is
-    DOING, and this entity's on/off depends on it.
-
-    Listening to the schedule coordinator alone meant the phase check
-    read a value nobody was watching. @chairstacker's capture shows it:
-    a mission ran 18:20 to 18:28, and the entity switched on at 18:28:23
-    and off at 18:43:23 -- fifteen minutes apart to the second, both
-    edges late.
-    """
+    """Two coordinators: the schedules every fifteen minutes, and the status, on which
+    on and off depend. With the first alone both edges came up to fifteen minutes
+    late."""
 
     def _added(self, *, status=True, schedule=True):
         import asyncio
@@ -1016,15 +949,9 @@ class TestTheCalendarFollowsTheRobotNotOnlyTheSchedule:
 
 
 class TestAnInterimDockDoesNotEndTheEvent:
-    """A robot docks DURING a mission -- to wash its pad, to recharge and
-    resume -- and the phase alone cannot tell that apart from finishing.
-
-    @chairstacker foresaw this before it was built, and his own capture
-    from two days earlier proves it:
-
-        phase=padWash  cycle=clean    mid-mission
-        phase=charge   cycle=none     finished
-    """
+    """A robot docks during a mission too, to wash its pad or to recharge. The cycle
+    tells it from the end: padWash or charge with cycle=clean is mid-mission, charge
+    with cycle=none is finished."""
 
     def _stopped(self, phase, cycle):
         from unittest.mock import MagicMock
@@ -1068,14 +995,8 @@ class TestAnInterimDockDoesNotEndTheEvent:
 
 
 class TestEventsCarryAnIdentity:
-    """WITHOUT A UID, DELETE AND EDIT CANNOT BE CALLED AT ALL.
-
-    Home Assistant passes the uid back when a user acts on an event, and
-    an event without one has nothing to pass -- so both handlers looked
-    complete and were unreachable. It went unnoticed because creating
-    needs no uid, and creating was the only direction anyone exercised:
-    the delete tests ran through the services rather than the calendar.
-    """
+    """Every event has a uid. Home Assistant hands it back for a delete or an edit,
+    and without one neither can be called, although creating works."""
 
     def test_the_event_builder_accepts_one(self):
         import datetime as dt
@@ -1191,19 +1112,9 @@ class TestOperatingModeLabels:
 
 
 class TestTheCalendarViewIsActuallyFilled:
-    """`async_get_events` is what fills the calendar VIEW, and it
-    unpacked the occurrence tuple into a fixed four names.
-
-    That tuple has grown twice -- a schedule id so events could carry a
-    uid, and an operating mode alongside it -- and the unpack raised
-    ValueError on every call. An exception here produces an EMPTY
-    calendar rather than a visible error: @chairstacker's entity was
-    present, enabled and listed, with nothing in it.
-
-    Every existing test passed throughout, because none of them called
-    this method. The `event` property was widened at the time and this
-    was not, which is why the state moved and the view did not.
-    """
+    """`async_get_events` fills the calendar view. An exception there shows an empty
+    calendar and no error, so this method is called here and not only the `event`
+    property."""
 
     async def _events(self, occurrences):
         from unittest.mock import AsyncMock, MagicMock
@@ -1259,15 +1170,9 @@ class TestTheCalendarViewIsActuallyFilled:
 
 
 class TestAnEditThatSaysNothingAboutRecurrenceKeepsIt:
-    """Home Assistant's edit dialog sends only what the user touched.
-    Move a weekly schedule by an hour and no `rrule` comes with it --
-    and `_frequency_from_rrule(None)` answers ONCE, which is right for a
-    NEW event and destroys an existing one.
-
-    @DaRealGuGu shifted a Mon/Tue/Wed schedule to 21:00 and watched every
-    occurrence but one disappear, in Home Assistant and in the iRobot
-    app. **The write succeeded; it wrote the wrong thing.**
-    """
+    """The edit dialog sends only what the user changed. An edit without `rrule` keeps
+    the recurrence; `_frequency_from_rrule(None)` means ONCE, which is right for a new
+    event only."""
 
     def _calendar(self, existing="WEEKLY"):
         from types import SimpleNamespace
@@ -1298,17 +1203,9 @@ class TestAnEditThatSaysNothingAboutRecurrenceKeepsIt:
 
 
 class TestCalendarSummariesUseEveryNameSource:
-    """@utkjmitch's four-map account labels its rooms correctly on the
-    rooms map — his own `room1`–`room4` — while the **same rooms** appear
-    as `Zone 10`–`Zone 14` in calendar summaries.
-
-    Two name sources: the map bundle knows names the schedule
-    coordinator does not, and only the coordinator was being read here.
-
-    The bundle fills gaps **behind** the coordinator rather than over it:
-    the coordinator reads the schedule, which is where a name a user set
-    for scheduling would live.
-    """
+    """Summaries take a room's name from the schedule coordinator first and from the
+    map bundle where that has none, so a room is not "Zone 10" in the calendar and
+    named on the map."""
 
     def _names(self, coordinator_names, bundle_names):
         from types import SimpleNamespace
@@ -1339,17 +1236,8 @@ class TestCalendarSummariesUseEveryNameSource:
 
 
 class TestRoomNamesComeFromEveryMap:
-    """The a31 fix healed exactly half of this.
-
-    `prime_room_names` is filled when a floor plan is **built**, and only
-    the map image builds one — for the map it is showing. On @utkjmitch's
-    four-map account, rooms named on the displayed map came through
-    (`room1`–`room3`) while rooms a schedule referenced on another map
-    stayed `Zone 13`, `Zone 14`.
-
-    So a schedule spanning maps got half its rooms named and half
-    numbered.
-    """
+    """Names come from every map, not only the one shown. `prime_room_names` is filled
+    when a floor plan is built, and only the shown map gets one."""
 
     def _names(self, per_map, backend=True):
         import asyncio
@@ -1428,17 +1316,8 @@ class TestRoomNamesComeFromEveryMap:
 
 
 class TestTheWeekdayBasisMatchesTheWire:
-    """@chairstacker (#71): a Monday entry created in the HA calendar
-    landed on Sunday, in both Home Assistant and the iRobot app.
-
-    `datetime.weekday()` is Mon=0..Sun=6. The wire table is
-    `sun: 0, mon: 1, ...`. Passing the raw value shifted every day back
-    by one.
-
-    Third time this conversion has gone wrong here: @DaRealGuGu's edit
-    shifted *forward* by one on a30, from a second table that counted
-    from Monday.
-    """
+    """`datetime.weekday()` counts from Monday, the robot's table from Sunday (`sun:
+    0, mon: 1`). A raw value puts a Monday entry on Sunday."""
 
     def test_the_wire_table_still_starts_at_sunday(self):
         """If this ever changes, the conversion below is wrong rather
@@ -1476,16 +1355,9 @@ class TestTheWeekdayBasisMatchesTheWire:
 
 
 class TestZonesCanBeNamedInACalendarEvent:
-    """@chairstacker (#71) typed a zone name — "office" — and got a
-    schedule for Kitchen.
-
-    `room_names` on the schedule coordinator is built from active map
-    versions, which carry rooms. Zones live in the bundle's
-    `cleanZones` layer and reach `prime_room_names` on the runtime
-    data. The calendar read only the first, so a zone name could never
-    match — and an unmatched name used to inherit another schedule's
-    target silently.
-    """
+    """A zone can be named in an event too. Zones are in the bundle's `cleanZones` and
+    so in `prime_room_names`, not in the schedule coordinator's `room_names`. An
+    unknown name takes over no other schedule's target."""
 
     @staticmethod
     def _entity(coordinator_rooms, runtime_names):
@@ -1525,13 +1397,8 @@ class TestZonesCanBeNamedInACalendarEvent:
 
 
 class TestBydayIsReadOnAnEdit:
-    """`_days_for_update` keeps the schedule's existing days unless an
-    explicit recurrence names others — right, because editing one
-    occurrence of a repeating schedule must not drop the rest.
-
-    But nothing ever passed those explicit days, so the preservation
-    path was the only path and the weekday could not be changed.
-    """
+    """`_days_for_update` keeps the schedule's days unless the edit names others, and
+    BYDAY is where it names them."""
 
     def test_byday_becomes_python_weekdays(self):
         from custom_components.roomba_plus.calendar import (
@@ -1562,16 +1429,8 @@ class TestBydayIsReadOnAnEdit:
 
 
 class TestEventsCarryARecurrenceRule:
-    """@chairstacker could not change a schedule's weekday from the HA
-    calendar across three releases.
-
-    The day-handling code was correct throughout: `_days_for_update`
-    moves a single-day schedule, and BYDAY is read on an edit. The
-    events themselves carried no `rrule`, so Home Assistant treated
-    each occurrence as a one-off, showed no recurrence fields, and
-    never sent a day back. Two correct fixes to the day logic changed
-    nothing he could see, because his edits never reached it.
-    """
+    """Events carry an `rrule`. Without it Home Assistant treats each occurrence as a
+    single event, shows no "repeat on", and never sends a weekday back."""
 
     @staticmethod
     def _event_on(year, month, day):
@@ -1621,14 +1480,8 @@ class TestEventsCarryARecurrenceRule:
 
 
 class TestClassicReadsBydayToo:
-    """Events now carry an rrule on BOTH tiers, so Home Assistant shows
-    a "repeat on" control for Classic robots as well.
-
-    Changing that control sends a new BYDAY while `dtstart` stays put.
-    The Classic edit path read only `dtstart`, so the same action that
-    works on Prime would have been silently ignored here -- the exact
-    asymmetry the rrule change would have introduced.
-    """
+    """Events carry an rrule on Classic too, so the edit reads BYDAY there as well: a
+    change of "repeat on" leaves `dtstart` as it was."""
 
     @staticmethod
     def _event(dtstart, rrule):
@@ -1698,13 +1551,8 @@ class TestClassicReadsBydayToo:
         assert weekday == 2  # dtstart's Tuesday, Sunday-based (Sun=0)
 
 
-# ── formerly tests/test_coverage_calendar.py ────────────────────────────────────
-#
-# calendar.py — quality scale, test-coverage.
-#
-# The schedule calendar writes straight to the robot. Every refusal must be
-# a clear message and must write nothing; every accepted change must write
-# the robot's own schedule format, under the key it reports.
+# ── The schedule calendar writes to the robot ── A refusal says why and writes nothing;
+# an accepted change writes the robot's own format under the key it reports.
 
 def _classic(reported=None, roomba="default"):
     c = cal.RoombaScheduleCalendar.__new__(cal.RoombaScheduleCalendar)

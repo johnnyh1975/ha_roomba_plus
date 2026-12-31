@@ -148,28 +148,10 @@ class TestRobotMarker:
 
 
 class TestDiscontinuityMarking:
-    """v3.2.2 — REPLACES rejection with marking.
-
-    The old contract dropped a suspicious pose. That left _points[-1]
-    as a stale anchor, so every later real position measured against it
-    too — the field-confirmed cascade (2026-06-19, 980 OG): a real
-    mid-mission checkpoint in a 106 m² home had 1413 points stranded
-    inside a ~0.7 m × 0.7 m pocket.
-
-    It was papered over with a rejection streak: after two drops the
-    third pose was taken. That reconnected the path to a position two
-    updates later — a straight line across a room nobody drove.
-
-    The root cause was the threshold itself. 500 mm was borrowed from
-    another project; measured on this robot, poses arrive every ~1.8 s,
-    so full-speed straight-line driving covers up to 542 mm. Ordinary
-    movement sat just over the limit.
-
-    New contract: EVERY pose is stored. A suspicious one records a
-    break index, and only the LINE is split there. The anchor is always
-    the true last position, so the cascade cannot form — not "is
-    handled", cannot form.
-    """
+    """Every position is stored. A suspicious one marks a break, and only the line is
+    split there, so the next position is always measured from the true last one. A
+    dropped position would leave an old anchor, against which every later one looks
+    wrong too."""
 
     @staticmethod
     def _renderer():
@@ -655,16 +637,9 @@ class TestMapRendererConstructorSignature:
 
 class TestInferenceSuggestionsLayer:
     def test_suggestion_produces_non_white_pixels(self):
-        """With a room, some pixels should differ from background white.
-
-        ROOM-SEG Stage 5 — uses room_seg_store=, not zone_store=, since
-        _draw_inference_suggestions now reads RoomSegStore for the outline.
-        (Previously this test passed "vacuously" via the unrelated pose-
-        trail pixels even when zone_store's outline code path had nothing
-        to draw — same risk applies here if room_seg_store ever stops
-        actually being read, so the dedicated outline-pixel test below is
-        the one that would actually catch that.)
-        """
+        """With a room, some pixels are not background. The outline comes from
+        room_seg_store. The pose trail draws pixels too, so the test of the outline
+        itself is the one below."""
         rs = _room_seg_store_with_room(-1000, 1000, -1000, 1000, name="Living")
         gs = GeometryStore()
         r = _make_renderer_with_stores(geometry_store=gs, room_seg_store=rs)
@@ -674,37 +649,22 @@ class TestInferenceSuggestionsLayer:
         from PIL import Image
         import io
         img = Image.open(io.BytesIO(png)).convert("RGBA")
-        # `getdata()` is deprecated and goes away in Pillow 14
-        # (2027-10-15). `pixels_of()` uses `get_flattened_data()` where it
-        # exists. Both paths are tested now: the Home Assistant 2026 run
-        # has Pillow 12, the 2025.5 run Pillow 11 (4.3.6). An untested
-        # call written from a deprecation notice is what broke 4.1.3.
+        # `pixels_of()` uses `get_flattened_data()` where Pillow has it, since
+        # `getdata()` goes away in Pillow 14. The CI runs both.
         pixels = pixels_of(img)
         white_pixel = (255, 255, 255, 255)
         all_white = all(p == white_pixel for p in pixels)
         assert not all_white
 
     def test_room_outline_drawn_room_with_no_outline_not_drawn(self):
-        """Direct regression check that the outline pixels themselves
-        come from RoomSegStore, not merely from the unrelated pose dot.
-
-        Auto-fit scales the canvas to the POSE TRAIL's bounds only (see
-        _compute_fit -- unchanged, pre-existing behaviour, not affected by
-        this ROOM-SEG swap), not to any room/zone bbox. So the pose trail
-        here must itself span the same area as the room, or the room's
-        outline rectangle would fall outside the auto-fitted canvas and
-        this comparison would (mis)report "no difference" for that reason
-        instead of actually testing whether the outline draws.
-        """
+        """The pixels of the outline come from RoomSegStore. The picture is fitted to
+        the pose trail only, so the trail spans the same area as the room; otherwise
+        the outline would lie outside the picture."""
         from custom_components.roomba_plus.room_seg_store import RoomSegStore
 
         def _add_spanning_trail(r):
-            # A DRIVABLE PATH, not four corners. The original jumped
-            # ~2546 mm between opposite corners -- physically impossible
-            # at 350 mm/s between two updates, and with v3.2.2 every
-            # step became a discontinuity, so no polyline had two
-            # connected points and nothing was drawn at all. The
-            # corners are still reached; the robot now travels to them.
+            # A path the robot can drive, not four corners: a step of 2.5 m between two
+            # positions would be a break, and nothing would be drawn.
             corners = [(-900, -900), (900, -900), (900, 900), (-900, 900), (100, 100)]
             prev = corners[0]
             r.add_pose(*prev, 0)
@@ -1163,11 +1123,6 @@ class TestRenderObservedZones:
         assert result is r._last_png  # _last_png updated in place
 
 
-# v3.2.1 REMOVED — render_for_outline() and its whole fixed-window
-# coordinate-space test class are gone along with the method itself. The
-# room outline no longer goes through a per-mission PNG render at all;
-# see tests/test_outline_store.py::TestComputeBoundaryPointsMm and
-# TestRenderRoomOutlineFitAlignment for the replacement coverage.
 
 
 
@@ -1208,13 +1163,8 @@ class TestMapFont:
 
 
 class TestReplaceRangeAutoFitInteraction:
-    """v3.2.1 DOCK-ANCHOR — confirms Abschnitt 4a/8's open question
-    ("does replace_range need special auto-fit handling?") is a
-    non-issue: render() already recomputes _compute_fit() fresh from
-    self._points on every call where the PNG cache was invalidated —
-    replace_range() already clears that cache, so no special handling
-    is needed in replace_range() itself.
-    """
+    """replace_range() clears the cached picture, and render() then fits it to the
+    points anew."""
 
     def test_render_after_replace_range_reflects_new_bounds(self):
         r = _make_renderer()
@@ -1232,24 +1182,10 @@ class TestReplaceRangeAutoFitInteraction:
 
 
 class TestSelfCalibratingThreshold:
-    """v3.2.2 — the threshold measures itself from the robot's own stream.
-
-    `_MAX_POSE_JUMP_MM = 500` was borrowed from another project, and the
-    comment justifying it refuted itself: ~300 mm/s with updates every
-    1-5 s is up to 1500 mm. Measured on a real 980, poses arrive every
-    ~1.8 s, so full-speed straight-line driving covers up to 542 mm --
-    just over the limit. That is what the cascade was made of.
-
-    Replacing it with another fixed number would have been the same
-    mistake in a new place, so both terms are measured: the interval
-    floor from the median of recent gaps, the speed ceiling from a high
-    percentile of observed steps.
-
-    BOTH USE A ROBUST STATISTIC, and that is load-bearing. A mean would
-    be dragged upward by exactly the discontinuities these exist to
-    catch: one long stall or one big jump would raise the allowance and
-    wave the next real one through.
-    """
+    """The threshold for a jump comes from the robot's own stream: the median of the
+    recent gaps in time and a high percentile of the steps. No fixed number fits, as a
+    980 at full speed covers up to 542 mm between two positions. No mean either: the
+    jumps themselves would raise it."""
 
     @staticmethod
     def _drive(step_mm, interval_s, n=30, jump_at=None):
@@ -1326,22 +1262,9 @@ class TestSelfCalibratingThreshold:
 
 
 class TestBothImagesShareOneFrame:
-    """@Thonno wanted to overlay the cleaning path on the room map in
-    xiaomi-vacuum-map-card and found it rendered as a standalone
-    full-canvas image.
-
-    His diagnosis was right: "the shape and proportions correspond, the
-    problem is that the Cleaning Path is rendered independently". Each
-    image auto-fitted to its own content — the room map to all rooms,
-    the cleaning path to one mission's area — so each published
-    `calibration_points` correct for itself and incompatible with the
-    other.
-
-    Not an option. Two views of the same home at different scales is a
-    consequence of them being built separately, not something anyone
-    would choose: it also makes three rooms out of eight look like the
-    whole house.
-    """
+    """The cleaning path and the rooms map share one frame, so that one can be laid
+    over the other and three rooms do not look like the whole home. Fitted each to its
+    own content, their `calibration_points` do not match."""
 
     @staticmethod
     def _renderer(points, bounds=None):
@@ -1430,14 +1353,10 @@ class TestNamingAreaMap:
 
 
 class TestTheClassicViewIsNotAMirrorImage:
-    """A tester's 980 against its floor plan, and a second 980: every map
-    came out flipped left to right. The pose frame is a mirror image of
-    the floor (the firmware's axes swapped); a 900-series' pictures
-    mirror it back, and only the pictures -- nothing stored moves.
-
-    Each test pins the mirrored side AND that the default stays as it
-    was, so Prime (which shares the renderer) is held unchanged too.
-    """
+    """The pictures of a 900-series robot are mirrored: its axes are swapped, so its
+    positions are a mirror image of the floor. Only the pictures change, nothing
+    stored. Each test pins the mirrored side and that the default, which Prime uses,
+    stays as it is."""
 
     @staticmethod
     def _renderer(mirror: bool) -> MapRenderer:

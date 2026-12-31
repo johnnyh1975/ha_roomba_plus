@@ -1,14 +1,6 @@
-"""Tests for custom_components.roomba_plus.prime_coordinator.
-
-NEW (V4/Prime implementation). Constructs a REAL PrimeCoordinator via its
-actual __init__ (not the object.__new__() bypass used elsewhere in this
-test suite for IrobotCloudCoordinator) -- DataUpdateCoordinator.__init__
-itself does no real hass/event-loop interaction beyond storing
-references and building a Debouncer, so a MagicMock() hass is safe here,
-and this way async_set_updated_data()/async_set_update_error() (which
-touch several DataUpdateCoordinator internals) work against a properly
-initialized instance instead of a partially-stubbed one.
-"""
+"""PrimeCoordinator, made through its constructor. A MagicMock hass is enough for
+that, and async_set_updated_data() and async_set_update_error() need what the
+constructor sets up."""
 from __future__ import annotations
 
 from tests.config_entries import make_entry
@@ -41,11 +33,7 @@ from tests.mission_statuses import status_of
 def _make_coordinator() -> tuple[PrimeCoordinator, MagicMock, MagicMock]:
     hass = MagicMock()
     config_entry = make_entry()
-    # async_create_background_task() receives the coroutine as an argument
-    # but (being a MagicMock) never awaits/schedules it -- close it
-    # explicitly here so tests that don't care about its actual execution
-    # (test_connects_and_starts_background_task below) don't leak an
-    # "coroutine was never awaited" warning.
+    # The mock takes the coroutine and never runs it, so it is closed here.
     config_entry.async_create_background_task.side_effect = (
         lambda hass, coro, name, **kw: coro.close()
     )
@@ -58,13 +46,9 @@ def _make_coordinator() -> tuple[PrimeCoordinator, MagicMock, MagicMock]:
 
 
 class TestAsyncStart:
-    """async_start(): connects, then starts the background
-    watch_mission_timeline() consumer. IMPORTANT (see the method's own
-    docstring): login already happened earlier via
-    PrimeFactory.create_prime_robot() -- connect() here only opens the
-    MQTT connection with an already-valid token, so only connection-level
-    failures (Shadow*Error) are possible at this step, never a
-    credentials problem."""
+    """async_start() connects and starts the task that follows the mission timeline.
+    The login is done before, in PrimeFactory.create_prime_robot(), so only a failed
+    connection (Shadow*Error) can happen here, never a wrong password."""
 
     @pytest.mark.asyncio
     async def test_connects_and_starts_background_task(self) -> None:
@@ -73,10 +57,8 @@ class TestAsyncStart:
         await coordinator.async_start()
 
         prime_robot.connect.assert_awaited_once()
-        # TWO WATCHERS NOW: the mission timeline and the rejected-command
-        # stream. The second exists because a command call returning
-        # without an exception, on a robot that then does nothing, has
-        # been diagnosed by elimination every time it happened.
+        # Two of them: the mission timeline, and the stream of rejected commands, which
+        # explains why a robot does nothing after a command that raised no error.
         assert config_entry.async_create_background_task.call_count == 2
         names = [
             c.kwargs.get("name", "")
@@ -135,16 +117,10 @@ class TestAsyncStart:
 
 
 class TestAsyncWatchMissionTimeline:
-    """_async_watch_mission_timeline(): consumes watch_mission_timeline(),
-    forwards every delta (parsed into a MissionTimelineReport) via
-    async_set_updated_data(). watch_mission_timeline() itself
-    (roombapy-prime v0.1.11a3+) reconnects transparently across drops
-    with its own backoff -- this loop does not need its own retry logic
-    on top.
-
-    UPDATE (this session): switched from watch_state() after a live
-    capture (chairstacker) proved the shadow delta channel never
-    carries mission status at all -- see the module docstring."""
+    """_async_watch_mission_timeline() hands every message, parsed into a
+    MissionTimelineReport, to async_set_updated_data(). watch_mission_timeline()
+    reconnects by itself. The mission status is in the timeline and not in the
+    shadow's changes."""
 
     @pytest.mark.asyncio
     async def test_forwards_deltas_via_async_set_updated_data(self) -> None:
@@ -153,10 +129,8 @@ class TestAsyncWatchMissionTimeline:
         async def fake_watch_mission_timeline():
             yield ShadowResponse(topic="t", payload={"mission_id": "m1", "event": [{"type": "start", "ts": 1}]})
             yield ShadowResponse(topic="t", payload={"mission_id": "m1", "event": [{"type": "room", "ts": 2, "room": {"rid": "11"}}]})
-            # This generator is meant to run forever in real operation --
-            # ending on its own is itself anomalous and now triggers the
-            # coordinator's own outer retry loop. Terminate the test
-            # cleanly via cancellation rather than letting it retry forever.
+            # The stream runs for ever in use, and an end of its own starts it anew.
+            # Cancelling ends the test.
             raise asyncio.CancelledError
 
         prime_robot.watch_mission_timeline = MagicMock(return_value=fake_watch_mission_timeline())
@@ -195,13 +169,8 @@ class TestAsyncWatchMissionTimeline:
 
     @pytest.mark.asyncio
     async def test_retries_after_unexpected_exception_instead_of_dying_permanently(self) -> None:
-        """CONFIRMED NECESSARY (real field report, chairstacker): the
-        vacuum entity's own activity got stuck on "Cleaning" long after
-        the robot had actually finished and docked -- this coordinator
-        previously had no recovery path if anything unexpected
-        interrupted its own watch task, exactly matching that report.
-        Now retries instead of dying permanently for the rest of the
-        session."""
+        """The task starts again after an error it did not expect. Otherwise the
+        vacuum would show "Cleaning" long after the robot docked."""
         coordinator, _config_entry, prime_robot = _make_coordinator()
         call_count = 0
 
@@ -365,16 +334,10 @@ class TestAClassicRobotTheCloudRefuses:
 
 
 class TestAsyncWatchStatusUpdatesRetryBehavior:
-    """_async_watch_status_updates()'s own outer retry loop -- added
-    after a real field report (chairstacker): sensors got stuck at
-    stale/Unknown values after some activity, fixed only by a full HA
-    restart, not just reloading the integration. roombapy-prime's own
-    watch_named_shadows_updates() already retries connection drops
-    internally with unbounded retries -- this outer loop is a second,
-    coordinator-level safety net for anything else that could end the
-    generator unexpectedly, so a single unexpected error degrades to
-    "retry after a delay" rather than "permanently dead until Home
-    Assistant itself restarts"."""
+    """_async_watch_status_updates() starts again after any end of the stream.
+    watch_named_shadows_updates() already reconnects by itself; this is for everything
+    else, so that one error means a delay and not old values until Home Assistant
+    restarts."""
 
     @pytest.mark.asyncio
     async def test_retries_after_unexpected_exception_instead_of_dying_permanently(self) -> None:
@@ -407,15 +370,9 @@ class TestAsyncWatchStatusUpdatesRetryBehavior:
 
 
 class TestDeepMergeReported:
-    """_deep_merge_reported() -- CONFIRMED NECESSARY from a real field
-    report with screenshots (chairstacker): starting a mission caused
-    detected_pad/dock_status/firmware_version/runtime/pad_dry/pad_wash
-    to ALL go "Unknown" simultaneously, while suction_level (a
-    different named shadow, rw-settings, which received no update
-    during that window) correctly kept its real value the whole time
-    -- proving AWS's own "update/accepted" messages only echo back
-    the fields that changed, not the shadow's full state, and a plain
-    dict replacement was discarding everything else."""
+    """_deep_merge_reported(): a message holds only the fields that changed, not the
+    whole shadow. Replacing the shadow with it would turn the pad, the dock and the
+    firmware "Unknown" at every mission start."""
 
     def test_preserves_existing_fields_not_mentioned_in_the_update(self):
         """Reproduces the exact reported scenario: a full ro-currentstate
@@ -456,13 +413,8 @@ class TestDeepMergeReported:
         assert existing == {"batPct": 100}
 
     def test_explicit_null_does_not_clobber_a_real_existing_value(self):
-        """SECOND REAL BUG (chairstacker, later report): battery still
-        went to "Unknown" immediately on mission start even with the
-        wholesale-replace fix above already in place. A mission-start
-        update apparently includes "batPct": null EXPLICITLY, not an
-        omitted key -- the exact same "explicit null vs missing key"
-        class of bug this project has hit 12+ times elsewhere. An
-        explicit null must not clobber a real, already-known value."""
+        """An explicit null does not replace a known value: the message at a mission
+        start holds "batPct": null."""
         existing = {"batPct": 100, "detectedPad": "padPlate"}
         mission_start_update = {"cleanMissionStatus": {"phase": "run"}, "batPct": None}
 
@@ -603,21 +555,9 @@ class TestGetPrimeCapabilityFlags:
 
 
 class TestPrimePushFeedsTheFreshnessSignal:
-    """GAP FOUND IN THE FIELD (DaRealGuGu). `last_mqtt_message_ts` is
-    written only from callbacks.py, which is a Classic-only code path --
-    so for Prime robots it stayed at 0.0 forever and every staleness
-    check built on it sat permanently silent.
-
-    His symptom is exactly what that allows: the mission event sensor
-    froze on "fin" and the dock status stopped updating, both at once,
-    while the integration reported itself perfectly healthy. Two
-    independent sensors stopping together points at the stream rather
-    than at either sensor -- and nothing was watching the stream.
-
-    The error path above cannot catch this: a watch that stops
-    DELIVERING without ever RAISING simply never yields again. A
-    timestamp is the only thing separating "quiet because nothing is
-    happening" from "quiet because the stream died"."""
+    """Every push on Prime stamps `last_mqtt_message_ts`. A stream that stops
+    delivering raises nothing, so only the time tells "nothing happens" from "the
+    stream died"."""
 
     def _entry(self):
         entry = make_entry()
@@ -644,23 +584,13 @@ class TestPrimePushFeedsTheFreshnessSignal:
         coordinator.blid = "B"
         coordinator.prime_robot = robot
         coordinator.prime_rest = coordinator.prime_robot
-        # BOTH, because `__new__` skips the constructor that sets them.
-        #
-        # The three coordinators narrow `config_entry` to `self.entry`
-        # in `__init__` -- mypy cannot see through the base class's
-        # `ConfigEntry | None`. A test that builds one with
-        # `object.__new__` has to supply what the constructor would
-        # have.
+        # Both, since `__new__` skips the constructor that sets them.
         coordinator.config_entry = entry
         coordinator.entry = entry
         coordinator.async_set_updated_data = MagicMock()
 
-        # NARROWED (this session): this used to suppress bare Exception,
-        # which swallowed an AttributeError from a method name that did
-        # not exist -- so the test passed the wrong function name in
-        # silence and asserted against a timestamp nothing had ever
-        # written. A suppress broad enough to hide the test being wrong
-        # is worse than no test.
+        # Only this one method: suppressing every exception would hide a wrong name in
+        # the test itself.
         with patch.object(coordinator, "async_set_update_error", MagicMock()), \
              patch("asyncio.sleep", AsyncMock(side_effect=StopAsyncIteration)):
             with contextlib.suppress(StopAsyncIteration):
@@ -677,16 +607,8 @@ class TestPrimePushFeedsTheFreshnessSignal:
 
 
 class TestZoneNamesComeFromTheCommand:
-    """APK 3.0.0: `IrobotTimelineRegionNameResolver` reads
-    `cmd.regions[].region_name`. The timeline events carry no name of
-    their own — `RobotTimelineZone` has only `zid`.
-
-    @chairstacker's `--list-rooms` reports `name=None` for all eight of
-    his zones while his app timeline reads "Guest Access Zone" and
-    "Living Room @Wall". Both true: the map has no names, the command
-    does. Home Assistant showed `Zone {id}` because it read the map,
-    correctly, and the data was elsewhere.
-    """
+    """A zone's name is in the command, `cmd.regions[].region_name`. The timeline's
+    events hold only an id, and the map may have no names although the app shows them."""
 
     @staticmethod
     def _data(regions):
@@ -887,18 +809,9 @@ class TestPrimeFiresRoomCompleted:
 
 
 class TestAMissedChargeTransitionStillSyncs:
-    """@chairstacker (#64): his second zone mission of the day was
-    ignored completely — no sensor update, no activity entry — while the
-    connection sensor read Connected. Reloading the integration brought
-    it in.
-
-    The history sync fired only on observing a `charge` transition. Miss
-    that one message and the mission never syncs until a reload or the
-    six-hour interval.
-
-    `nMssn` counts missions and only goes up, so a change means one
-    ended whatever was observed in between.
-    """
+    """The history is read when `nMssn` changes, not only at a `charge` that was seen.
+    The number only goes up, so a change means that a mission ended, even if that one
+    message was missed."""
 
     @staticmethod
     def _coordinator():
@@ -918,13 +831,7 @@ class TestAMissedChargeTransitionStillSyncs:
 
     @staticmethod
     def _feed(c, phase, nmssn):
-        """Calls the real handler.
-
-        A FIRST VERSION OF THIS REIMPLEMENTED THE LOGIC HERE, which
-        would have proved the test agrees with itself and nothing about
-        the coordinator — the same mistake that let a broken zone-name
-        reader ship green three times.
-        """
+        """Calls the real handler."""
         c._note_phase_for_timer({
             "ro-currentstate": {
                 "cleanMissionStatus": {"phase": phase, "nMssn": nmssn}
@@ -1002,14 +909,8 @@ class TestTheRoomNameInItsOwnEvent:
         assert self._coordinator({"10": "Kitchen"})._room_name("99") is None
 
 
-# ── formerly tests/test_coverage_prime_coordinator.py ───────────────────────────
-#
-# prime_coordinator.py — quality scale, test-coverage.
-#
-# The Prime coordinators poll or stream from the cloud. A failing part of a
-# refresh must not take the rest with it, the rejected-command stream must
-# back off and reconnect rather than spin, and nothing half-read replaces
-# good data.
+# ── A refresh that fails in part ── The rest still comes, the stream of rejected
+# commands waits before it reconnects, and nothing half-read replaces good data.
 
 def _sched(hass, **runtime):
     c = pc.PrimeScheduleCoordinator.__new__(pc.PrimeScheduleCoordinator)
@@ -1342,31 +1243,9 @@ class TestSmallHelpers:
         assert data.prime_observed_dock == dock
 
 
-# ── formerly tests/test_prime_dock_entity_timing.py ───────────────────
-#
-# The dock gate is re-read on every shadow, and never removes.
-#
-# WHY THIS EXISTS. Dock-derived entities were created once, in
-# `async_setup_entry`, from whatever `ro-currentstate.dock` happened to say
-# at that instant. The gate reads `dock.known`, and @AlakazipLabs showed
-# that field is not stable: across 24,900 telemetry messages they logged 15
-# true-to-false flips, 11 of them within seconds of a user `dock` command
-# (median 4 s), returning on their own after 95 s, 18 min and 34 min with
-# no dock contact. 0 of 35 self-docks flipped it.
-#
-# So a restart or config-entry reload landing inside one of those windows
-# cost a robot with a real dock its pad-wash and pad-dry entities until the
-# next reload happened to fall elsewhere.
-#
-# THE GATE RULE IS NOT WHAT CHANGED -- an evidence-based rule was tried and
-# withdrawn, because no capture in this repo shows `pwState`/`pdState`
-# arriving at rest and it would have removed the sensors from every dock
-# that had not washed yet. What changed is that the question is asked again
-# on every shadow, and that the answer can only ever ADD.
-#
-# NEGATIVE CONTROLS INCLUDED. Each test here was run against the old
-# setup-only code path first; the recovery tests fail there, which is what
-# makes them worth keeping.
+# ── The dock's entities are checked for on every shadow, and only added ── `dock.known`
+# turns false for minutes, mostly right after a `dock` command. Asked at setup only, a
+# restart at such a moment would cost the pad entities until the next reload.
 
 class _Coordinator:
     """Minimal stand-in that records its listener and can fire it."""
@@ -2010,13 +1889,9 @@ class TestEachSettingsReportIsLogged:
 
 
 class TestADriveThroughARegionIsNoRoomChange:
-    """#280 (@LasseBSJ, mission 220 on 4.7.0b10): planned 14, 12, 15. On
-    the way to room 14 the timeline's newest entry became a `traversal`
-    of region 10, then of 11. Read as "no room", each made the room
-    before it the one just left: the display moved to the second room
-    50 seconds in, before the robot had reached the first.
-
-    The entries are his recording's, by type and region id."""
+    """A drive through a region is no room change: on the way to the first room the
+    timeline's newest entry is a `traversal` of others. The entries are those of a
+    recording, by type and region id."""
 
     TRAVEL_14 = {"travel": {"dest": "room", "p2mapId": "map-1", "rid": "14"},
                  "ts": 1796309509, "type": "travel"}

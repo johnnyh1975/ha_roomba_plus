@@ -21,26 +21,9 @@ from custom_components.roomba_plus.robot_counters import BatteryCounters, RunCou
 # A module-level fake, not a `def` -- which is why the helper scan
 # missed it twice.
 class TestReadinessStateDecoding:
-    """`notReady` is decoded through an explicit wire-to-index table.
-
-    THERE IS NO OFFSET RULE. This used to apply `raw <= 10 ? raw :
-    raw - 3`, taken from the app, and it was wrong for most of the
-    range: the firmware maps wire values through an arbitrary lookup
-    whose order is deliberately broken. `BUMPED` is wire 33 and state
-    21; no arithmetic joins them.
-
-    The rule worked below 10, where wire and index were assigned in
-    step, and LOOKED right above 60, where they run parallel again but
-    four apart rather than three. Everywhere else it produced a
-    confident wrong name.
-
-    Two field reports paid for that: @Thonno's i7+ and
-    @ScenicSystemsLLC's S9+ both reported wire 68 while docked and
-    charging, and it was read as "Off dock". It is `LOADING_MAP`.
-
-    The sensor returns translation KEYS, not English labels -- see
-    `_readiness_slug`.
-    """
+    """`notReady` is read from a table, since the firmware's numbers follow no rule:
+    `BUMPED` is wire 33 and state 21. Wire 68 is `LOADING_MAP`, not "Off dock". The
+    sensor gives translation keys, see `_readiness_slug`."""
 
     @staticmethod
     def _value(not_ready):
@@ -110,14 +93,9 @@ class TestReadinessStateDecoding:
         assert self._value(271) == "dead_floor_type_sensor"
 
     def test_states_the_firmware_cannot_express(self):
-        """`LocalizationFailed`, `NotDocked`, `LidOpen`, `ChargeTimeout`,
-        `NoPad` and `OtaUpdate` are in the app's enum and absent from the
-        firmware's map. A robot hitting one reports 99, not a state.
-
-        This is why @Thonno's failed start showed 68 (LOADING_MAP)
-        rather than a localisation state while erroring with 224
-        "Smart Map localization failed" -- not a contradiction.
-        """
+        """`LocalizationFailed`, `NotDocked`, `LidOpen`, `ChargeTimeout`, `NoPad` and
+        `OtaUpdate` are in the app's list and not in the firmware's; a robot reports
+        99 for them. So a start can fail with error 224 while this shows LOADING_MAP."""
         from custom_components.roomba_plus.const import (
             READINESS_STATE_LABELS,
             READINESS_WIRE_TO_INDEX,
@@ -309,27 +287,12 @@ class TestParseNetinfoAddr:
         assert desc.value_fn(e) == "192.0.2.1"
 
 
-# ═══════════════════════════════════════════════════════════════════════
-# Merged from test_new_sensors.py (TEST-REORG, v2.9.1). Original module
-# docstring: 'Unit tests for the 7 new sensors added in the latest
-# iteration' — covers _phase_value, _ts_or_none, _mission_elapsed_value,
-# ERROR_CODE_LABELS, signal sensors (SNR/Noise/IP), FW-SENSOR (v2.8.3).
-# ═══════════════════════════════════════════════════════════════════════
+# ── Phase, times, elapsed time, error labels, Wi-Fi signal, firmware ──
 
 # ── Helper: minimal IRobotEntity mock ────────────────────────────────────────
 
 
-# ============================================================================
-# VALUE READERS -- battery age, mop state, phase, timestamps, countdowns.
-#
-# Moved here from test_sensors.py (August 2026): eleven classes, 72
-# tests, all exercising functions defined in this module.
-#
-# This was the last group a name-based search found, and the largest.
-# Searching for CLASS names had already moved the entity tests; these
-# test plain FUNCTIONS, so only a second pass looking for `def` names
-# turned them up. Two searches, two different kinds of miss.
-#
+# ── Readers of values: battery age, mop state, phase, times, countdowns ──
 
 # ============================================================================
 
@@ -615,13 +578,8 @@ class TestEstimatedBatteryEolNiMHGuard:
         assert desc.filter_fn(state) is True
 
     def test_zero_baseline_estcap_does_not_crash(self):
-        """_estimated_battery_eol must not ZeroDivisionError on baseline_estcap == 0.
-
-        A corrupted or hand-edited persisted store could hold
-        baseline_estcap: 0. The old `is None` guard would not catch it and the
-        current_pct division would raise ZeroDivisionError, taking down the
-        sensor. The hardened falsy-check returns None instead.
-        """
+        """_estimated_battery_eol gives None for baseline_estcap == 0, which a damaged
+        store can hold."""
         from unittest.mock import MagicMock
         from custom_components.roomba_plus.sensor import _estimated_battery_eol
 
@@ -811,15 +769,9 @@ class TestMissionElapsedValue:
 
 
 class TestTheRobotsOwnAbortHistory:
-    """`bbpause.pauses` is a rolling ten-entry list of what stopped the
-    last ten runs, and nothing read it.
-
-    @utkjmitch's Y351020 carried four docking failures in ten runs while
-    he experienced each as a one-off. The pattern was in every
-    diagnostics download he had ever sent.
-
-    Values below are real, from captures on both generations.
-    """
+    """`bbpause.pauses` lists what stopped the last ten runs. It shows a pattern, such
+    as four failed dockings, where each one looked like an accident. The values are
+    real, from both generations."""
 
     @staticmethod
     def _read(bbpause):
@@ -860,24 +812,10 @@ class TestTheRobotsOwnAbortHistory:
 
 
 class TestTheWireTableTravelsBetweenFamilies:
-    """Ruby and lewis assign different SUBSETS of one shared value
-    space. They do not disagree.
-
-    This was briefly recorded as a divergence, because the
-    hardware-mismatch state sits on wire 78 in ruby and wire 40 in
-    lewis. A value-by-value comparison showed the opposite: every wire
-    value present in both means the same thing, and the differences are
-    values one family uses and the other never emits.
-
-    THE STRONGER ARGUMENT IS ARCHITECTURAL. The iRobot app has one
-    `RobotReadinessState` enum and no branch on codename or SKU in the
-    readiness path -- one binary for i7, S9+, j9 and m6. It cannot read
-    a wire value differently per family, so either the values are
-    family-independent or iRobot's own app is wrong on half its fleet.
-
-    `soho` and `sanmarino` have never been read and cannot be: no
-    firmware image of either exists.
-    """
+    """The firmware families use different parts of one table: a number that two of
+    them have means the same in both. The app reads them all with one
+    `RobotReadinessState` and no branch per model. Two families, `soho` and
+    `sanmarino`, could not be read."""
 
     def test_the_two_family_specific_values_do_not_collide(self):
         """40 (lewis) and 78 (ruby) are two different states: the Classic
@@ -922,20 +860,8 @@ def self_value_is(not_ready, expected):
 
 
 class TestSixtyEightIsSettledThreeWaysOver:
-    """The value that cost two field reports, confirmed from three
-    independent directions.
-
-        firmware constant   `LOADING_MAP`
-        app enum index      [64] `DownloadingMap`
-        app display string  `history_start_refuse_68` = "Map was
-                            unavailable"
-
-    Three artefacts, three extraction methods, one answer. It is not
-    "Off dock" -- that is wire 69, `DRC_OFF_DOCK`.
-
-    @Thonno's i7+ and @ScenicSystemsLLC's S9+ both reported it while
-    docked and charging, and the old formula named it one place short.
-    """
+    """68 is a map being loaded: `LOADING_MAP` in the firmware, `DownloadingMap` in
+    the app, "Map was unavailable" in its texts. "Off dock" is 69, `DRC_OFF_DOCK`."""
 
     def test_the_map_state_and_the_dock_state_are_different_values(self):
         from custom_components.roomba_plus.const import (
@@ -961,13 +887,8 @@ class TestSixtyEightIsSettledThreeWaysOver:
         assert READINESS_STATE_LABELS[READINESS_WIRE_TO_INDEX[40]] == "New cleaning head"
 
 
-# ── formerly tests/test_coverage_mid_gaps_4.py ──────────────────────────────────
-#
-# Coverage gaps, fourth batch — quality scale, test-coverage.
-#
-# switch.py: the Classic setting switches only react to their own key, and
-# the Prime switches read cloud shadows that may be absent. A switch whose
-# source is missing shows unknown, never a guessed on/off.
+# ── Switches whose source is missing ── Classic setting switches react to their own key
+# only, and a Prime shadow may be absent. The switch is then unknown, never a guess.
 
 def _ent(state=None, *, mission_store="unset", maintenance_store="unset", hr=100, options=None, **rt):
     e = SimpleNamespace(vacuum_state=state or {}, run_stats=RunCounters(hours=hr))

@@ -86,20 +86,10 @@ def _make_entry(sensors: list[str], behavior: str = "abort", timeout: int = 30):
         entry_id = "test_entry"
 
         class runtime_data:
-            # ACCURACY FIX (this session): was missing connection_type
-            # entirely -- real RoombaData defaults to LOCAL_PUSH, and
-            # _do_start() now branches on this field. Every existing
-            # test using this fixture that patches _do_start() away
-            # (see TestOverride) was unaffected either way, but any
-            # future test exercising the real method needs this to be
-            # accurate, not just absent-and-hope-nothing-reads-it.
+            # As in the real RoombaData; _do_start() branches on it.
             connection_type = ConnectionType.LOCAL_PUSH
 
-            # ACCURACY FIX: `_do_start` now branches on `prime_robot`
-            # rather than on `connection_type` -- the two agree, and
-            # only the value narrows. A Classic entry has None here, and
-            # a fixture that omits the field entirely does not describe
-            # a Classic robot; it describes one that is neither.
+            # None is what makes a Classic entry: `_do_start` branches on `prime_robot`.
             prime_robot = None
 
             class roomba:
@@ -393,13 +383,7 @@ class TestDoStartConnectionTypeBranching:
         hass = _FakeHass({})
         entry = _make_entry([])
         started = []
-        # `send_command("start")`, because that is what roombapy has.
-        # This fixture used to set `.start` on the mock -- an attribute
-        # `roombapy.Roomba` does not define -- so the test supplied the
-        # very thing the production path was missing.
-        # And async, because roombapy 2.x made it a coroutine. A plain
-        # lambda fails on the await -- which is the same class of
-        # mismatch as the `.start` one above, caught the same way.
+        # `send_command("start")` and async, as in roombapy: its Roomba has no `.start`.
         async def _send(cmd):
             started.append(cmd)
 
@@ -422,14 +406,9 @@ class TestDoStartConnectionTypeBranching:
 
     @pytest.mark.asyncio
     async def test_prime_room_targeted_sends_nothing_and_does_not_crash(self):
-        """REAL CRASH AVOIDED (this session): before this fix, a Prime
-        entry reaching this branch at all (e.g. via a stale automation
-        built before rooms were disallowed upstream) would hit
-        AttributeError on data.roomba being None. Now it logs and
-        returns cleanly -- consistent with services.py's own
-        async_handle_smart_start() raising a clear ServiceValidationError
-        one layer up, for the same underlying reason (Prime room-
-        targeting isn't supported yet)."""
+        """Prime has no start of single rooms here: nothing is sent, and data.roomba
+        being None does not raise. The action above it, async_handle_smart_start(),
+        refuses with a message."""
         hass = _FakeHass({})
         entry = _make_prime_entry([])
         bm = BlockingManager(hass, entry)
@@ -443,16 +422,8 @@ class TestDoStartConnectionTypeBranching:
 
 
 class TestNonBinarySensorBlockers:
-    """@chairstacker blocks missions on "house state" -- vacation or
-    guest mode -- which in Home Assistant is an `input_boolean`, not a
-    sensor.
-
-    The check reads `state.state` against {"on", "home", "true"} and
-    never cared which domain produced it; only the config picker was
-    limited to `binary_sensor`. These pin that the manager side works
-    for the domains the picker now offers, so the two cannot drift
-    apart.
-    """
+    """A blocker can be an `input_boolean` such as "guest mode": the check reads the
+    state and does not care for the domain. These are the domains the dialog offers."""
 
     def test_an_input_boolean_blocks(self):
         hass = _FakeHass({"input_boolean.vacation_mode": "on"})
@@ -500,13 +471,8 @@ class TestNonBinarySensorBlockers:
         assert bm.blocking_entities == []
 
 
-# ── formerly tests/test_coverage_mid_gaps_3.py ──────────────────────────────────
-#
-# Mid-sized coverage gaps, third batch — quality scale, test-coverage.
-#
-# Prime schedules come from the cloud as nested, loosely typed structures.
-# The readers must skip what they cannot read, never guess a day or a time,
-# and never crash the switch that shows them.
+# ── Prime schedules, nested and loosely typed ── What cannot be read is skipped, no day
+# or time is guessed, and the switch does not crash.
 
 def _bm(hass, **runtime):
     from custom_components.roomba_plus.blocking_manager import BlockingManager

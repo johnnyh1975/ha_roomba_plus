@@ -3,20 +3,7 @@
 
 
 
-# ============================================================================
-# CLOUD MISSION HISTORY -- the sensors and the field readers behind them.
-#
-# Moved here from test_sensors.py (August 2026). Nine classes, 46 tests.
-#
-# The `Mh*` ones are the reason a search for imports missed this block
-# the first time: they test `_mh_sqft_to_m2` and friends, which live in
-# sensor_cloud.py, but reached them through the sensor.py facade. Only
-# searching for the *names defined in this module* found them.
-#
-# The four `make_history*` helpers are COPIED, not moved:
-# TestSensorSetupEntryCloud and TestNextFromScheduleV1 stay behind and
-# still use them.
-# ============================================================================
+# ── The cloud's mission history: the sensors and the readers of its fields ──
 
 
 from tests.builders import archive_with, make_config_entry, make_coordinator, make_history, make_history_coordinator, sensor_entry
@@ -29,10 +16,7 @@ from tests.mission_records import cloud_missions, record_of, records_of
 import pytest
 
 
-# IMPORTED FROM sensor_cloud DIRECTLY, not through the sensor.py facade
-# as they were in test_sensors.py. All six are defined in this module;
-# the facade only re-exported them, which is exactly why a search for
-# "which tests import sensor_cloud" came back empty.
+# Imported from sensor_cloud, where they are defined.
 
 from custom_components.roomba_plus.sensor_cloud import (
     CLOUD_HISTORY_SENSORS,
@@ -52,10 +36,6 @@ def _make_roomba():
     return r
 
 
-# The six CloudSmartZoneSelect classes that stood here moved to
-# test_select.py (August 2026) -- they tested `select.py` from a file
-# named for sensors. `make_config_entry` and `_make_roomba` above stay:
-# tests in this file still use them.
 
 
 # `_fav_button` and TestFavoriteButton moved to test_button.py
@@ -131,11 +111,7 @@ class TestMissionHistoryListResponse:
 
     def test_empty_list_produces_empty_dict(self):
         """Empty list from API must produce empty dict, not IndexError."""
-        # The `cc` fake that stood here was never used: the test calls the
-        # three readers directly with `{}`. Removed rather than kept for
-        # shape -- a fixture nobody reads is a claim nobody checks.
-        #
-        # The coordinator normalizes [] → {}; the readers return None.
+        # The coordinator makes {} of an empty list, and the readers give None.
         assert _mh_sqft_to_m2({}) is None
         assert _mh_total_minutes({}) is None
         assert _mh_total_missions({}) is None
@@ -247,14 +223,9 @@ class TestCloudHistorySensorsDescriptions:
         assert missions.translation_key == "lifetime_missions"
 
     def test_area_and_time_have_translation_key(self):
-        """recent_area_30d and recent_time_30d must have translation_key set.
-
-        Step 23 (v2.2.0 card audit fix): translation_key locks the entity_id
-        slug to the key string, independent of locale. Without it, fresh installs
-        on non-English HA produce language-specific slugs
-        (e.g. sensor.*_gereinigte_flache_30_t on DE). The key, not the translated
-        name string, is used as the slug when translation_key is present.
-        """
+        """recent_area_30d and recent_time_30d have a translation_key. It makes the
+        entity id the same in every language; without one it would come from the
+        translated name."""
         for key in ("recent_area_30d", "recent_time_30d"):
             desc = next(d for d in CLOUD_HISTORY_SENSORS if d.key == key)
             assert desc.translation_key == key, (
@@ -368,20 +339,7 @@ def _rec(done="done", done_raw="done", pause_id=0, chrgs=0, evacs=0,
 
 
 
-# ============================================================================
-# CLOUD RAW SENSOR and the cleaning-performance sensors.
-#
-# Moved here from test_sensors.py (August 2026). They test
-# `CloudRawSensor`, `RoombaCleaningPerformanceSensor` and
-# `RoombaCleaningAnalytics`, all defined in this module.
-#
-# Two classes that sat between them in the old file -- CompletionRate
-# and LastMissionTeamId -- did NOT come: they test helpers in
-# sensor_helpers.py and sensor_core.py, and moving a block wholesale
-# would have filed them under the wrong module.
-#
-# `_make_sensor` is COPIED: five tests elsewhere still use it.
-# ============================================================================
+# ── CloudRawSensor, the cleaning performance and the analytics ──
 
 
 def _make_sensor_v270_consolidated_sensors(cls, records=None, data=None, mission_store=None):
@@ -483,10 +441,6 @@ class TestCleaningPerformanceSensor:
         assert attrs["trend"] == "declining" != attrs["dirt_trend"]
         assert attrs["coverage_pct"] == 50.0
 
-    # test_f6a_check_not_rescheduled_when_trend_unchanged removed in v3.5.0:
-    # the performance_degradation Repair Issue it guarded was deleted (the
-    # cleaning_speed_trend sensor already exposes this signal). The sensor no
-    # longer schedules any repair-check side-effect from attribute reads.
 
 
 class TestCleaningAnalytics30dSensor:
@@ -524,20 +478,8 @@ class TestCleaningAnalytics30dSensor:
         assert s.extra_state_attributes["time_h"] == 0.7
 
 
-# ============================================================================
-# WI-FI SENSOR ENTITIES.
-#
-# Moved here from test_sensors.py (August 2026): `RoombaWifiHealthSensor`,
-# `RoombaWifiLastChannelSensor`, `RoombaWifiChannelStabilitySensor` and
-# `_channel_to_band` are defined in this module.
-#
-# The raw readers they call -- `_raw_wifi_floor`, `_raw_wifi_quality_pct`
-# -- live in sensor_helpers.py, and their own tests went to
-# test_sensor_helpers.py. Two modules, two test files, split along the
-# same line as the source.
-#
-# `archive_with` is COPIED: fourteen tests elsewhere still use it.
-# ============================================================================
+# ── Wi-Fi sensors ── The readers `_raw_wifi_floor` and `_raw_wifi_quality_pct` are
+# tested in test_sensor_helpers.py.
 
 
 from datetime import UTC, timedelta  # noqa: E402
@@ -601,14 +543,9 @@ def _derived(
 
 
 class TestWifiQualityPct:
-    """v2.9.0 — replaces _raw_wifi_floor as RoombaWifiHealthSensor's primary
-    state. Weighted mean bars per mission (full histogram distribution,
-    not just whether the weakest bucket was ever touched), averaged
-    across records, scaled 0.0-4.0 to a genuine 0-100% percentage.
-
-    4.5.3: wlBars is ordered STRONGEST FIRST (index 0 = 4 bars). The
-    histograms below were mirrored when that was found (@albertompinto).
-    """
+    """The Wi-Fi quality as a percentage: the mean number of bars per mission,
+    weighted by the whole histogram, then the mean of the missions. wlBars has the
+    strongest first, index 0 is 4 bars."""
 
     def test_all_strongest_bucket_is_100_percent(self):
         # Every reading in index 0 (4 bars, strongest) → 100%
@@ -853,13 +790,7 @@ class TestWifiChannelStabilitySensor:
         assert attrs["sample_count"] == 10
 
 
-# ============================================================================
-# MISSIONS-PER-CHARGE and HEALTH-SCORE-TREND sensors.
-#
-# Moved here from test_sensors.py (August 2026); both entity classes are
-# defined in this module. `_make_health_trend_sensor` came with them --
-# nothing else used it.
-# ============================================================================
+# ── Missions per charge, and the trend of the health score ──
 
 
 from custom_components.roomba_plus.sensor_cloud import (  # noqa: E402
@@ -997,14 +928,9 @@ class TestHealthScoreTrendSensor:
         assert attrs["days_until_ready"] == 34
 
 
-# ── formerly tests/test_coverage_sensor_cloud.py ────────────────────────────────
-#
-# sensor_cloud.py — quality scale, test-coverage.
-#
-# The robot health score needs at least 20 missions in 30 days before it
-# shows anything: a score from a handful of missions is noise. Every cloud
-# sensor attaches to its coordinator and must detach; without data it shows
-# nothing rather than a guess.
+# ── The robot health score ── It needs 20 missions in 30 days, since a score from a
+# handful is noise. Every cloud sensor leaves its coordinator when removed, and shows
+# nothing without data.
 
 def _classes():
     return sorted(

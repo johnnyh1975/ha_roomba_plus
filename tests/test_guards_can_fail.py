@@ -1,30 +1,7 @@
-"""Each guard must go RED when its subject breaks.
-
-Nineteen guard scripts run in CI. Eleven had a test; eight did not, so
-nothing verified they could still fail. That matters more than it
-sounds: a guard is written against a defect that existed once, and
-nothing stops it drifting out of alignment with the code it watches. A
-guard that quietly stopped matching looks exactly like a guard that
-keeps finding nothing.
-
-This review produced a live example of the same failure at the test
-layer. `test_the_jump_covers_every_early_version` asserted that the
-string `"3 <= current < 10"` appears in the migration source. It did —
-inside a branch that versions 4 to 9 never entered, so entries on those
-versions matched nothing, never advanced, and Home Assistant refused to
-load them. The assertion was green throughout.
-
-METHOD. Every guard resolves its subject through a module-level path
-constant (`COMPONENT`, `ROOT`, `MANIFEST`, `BASELINE`). Each test below
-points that constant at a temporary tree containing a deliberate
-defect, then asserts `main()` returns non-zero. No test mutates the real
-repository.
-
-Two deliberate omissions: the guards are NOT asserted to return 0
-against the real tree here — CI already runs them for that, and
-duplicating it would make this file fail for reasons that have nothing
-to do with whether a guard can fail.
-"""
+"""Every check script fails when what it guards is broken; one that stopped matching
+looks like one that finds nothing. Each test points the script's path constant
+(`COMPONENT`, `ROOT`, `MANIFEST`, `BASELINE`) at a temporary tree with a fault and
+expects main() to return non-zero. That they pass on the real tree is for the CI."""
 
 from __future__ import annotations
 
@@ -515,14 +492,8 @@ class TestLateImportGuardSeesIndirectCycles:
 
 
 class TestServiceSchemaGuard:
-    """A field documented in services.yaml but absent from the schema.
-
-    The worst of the three ways a service field can break: HA renders it,
-    the user fills it in, and validation refuses the call before any of
-    our code runs — on a field we documented ourselves. It has happened
-    three times, most recently `clean_zone` missing three at once
-    (@theChef613).
-    """
+    """A field in services.yaml that the schema does not have: Home Assistant shows
+    it, the user fills it in, and the call is refused before our code runs."""
 
     def _tree(self, tmp_path: Path, *, schema_has_field: bool) -> Path:
         component = tmp_path / "roomba_plus"
@@ -609,12 +580,8 @@ class TestServiceSchemaGuard:
         assert guard.main() == 0
 
 
-# ── formerly tests/test_guard_coverage_script.py ────────────────────────────────
-#
-# scripts/check_coverage_per_module.py -- the CI gate for 95 % per module.
-#
-# The rounded terminal report once let three modules through that were
-# short (94.57 % prints as 95 %). The gate counts lines itself.
+# ── scripts/check_coverage_per_module.py ── 95 % per module, by counting lines: a
+# rounded report shows 94.57 % as 95 %.
 
 coverage_guard = _load("check_coverage_per_module")
 
@@ -791,8 +758,10 @@ class TestLongCommentGuard:
     ) -> None:
         guard = _load("check_long_comments")
         (tmp_path / "keeper.py").write_text(text, encoding="utf-8")
-        monkeypatch.setattr(guard, "PACKAGE", tmp_path)
-        assert guard.main() == result
+        for checked, other in (("PACKAGE", "TESTS"), ("TESTS", "PACKAGE")):
+            monkeypatch.setattr(guard, checked, tmp_path)
+            monkeypatch.setattr(guard, other, tmp_path / "empty")
+            assert guard.main() == result
 
 
 class TestDocPointerGuard:
@@ -825,6 +794,15 @@ class TestDocPointerGuard:
             f"# Keep\n\n## A rule\n\nWhy.\n\n**Code:** {code}.\n", encoding="utf-8")
         monkeypatch.setattr(guard, "ROOT", tmp_path)
         assert guard.main() == result
+
+    def test_a_test_points_to_a_page_that_exists(self, tmp_path) -> None:
+        guard = _load("check_doc_pointers")
+        (tmp_path / "tests").mkdir()
+        (tmp_path / "tests" / "test_keeper.py").write_text(
+            "# Why: docs/development/gone.md\n", encoding="utf-8")
+        assert guard.broken_pointers(tmp_path) == [
+            "tests/test_keeper.py:1: docs/development/gone.md does not exist"
+        ]
 
 
 class TestSourceTestGuard:
@@ -962,14 +940,8 @@ class TestCapabilityReadsGuard:
 
 
 class TestGenerationParity:
-    """Twenty modules branch on CLOUD_ONLY and nearly all return early
-    from the Prime side. Anything added to the Classic path afterwards is
-    not inherited, and nothing flagged it.
-
-    Five gaps of that shape shipped in one session. On its first run this
-    check found a sixth: services were never removed when the last entry
-    was a Prime robot, so uninstalling left eighteen registered actions
-    pointing at nothing."""
+    """Modules that branch on CLOUD_ONLY mostly return early for Prime, so what is
+    added to the Classic path afterwards is missing there. This check names it."""
 
     def test_every_deliberate_difference_has_a_reason(self):
         """An entry without a reason is how an unexamined gap gets
@@ -1023,13 +995,8 @@ class TestRequestBudget:
 
 
 class TestAssumedInventory:
-    """4,564 tests pass. That says nothing about how many assert a fact
-    and how many preserve a guess.
-
-    `assert call.body_json == {"assetId": "BLID123"}` was green for
-    months on a wire key nobody had confirmed. The real key is
-    `robot_id`. The test made the assumption harder to question, because
-    questioning it meant arguing with a green test."""
+    """Tests that hold a guess carry a marker and are listed. A passing test on an
+    unconfirmed key looks like a fact and makes the guess harder to question."""
 
     def test_the_repository_passes(self):
         result = subprocess.run(
@@ -1047,16 +1014,7 @@ class TestAssumedInventory:
         assert "assumed(reason)" in content
 
     def test_an_empty_inventory_is_a_valid_state(self):
-        """An earlier version of this test required at least one marked
-        test, on the grounds that an empty inventory meant an unused
-        convention.
-
-        It failed the day the last assumption was confirmed: a tester's
-        capture settled the padWetness spelling, the marker came off, and
-        a guard that was supposed to encourage honesty started demanding
-        that something stay uncertain.
-
-        The inventory being empty is the goal, not a fault."""
+        """An empty list is right: it means that no test holds a guess any more."""
         result = subprocess.run(
             [sys.executable, str(_SCRIPTS / "list_assumed_tests.py")],
             capture_output=True, text=True, check=False,
@@ -1066,13 +1024,8 @@ class TestAssumedInventory:
 
 
 class TestTheNeverFilledGuardWorks:
-    """A guard that cannot catch the thing it was written for is worse
-    than no guard, so it is checked against the real cases.
-
-    All four came from users in one day, and all four passed the suite:
-    `cleaned_in_room`, `_zone_polygons`, `prime_map_versions` and
-    `last_known_map_id`.
-    """
+    """The check finds the four cases it was written for: `cleaned_in_room`,
+    `_zone_polygons`, `prime_map_versions` and `last_known_map_id`."""
 
     @staticmethod
     def _scan(source):
@@ -1127,19 +1080,9 @@ class TestTheNeverFilledGuardWorks:
 
 
 class TestTheGuardCoversClosuresToo:
-    """The most damaging of the four was not an attribute at all.
-
-    `cleaned_in_room` was a local in a callback factory, declared
-    `nonlocal` in the inner handler, read in the room-advance condition,
-    and assigned `False` -- and nothing else, anywhere. An
-    attribute-only scan cannot see that, and the first version of this
-    guard claimed the case while missing it entirely.
-
-    THE SCAN IS PER OUTER FUNCTION. Sibling closures share these: one
-    sets a handle, another clears it. Reading each separately sees one
-    value in both and calls a working variable dead -- which the first
-    attempt did, on two real ones.
-    """
+    """A local of a callback factory counts too: declared `nonlocal`, read in a
+    condition, and only ever set to `False`. The scan is per outer function, since
+    sibling closures share such a variable and one may set what another clears."""
 
     @staticmethod
     def _scan(source):

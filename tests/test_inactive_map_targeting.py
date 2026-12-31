@@ -1,11 +1,5 @@
-"""Targeting a room that lives on a map the robot is not currently using.
-
-@ScenicSystemsLLC trained a bathroom-only map for spot cleaning. After
-using it, every room on his real Second Floor map became unreachable --
-from the button AND from `clean_room`, for two unrelated reasons. He
-found both by testing, after being told the room list was already
-map-independent. It was not.
-"""
+"""A room on a map the robot is not using now can be cleaned, from the button and from
+`clean_room`."""
 from __future__ import annotations
 
 from types import SimpleNamespace
@@ -116,16 +110,9 @@ class TestRoomsFromEveryMap:
 
 
 class TestFavouritesReachAnyMap:
-    """A favourite carries its own `pmap_id`, fixed when it was created.
-
-    That is why it reaches a room on a map the robot is not using --
-    the one thing neither the zone button nor `clean_room` managed.
-    @ScenicSystemsLLC captured the iRobot app doing exactly this on a
-    CLASSIC robot, with the inactive map's id, and the robot drove
-    straight there. The buttons here have always worked; only the
-    `run_favorite` service was scoped to Prime, for no structural
-    reason anyone had written down.
-    """
+    """A favourite carries its own `pmap_id`, so it reaches a room on any map, as the
+    iRobot app does on Classic robots too. The `run_favorite` action is for both
+    generations."""
 
     @staticmethod
     def _entry(favorites):
@@ -196,19 +183,9 @@ class TestFavouritesReachAnyMap:
 
 
 class TestZonesGoOutAsZones:
-    """A zone is `type: "zid"` on the wire, not `"rid"`.
-
-    The robot's own command schema enumerates
-    `["rid", "zid", "wid", "tag"]` (ruby firmware), so sending a zone as
-    a room contradicts the vendor contract rather than merely differing
-    from the Prime path. And ids are numbered per map, so the wrong type
-    very likely names a real but different region.
-
-    `clean_zone` routes through `clean_rooms`, which hardcoded "rid".
-    The Prime backend had the same bug and was fixed when the service
-    was first wired -- the fourth repair in this project to reach one of
-    two sibling classes and not the other.
-    """
+    """A zone goes out as `type: "zid"`, a room as "rid"; the robot's schema has rid,
+    zid, wid and tag. Ids are numbered per map, so the wrong type very likely names
+    another real region."""
 
     @staticmethod
     def _backend_with(regions, zones):
@@ -251,18 +228,9 @@ class TestZonesGoOutAsZones:
 
 
 class TestARoomAndAZoneWithTheSameId:
-    """`clean_room: Hallway` cleaned a 9 sq ft toilet zone (@FJSoninC, j7+).
-
-    Rooms and zones are numbered separately, so his map has room `0`
-    (Hallway, about 305 sq ft) and zone `0` (Toilet). The type was kept
-    by bare id, rooms first and zones second, so the zone overwrote the
-    room and the command went out as `{"region_id": "0", "type": "zid"}`
-    -- twice in a row, three minutes each. Deleting the zone in the
-    iRobot app made the same call clean the hallway.
-
-    The name is what the user picked, so the id the name resolves to has
-    to carry the type: `zid_0`, the marker `clean_zone` already uses.
-    """
+    """Rooms and zones are numbered separately, so a map can have room `0` and zone
+    `0`. The name the user picked decides, and the id it leads to carries the type:
+    `zid_0` is the zone."""
 
     HIS_ROOMS = [
         {"id": "0", "name": "Hallway", "pmap_id": "map1"},
@@ -367,19 +335,9 @@ class TestARoomAndAZoneWithTheSameId:
 
 
 class TestRoomNamesResolveAcrossMaps:
-    """`current_room` showed "Room ID 18" instead of "Hallway".
-
-    @ScenicSystemsLLC ran a favourite that cleaned a room on a map the
-    robot was not currently using -- possible for the first time in
-    4.1.0 -- and the robot went to the right room while the sensor
-    displayed a raw id.
-
-    `cloud_coordinator.regions` returns the ACTIVE map only. 4.1.0
-    lifted that for `clean_room`'s lookup and left three other consumers
-    reading the same property: the mission-progress sensors, the
-    callbacks that name visited rooms, and the API view. All four built
-    the same dict by hand.
-    """
+    """A room on a map that is not the active one has its name everywhere: in the
+    progress sensors, the record of visited rooms and the API.
+    `cloud_coordinator.regions` holds the active map only."""
 
     @staticmethod
     def _coordinator():
@@ -418,15 +376,7 @@ class TestRoomNamesResolveAcrossMaps:
 
 
 class TestZonesAcrossEveryMap:
-    """@chairstacker on 4.1.0: rooms from every map appeared in the
-    area-mapping dialog, zones only from the one being drawn.
-
-    "Master Bathroom" showed up under Rooms and not under Zones;
-    "Testing Zone 13d" showed up because a command had named it;
-    "Testin Zone 13b" appeared nowhere at all.
-
-    Two causes, fixed separately below.
-    """
+    """The dialog for areas offers the zones of every map, as it does the rooms."""
 
     def test_the_all_maps_source_carries_zones(self) -> None:
         """`regions_by_pmap` read `details["regions"]` and ignored
@@ -502,16 +452,9 @@ class TestZonesAcrossEveryMap:
 
 
 class TestAShortListDoesNotLookComplete:
-    """@chairstacker: 18 entries in the selector, 17 in the area-mapping
-    dialog, and nothing in the log about the difference.
-
-    Both read the same backend method. They read it at different times:
-    the selector loaded once at startup, the dialog reads live on every
-    open. A per-map fetch that failed in one of those calls produced a
-    shorter list that looks exactly like a complete one.
-
-    Two separate faults, fixed separately below.
-    """
+    """A list with a map missing is not taken for complete. The selector loads it once
+    and the dialog on every open, so a fetch that failed for one map made the two
+    differ without a word."""
 
     @pytest.mark.asyncio
     async def test_the_reload_only_writes_state_when_something_changed(self) -> None:
@@ -544,22 +487,10 @@ class TestAShortListDoesNotLookComplete:
 
 
 class TestCleaningAMapTheRobotIsNotOn:
-    """@chairstacker sent the robot to a room on his secondary map while
-    it stood downstairs. It accepted, wandered about three minutes, then
-    stopped with "Roomba is a little lost" and error 69.
-
-    NOT A BUG TO FIX, and the reason is worth writing down because the
-    obvious fix is wrong. A robot is on one floor at a time; cleaning
-    another map's room means someone carried it there. Blocking the
-    command would mean trusting the "active map" this integration knows
-    -- which is what the robot last reported and is routinely stale.
-
-    @ScenicSystemsLLC's favourite went to a map we did not consider
-    active and worked, because the robot was physically on that floor
-    whatever the flag said. A refusal on that flag blocks missions that
-    work; a warning costs nothing and connects an unexplained navigation
-    error to the command that caused it.
-    """
+    """A room on another map than the active one is cleaned, with a warning in the log
+    and no refusal. Someone may have carried the robot there, and the active map is
+    what it last reported, often out of date. The warning explains the error 69 that
+    can follow."""
 
     def test_users_are_told_where_they_will_look(self) -> None:
         import pathlib
@@ -573,22 +504,9 @@ class TestCleaningAMapTheRobotIsNotOn:
 
 
 class TestKnowingWhichFloorTheRobotIsOn:
-    """The robot reports its map only while it knows where it is.
-
-    Parked on its dock it reports nothing — and that is exactly when
-    somebody opens a dashboard and presses a button. @theChef163's
-    diagnostics show it plainly: `phase: charge, cycle: none`, and no
-    `p2mapId` anywhere.
-
-    So a live reading is remembered and offered again later, flagged as
-    a memory. A dock does not move: the floor the robot last cleaned is
-    where it still is, unless a person carried it — and a person who
-    carried it knows they did.
-
-    FOR LABELLING, NEVER FOR GATING. Refusing a command on a remembered
-    value would block the carried-upstairs case, which is the only
-    reason anyone cleans another map's room in the first place.
-    """
+    """A robot reports its map only while it knows where it is, and nothing on its
+    dock. The last reading is kept and marked as remembered. It is for display and
+    never refuses a command, or a robot carried upstairs could not clean there."""
 
     @staticmethod
     def _backend(live_map):
@@ -643,19 +561,9 @@ class TestKnowingWhichFloorTheRobotIsOn:
 
 
 class TestARoomOnAnotherMapKeepsItsMap:
-    """@catongates, i7+ with an upstairs and a downstairs map, 4.3.2:
-    `clean_room: Bathroom` (upstairs) went out as
-
-        start  pmap_id: <downstairs>  regions: ["5"]  region_types: ["zid"]
-
-    -- the downstairs zone "In front of the Oven", whose id is also 5.
-    The map and the type were looked up by the bare id, and the active
-    map's zones were read before the other maps' rooms. The robot,
-    upstairs, wandered looking for a zone on a map it was not on.
-
-    Since 4.3.3 a room from another map is handed out as `<map>/<id>`
-    and takes its map and its type from there.
-    """
+    """A room from another map is handed out as `<map>/<id>` and takes its map and
+    type from there. The bare id is not enough: id 5 can be a room upstairs and a zone
+    downstairs."""
 
     DOWN = "rIYLrxkERSqQVXlgs8s1Bg"
     UP = "TXKnHimlQcm1nHXtztKz8A"

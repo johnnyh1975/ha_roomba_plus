@@ -1,10 +1,6 @@
-"""Room times learned from the cloud's room events, per cleaning mode.
-
-4.2.15, @ScenicSystemsLLC's Braava m6: no pass setting for the cloud's
-per-room estimates, no travel signal for room tracking to measure, so a
-five-room mop run was estimated from the average of all recent missions
-and read 99 % after an hour of two and a half.
-"""
+"""Room times learned from the cloud's room events, per cleaning mode. A Braava m6 has
+no pass setting for the cloud's estimates and sends no travel signal, so these are the
+only times there are for it."""
 
 from __future__ import annotations
 

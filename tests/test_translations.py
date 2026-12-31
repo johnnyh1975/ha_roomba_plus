@@ -22,10 +22,8 @@ _TRANSLATIONS = _ROOT / "translations"
 _TRANSLATION_LOCALES = ["de", "en", "es", "fr", "it", "nl", "pt", "pl"]
 TRANS_DIR = Path(__file__).parent.parent / "custom_components" / "roomba_plus" / "translations"
 ASCII_KEY_RE = re.compile(r'^[a-z0-9_]+$')
-# Words that are genuinely identical across languages. "Filter" is the
-# German, Dutch and English spelling of the same word -- flagging it as
-# untranslated would push someone towards inventing a worse German word
-# to satisfy the check.
+# Words that are the same in several languages, such as "Filter" in German, Dutch and
+# English.
 LANG_NEUTRAL = {"SNR", "Status", "Mission – ID", "{name}", "Filter", "Filtro", "Filtr"}
 TRANSLATIONS_DIR = (
     Path(__file__).parent.parent
@@ -131,16 +129,8 @@ class TestExceptionTranslationKeys:
 
 
 class TestTranslationNullValues:
-    """Guard against null values in translation files that crash HA 2026.6+.
-
-    HA 2026.6 tightened _validate_placeholders to call string.Formatter().parse()
-    on every translation value. A null/None value causes:
-      TypeError: expected str, got NoneType
-    crashing the entire integration on startup before async_setup_entry runs.
-
-    Root cause in v2.4.0: schedule_suboptimal issue had "fix_flow": null.
-    Fix: never store null values in translation files.
-    """
+    """No null in a translation file: Home Assistant parses every text, None raises
+    there, and the integration does not start. "fix_flow": null is an example."""
 
     @pytest.mark.parametrize("locale", _TRANSLATION_LOCALES)
     def test_no_null_values_in_translation_file(self, locale: str):
@@ -222,12 +212,9 @@ class TestTranslationNullValues:
         assert not errors, f"strings.json has values that crash HA translation loader: {errors}"
 
 
-# hassfest's own rule (script/hassfest/translations.py,
-# RE_PLACEHOLDER_IN_SINGLE_QUOTES). The frontend formats strings as ICU
-# messages, where an apostrophe directly before "{" starts a quoted literal:
-# "'{command}'" renders the braces instead of the value. hassfest only
-# checks strings.json and en.json; the other locales break the same way, so
-# all of them are held to it.
+# hassfest's rule RE_PLACEHOLDER_IN_SINGLE_QUOTES: an apostrophe right before "{" starts
+# a quoted literal, so "'{command}'" shows the braces. hassfest looks at strings.json
+# and en.json only, this at every language.
 _HASSFEST_SINGLE_QUOTED_PLACEHOLDER = re.compile(r"'{\w+}'")
 
 
@@ -306,10 +293,9 @@ class TestSlugStability:
                 en_name = en_names.get(key, "")
                 en_slug = _slugify(en_name)
                 loc_slug = _slugify(name)
-                # They SHOULD differ (that's the point of translation), but
-                # neither slug must contain non-ASCII after slugify — that
-                # would indicate a character that survives NFKD but is not
-                # ASCII, which HA drops silently and may produce collisions.
+                # They should differ, but neither may keep a character that is not
+                # ASCII: Home Assistant drops it and says nothing, and two ids can
+                # become the same.
                 if not ASCII_KEY_RE.match(loc_slug.replace(" ", "_")):
                     bad.append(
                         f"{lang}/{key}: {name!r} → slug {loc_slug!r} contains non-ASCII"
@@ -495,15 +481,8 @@ class TestLifecycleDoc:
 
 
 class TestLocalesAreActuallyTranslated:
-    """@dixi83 sent a one-line PR fixing a Dutch label. Looking at the
-    file around it turned up **36 long strings still in English** across
-    five locales — config dialogs, service descriptions, and six
-    exception messages a user sees when something goes wrong.
-
-    Nothing caught them, because the key check passes: every locale had
-    every key. Structural completeness and translation are different
-    properties, and only one was being measured.
-    """
+    """Long texts are not the English ones in the other languages. The check of the
+    keys passes when every key is there, translated or not."""
 
     def test_no_locale_leaves_long_strings_in_english(self):
         import subprocess
@@ -547,18 +526,9 @@ class TestLocalesAreActuallyTranslated:
 
 
 def _is_tier_pair(keys: list[str]) -> bool:
-    """`x` and `prime_x` may share a name, and should.
-
-    They are the Classic and Prime forms of one concept, and a robot
-    only ever has one of them -- so a user sees a single "Firmware
-    version" either way. Giving them different names would be the bug.
-
-    This is deliberately narrow: it collapses the `prime_` prefix and
-    nothing else, so two genuinely different entities that happen to
-    collide still fail. That is how the Spanish bin/tank pair was
-    found -- `bin_present` and `mop_tank_present_direct` both read
-    "Depósito presente", on Combo robots that carry both.
-    """
+    """`x` and `prime_x` may share a name and should: they are the Classic and the
+    Prime form of one thing, and a robot has only one. Only the prefix `prime_` is
+    taken off, so two different entities with one name still fail."""
     stripped = {_SAME_CONCEPT.get(k, k.removeprefix("prime_")) for k in keys}
     return len(stripped) == 1
 
@@ -569,19 +539,8 @@ _SAME_CONCEPT = {"prime_empty_bin": "evac"}
 
 
 class TestEntityNamesAreDistinctWithinAPlatform:
-    """Two entities on one platform must not share a display name.
-
-    `image.map` and `image.cleaning_map` were BOTH called "Cleaning
-    map" -- in seven of the eight locales. @pk-1966 reported that "the
-    cleaning map just shows a dot in a blank white space" and was
-    right to call it that: it is the name the interface gave him. He
-    then spent a round trying to work out how it differed from the
-    coverage map, which is a question the names made unanswerable.
-
-    A duplicate name is worse than a bad name. A bad one teaches you
-    something once; a duplicate makes two things indistinguishable in
-    every dropdown, automation picker and dashboard editor.
-    """
+    """Two entities of one platform never share a name, or nobody can tell them apart
+    in a dropdown, an automation or a dashboard."""
 
     def test_no_platform_has_two_entities_with_the_same_name(self):
         offenders = []
@@ -616,19 +575,10 @@ class TestEntityNamesAreDistinctWithinAPlatform:
 
 
 class TestImageNamesMatchWhatEachTierGets:
-    """The five image keys are not evenly split between the tiers, and
-    a name has to be honest for every tier that uses it.
-
-    Prime (CLOUD_ONLY):  raw_map, rooms_map, cleaning_map
-    Classic:             map, coverage_map, rooms_map
-
-    Only `rooms_map` is shared -- and it does NOT behave the same on
-    both. Classic's is a static room-polygon image; Prime's carries
-    the live coverage/trajectory layers too, because the map card
-    takes one raster source rather than a stack of entities. So it was
-    briefly called "Room layout", which promised a staticness only one
-    tier has.
-    """
+    """A picture's name is right for every robot that has it. Prime has raw_map,
+    rooms_map and cleaning_map, Classic map, coverage_map and rooms_map. The shared
+    one shows only the rooms on Classic and the live layers too on Prime, so it is not
+    called "Room layout"."""
 
     @staticmethod
     def _names(locale: str = "en") -> dict[str, str]:
@@ -667,22 +617,8 @@ class TestImageNamesMatchWhatEachTierGets:
 
 
 class TestStringsJsonAgreesWithEnglish:
-    """`strings.json` and `translations/en.json` must not disagree.
-
-    Home Assistant serves `translations/en.json` to English users;
-    `strings.json` is the source the other locales are generated from
-    and what a developer reads. When they diverge, the file everyone
-    looks at is not the file anyone sees.
-
-    Found by @mdarocha (PR #100) while settling a naming question: he
-    assumed `prime_part_dirt_bag` and `part_dirt_bag` disagreed with
-    each other. They did not — `strings.json` disagreed with all eight
-    shipped locales, which already said "Dust Bag".
-
-    The duplicate-name check added in a43 could not see this: it
-    compares entities within one platform in one file, and this is the
-    same entity across two files.
-    """
+    """`strings.json` and `translations/en.json` say the same. English users see the
+    second, developers read the first, and the other languages are made from it."""
 
     @staticmethod
     def _mismatches():
@@ -721,12 +657,9 @@ class TestStringsJsonAgreesWithEnglish:
         )
 
 
-# ── formerly tests/test_guard_exception_translations.py ─────────────────────────
-#
-# Quality scale Gold, exception-translations: every message has the same
-# placeholders in all eight languages, and Home Assistant can format it.
-# That the code raises them so is in scripts/check_text_use.py and
-# scripts/check_text_code_match.py.
+# ── Messages of exceptions ── The same placeholders in all languages, and Home
+# Assistant can format them. That the code raises them so is in
+# scripts/check_text_use.py and scripts/check_text_code_match.py.
 
 PKG = pathlib.Path("custom_components/roomba_plus")
 
@@ -911,14 +844,7 @@ def test_no_html_tag_in_a_translation(lang):
     assert found == []
 
 
-# ── Every action described once, in every language (4.6.0) ────────────
-#
-# The docs review for 4.6.0 found nine actions the action editor showed
-# in English whatever the language, five actions with fields it showed
-# untranslated, and seven reset actions it showed with no description at
-# all: they were registered and not in services.yaml. services.yaml and
-# strings.json also told two different stories about where clean_room's
-# room names come from. One source now: services.yaml holds the fields and
+# ── Every action described once, in every language ── services.yaml has the fields and
 # selectors, strings.json and the translations every name and text.
 
 

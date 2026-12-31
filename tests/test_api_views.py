@@ -133,11 +133,8 @@ def _make_record(id_: str, started_at: str = "2026-05-01T08:00:00+00:00") -> dic
 
 
 def _make_mission_store(records: list[dict]) -> MissionStore:
-    # v3.3.0 STORE-ENCAP — real store instead of MagicMock: the views now
-    # go through .records / .append_validated(), and a MagicMock silently
-    # auto-mocks both (export saw 0 records, import "imported" duplicates).
-    # Exactly the mock-mirrors-misunderstanding class from process
-    # standard 1 — the real store is dependency-free and behaves.
+    # The real store: a MagicMock would answer .records and .append_validated() with
+    # nothing in them.
     ms = MissionStore()
     ms._records = list(records)
     ms.async_save = AsyncMock()  # instance-level patch; views await it
@@ -447,13 +444,7 @@ class TestLocalRecordHasCloudMergeSignal:
 
 
 class TestRecordsUnionWithLocal:
-    """v2.10.2 RECORDS-UNION. format=records previously discarded ALL
-    local MissionStore records whenever the cloud was the source -- even
-    records the cloud never knew about. Confirmed in the field: a real
-    archive had format=summary's total=3 for a day while the cloud-
-    sourced format=records array for that same day only had 2; the
-    missing local record had no nMssn/dirt/chrgM/wlBars at all (never
-    matched by backfill_from_cloud())."""
+    """format=records holds the local missions too that the cloud does not know."""
 
     @staticmethod
     def _make_entry(cloud_raw_records, local_records, entry_id="abc123"):
@@ -1096,14 +1087,8 @@ class TestStuckByPolygon:
 
 
 class TestZoneCoverageHealthFormat:
-    """v3.2.0 COVERAGE-FREQ — format=zone_coverage_health.
-
-    A distinct format value rather than a field on format=summary's
-    existing bare-array response — see api_views.py's inline rationale.
-    Core room_coverage_health() logic already covered by
-    TestRoomCoverageHealth (test_mission_store.py); these tests focus on
-    the HTTP-level wiring.
-    """
+    """format=zone_coverage_health over HTTP; the figures themselves are tested in
+    TestRoomCoverageHealth (test_mission_store.py)."""
 
     def test_in_valid_formats(self):
         assert "zone_coverage_health" in _VALID_FORMATS
@@ -1201,14 +1186,7 @@ class TestExportEndpoint:
 
 
 def _recent_iso(hours_ago: float = 24) -> str:
-    """A timestamp safely inside HouseholdSummaryView's default 28-day
-    window, computed relative to real now() instead of a hardcoded date.
-
-    Three tests in TestHouseholdSummaryView used to hardcode
-    "2026-06-16T..." — that date was comfortably inside the 28-day window
-    when written, but is fixed real-world elapsed time away from being
-    outside it. Relative dates don't have that expiry.
-    """
+    """A time inside the 28 days HouseholdSummaryView shows, counted from now."""
     dt = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(
         hours=hours_ago
     )
@@ -1419,13 +1397,10 @@ class TestDailyDigestView:
 
 
 class TestExplainMissionView:
-    """v3.2.0 ANOMALY-EXPLAIN — REST counterpart to the explain_mission
-    service. Underlying explanation logic is covered by
-    TestExplainMissionMethod (test_dirt_threshold_manager.py) — these
-    tests focus on the HTTP-specific plumbing (404s, "latest" resolution,
-    JSON shape), using a REAL MissionStore (see _real_mission_store) since
-    the view calls .explain_mission(), not a MagicMock-friendly attribute.
-    """
+    """The REST side of explain_mission: 404s, "latest", the shape of the JSON. The
+    explanation is tested in TestExplainMissionMethod
+    (test_dirt_threshold_manager.py). With a real MissionStore, as the view calls its
+    method."""
 
     def _make_request(self, hass: MagicMock) -> MagicMock:
         req = MagicMock()
@@ -2055,11 +2030,7 @@ class TestMissionMapViews:
         assert payload is None and err[0] == 404
 
 
-# ─────────────────────────────────────────────────────────────────────────────
-# v3.3.0 bug-hunt round 5 — the view get() glue layer above the payload
-# helper (rooms enrichment in JSON view, executor call in PNG view) had
-# no direct test — only _mission_map_payload itself was tested.
-# ─────────────────────────────────────────────────────────────────────────────
+# ── The mission map views themselves, above `_mission_map_payload` ──
 
 class TestMissionMapViewsGlue:
     def _entry_with_aligner(self, umf, room_polys=None):
@@ -2155,13 +2126,9 @@ class TestMissionMapViewsGlue:
 
     @pytest.mark.asyncio
     async def test_png_view_default_rotate_is_zero(self):
-        """No ?rotate query param — a real aiohttp request always provides
-        an empty (but real) query MultiDict here, never a bare Mock, so
-        this uses _request_with_query with an empty dict to match that
-        reality rather than the generic _request() helper's bare
-        MagicMock query (which, misleadingly, int()-converts to 1, not 0
-        — caught while writing this test; see git history for the fix
-        this prompted)."""
+        """Without ?rotate a real request has an empty query, so `_request_with_query`
+        with an empty dict: the bare MagicMock query of `_request()` turns into 1, not
+        0."""
         from custom_components.roomba_plus.api_views import MissionMapPngView
         entry = self._entry_with_aligner(self._umf())
         view = MissionMapPngView()
@@ -2200,14 +2167,9 @@ class TestMissionMapViewsGlue:
 
 
 class TestHouseholdSummaryView:
-    """GET /api/roomba_plus/household — previously entirely untested.
-
-    v3.4.3 FLEET-1 added a per-robot health rollup (health_trend,
-    battery_capacity_retention_pct, maintenance_due, needs_attention) plus
-    a top-level fleet_health summary; this class covers both that new
-    behaviour and the pre-existing missions/completed/area/floors rollup,
-    since neither had a dedicated test before now.
-    """
+    """GET /api/roomba_plus/household: missions, area and floors per robot, the health
+    figures (health_trend, battery_capacity_retention_pct, maintenance_due,
+    needs_attention) and fleet_health."""
 
     def _make_entry(
         self,
@@ -2523,21 +2485,9 @@ class TestHouseholdSummaryView:
 
 
 class TestZoneInjectionSurvivesARecharge:
-    """@scenicsystemsllc: the 120-second tolerance fails to match cloud
-    and local records when a recharge pushes their `ended` timestamps
-    apart.
-
-    A robot that runs the battery down docks, charges and resumes ends
-    its mission an hour or more after either side first called it over.
-    Two minutes cannot bridge that, and widening the window would start
-    matching neighbouring missions instead.
-
-    His suggested fix was to match on mission id. That is not available
-    — the cloud records this reads carry `startTime`, `timestamp`,
-    `runM`, `durationM`, `doneM` and `pauseId`, and no mission id. But
-    his reasoning gives the answer: **a recharge moves the end, never
-    the start.**
-    """
+    """A recharge moves the end of a mission by an hour or more, never its start, so
+    records are matched by their start. The cloud records read here carry no mission
+    id, and a wider tolerance on the end would match neighbouring missions."""
 
     def _index(self, records):
         from custom_components.roomba_plus.api_views import (
@@ -2605,14 +2555,8 @@ class TestZoneInjectionSurvivesARecharge:
         assert index == {ts: ["Hall"]}
 
 
-# ── formerly tests/test_coverage_api_views.py ───────────────────────────────────
-#
-# api_views.py, the mission history endpoint — quality scale, test-coverage.
-#
-# The card loads mission history through one endpoint with several
-# formats. Only `export` had tests. Each format is checked for the shape the
-# card relies on, and the guards for a missing entry, an entry still
-# starting, an unknown format and an unavailable cloud.
+# ── The mission history endpoint ── Each format in the shape the card relies on; a
+# missing entry, one still starting, an unknown format and an unavailable cloud.
 
 def _req(hass, **query):
     r = MagicMock()

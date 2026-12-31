@@ -244,18 +244,9 @@ class TestAMissionKeptForARestart:
         assert again.resumable(1796730000) is None
 
 
-# ── Generated missions (Hypothesis) ─────────────────────────────────────
-#
-# Missions made up from the moves the Classic recordings show
-# (tests/fixtures/recordings): a start from the dock, then any of a stuck
-# robot freed, a recharge mid-mission, an evacuation, a pause and resume,
-# and an end either way a robot ends one -- home by itself, or stopped
-# and sent home. Each example plays them through a freshly set up entry
-# (tests/replay.py: the real setup and roombapy client) and checks what
-# the entry's MissionFlow announced. A Hypothesis state machine with a
-# Home Assistant of its own per example was not used: in this suite a
-# second Home Assistant per test broke the event loop of later tests
-# (test_outline_store.py).
+# ── Generated missions (Hypothesis) ── Made of the moves the Classic recordings show,
+# each played through a fresh setup. No state machine with a Home Assistant of its own
+# per example: a second one per test breaks the event loop of later tests.
 
 import os  # noqa: E402
 from datetime import datetime  # noqa: E402

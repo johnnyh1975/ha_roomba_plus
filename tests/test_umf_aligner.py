@@ -81,16 +81,9 @@ class TestPointInPolygon:
         assert point_in_polygon(-1, 5, self._square()) is False
 
     def test_corners_are_decided_and_not_symmetric(self):
-        """The name of this test used to promise a result -- "corner
-        outside" -- while the body only checked that nothing crashed.
-        Two different claims, and the weaker one was the one tested.
-
-        The behaviour is decidable, and worth pinning precisely because
-        it is NOT symmetric: the origin corner counts as inside, the
-        opposite one does not. That is the usual consequence of a
-        ray-casting rule, harmless in itself, and exactly the sort of
-        thing that changes silently when the algorithm is touched.
-        """
+        """A corner is decided, and not the same everywhere: the one at the origin is
+        inside, the opposite one is not. That comes from casting a ray and does no
+        harm, but it would change unnoticed with the algorithm."""
         square = self._square()
 
         assert point_in_polygon(0, 0, square) is True
@@ -530,10 +523,9 @@ class TestKeeputPolygonUmf:
 
 class TestCalibrationPoints:
     def _aligned_with_rooms(self):
-        # Rooms offset from dock origin (corner-docked robot scenario — S9+/i7+
-        # against a wall). UMF coordinates: x0=1.0 m, y0=0.5 m, size=5.0 m.
-        # Pose-space bounding box: (1000, 500)–(6000, 5500) mm.
-        # min(xs)=1000, min(ys)=500 → dock origin (0, 0) cannot be an anchor.
+        # Rooms away from the dock, as with a dock at a wall: x0 1.0 m, y0 0.5 m, 5.0 m
+        # wide, so (1000, 500) to (6000, 5500) mm. The dock at (0, 0) cannot be an
+        # anchor.
         a = UmfAligner(
             _square_points2d(x0=1.0, y0=0.5, size=5.0),
             [_square_region("r1")],
@@ -804,13 +796,7 @@ class TestU1ValidateTransform:
         assert residual > _RESIDUAL_SCALE  # → confidence will be 0
 
 
-# ═══════════════════════════════════════════════════════════════════════
-# ROOM-SIZE (v2.9.1) — room_areas_m2 property and its shoelace helper.
-# Moved here from sensor.py after the design review concluded these
-# belong as a CloudSmartZoneSelect attribute (region_areas_m2), not as
-# separate per-room sensor entities — UmfAligner is the natural shared
-# home for the computation either way.
-# ═══════════════════════════════════════════════════════════════════════
+# ── room_areas_m2 and how it computes an area ──
 
 from custom_components.roomba_plus.umf_aligner import _polygon_area_m2
 
@@ -950,13 +936,7 @@ class TestReviewRemainderRebindSemantics:
         assert "r1" in a._room_polygons  # rebuild produced the same content
 
 
-# ── formerly tests/test_coverage_small_gaps.py ──────────────────────────────────
-#
-# Small gaps in eight modules — quality scale, test-coverage (Silver).
-#
-# Mostly error branches and edge cases: a malformed input must not crash,
-# must not return something wrong, and where the code logs, it must log.
-# Each test pins what the branch is for, not only that it ran.
+# ── Malformed input: no crash, no wrong value, and a log line where the code logs ──
 
 def _aligner():
     from custom_components.roomba_plus.umf_aligner import UmfAligner

@@ -44,14 +44,10 @@ def _local_zone(name: str):
 
 
 def _catch_ups_after(phases, *, timeline=None, repeat=2, rechecks=0):
-    """Feed `phases` to a real mission callback and its MissionFlow, with
-    the cloud catch-up listening (4.9-1): how many refreshes ran once
-    every scheduled checkpoint fired. Each message is sent twice, as a
-    robot repeats its state, so an ambiguous end passes the debounce.
-
-    A real MissionStore: the record a mission end writes is what tells
-    MissionFlow that a later evacuation belongs to the finished mission.
-    `timeline` is the cloud data the record has when the catch-up looks."""
+    """Feed `phases` to a real mission callback and MissionFlow with the cloud
+    catch-up listening: how many refreshes ran once every checkpoint fired. Each
+    message comes twice, so an ambiguous end passes the debounce. The MissionStore is
+    real; `timeline` is the cloud data the record has when the catch-up looks."""
     from custom_components.roomba_plus.callbacks import make_mission_callback
     from custom_components.roomba_plus.cloud_catch_up import make_mission_complete_callback
     from custom_components.roomba_plus.mission_store import MissionStore
@@ -586,21 +582,10 @@ class TestMissionCompleteCallback:
         entry.async_on_unload.assert_called_once()
 
     def test_v2_10_1_unrelated_backfill_of_old_record_does_not_fool_checkpoint_1(self):
-        """Regression test for Thonno's v2.9.1 retest report: an unrelated
-        backfill pass enriching the OLD (previous mission's) record in
-        place, at almost exactly the moment checkpoint 1 runs its
-        done-check, must not be mistaken for OUR mission's own record
-        being ready -- checkpoint 2 must still get scheduled, and must
-        correctly still report "not done" if the real mission's record
-        hasn't itself been enriched yet by the time checkpoint 2 runs.
-
-        Mirrors the exact sequence from the real log: old_record (a prior
-        stuck-and-abandoned mission) has NO timeline when checkpoint 1 is
-        scheduled, gains one via an unrelated in-place mutation before
-        checkpoint 1's done-check runs (simulating the coincidental
-        12:30:13-style backfill), while the real mission's own record
-        (new_record) isn't appended until checkpoint 2 is already pending.
-        """
+        """The record of an earlier mission gets its timeline just before the first
+        checkpoint looks. That is not our mission's record: the second checkpoint is
+        still scheduled, and still reports "not done" while our own record has no
+        timeline."""
         from custom_components.roomba_plus.cloud_catch_up import make_mission_complete_callback
 
         old_record = record_of({"id": "m_old", "timeline": None})
@@ -692,13 +677,9 @@ class TestMissionCompleteCallback:
 
 
 class TestStuckBypassCloudRefreshCallback:
-    """Bug A — make_mission_complete_callback must fire cloud refresh for stuck → stop/charge.
-
-    v2.9.1 CLOUD-CATCHUP — refresh is now scheduled (first checkpoint),
-    not fired synchronously, so these count how many times the checkpoint
-    is SCHEDULED (i.e. async_call_later calls), then fire that checkpoint
-    once to confirm async_request_refresh actually runs.
-    """
+    """A stuck robot that is stopped or docked schedules the cloud refresh. The first
+    checkpoint is scheduled (async_call_later), not run at once, so the calls are
+    counted and the checkpoint is then fired once."""
 
     def _run_phases_refresh(self, phases: list[str]) -> int:
         """Refreshes after `phases`, through MissionFlow (4.9-1)."""

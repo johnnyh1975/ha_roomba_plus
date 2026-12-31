@@ -131,15 +131,8 @@ def _mqtt_stale_sensor(
     mssn_strt_tm=None,
     last_run_transition_ts=0.0,
 ):
-    """Build a minimal RoombaMqttStale with stubbed hass/vacuum/entry state.
-
-    v2.9.0 — covers the enriched mqtt_watchdog Repair Issue (last known
-    phase, actual silence duration, cloud connectivity cross-check).
-    Previously this sensor/issue had zero test coverage at all.
-    v3.2.1 — last_run_transition_ts added (RESUME-GRACE); defaults to 0.0
-    ("no transition observed"), which preserves every pre-existing test's
-    semantics: 0.0 falls through to the normal silence check.
-    """
+    """A RoombaMqttStale with stubbed hass, vacuum and entry. `last_run_transition_ts`
+    0.0 means no change to "run" was seen, so the normal silence check applies."""
     from custom_components.roomba_plus.binary_sensor import RoombaMqttStale
 
     reported = {"cleanMissionStatus": {"phase": phase}}
@@ -167,24 +160,15 @@ def _mqtt_stale_sensor(
 
 
 class TestMqttWatchdogRepairIssue:
-    """v2.9.0 — enriched mqtt_watchdog Repair Issue content.
-
-    Confirmed real-world problem (2026-06-19, 980 OG, screenshot-reported):
-    the issue used to say only "check your network connection" with no
-    way to tell whether the robot was genuinely unreachable or just
-    physically stuck (last_stuck_count=165 on the same mission this
-    watchdog could plausibly fire for). Now includes last known phase,
-    actual elapsed silence in minutes, and a cloud-connectivity hint.
-    """
+    """The notice about a silent robot names the last phase, the minutes of silence
+    and whether the cloud reaches the robot, so that a stuck robot can be told from an
+    unreachable one."""
 
     def test_fires_with_last_known_phase_and_minutes(self):
         from custom_components.roomba_plus import binary_sensor as bs_mod
 
         now = 1_000_000.0
-        # v2.9.0 — REVERTED to phase=="run" only (see _MISSION_ACTIVE_PHASES
-        # rationale). This test's purpose is verifying the placeholder
-        # text content, not the gating phase itself — uses "run" so the
-        # watchdog actually evaluates and fires.
+        # Phase "run", the only one the watchdog looks at; the test is about the text.
         s = _mqtt_stale_sensor(phase="run", last_mqtt_message_ts=now - 7 * 60)
 
         with patch.object(bs_mod, "_time_mod") as tmock, \
@@ -199,16 +183,8 @@ class TestMqttWatchdogRepairIssue:
         assert placeholders["name"] == "Upstairs"
 
     def test_cloud_hint_unknown_when_wifistat_absent(self):
-        """9-series firmware (incl. the 980 OG test robot) never sends
-        wifistat at all — must select the 'unknown' translation_key, never
-        guess connected.
-
-        BUGFIX (boutXIII report, v2.9.0): previously asserted on a hardcoded
-        German substring in translation_placeholders["cloud_hint"] — itself
-        a symptom of the bug (the hint text was hardcoded in German
-        regardless of the user's locale). Now asserts on the selected
-        translation_key, which HA resolves per-locale on its own.
-        """
+        """900-series firmware never sends wifistat: the notice uses the 'unknown'
+        text and does not claim a connection."""
         from custom_components.roomba_plus import binary_sensor as bs_mod
 
         now = 1_000_000.0
@@ -284,15 +260,8 @@ class TestMqttWatchdogRepairIssue:
         assert not mock_create.called
 
     def test_reverted_gate_only_fires_for_run(self):
-        """v2.9.0 — REVERTED. The broadened gate (CLEANING_PHASES |
-        {"stuck", "pause"}) was speculative — added from a single user
-        screenshot, not a confirmed bug report — and field use the same
-        day confirmed a real, recurring cost for any robot that gets stuck
-        often: firmware pushes far fewer updates while motionless-but-
-        stuck-and-still-connected, which is normal low-chatter behaviour,
-        not a connectivity problem. Reverted to "run" only; "stuck",
-        "pause", "hmMidMsn", and "evac" must NOT fire the watchdog.
-        """
+        """Only "run" fires the watchdog. A robot that is stuck, paused or emptying
+        sends little while it is still connected."""
         from custom_components.roomba_plus import binary_sensor as bs_mod
 
         now = 1_000_000.0
@@ -446,14 +415,9 @@ class TestStuckContextEvent:
 
 
 class TestMqttWatchdogStartGrace:
-    """BUGFIX (field reports: boutXIII, Jean-Christoph — both v2.9.0):
-    a genuine, benign MQTT gap of a few minutes right after undocking
-    (Wi-Fi reassociation while the robot moves away from the router) was
-    being misreported as a sustained connectivity problem, since the last
-    received message already showed phase=="run" before the gap. The
-    watchdog now suppresses entirely for MQTT_WATCHDOG_START_GRACE_SECONDS
-    after mssnStrtTm, regardless of silence duration.
-    """
+    """A gap of a few minutes right after undocking is the robot changing its access
+    point. The watchdog stays quiet for MQTT_WATCHDOG_START_GRACE_SECONDS after
+    mssnStrtTm, however long the silence."""
 
     def test_suppressed_within_grace_period_even_with_long_silence(self):
         from custom_components.roomba_plus import binary_sensor as bs_mod
@@ -540,15 +504,9 @@ def _make_sensor(not_ready: int = 0) -> ReportedStateSensor:
 # ── Constant ──────────────────────────────────────────────────────────────────
 
 class TestMqttWatchdogResumeGrace:
-    """v3.2.1 RESUME-GRACE (field report: Jean-Christoph, 2026-07-02):
-    a false "Problem" blip fired at every Zwischenladung resume — phase
-    flips recharge→run while last_mqtt_message_ts is still minutes old,
-    and the mssnStrtTm start-grace can't help because mssnStrtTm keeps
-    the ORIGINAL mission start (2h20 old in the reported case).  The
-    sensor now also suppresses for MQTT_WATCHDOG_START_GRACE_SECONDS
-    after the last observed transition into phase="run", stamped by
-    make_mqtt_stamp_callback into runtime_data.last_run_transition_ts.
-    """
+    """After a recharge the phase turns to "run" while the last message is minutes
+    old, and mssnStrtTm is that of the original start. The watchdog also stays quiet
+    for MQTT_WATCHDOG_START_GRACE_SECONDS after `last_run_transition_ts`."""
 
     def test_suppressed_within_resume_grace_despite_stale_ts_and_old_mission(self):
         from custom_components.roomba_plus import binary_sensor as bs_mod
@@ -705,13 +663,7 @@ class TestMapSavingIsOn:
         assert sensor.is_on is False
 
     def test_scalar_values(self):
-        """Exhaustive: exactly two values turn this on.
-
-        The old version asserted `bool(v & 64)` across the same range --
-        128 of 256 values. That is the bug written as a test: it agreed
-        with the implementation and neither was checked against the
-        robot's own app.
-        """
+        """Exactly two values turn this on; `v & 64` would do so for 128 of 256."""
         for value in range(256):
             sensor = _reported("map_saving", {"cleanMissionStatus": {"notReady": value}})
             assert sensor.is_on == (value in (39, 68)), f"notReady={value}"
@@ -847,12 +799,8 @@ class TestMapSavingAutomationScenario:
         assert sensor.extra_state_attributes["not_ready_bitmask"] == 65
 
 
-# ═══════════════════════════════════════════════════════════════════════
-# Merged from test_experimental_buttons.py (TEST-REORG, v2.9.1) — tests
-# for the experimental command buttons (spot/quick/sleep/power_off):
-# COMMAND_BUTTONS membership, disabled-by-default gating, EPHEMERAL-only
-# filter_fn, command protocol strings, and maintenance-reset Logbook event.
-# ═══════════════════════════════════════════════════════════════════════
+# ── The experimental command buttons (spot, quick, sleep, power off) and the logbook
+# event of a maintenance reset ──
 
 from custom_components.roomba_plus.button import (
     COMMAND_BUTTONS,
@@ -1138,11 +1086,9 @@ def _make_maintenance_due(
     """Build a real RoombaMaintenanceDue wired to the given MaintenanceStore."""
     from custom_components.roomba_plus.binary_sensor import RoombaMaintenanceDue
     roomba = classic_client()
-    # A CLEAN BASE BY DEFAULT, because most of these tests are about the
-    # four-role list and a robot without one has only three parts. The
-    # dock shape is what `has_clean_base()` looks for; pass
-    # `clean_base=False` for a 900-series (a tester's R980020 reported a
-    # bag due on a plain dock, which is the bug that made this explicit).
+    # With a Clean Base by default, because most of these tests are about the list of
+    # four parts and a robot without one has three. `clean_base=False` is a 900-series
+    # on a plain dock.
     state: dict = {"bbrun": {"hr": hr}}
     if clean_base:
         state["dock"] = {"fwVer": "1.2.3"}
@@ -1506,13 +1452,7 @@ class TestAsyncSetupEntryCloudOnlyBranchBinarySensor:
 
         await binary_sensor_mod.async_setup_entry(MagicMock(), entry, sync_add)
 
-        # Five since the start-blocked sensor: it is created
-        # unconditionally, unlike the tank sensor beside it.
-        # Six since quiet hours: like the start-blocked sensor it is
-        # created unconditionally -- any household can carry quiet
-        # hours, and one that has none reports an empty list.
-        # Ten since 4.6.0: mission active, mid-mission recharge and
-        # firmware updated always. Those with a gate are tested in
+        # These ten are always created; those with a condition are tested in
         # TestSharedBinarySensorsOnPrime.
         assert len(created) == 10
         assert any(isinstance(e, PrimeQuietHoursSensor) for e in created)
@@ -1524,16 +1464,8 @@ class TestAsyncSetupEntryCloudOnlyBranchBinarySensor:
 
 
 class TestAsyncSetupEntryTankSensorGating:
-    """CORRECTED (this session, from a field report). This used to gate
-    PrimeTankPresentSensor on `cap.scrub != 0` -- mop capability.
-
-    A tester's Combo can mop, so it passed, but its water lives in the
-    Clean Base rather than in the robot. He got a sensor for a tank he
-    does not have. Mop capability and an onboard tank coincide on most
-    hardware, which is exactly why the wrong check survived.
-
-    The gate now asks whether the robot reports `tankPresent` at all --
-    the field the sensor actually reads."""
+    """The tank sensor is created when the robot reports `tankPresent`, the field it
+    reads. A robot that mops may have its water in the Clean Base only."""
 
     def _entry(self, current_state: dict | None):
         from custom_components.roomba_plus.models import ConnectionType
@@ -1598,18 +1530,9 @@ class TestAsyncSetupEntryTankSensorGating:
 
 
 class TestTankSensorGatedOnTheField:
-    """FIELD REPORT (chairstacker): shown a mop-tank sensor for a robot
-    that has no tank -- the water lives in his Clean Base.
-
-    The gate used to ask "can this robot mop?" (`cap.scrub != 0`). His
-    Combo can, so it passed. But mop capability does not imply an
-    onboard tank; the two merely coincide on most hardware, which is
-    exactly how this survived.
-
-    The honest test is whether the robot reports `tankPresent` at all.
-    And the distinction that matters: an ABSENT field means there is
-    nothing to report, while an explicit `False` is a real answer --
-    "no tank fitted right now" -- and must still produce a sensor."""
+    """Whether the robot can mop says nothing about a tank of its own. An absent
+    `tankPresent` means nothing to report; an explicit `False` means no tank fitted
+    right now, and still makes a sensor."""
 
     def _entities_for(self, raw_state):
         from unittest.mock import MagicMock
@@ -1644,21 +1567,8 @@ class TestTankSensorGatedOnTheField:
         assert self._tank_created({"cap": {"scrub": 3}}) is False
 
     def test_scrub_capability_does_not_decide_this_sensor(self):
-        """Guards against the old gate coming back, and it has already
-        failed once at that job.
-
-        The first version asserted the ABSENCE OF A STRING --
-        `"cap is None or cap.scrub != 0" not in source`. PR #76
-        reintroduced the same rule written the other way round
-        (`cap is not None and cap.scrub == 0`), and this test passed.
-        A literal check only catches the exact spelling it was written
-        against, which is the one spelling nobody will use twice.
-
-        So this asks the question behaviourally instead: does
-        `cap.scrub` change the outcome? It must not, in either
-        direction -- neither creating a sensor for a robot with no
-        `tankPresent`, nor withholding one from a robot that reports
-        it."""
+        """`cap.scrub` changes nothing in either direction: no sensor for a robot
+        without `tankPresent`, none withheld from one that reports it."""
         # A mop-capable robot with no tankPresent: still no sensor.
         assert self._tank_created({"cap": {"scrub": 3}}) is False
         # A robot that cannot scrub but reports a tank: still a sensor.
@@ -1671,18 +1581,9 @@ class TestTankSensorGatedOnTheField:
         ) is True
 
     def test_the_sensor_is_not_registered_disabled_by_scrub(self):
-        """A gate can also come back as a DISABLE rather than a skip --
-        which is the form PR #76 used. An entity registered disabled is
-        as invisible to an owner as one that was never created.
-
-        MUST PATCH THE CAPABILITY SOURCE, not the shadow. The first
-        version of this test put `{"cap": {"scrub": 0}}` in the raw
-        ro-currentstate and passed against the very code it was written
-        to reject -- `cap` in that function comes from
-        `get_prime_capability_flags()`, which reads a different place
-        entirely. A behavioural test aimed at the wrong input is no
-        better than the string check it replaced.
-        """
+        """Nor is the sensor registered disabled, which hides it just as well. The
+        capability flags are patched, not the shadow: `cap` comes from
+        `get_prime_capability_flags()`."""
         import asyncio
         from types import SimpleNamespace
         from unittest.mock import MagicMock, patch
@@ -1696,11 +1597,8 @@ class TestTankSensorGatedOnTheField:
         entry.runtime_data = data
         created: list = []
 
-        # PATCH THE MODULE THAT OWNS IT. `binary_sensor` imports
-        # `get_prime_capability_flags` INSIDE the setup function, so
-        # patching the name on `binary_sensor` creates an attribute
-        # nothing reads -- the second version of this test did exactly
-        # that, with `create=True` silently making it look deliberate.
+        # Patched where it is defined: `binary_sensor` imports it inside the setup
+        # function, so a patch on `binary_sensor` reaches nothing.
         from custom_components.roomba_plus import prime_coordinator
 
         with patch.object(
@@ -1726,19 +1624,8 @@ class TestTankSensorGatedOnTheField:
 
 
 class TestTankSensorNamesTheRobotNotTheDock:
-    """`tankPresent` is the ROBOT's tank (issue #27, resolved).
-
-    @chairstacker removed both DOCK tanks on a Roomba 405 and the sensor
-    kept reading "present". It was right to: the app keeps three
-    separate values -- the robot's tank, the dock's clean water, the
-    dock's grey water -- and this field is the first.
-
-    The app's error strings are specific where the pad strings were
-    generic ("Dock Clean Tank: missing" versus "%s's tank is missing"),
-    which is what settled it.
-
-    NOTHING WAS BROKEN. The name was: "mop tank present" on a robot
-    whose dock holds two tanks reads as though it covers them."""
+    """`tankPresent` is the robot's own tank. The dock's clean and grey water are
+    separate values, so the name says that it is the robot's."""
 
     def test_the_label_says_robot_in_every_locale(self):
         import json
@@ -1760,22 +1647,9 @@ class TestTankSensorNamesTheRobotNotTheDock:
 
 
 class TestDockErrorNamesTheReason:
-    """A missing dock water tank is reported as an ERROR, not as an
-    absent presence flag.
-
-    The dock state model has thirteen fields and none of them is a
-    `tankPresent` equivalent -- a targeted search for
-    *Tank*(Present|Missing|Installed|Detected) found nothing. The app
-    reads the error code instead:
-
-        650  PAD_WASH_CLEAR_FLUID_TANK_MISSING_ERROR   clean water
-        653  PAD_WASH_GREY_WATER_TANK_MISSING_ERROR    grey water
-        450  FLUID_REPLENISHMENT_TANK_MISSING_ERROR
-
-    THIS CLOSES ISSUE #27. @chairstacker removed both dock tanks and
-    watched `tankPresent` stay true -- correctly, because that field is
-    the ROBOT's tank. What he was looking for would have been here, and
-    the sensor was showing the number without the word."""
+    """A missing tank in the dock is an error code, not a presence flag: 650 clean
+    water (pad wash), 653 grey water, 450 clean water (refill). The sensor shows the
+    reason in words, not only the number."""
 
     def _attrs(self, error_code):
         """Builds the attributes without touching the real class.
@@ -1830,13 +1704,8 @@ class TestDockErrorNamesTheReason:
 
 
 class TestStartBlockedIsVisibleAndActionable:
-    """The blocking information existed as attributes on
-    `sensor.*_prime_error` — an entity with EntityCategory.DIAGNOSTIC,
-    which Home Assistant hides from the dashboard by default.
-
-    So the answer was there and nobody would see it. The whole value is
-    being told BEFORE sending a command that will be refused.
-    """
+    """What blocks a start has a sensor of its own. As attributes of the diagnostic
+    error sensor it would be hidden from the dashboard."""
 
     def test_it_is_not_a_diagnostic_entity(self):
         """Deliberately unlike almost everything else on this platform.
@@ -1854,13 +1723,9 @@ class TestStartBlockedIsVisibleAndActionable:
 
 
 class TestTheStartBlockedTrigger:
-    """`TRIGGER_ERROR` fires when something goes wrong during a mission.
-    This fires when nothing has gone wrong and nothing will begin either
-    — a pad plate fitted when the user wanted a vacuum.
-
-    Different automations: an error while cleaning wants a notification,
-    a blocked start wants "tell me before I press the button".
-    """
+    """`TRIGGER_ERROR` fires when something goes wrong during a mission, this one when
+    nothing has gone wrong and nothing will start: a pad plate fitted where the user
+    wants to vacuum."""
 
     def test_the_trigger_type_exists(self):
         from custom_components.roomba_plus.device_trigger import (
@@ -1897,15 +1762,9 @@ class TestTheStartBlockedTrigger:
 
 
 class TestQuietHoursAreReadOnly:
-    """The library has `set_dnd_settings()`, and this sensor does not
-    use it.
-
-    A Prime robot has been observed CLEANING inside its own quiet-hours
-    window: the setting reads back and its effect is unproven. A control
-    that appears to work and does nothing is worse than no control, so
-    the window is published and an automation enforces what the robot
-    does not.
-    """
+    """Quiet hours are shown, not set. A Prime robot was seen cleaning inside its own
+    window, so a control would promise what the robot does not do; an automation can
+    enforce it."""
 
     @staticmethod
     def _sensor(windows):
@@ -1955,15 +1814,8 @@ class TestQuietHoursAreReadOnly:
 
 
 class TestQuietHoursPrefersTheEndpointItWritesTo:
-    """`set_quiet_hours` writes to `/settings/dnd`. The sensor first read
-    the schedule container instead — chosen because the container was
-    already parsed, which is convenience rather than an argument.
-
-    The problem that creates is concrete: a user writes a window and the
-    sensor never moves, because it is looking somewhere else.
-    @jouwdan's validation run confirmed the endpoint answers on a real
-    account, which removed the reason to keep guessing.
-    """
+    """`set_quiet_hours` writes to `/settings/dnd`, so the sensor reads that first and
+    not the schedule container, or it would not move after a write."""
 
     @staticmethod
     def _windows(dnd=None, containers=None):
@@ -2012,18 +1864,8 @@ class TestQuietHoursPrefersTheEndpointItWritesTo:
 
 
 class TestTheTankFieldIsKnownUnreliable:
-    """The field-presence rule replaced a `cap.scrub` gate after
-    @chairstacker got a tank sensor for a tank he does not have. It
-    looked like the honest answer: the robot itself would say.
-
-    It does not. His 405 reports `tankPresent: true` with no fill port,
-    no water level for the robot anywhere in the iRobot app, and no
-    movement when either dock tank is pulled.
-
-    Kept, because nothing else distinguishes a robot with a tank from
-    one without — but documented as unreliable rather than quietly
-    trusted.
-    """
+    """`tankPresent` is not reliable: a robot without a tank of its own reports
+    `true`. The sensor stays, as nothing else tells the two apart, and says so."""
 
     def test_the_user_is_told_too(self):
         """A caveat only in the source is a caveat the person reading
@@ -2036,13 +1878,8 @@ class TestTheTankFieldIsKnownUnreliable:
 
 
 class TestAPlainDockHasNoBag:
-    """The sensor half of a tester's report (Roomba 980, R980020).
-
-    `binary_sensor.<robot>_maintenance_due` was `on` with
-    `due: ["clean_base_bag"]` and an action telling him to replace a bag
-    his robot does not have. His diagnostics carry `dock: {"known":
-    false}` and `bbrun.hr: 105`.
-    """
+    """A 900-series on a plain dock (`dock: {"known": false}`) has no bag that could
+    be due."""
 
     @staticmethod
     def _store():
@@ -2071,13 +1908,8 @@ class TestAPlainDockHasNoBag:
         assert "clean_base_bag" in entity.extra_state_attributes["due"]
 
 
-# ── formerly tests/test_coverage_binary_sensor.py ───────────────────────────────
-#
-# binary_sensor.py — quality scale, test-coverage.
-#
-# The start-blocked sensor names which modes are blocked and why; a fault
-# that blocks vacuuming but not mopping must say exactly that. Entities
-# that listen to a coordinator must detach on removal.
+# ── What a blocked start names, and entities that detach from their coordinator ── A
+# fault that blocks vacuuming but not mopping says exactly that.
 
 def _prime_blocked(monkeypatch, *, faults, state=True):
     s = bs.PrimeStartBlockedSensor.__new__(bs.PrimeStartBlockedSensor)

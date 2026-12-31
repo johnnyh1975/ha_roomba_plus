@@ -1,11 +1,5 @@
-"""Consolidated regression / defensive-guard test suite.
-
-Originated from the v2.8.0 nine-round bug-hunt plus its two hotfixes
-(TEST-REORG, June 2026). Each guard test is inherently cross-cutting --
-it exists because a defect spanned module boundaries -- so these stay
-grouped here rather than being split into single-module domain files.
-Future bug-hunt rounds for later releases can be appended the same way.
-"""
+"""Guards against broken input that go through several modules, which is why they are
+together here and not in a file per module."""
 
 
 from __future__ import annotations
@@ -174,12 +168,8 @@ def _make_coordinator_with_archive(mission_archive) -> IrobotCloudCoordinator:
 def _entry(master_state: dict) -> MagicMock:
     entry = make_entry()
     entry.entry_id = "e"
-    # v2.9.0 — repairs.py now reads data.roomba_reported_state() instead of
-    # the removed data.vacuum.master_state attribute (AttributeError fix).
-    # Replicates the exact same (state or {}).get("reported") or {} chain
-    # here so every existing call site below keeps testing the SAME
-    # scenarios (missing bbchg, corrupted smberr, explicit state=None,
-    # etc.) without needing to change any of them individually.
+    # As data.roomba_reported_state() does it, so that each test below keeps its state:
+    # no bbchg, a damaged smberr, state=None.
     reported = (master_state.get("state") or {}).get("reported") or {}
     let_robot_report(entry.runtime_data, reported)
     return entry
@@ -1318,13 +1308,8 @@ class TestCleanRoomNotReadyNoneGuard:
 
 
 class TestAllSensorFilterFnSurviveNoneFields:
-    """The definitive regression guard for this bug class: simulates the
-    worst realistic MQTT/cloud state (every commonly-nullable top-level
-    field explicitly null) and asserts NO filter_fn in the entire SENSORS
-    tuple raises. This is what would have caught BUG-28 through BUG-31
-    (and BUG-22 if it had been a filter_fn) automatically, and will catch
-    any future regression of the same class without needing to enumerate
-    every individual field by hand again."""
+    """No filter_fn in SENSORS raises when every field that can be null is null at
+    once. This holds for new sensors without listing their fields."""
 
     WORST_CASE_STATE = {
         "bbrun": None,
@@ -1610,14 +1595,9 @@ class TestDockHealthStateNoneGuard:
 # ── roomba_reported_state null-safety (bug-hunt round, v3.0.0) ────────────────
 
 class TestRoombaReportedStateNullSafety:
-    """roomba_reported_state must survive explicit JSON null in master_state.
-
-    A sparse or initial MQTT frame can yield {"state": null} or
-    {"state": {"reported": null}}. A dict default (.get("state", {})) only
-    guards a *missing* key, not a present-but-null value, so the chain would
-    raise AttributeError and take down the whole sensor platform. The hardened
-    implementation uses `or {}` to coerce null to an empty dict.
-    """
+    """roomba_reported_state gives {} for {"state": null} and {"state": {"reported":
+    null}}. `.get("state", {})` guards a missing key only, and the error would take
+    the whole sensor platform down."""
 
     def _call(self, master_state):
         from custom_components.roomba_plus import roomba_reported_state

@@ -1,11 +1,5 @@
-"""v2.9.0 LOGBOOK — logbook.py describer function tests.
-
-No prior tests existed (the file is new in v2.9.0). Tests call the
-describe_* closures directly by capturing them via a fake
-async_describe_event collector, rather than spinning up the real
-homeassistant.components.logbook integration (consistent with this test
-suite's general avoidance of the full real-hass machinery).
-"""
+"""The describe_* functions of the logbook, caught by a stand-in for
+async_describe_event and called directly."""
 from __future__ import annotations
 
 from unittest.mock import MagicMock
@@ -180,12 +174,7 @@ class TestRegistersAllEvents:
         assert len(described) == 12
 
 
-# ── formerly tests/test_coverage_mid_gaps.py ────────────────────────────────────
-#
-# Mid-sized coverage gaps — quality scale, test-coverage (Silver).
-#
-# Error branches and fallbacks: bad cloud values, missing fields, foreign
-# entities. Each test pins what the branch protects against.
+# ── Bad cloud values, missing fields, foreign entities ──
 
 def _describers_by_name():
     from tests.test_logbook import _collect_describers

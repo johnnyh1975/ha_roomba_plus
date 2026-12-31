@@ -1,15 +1,6 @@
-"""Telling a failure that happens once from one that always happens.
-
-Six faults in four days shared one shape: a name or signature that
-disagreed across a boundary, an `except Exception` filing the result at
-DEBUG, and a symptom that read as "there is nothing here" rather than
-"something failed". Not one was found by us; each took a user reporting
-a missing feature.
-
-The `except` is not the mistake. Swallowing a transient failure is
-right. What it could not distinguish is a failure that has NEVER
-succeeded -- and that is a defect, not a hiccup.
-"""
+"""A failure that happens once and one that always happens are told apart. Swallowing
+a passing one is right; one that never succeeded is a fault, and looks like "there is
+nothing here" when it is only logged."""
 
 from tests.config_entries import make_entry
 import pytest

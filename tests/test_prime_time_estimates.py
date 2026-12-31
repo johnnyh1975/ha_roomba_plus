@@ -1,16 +1,6 @@
-"""Time estimates on the Prime path.
-
-Two things went without them. The schedule calendar gave every
-occurrence a flat hour, so a scheduled mission that finished in minutes
-left the entity "On" for the rest of the hour (@chairstacker). And
-`mission_progress` read "unknown" on every Prime robot, because the
-per-room estimates it divides by come from the Classic cloud
-coordinator, which Prime does not have (@DaRealGuGu).
-
-One endpoint answers both. Its shape was unknown until an APK pass --
-the only test in the library used `{"minutes": 30}`, invented; the real
-key is `estimate` with the unit beside it.
-"""
+"""Time estimates on Prime come from one endpoint: the length of a scheduled cleaning
+in the calendar, and the total of `mission_progress`. The number is in `estimate`,
+with the unit beside it."""
 
 from unittest.mock import MagicMock
 from tests.config_entries import make_entry
@@ -47,10 +37,8 @@ def _entry(*, response=_RESPONSE, rooms=None):
     from roombapy_prime.models import TimeEstimates
 
     entry = entry_mock()
-    # `rooms if rooms is not None`, not `rooms or` -- an empty mapping
-    # is a case worth testing and `or` would quietly swap in the
-    # default, which is how this helper first hid the very assertion it
-    # was written for.
+    # `rooms if rooms is not None`, not `rooms or`: an empty mapping is a case of its
+    # own.
     coordinator = SimpleNamespace(
         room_names=(
             {"5": "Kitchen", "7": "Hallway", "9": "Study"}
@@ -124,13 +112,9 @@ class TestCalendarEventDuration:
         assert end == start + dt.timedelta(minutes=30)
 
     def test_a_whole_house_schedule_keeps_the_flat_hour(self):
-        """NO WHOLE-MISSION FIGURE EXISTS. The app simulator's response
-        had one and the real response does not, so this was built
-        against a shape no robot returns.
-
-        Summing every region would be a different number from what the
-        robot does -- the rooms are not the whole floor. A poor estimate
-        rather than a wrong one."""
+        """There is no estimate for a whole mission in a real answer. The sum of all
+        regions would be another number than what the robot does, so the flat hour
+        stays."""
         import datetime as dt
 
         start = dt.datetime(2026, 8, 4, 9, 0, tzinfo=dt.UTC)
@@ -239,29 +223,10 @@ class TestTheScheduleSModeSelectsTheEstimate:
 
 
 class TestTheGateGetsALowerBoundNotAForecast:
-    """Two consumers read the same estimates and need opposite things.
-
-    A DISPLAYED figure -- a progress percentage, minutes remaining --
-    built on an unconfident estimate looks exactly as authoritative as
-    one built on a good estimate. `_compute_room_time_estimates()`
-    returns None there on purpose, and a test above pins that.
-
-    A GATE needs the opposite. "Has enough time passed in this room"
-    has a useful answer even from a poor estimate, and refusing to
-    answer means refusing the advance.
-
-    @ScenicSystemsLLC's run fell down the second hole: with no confident
-    estimate, the check fell back to a whole-house mission average
-    divided by the rooms in that mission -- 10.7 hours, so 5.3 hours per
-    room, a threshold his 17-minute mission could never cross.
-
-    EACH REGION HOLDS ONE ESTIMATE PER SET OF CLEANING PARAMETERS. In
-    Auto pass mode the robot picks a set mid-mission from the dirt it
-    finds, so none can be chosen in advance. Averaging them is wrong --
-    the vendor's own sample gives eighteen minutes under one set and
-    thirty-four under another. The shortest is the point past which
-    "enough time" can be true at all.
-    """
+    """A figure on display is None without a confident estimate; a gate takes a lower
+    bound even from a poor one. Of the estimates per set of cleaning parameters it is
+    the shortest: in auto pass mode the robot picks the set on the way, and the mean
+    of 18 and 34 minutes is neither."""
 
     @staticmethod
     def _lower_bound(by_region, planned, rooms=None):
@@ -327,16 +292,9 @@ class TestTheGateGetsALowerBoundNotAForecast:
 
 
 class TestRememberedEstimatesSurviveTheCloudGoingQuiet:
-    """The time-estimates response is fetched once at setup and held in
-    memory. @ScenicSystemsLLC had `GOOD_CONFIDENCE` figures for his
-    rooms in the morning and none by the evening -- same robot, same
-    rooms, same day. The morning's numbers were used and discarded.
-
-    KEYED BY ROOM **AND** PARAMETER SET. The cloud holds one estimate
-    per set of cleaning parameters and they differ by up to a factor of
-    two for the same room. A cache keyed by room alone would hand back
-    the two-pass figure for a one-pass mission and nothing would say so.
-    """
+    """Estimates are remembered, since the cloud may have confident ones in the
+    morning and none in the evening. By room and set of parameters: for one room they
+    differ by up to a factor of two."""
 
     @staticmethod
     def _entry(by_region, cache=None):

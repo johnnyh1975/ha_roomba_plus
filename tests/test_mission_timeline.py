@@ -1,10 +1,6 @@
-"""mission_timeline.py: what happened in a mission, in one form.
-
-Both real captures of a Classic timeline are newest first: the i3+
-fixture, and a Braava m6 mission exported by @ScenicSystemsLLC
-(roomba_plus_export_braava_m6.json: Guest Bathroom, rid 10, then
-Bedroom 2, rid 16).
-"""
+"""What happened in a mission, in one form. Both real Classic timelines are newest
+first: the i3+ fixture and that of a Braava m6 (roomba_plus_export_braava_m6.json:
+Guest Bathroom, rid 10, then Bedroom 2, rid 16)."""
 
 from __future__ import annotations
 
@@ -127,13 +123,9 @@ class TestTheCleanedRule:
 
     @pytest.mark.parametrize("status", [3, 4, 5, 6])
     def test_any_other_status_without_cleaned_floor_does_not(self, status):
-        """No area means the firmware had no coverage data for the room —
-        it was never driven. What keeps a skipped room out, and a room
-        force-closed at mission end without having been reached.
-
-        6 is here although it stays in ROOM_EVENT_DONE_STATUSES: the end
-        gate asks whether the ROOM IS DONE, history asks whether FLOOR WAS
-        CLEANED. A 6 without area can be the first and not the second."""
+        """Without an area the room was never driven, so it is not cleaned, whatever
+        the status. That includes 6, although it is in ROOM_EVENT_DONE_STATUSES: the
+        end gate asks whether the room is done, the history whether floor was cleaned."""
         assert _report({"rid": "1", "status": status}).cleaned is False
         assert _report({"rid": "1", "status": status, "passArea": 0}).cleaned is False
 

@@ -137,14 +137,8 @@ class _FakeRoomba:
         }
 
     async def set_preference(self, key, value):
-        # ASYNC SINCE roombapy 2.x. A fake that stays synchronous fails
-        # on the await rather than on what the test is checking.
-        #
-        # RECORDS ITS CALLS, because the assertions used to count
-        # `hass._executor_calls` -- the transport, not the effect. With
-        # the call going straight to the client there is no executor to
-        # count, and asking the robot what it was told is the better
-        # question anyway.
+        # Async, as in roombapy, and it records its calls: the tests ask what the robot
+        # was told.
         self.preference_calls.append((key, value))
         self.master_state["state"]["reported"][key] = value
 
@@ -485,10 +479,7 @@ class TestRecordCleanEvent:
         assert len(pm._clean_events[slot]) == 5
 
     def test_prunes_events_older_than_90_days(self):
-        # P5 (v2.5.0): prune only fires when total > 500 events.
-        # With just 2 events (well below threshold), old events are NOT pruned.
-        # This is intentional — the overhead of pruning 2 events would exceed
-        # the cost of storing them; prune only matters at scale.
+        # Old events are pruned only above 500; with two of them nothing goes.
         pm = _make_pm()
         old_dt = datetime_v240_scheduling.now(UTC) - timedelta(days=95)
         fresh_dt = datetime_v240_scheduling.now(UTC)
@@ -579,14 +570,9 @@ class TestPreferredWindow:
             assert 0 <= hr <= 23
 
     def test_filters_to_today_weekday(self):
-        """preferred_window must only consider today's weekday.
-
-        TODAY IN HOME ASSISTANT'S TIME ZONE, as the code reads it
-        (dt_util.now(), R2), and the events in it too. The machine's own
-        clock and a UTC timestamp disagree on the date for part of every
-        day wherever the local date is not UTC's, and the test failed
-        there (reported by @JoshHobbs, #213).
-        """
+        """Only today's weekday counts, with "today" and the events in Home
+        Assistant's time zone, as in the code. A date in UTC is another day for part
+        of the day."""
         pm = _make_pm()
         now = dt_util.now()
         today = now.weekday()
@@ -785,13 +771,8 @@ class TestTotalEnergyConsumed:
 class TestRecordCleanEventWiring:
 
     def test_a_mission_start_records_a_clean_event_at_its_start_time(self):
-        """Drives a mission start and checks the presence manager hears it.
-
-        Replaces a check that measured, in characters, how far apart two
-        strings stood in callbacks.py. It had to be widened four times for
-        renames that changed no behaviour, and would have passed with the call
-        moved anywhere within reach.
-        """
+        """A mission start is recorded by the presence manager, with the time of the
+        start."""
         import datetime
         from unittest.mock import MagicMock
 
@@ -1098,15 +1079,8 @@ class TestGateBlocked:
 
 
 class TestTheCleanDelayIsHonoured:
-    """`CONF_CLEAN_DELAY_MIN` existed as an option, was offered in the
-    dialog, was stored -- and no code read it.
-
-    The two delays answer different questions: the away delay waits to
-    be sure everyone has really gone (somebody walking to the postbox
-    should not start a mission), and this one waits before cleaning,
-    because a car still on the drive is not a reason to send the robot
-    out. Somebody who set both got only the first.
-    """
+    """`CONF_CLEAN_DELAY_MIN` is waited for as well. The away delay makes sure that
+    everyone has gone; this one leaves some time before the robot starts."""
 
     def _manager(self, clean_delay):
         from unittest.mock import AsyncMock, MagicMock
@@ -1174,15 +1148,9 @@ class TestTheCleanDelayIsHonoured:
 
 
 class TestPrimePausesSchedulesInsteadOfHolding:
-    """`schedHold` is Classic's way of holding a schedule without
-    changing it. A Prime robot carries the field, accepts a write, reads
-    it back changed, **and runs anyway** — APK research 10 found it
-    appears once in the Prime app, with no serialisation annotation and
-    no consumer across 3801 classes. Inherited plumbing, not a control.
-
-    What Prime offers instead is `enabled` per schedule, which the app
-    itself uses.
-    """
+    """On Prime, presence switches the schedules themselves off (`enabled`), as the
+    app does. A Prime robot takes a write to `schedHold`, Classic's way, reads it back
+    changed and cleans all the same."""
 
     def _manager(self, schedules):
         from unittest.mock import AsyncMock, MagicMock
@@ -1294,19 +1262,9 @@ class TestPrimePausesSchedulesInsteadOfHolding:
 
 
 class TestPresenceOnPrimeDoesNotReachForALocalRobot:
-    """`_set_schedules_paused` branches on `prime_robot` correctly and
-    never touches `data.roomba` on a Prime entry. `_handle_someone_home`
-    did not: it read `data.roomba.master_state` to decide whether to
-    re-freeze, before the branch that would have protected it.
-
-    `data.roomba` is None on every CLOUD_ONLY entry by design, so a Prime
-    user with presence scheduling on got an AttributeError the first
-    time somebody came home.
-
-    Found by mypy. No test built a Prime entry with presence enabled,
-    and the field question about presence on Prime had been open in the
-    tester notes for a week with no answer.
-    """
+    """Coming home on a Prime robot does not need `data.roomba`, which is None there.
+    The error would come the first time somebody comes home with presence scheduling
+    on."""
 
     @staticmethod
     def _manager(did_unfreeze):
@@ -1348,12 +1306,7 @@ class TestPresenceOnPrimeDoesNotReachForALocalRobot:
         assert manager._did_unfreeze is False
 
 
-# ── formerly tests/test_coverage_mid_gaps.py ────────────────────────────────────
-#
-# Mid-sized coverage gaps — quality scale, test-coverage (Silver).
-#
-# Error branches and fallbacks: bad cloud values, missing fields, foreign
-# entities. Each test pins what the branch protects against.
+# ── Bad cloud values, missing fields, foreign entities ──
 
 def _presence(hass, options):
     from custom_components.roomba_plus.presence_manager import PresenceManager
