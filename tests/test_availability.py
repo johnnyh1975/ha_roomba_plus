@@ -224,8 +224,7 @@ EXPECTED_LIVE_CLASSES = {
     # their value is device data (quality scale, entity-unavailable).
     # Zone and map choosers show the user's choice, and buttons have no
     # state; they stay available.
-    "EdgeCleanSwitch", "AlwaysFinishSwitch", "ScheduleHoldSwitch", "ChildLockSwitch",
-    "EcoChargeSwitch", "GentleModeSwitch", "PrimeCarpetBoostSwitch",
+    "SettingSwitch", "GentleModeSwitch", "PrimeCarpetBoostSwitch",
     "PrimeSettingSwitch", "PrimeQuietHoursSwitch", "PrimePadDrySwitch",
     "SimpleRoombaSelect", "PrimeSettingSelect", "PrimeCleaningModeSelect",
     "PrimeSuctionLevelSelect",

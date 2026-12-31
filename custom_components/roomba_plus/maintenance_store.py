@@ -512,7 +512,7 @@ class MaintenanceStore:
     def reset_side_brush(self, current_hr: int) -> None:
         """Record current bbrun.hr and wall-clock time as side brush replacement
         point — the local counterpart to the cloud-side reset a
-        SideBrushResetButton press also performs, so wear-rate/days-until-due
+        press of the side brush button also performs, so wear-rate/days-until-due
         keep a baseline through a cloud outage."""
         self._reset_slot("side_brush", current_hr)
         self.side_brush_cleaned_at = self.side_brush_reset_at

@@ -1,12 +1,7 @@
 """Switch platform for Roomba+.
 
-Binary on/off settings that map to set_preference() delta commands:
-
-  EdgeCleanSwitch    — enable/disable edge cleaning along walls
-  AlwaysFinishSwitch — continue cleaning even if bin is full (Clean Base models)
-  ScheduleHoldSwitch — freeze the schedule without deleting it (e.g. during holidays)
-  ChildLockSwitch    — lock the robot's physical control buttons
-  EcoChargeSwitch    — enable/disable eco charging mode
+Classic settings written with `set_preference()` (`SETTING_SWITCHES`, gentle
+mode), and the Prime settings, schedules and quiet hours.
 """
 from __future__ import annotations
 
@@ -291,46 +286,11 @@ async def async_setup_entry(
     state = roomba_reported_state(roomba)
 
     entities: list[IRobotEntity] = []
-
-    # Edge clean: present when openOnly key exists in state
-    if "openOnly" in state:
-        entities.append(EdgeCleanSwitch(roomba, blid))
-
-    # WHICH OF THESE THE ROBOT ACTUALLY ACCEPTS, measured rather than
-    # assumed. @AlakazipLabs wrote each key one at a time on a docked i3
-    # (daredevil 2.6.0) and watched the wire for the echo:
-    #
-    #   single key, echoed   binPause, openOnly, ecoCharge, schedHold,
-    #                        childLock
-    #   pair only            noAutoPasses + twoPass
-    #   silently dropped     vacHigh, carpetBoost, noPP
-    #
-    # Every switch built below is in the first group, so each is one
-    # write and each is confirmed to land. The pair goes out together
-    # since 4.2 (`set_preferences`), and `noPP` is not written anywhere
-    # in this integration -- which is just as well, since this robot
-    # ignores it.
-    #
-    # "Silently dropped" is the whole reason for measuring: the write
-    # returns, nothing echoes, and the switch snaps back with no error
-    # anywhere. n=1 robot, one firmware line.
-    #
-    # Always finish: present when binPause key exists in state
-    # (Clean Base models that support auto-evacuation mid-mission)
-    if "binPause" in state:
-        entities.append(AlwaysFinishSwitch(roomba, blid))
-
-    # Schedule hold: present when schedHold key exists in state
-    if "schedHold" in state:
-        entities.append(ScheduleHoldSwitch(roomba, blid))
-
-    # Child lock: present when childLock key exists in state
-    if "childLock" in state:
-        entities.append(ChildLockSwitch(roomba, blid))
-
-    # Eco charge: present when ecoCharge key exists in state
-    if "ecoCharge" in state:
-        entities.append(EcoChargeSwitch(roomba, blid))
+    entities.extend(
+        SettingSwitch(roomba, blid, description)
+        for description in SETTING_SWITCHES
+        if description.preference in state
+    )
 
     # Gentle mode: TWO KEY NAMES, one feature.
     #
@@ -349,198 +309,87 @@ async def async_setup_entry(
     async_add_entities(entities)
 
 
-class EdgeCleanSwitch(IRobotEntity, SwitchEntity):
-    """Switch that enables/disables cleaning along room edges and walls.
+@dataclass(frozen=True, kw_only=True)
+class SettingSwitchDescription(SwitchEntityDescription):
+    """An on/off setting of a Classic robot, created where the robot reports it."""
 
-    The Roomba preference is called 'openOnly':
-      openOnly=True  → edge cleaning OFF (robot avoids edges)
-      openOnly=False → edge cleaning ON  (robot cleans edges)
-    We invert this so the switch is ON when edge cleaning is active.
-    """
+    entity_category: EntityCategory | None = EntityCategory.CONFIG
+    preference: str
+    #: On writes False: the robot's name says the opposite of the switch.
+    inverted: bool = False
+    #: What a robot does that does not report the setting.
+    default: bool = False
+
+
+# An i3 answered each of these written alone. It dropped `vacHigh`,
+# `carpetBoost` and `noPP` without an error, so those get no switch.
+SETTING_SWITCHES: tuple[SettingSwitchDescription, ...] = (
+    SettingSwitchDescription(
+        key="edge_clean",
+        translation_key="edge_clean",
+        preference="openOnly",
+        inverted=True,
+    ),
+    # Keeps cleaning with a full bin: a Clean Base empties it on the way.
+    SettingSwitchDescription(
+        key="always_finish",
+        translation_key="always_finish",
+        preference="binPause",
+        inverted=True,
+        default=True,
+    ),
+    SettingSwitchDescription(
+        key="schedule_hold",
+        translation_key="schedule_hold",
+        preference="schedHold",
+    ),
+    SettingSwitchDescription(
+        key="child_lock",
+        translation_key="child_lock",
+        preference="childLock",
+    ),
+    SettingSwitchDescription(
+        key="eco_charge",
+        translation_key="eco_charge",
+        preference="ecoCharge",
+    ),
+)
+
+
+class SettingSwitch(IRobotEntity, SwitchEntity):
+    """One of `SETTING_SWITCHES`."""
+
     _live_state = True   # shows a setting the robot reports; stale when unreachable
+    entity_description: SettingSwitchDescription
 
-    _attr_translation_key = "edge_clean"
-    _attr_entity_category = EntityCategory.CONFIG
-
-    def __init__(self, roomba: Any, blid: str) -> None:
+    def __init__(self, roomba: Any, blid: str, description: SettingSwitchDescription) -> None:
         super().__init__(roomba, blid)
-        self._attr_unique_id = f"{self.robot_unique_id}_edge_clean"
+        self.entity_description = description
+        self._attr_unique_id = f"{self.robot_unique_id}_{description.key}"
 
     @property
     def is_on(self) -> bool:
-        """Return True when edge cleaning is enabled (openOnly is False)."""
-        return not self.vacuum_state.get("openOnly", False)
+        """Return True when the setting is on, in the switch's sense."""
+        description = self.entity_description
+        reported = bool(self.vacuum_state.get(description.preference, description.default))
+        return reported is not description.inverted
+
+    async def _async_set(self, on: bool) -> None:
+        description = self.entity_description
+        value = on is not description.inverted
+        _LOGGER.debug("%s: setting %s to %s", description.key, description.preference, value)
+        await self.vacuum.set_preference(description.preference, value)
 
     async def async_turn_on(self, **kwargs: Any) -> None:
-        """Enable edge cleaning."""
-        _LOGGER.debug("EdgeClean: turning ON (openOnly=False)")
-        await self.vacuum.set_preference("openOnly", False)
+        """Turn the setting on."""
+        await self._async_set(True)
 
     async def async_turn_off(self, **kwargs: Any) -> None:
-        """Disable edge cleaning."""
-        _LOGGER.debug("EdgeClean: turning OFF (openOnly=True)")
-        await self.vacuum.set_preference("openOnly", True)
+        """Turn the setting off."""
+        await self._async_set(False)
 
     def new_state_filter(self, new_state: dict[str, Any]) -> bool:
-        return "openOnly" in new_state
-
-
-class AlwaysFinishSwitch(IRobotEntity, SwitchEntity):
-    """Switch that controls whether the Roomba finishes its mission when the bin is full.
-
-    The Roomba preference is called 'binPause':
-      binPause=True  -> robot PAUSES when bin is full (default without Clean Base)
-      binPause=False -> robot CONTINUES (Clean Base empties the bin mid-mission)
-
-    When ON (AlwaysFinish active), binPause=False — the robot never pauses for
-    a full bin because the Clean Base will evacuate it automatically.
-
-    Only created on models that report this preference (Clean Base models).
-    """
-    _live_state = True   # shows a setting the robot reports; stale when unreachable
-
-    _attr_translation_key = "always_finish"
-    _attr_entity_category = EntityCategory.CONFIG
-
-    def __init__(self, roomba: Any, blid: str) -> None:
-        super().__init__(roomba, blid)
-        self._attr_unique_id = f"{self.robot_unique_id}_always_finish"
-
-    @property
-    def is_on(self) -> bool:
-        """Return True when the robot will not pause for a full bin."""
-        # binPause=False means the robot keeps going -> switch is ON
-        return not self.vacuum_state.get("binPause", True)
-
-    async def async_turn_on(self, **kwargs: Any) -> None:
-        """Enable always-finish mode (binPause=False)."""
-        _LOGGER.debug("AlwaysFinish: turning ON (binPause=False)")
-        await self.vacuum.set_preference("binPause", False)
-
-    async def async_turn_off(self, **kwargs: Any) -> None:
-        """Disable always-finish mode (binPause=True — pause when bin is full)."""
-        _LOGGER.debug("AlwaysFinish: turning OFF (binPause=True)")
-        await self.vacuum.set_preference("binPause", True)
-
-    def new_state_filter(self, new_state: dict[str, Any]) -> bool:
-        return "binPause" in new_state
-
-
-class ScheduleHoldSwitch(IRobotEntity, SwitchEntity):
-    """Switch that freezes the cleaning schedule without deleting it.
-
-    The Roomba preference is called 'schedHold':
-      schedHold=True  -> schedule is frozen (no automatic cleans)
-      schedHold=False -> schedule is active (normal operation)
-
-    Useful for holidays, having guests, or temporary situations where
-    automatic cleaning should be suppressed without losing the schedule.
-
-    Only created on models that report this preference.
-    """
-    _live_state = True   # shows a setting the robot reports; stale when unreachable
-
-    _attr_translation_key = "schedule_hold"
-    _attr_entity_category = EntityCategory.CONFIG
-
-    def __init__(self, roomba: Any, blid: str) -> None:
-        super().__init__(roomba, blid)
-        self._attr_unique_id = f"{self.robot_unique_id}_schedule_hold"
-
-    @property
-    def is_on(self) -> bool:
-        """Return True when the schedule is frozen."""
-        return bool(self.vacuum_state.get("schedHold", False))
-
-    async def async_turn_on(self, **kwargs: Any) -> None:
-        """Freeze the schedule."""
-        _LOGGER.debug("ScheduleHold: turning ON (schedHold=True)")
-        await self.vacuum.set_preference("schedHold", True)
-
-    async def async_turn_off(self, **kwargs: Any) -> None:
-        """Unfreeze the schedule."""
-        _LOGGER.debug("ScheduleHold: turning OFF (schedHold=False)")
-        await self.vacuum.set_preference("schedHold", False)
-
-    def new_state_filter(self, new_state: dict[str, Any]) -> bool:
-        return "schedHold" in new_state
-
-
-class ChildLockSwitch(IRobotEntity, SwitchEntity):
-    """Switch that locks the robot's physical control buttons.
-
-    The Roomba preference is called 'childLock':
-      childLock=True  -> physical buttons on the robot are locked
-      childLock=False -> physical buttons work normally (default)
-
-    Useful for households with kids or pets that might otherwise trigger
-    the robot's onboard Clean button by accident.
-
-    Only created on models that report this preference.
-    """
-    _live_state = True   # shows a setting the robot reports; stale when unreachable
-
-    _attr_translation_key = "child_lock"
-    _attr_entity_category = EntityCategory.CONFIG
-
-    def __init__(self, roomba: Any, blid: str) -> None:
-        super().__init__(roomba, blid)
-        self._attr_unique_id = f"{self.robot_unique_id}_child_lock"
-
-    @property
-    def is_on(self) -> bool:
-        """Return True when the physical buttons are locked."""
-        return bool(self.vacuum_state.get("childLock", False))
-
-    async def async_turn_on(self, **kwargs: Any) -> None:
-        """Lock the physical buttons."""
-        _LOGGER.debug("ChildLock: turning ON (childLock=True)")
-        await self.vacuum.set_preference("childLock", True)
-
-    async def async_turn_off(self, **kwargs: Any) -> None:
-        """Unlock the physical buttons."""
-        _LOGGER.debug("ChildLock: turning OFF (childLock=False)")
-        await self.vacuum.set_preference("childLock", False)
-
-    def new_state_filter(self, new_state: dict[str, Any]) -> bool:
-        return "childLock" in new_state
-
-
-class EcoChargeSwitch(IRobotEntity, SwitchEntity):
-    """Switch that enables/disables the robot's eco charging mode.
-
-    The Roomba preference is called 'ecoCharge':
-      ecoCharge=True  -> eco charging active
-      ecoCharge=False -> normal charging (default)
-
-    Only created on models that report this preference.
-    """
-    _live_state = True   # shows a setting the robot reports; stale when unreachable
-
-    _attr_translation_key = "eco_charge"
-    _attr_entity_category = EntityCategory.CONFIG
-
-    def __init__(self, roomba: Any, blid: str) -> None:
-        super().__init__(roomba, blid)
-        self._attr_unique_id = f"{self.robot_unique_id}_eco_charge"
-
-    @property
-    def is_on(self) -> bool:
-        """Return True when eco charging is active."""
-        return bool(self.vacuum_state.get("ecoCharge", False))
-
-    async def async_turn_on(self, **kwargs: Any) -> None:
-        """Enable eco charging."""
-        _LOGGER.debug("EcoCharge: turning ON (ecoCharge=True)")
-        await self.vacuum.set_preference("ecoCharge", True)
-
-    async def async_turn_off(self, **kwargs: Any) -> None:
-        """Disable eco charging."""
-        _LOGGER.debug("EcoCharge: turning OFF (ecoCharge=False)")
-        await self.vacuum.set_preference("ecoCharge", False)
-
-    def new_state_filter(self, new_state: dict[str, Any]) -> bool:
-        return "ecoCharge" in new_state
+        return self.entity_description.preference in new_state
 
 
 class GentleModeSwitch(IRobotEntity, SwitchEntity):
@@ -549,11 +398,6 @@ class GentleModeSwitch(IRobotEntity, SwitchEntity):
     On is gentle mode (reduced vacuum/brush aggressiveness), off is normal
     cleaning (default). The firmware calls it `gentle` or `gentleMode`, and
     the switch reads, writes and listens to the name this robot reports.
-
-    v3.4.3 GENTLE-MODE — confirmed stable across multiple i7 firmware
-    generations in real field data (see CLASSIC_APK_ANALYSIS_FINDINGS.md),
-    never implemented despite that stability. Same shape as EcoChargeSwitch
-    above — a plain preference boolean, no inversion.
 
     Only created on models that report this preference.
     """

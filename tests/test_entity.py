@@ -559,10 +559,13 @@ class TestANewInstallationIsLean:
         from custom_components.roomba_plus import button as btn
 
         entry = make_entry()
-        for cls in (btn.BatteryResetButton, btn.WheelCleaningResetButton,
-                    btn.ContactCleaningResetButton, btn.BinCleaningResetButton):
-            assert cls(MagicMock(), "B", entry).entity_registry_enabled_default is False, cls
-        assert btn.FilterResetButton(MagicMock(), "B", entry).entity_registry_enabled_default is True
+        buttons = [
+            *(btn.PartResetButton(MagicMock(), "B", entry, d) for d in btn.PART_RESETS),
+            *(btn.CleaningTaskButton(MagicMock(), "B", entry, d) for d in btn.CLEANING_TASKS),
+        ]
+        assert {b.translation_key for b in buttons if not b.entity_registry_enabled_default} == {
+            "reset_battery", "reset_wheel_cleaning", "reset_contact_cleaning", "reset_bin_cleaning",
+        }
 
 
 class TestMaintenanceEntitiesFollowTheEntries:

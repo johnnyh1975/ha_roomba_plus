@@ -822,7 +822,7 @@ class RoombaScheduleHoldActive(IRobotEntity, BinarySensorEntity):
     """ON when schedHold is True for any reason.
 
     The `source` attribute distinguishes presence-manager-managed holds
-    from manual toggles via ScheduleHoldSwitch, allowing the Lovelace
+    from manual toggles with the schedule-hold switch, allowing the Lovelace
     card to show the correct schedule zone state.
 
     Only created when the robot reports schedHold in its state.

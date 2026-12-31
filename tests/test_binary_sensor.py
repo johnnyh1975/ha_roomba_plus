@@ -1078,8 +1078,8 @@ class TestExperimentalButtonTranslationKeys:
 
 # ── v2.9.0 LOGBOOK — maintenance reset buttons fire roomba_plus_maintenance_reset ──
 
-def _make_reset_button(cls):
-    """Build a FilterResetButton/BrushResetButton/BatteryResetButton with a
+def _make_reset_button(key):
+    """The part-reset button with this key and a
     real (mocked) MaintenanceStore and config_entry, hass mocked out."""
     roomba = classic_client()
     roomba.master_state = {"state": {"reported": {"bbrun": {"hr": 123}}}}
@@ -1089,7 +1089,10 @@ def _make_reset_button(cls):
     store = MagicMock()
     store.async_save = AsyncMock()
     config_entry.runtime_data.maintenance_store = store
-    entity = cls(roomba, "test_blid", config_entry)
+    from custom_components.roomba_plus.button import PART_RESETS, PartResetButton
+
+    [description] = [d for d in PART_RESETS if d.key == key]
+    entity = PartResetButton(roomba, "test_blid", config_entry, description)
     entity.hass = hass_mock()
     entity.schedule_update_ha_state = MagicMock()
     return entity, store, config_entry
@@ -1103,10 +1106,9 @@ class TestMaintenanceResetButtonsFireLogbookEvent:
 
     @pytest.mark.asyncio
     async def test_filter_reset_button_fires_event(self):
-        from custom_components.roomba_plus.button import FilterResetButton
         from custom_components.roomba_plus.const import EVENT_MAINTENANCE_RESET
 
-        entity, store, entry = _make_reset_button(FilterResetButton)
+        entity, store, entry = _make_reset_button("reset_filter")
         await entity.async_press()
 
         store.reset_filter.assert_called_once_with(123)
@@ -1117,9 +1119,7 @@ class TestMaintenanceResetButtonsFireLogbookEvent:
 
     @pytest.mark.asyncio
     async def test_brush_reset_button_fires_event(self):
-        from custom_components.roomba_plus.button import BrushResetButton
-
-        entity, store, entry = _make_reset_button(BrushResetButton)
+        entity, store, entry = _make_reset_button("reset_brush")
         await entity.async_press()
 
         store.reset_brush.assert_called_once_with(123)
@@ -1129,9 +1129,7 @@ class TestMaintenanceResetButtonsFireLogbookEvent:
 
     @pytest.mark.asyncio
     async def test_battery_reset_button_fires_event(self):
-        from custom_components.roomba_plus.button import BatteryResetButton
-
-        entity, store, entry = _make_reset_button(BatteryResetButton)
+        entity, store, entry = _make_reset_button("reset_battery")
         await entity.async_press()
 
         store.reset_battery.assert_called_once_with(123)
