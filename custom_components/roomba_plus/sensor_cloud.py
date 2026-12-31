@@ -52,7 +52,7 @@ def _mh_sqft_to_m2(history: dict[str, Any]) -> StateType:
     sqft = (history.get("runtimeStats") or {}).get("sqft")
     if sqft is None:
         return None
-    return cast('str | int | float | None', round(sqft / 10.764, 1))
+    return round(float(sqft) * SQFT_TO_M2, 1)
 
 
 def _mh_total_minutes(history: dict[str, Any]) -> StateType:
