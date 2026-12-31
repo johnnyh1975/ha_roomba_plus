@@ -106,17 +106,10 @@ class TestTheRobotsOwnLists:
 
 
 class TestTheCommittedVersionIsTheActiveOne:
-    """#183. A room command must carry the version of the map the robot
-    localises against. The cloud record holds several: the active one
-    (`active_pmapv.pmapv_id`, and the root `active_pmapv_id`) and the last
-    one the user made (`last_user_pmapv_id`).
-
-    The order read was "Variant A, B, C" -- `active_pmapv.active_pmapv_id`,
-    a key no record we hold contains, then `last_user_pmapv_id`. So the
-    intended "active first" fell through to the last user version every
-    time, and when the two differed the robot got a version it could not
-    localise against: error 224, never left the dock, on every room clean.
-    """
+    """A room command carries the version of the map the robot is using:
+    `active_pmapv.pmapv_id`, or `active_pmapv_id` at the root. `last_user_pmapv_id`,
+    the last one the user made, can be another, and with it every room clean ends in
+    error 224 on the dock."""
 
     _MAP = "ejhUEjqiTK2h2KedgFwzqQ"
 

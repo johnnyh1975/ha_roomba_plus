@@ -1,13 +1,4 @@
-"""`sensor_core.py` -- the RoombaSensor entity and the mission-store
-sensors built on it.
-
-Started as a regression file for @chairstacker's imperial-units bug
-(#69); five classes moved in from test_sensors.py in August 2026, where
-they had been testing this module all along under the facade's name.
-
-`pytest` is imported at module level because `@pytest.mark.asyncio` is a
-decorator and cannot be imported inside a method.
-"""
+"""The RoombaSensor entity and the sensors on the mission store (`sensor_core.py`)."""
 
 from tests.config_entries import make_entry
 from tests.entities import built
@@ -24,15 +15,8 @@ from tests.mission_statuses import status_of
 from custom_components.roomba_plus.robot_counters import RunCounters
 
 class TestAreaSensorsCanBeConverted:
-    """@chairstacker (#69): his Home Assistant is on imperial and his
-    iRobot app shows square feet, but the area sensors read square
-    metres regardless.
-
-    The unit was declared and the value converted correctly — HA just
-    had nothing telling it what kind of quantity this is. Without
-    `device_class`, it displays the native unit as-is and the user's
-    unit system is ignored.
-    """
+    """The area sensors have a `device_class`. Without one Home Assistant does not
+    know what kind of quantity it is and ignores the user's units."""
 
     def test_every_area_sensor_declares_its_device_class(self):
         from homeassistant.components.sensor import SensorDeviceClass
@@ -77,14 +61,8 @@ class TestAreaSensorsCanBeConverted:
 
 
 class TestCountsAreNotMeasurements:
-    """@chairstacker's graph showed `9.89725` for `clean_streak` — a
-    count of days.
-
-    `MEASUREMENT` tells Home Assistant the value is continuous, so it
-    interpolates between samples when drawing. Every point on that line
-    is a number the sensor never reported, and it makes a working
-    counter look broken.
-    """
+    """A count is no MEASUREMENT: Home Assistant takes that for a continuous value and
+    draws numbers in between that the sensor never had, such as 9.89 days."""
 
     COUNTS = ("clean_streak", "consecutive_clean_skips")
 
@@ -113,35 +91,14 @@ class TestCountsAreNotMeasurements:
         assert set(self.COUNTS) <= keys
 
 
-# ============================================================================
-# MISSION-STORE SENSORS
-#
-# Moved here from test_sensors.py (August 2026). Both classes import
-# `RoombaSensor` from sensor_core directly -- they test this module, not
-# the sensor.py facade, and neither used any of test_sensors.py's
-# module-level helpers.
-# ============================================================================
+# ── Sensors on the mission store ──
 
 
 class TestMissionStoreSensorsRefreshOnTheStore:
-    """@scenicsystemsllc: sensors do not refresh across rapid
-    back-to-back missions. He flagged it as a hypothesis — source
-    consistent, no captured payload — and proposed that a fast second
-    mission could arrive on a delta omitting `cleanMissionStatus`.
-
-    There is a second source-consistent mechanism: these sensors read
-    from `mission_store`, while `new_state_filter` gates them on the
-    delta. Mission-end processing is debounced (two consecutive signals
-    plus a minimum hold on ambiguous phases), so the delta that triggers
-    a recompute can arrive before the record exists. With a gap the next
-    delta cleans it up; back to back, the next delta belongs to the next
-    mission.
-
-    Telling the two apart needs a captured payload. Listening for
-    `EVENT_MISSION_COMPLETED` — fired *after* the store write — makes
-    both moot, because the refresh trigger and the value source finally
-    agree.
-    """
+    """Sensors that read `mission_store` are renewed by `EVENT_MISSION_COMPLETED`,
+    which comes after the store was written. The robot's message that ends a mission
+    can come before the record exists, and with missions in a row the next message
+    belongs to the next one."""
 
     def test_the_store_backed_sensors_are_listed(self):
         from custom_components.roomba_plus.sensor_core import (
@@ -164,13 +121,8 @@ class TestMissionStoreSensorsRefreshOnTheStore:
 
 
 class TestTheMissionStoreKeysExist:
-    """`_MISSION_STORE_SENSORS` is a hand-written list of keys, and a
-    typo in it fails silently: the listener simply never fires for that
-    sensor, and nothing goes red.
-
-    That failure mode has turned up repeatedly in this project — a
-    hand-kept list drifting from the thing it names. This makes it loud.
-    """
+    """Every key in `_MISSION_STORE_SENSORS` is one of a sensor. A misspelled one
+    would never be renewed, and nothing would say so."""
 
     def test_every_key_names_a_real_sensor(self):
         from custom_components.roomba_plus.sensor_core import (
@@ -186,29 +138,13 @@ class TestTheMissionStoreKeysExist:
         )
 
 
-# ============================================================================
-# THE RoombaSensor ENTITY ITSELF -- value, availability, countdown tick.
-#
-# Moved here from test_sensors.py (August 2026). All three import
-# `RoombaSensor` from sensor_core and carry their own per-class helpers
-# (`self._sensor`, `self._available`, `self._async_tick`), so nothing
-# came with them.
-#
-# They were never facade tests. They test this module's entity class,
-# and sat in the file named for the facade purely because that is where
-# sensor tests had always gone.
-# ============================================================================
+# ── The RoombaSensor entity itself: value, availability, countdown ──
 
 
 class TestRoombaSensorNativeValue:
-    """`RoombaSensor` is the base class most Classic sensors inherit
-    from, and it sat at ~32% coverage -- the lowest in the integration.
-
-    The consumable branches below are the ones users act on: a wrong
-    "filter remaining" number sends someone to buy a part they do not
-    need, or lets a worn one keep running. They also carry a fallback
-    that is easy to get backwards, because the maintenance store is
-    optional and the arithmetic differs between the two paths."""
+    """`RoombaSensor`, the base of most Classic sensors. The branches for the parts
+    matter most: a wrong remaining time makes someone buy a part too early or run a
+    worn one. The maintenance store is optional, and the sum is another without it."""
 
     def _sensor(self, key, *, run_stats=None, options=None, store=None):
         from custom_components.roomba_plus.sensor_core import RoombaSensor, SENSORS
@@ -422,22 +358,10 @@ class TestNewConsumableSensorDescriptors:
 
 
 class TestRoombaSensorCountdownTick:
-    """The 60-second tick for the recharge/expire countdown sensors.
-
-    Why it exists at all: the firmware sends `rechrgTm`/`expireTm` ONCE
-    when recharging starts and pushes nothing further while charging.
-    Without a tick the sensor freezes at its first reading, which looks
-    like a broken sensor rather than a quiet robot.
-
-    Two details here are easy to undo by accident, and both are
-    recorded in the code:
-
-    - it must use `schedule_update_ha_state(force_refresh=True)`, not
-      `async_write_ha_state()` -- the latter is a no-op when Home
-      Assistant believes the value has not changed, which is exactly
-      the case a countdown needs to break out of;
-    - the interval must be cancelled on removal, or it keeps firing
-      against a dead entity for the lifetime of the process."""
+    """The 60 s tick of the countdown sensors. The firmware sends `rechrgTm` and
+    `expireTm` once and then nothing while it charges. It has to use
+    `schedule_update_ha_state(force_refresh=True)`, as `async_write_ha_state()` does
+    nothing for an unchanged value, and it is cancelled on removal."""
 
     def _sensor(self, key):
         from custom_components.roomba_plus.sensor_core import RoombaSensor
@@ -723,16 +647,8 @@ class TestEnumSensorsReturnTranslationReadySlugs:
 
 
 class TestPoseCapabilityVersusActualPose:
-    """`cap.pose` is a compile-time constant on lewis firmware. It says
-    nothing about whether a robot publishes a position.
-
-    Seven robots showed a perfect split — 1 reports, 2 does not — which
-    read like causation and is a correlation with model generation. The
-    integration treated `cap.pose >= 1` as "reports position" and was
-    wrong on every one of them, costing three weeks on @pk-1966's i7 and
-    surfacing again on @ScenicSystemsLLC's three robots across two more
-    firmware families.
-    """
+    """`cap.pose` does not say whether a robot sends its position: on newer firmware
+    it is a constant, and those with 2 send none."""
 
     def test_the_declaration_is_not_the_fact(self):
         from custom_components.roomba_plus.const import (
@@ -769,20 +685,10 @@ class TestPoseCapabilityVersusActualPose:
 
 
 class TestLiveMissionSensorsAreUnknownNotUnavailableWhenIdle:
-    """A docked robot is reachable, so "no mission running" must reach the
-    user as `unknown`, not `unavailable`.
-
-    `unavailable` made Home Assistant's orphan-entity tooling (Orphan
-    Entity Cleaner, reported by nareso) list these as broken entities
-    every time a mission finished. HA reserves `unavailable` for "cannot
-    reach the device"; the value simply not existing yet is `unknown`.
-
-    The two assertions below are deliberately different in kind:
-      * available_fn is None      -> HA never marks the entity unavailable
-      * value_fn(idle) is None    -> HA renders `unknown`
-    Both are needed: dropping only the guard while the value_fn invented
-    a value would freeze a stale duration into long-term statistics.
-    """
+    """A docked robot can be reached, so "no mission running" is `unknown`, not
+    `unavailable`, which tools that look for dead entities list as broken. So
+    available_fn is None, and value_fn gives None: an old duration would go into the
+    long-term statistics."""
 
     # As a real robot reports it after a mission: the firmware keeps the
     # start time. Without it this fixture let the elapsed sensor pass while
@@ -823,14 +729,8 @@ class TestLiveMissionSensorsAreUnknownNotUnavailableWhenIdle:
             assert _descriptor(key).value_fn(entity) is not None, key
 
 
-# ── formerly tests/test_coverage_sensor_core.py ─────────────────────────────────
-#
-# sensor_core.py — quality scale, test-coverage.
-#
-# `RoombaSensor.new_state_filter` decides, per sensor, which fields of a
-# robot message make it re-render. The robot sends many messages; a sensor
-# reacting to all of them writes state for nothing, one that misses its
-# field stays stale.
+# ── `RoombaSensor.new_state_filter` ── Which fields of a message renew a sensor. One
+# that reacts to every message writes for nothing, one that misses its field stays old.
 
 #: The fields a sensor is written for, and the sensors.
 WRITTEN_FOR: dict[tuple[str, ...], str] = {

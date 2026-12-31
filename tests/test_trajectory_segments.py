@@ -9,16 +9,8 @@ from custom_components.roomba_plus.trajectory_segments import (
 
 
 class TestSeveralBreaksInOneMission:
-    """The case the shipped dock-anchor correction could not express.
-
-    `picked_up` was a boolean: one lift, one offset, applied to the whole
-    buffered stretch. Two lifts leave two independent offsets, and a
-    single shift is then as wrong for the second stretch as the linear
-    ramp it replaced was for the first.
-
-    `MapRenderer._breaks` was always a set. The correction is what
-    assumed there could only be one.
-    """
+    """A mission can break more than once, and each stretch has its own offset. One
+    shift for all would be wrong for every stretch but one."""
 
     @staticmethod
     def _trail(n: int) -> list[tuple[float, float]]:
@@ -94,13 +86,9 @@ class TestBoundaryCases:
 
 
 class TestSegmentMeasures:
-    """Path length and extent answer different questions.
-
-    A segment is anchorable by grid overlap only if it covers area;
-    matching two coverage patterns needs something to match on. Path
-    length alone does not say that -- a robot meandering one small room
-    travels far inside a small box.
-    """
+    """Path length and extent say different things. Only a stretch that covers some
+    area can be placed by the grid, and a robot going round in one small room drives
+    far inside a small box."""
 
     def test_the_path_of_a_meander_is_long(self):
         # Back and forth in a 1 m strip: long path, small extent.

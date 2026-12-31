@@ -1,15 +1,6 @@
-"""`hass` comes from runtime data, never from the config entry.
-
-A ConfigEntry has no `hass` attribute. Three places read it with
-`getattr(entry, "hass", None)`, got None and quietly did nothing; the
-tests passed because a MagicMock entry answers every attribute.
-
-The visible one: the signal that announces Prime room names was never
-sent. @mrsnyds (Roomba 105) ticked *Separate sensor per room and zone*,
-reloaded, restarted, and got no sensor at all, while the diagnostics
-listed all nine names -- and his room history showed region numbers
-until a command made the robot push something.
-"""
+"""`hass` comes from the runtime data: a ConfigEntry has none. Read off the entry it
+is None, and the signal that announces Prime room names is never sent, so there are no
+room sensors. A MagicMock entry answers every attribute and hides this."""
 from __future__ import annotations
 
 from types import SimpleNamespace

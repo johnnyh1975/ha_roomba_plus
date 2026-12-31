@@ -67,14 +67,8 @@ def _cloud_login(exc: BaseException | None = None, robots: dict | None = None):
 
 
 def _make_options_flow(room_seg_store=None):
-    """ROOM-SEG Stage 4 -- minimal RoombaPlusOptionsFlow test double.
-
-    Exercises the REAL methods (not a logic-mirror copy like the classes
-    above) -- this catches a wrong attribute name or wrong store
-    reference the way the rest of this file's re-implemented-inline style
-    cannot. Same __new__-bypass pattern used throughout this project for
-    HA entity/flow classes (see test_image.py, test_select.py).
-    """
+    """A RoombaPlusOptionsFlow made with __new__, with the attributes its steps read;
+    the methods are the real ones."""
     from custom_components.roomba_plus.config_flow import RoombaPlusOptionsFlow
     from custom_components.roomba_plus.models import MapCapability
 
@@ -93,18 +87,12 @@ def _make_options_flow(room_seg_store=None):
     try:
         flow._config_entry = config_entry
     except (RuntimeError, AttributeError):
-        # HA deprecated direct assignment, then removed the setter
-        # entirely (2026.x raises AttributeError rather than
-        # RuntimeError). `_config_entry` above is what the flow reads,
-        # so both are survivable.
+        # Home Assistant 2026 has no setter any more. The flow reads `_config_entry`.
         pass
     flow.hass = hass_mock()
-    # `flow.hass.async_create_task` is left to hass_mock(): it records
-    # calls AND closes the coroutine; a bare MagicMock drops it.
-    # HA 2026.x: `config_entry` resolves through `_config_entry_id`,
-    # which is `self.handler`, then looks the entry up on hass. Setting
-    # the attribute directly stopped working -- the setter is gone -- so
-    # the flow has to be given the same two things a real one gets.
+    # `flow.hass.async_create_task` stays that of hass_mock(), which closes the
+    # coroutine. Home Assistant 2026 looks the entry up on hass by `self.handler`, so
+    # the flow gets both.
     flow.handler = config_entry.entry_id
     flow.hass.config_entries.async_get_known_entry.return_value = config_entry
     return flow
@@ -372,16 +360,8 @@ class TestAsyncStepZonesEphemeral:
         flow.async_create_entry.assert_called_once()
 
 
-# ── v3.5.0 bug-hunt — the reauth flow (async_step_reauth/reauth_confirm) ──────
-#
-# cloud_coordinator.py's _async_setup()/_async_update_data() already raise
-# ConfigEntryAuthFailed on a bad cloud login (pre-dates v3.5.0), which calls
-# config_entry.async_start_reauth() -> this flow's async_step_reauth. That
-# method didn't exist anywhere in this file until v3.5.0's cloud_stale split
-# (repairs.py) started explicitly relying on it instead of a custom Repair
-# Issue for the auth-failure case — this was the missing other half of that
-# fix, found by reviewing config_flow.py rather than assuming it already
-# existed.
+# ── A new login (async_step_reauth, reauth_confirm) ── cloud_coordinator.py raises
+# ConfigEntryAuthFailed on a rejected login, which leads here.
 
 def _make_reauth_flow(reauth_entry_data=None):
     """Bare-construct RoombaPlusConfigFlow with just enough wired up for the
@@ -431,15 +411,8 @@ class TestReauthConfirmForm:
 
     @pytest.mark.asyncio
     async def test_valid_credentials_update_entry_and_abort(self):
-        # PATCHES HA'S OWN METHOD RATHER THAN SATISFYING IT. In HA
-        # 2026.x `async_update_reload_and_abort` looks the entry up in
-        # the real registry, so a MagicMock entry raises `UnknownEntry`
-        # -- and building a genuine one would mean standing up a
-        # full instance to test one branch of our own code.
-        #
-        # What this test is actually about is that the reauth step calls
-        # UPDATE-and-reload rather than create, and with which arguments.
-        # Patching the method records exactly that.
+        # Home Assistant's own method is patched: it looks the entry up in the real
+        # registry, where a MagicMock entry is unknown.
         """Successful reauth must update the EXISTING entry (never create a
         new one) and reload it — the actual point of using
         async_update_reload_and_abort() over async_create_entry()."""
@@ -461,20 +434,8 @@ class TestReauthConfirmForm:
         # The entry reloads with the new credentials and takes this login.
         offer.assert_called_once_with(flow.hass, account, "new@example.com", "new_password")
         assert result["type"] == "abort"
-        # WHAT THIS TEST IS ABOUT: the reauth step must UPDATE the
-        # existing entry rather than create a new one, and pass the new
-        # credentials through.
-        #
-        # It used to assert on `async_update_entry` and
-        # `async_schedule_reload` -- HA's internals, one layer below the
-        # call we make. That worked until 2026.x made
-        # `async_update_reload_and_abort` look the entry up in the real
-        # registry, at which point a MagicMock entry raised
-        # `UnknownEntry` before reaching either.
-        #
-        # Asserting on our own call instead is both more honest and
-        # stable across HA versions: whether it delegates to
-        # `async_update_entry` is not our contract.
+        # The step updates the entry with the new credentials and does not create one.
+        # Checked on our own call, not on what Home Assistant does with it.
         mock_update.assert_called_once()
         call_kwargs = mock_update.call_args.kwargs
         assert call_kwargs["data"][CONF_IROBOT_USERNAME] == (
@@ -562,15 +523,9 @@ class TestAsyncStepSettingsBranchesByConnectionType:
 
 
 class TestValidateInput:
-    """`validate_input` is the gatekeeper for manual setup, and was
-    entirely untested.
-
-    Its error paths matter more than its happy path: a failure here
-    stops a user at the very first screen, before they have any entity
-    to inspect or log to read. Both of the ways it can fail --
-    unreachable device and a robot that never reports its state --
-    surface to the user as the same single error, so the code has to
-    map them correctly or the message is a lie."""
+    """`validate_input` guards the manual setup. A device that cannot be reached and a
+    robot that never reports its state are the same error to the user, and it stops
+    them at the first screen."""
 
     def _data(self):
         from homeassistant.const import CONF_DELAY, CONF_HOST, CONF_PASSWORD
@@ -664,19 +619,9 @@ class TestValidateInput:
 
 
 class TestCloudCredentialsStep:
-    """The optional iRobot cloud login. Four distinct failure modes,
-    each with its own message, none previously tested.
-
-    This is where the distinctions earn their keep: "wrong password",
-    "you have been rate-limited", "your system clock or certificates
-    are off" and "the network is down" call for four different actions
-    from the user. Collapsing any of them into a generic "cannot
-    connect" sends someone re-typing a password that was correct.
-
-    Also worth guarding: this step is OPTIONAL. Leaving it blank has to
-    create the entry, because cloud access only adds enrichment -- a
-    robot works without it, and a user who cannot log in must still end
-    up with a working integration."""
+    """The optional iRobot login. A wrong password, too many attempts, a wrong clock
+    or certificate, and no network each have a message, since each asks for something
+    else. Left blank, the entry is created: a robot works without the cloud."""
 
     def _flow(self):
         from custom_components.roomba_plus.config_flow import RoombaPlusConfigFlow
@@ -796,14 +741,9 @@ class TestCloudCredentialsStep:
 
 
 class TestLinkStep:
-    """The pairing step: the user holds HOME until the robot beeps, and
-    the integration reads the password straight off the device.
-
-    Its two fallbacks to manual entry are the interesting part. This is
-    the step people actually get stuck on -- the timing window is short,
-    older firmware behaves differently, and some networks block the
-    port entirely. Falling back cleanly is the difference between "type
-    your password here instead" and a dead end."""
+    """The user holds HOME until the robot beeps, and the password is read from the
+    robot. When that fails, twice over, the way leads to typing it in, not to a dead
+    end."""
 
     def _flow(self, *, name=None):
         from custom_components.roomba_plus.config_flow import RoombaPlusConfigFlow
@@ -823,11 +763,8 @@ class TestLinkStep:
     async def _run(self, flow, *, password="pw", raises=None, validate=None):
         from custom_components.roomba_plus import config_flow
 
-        # THE PASSWORD COMES FROM THE CLIENT NOW, not from the executor.
-        # `RoombaPassword.get_password()` is a coroutine since roombapy
-        # 2.x, so the stub has to live on the patched class -- the
-        # executor is no longer in the path and stubbing it would leave
-        # the real MagicMock to be awaited.
+        # The password comes from the client: get_password() is a coroutine, so the stub
+        # is on the patched class.
         pw_class = MagicMock()
         pw_class.return_value.get_password = AsyncMock(
             side_effect=raises, return_value=password
@@ -911,14 +848,7 @@ class TestLinkStep:
 
 
 class TestBlockingSensorPickerOffersHelperDomains:
-    """The picker and the manager must agree on which domains count.
-
-    @chairstacker could not select `input_boolean.vacation_mode` as a
-    blocker even though the manager would have handled it: the check
-    reads `state.state` and never cared about the domain, but the
-    picker was pinned to `binary_sensor`. A picker that offers less
-    than the manager accepts is an artificial limit.
-    """
+    """The dialog offers the domains the manager accepts, `input_boolean` among them."""
 
     @pytest.mark.asyncio
     async def test_the_picker_accepts_more_than_binary_sensor(self):
@@ -945,14 +875,8 @@ class TestBlockingSensorPickerOffersHelperDomains:
 
 
 class TestRegionSensorsOptionIsOfferedOnBothTiers:
-    """The per-region entities are opt-in, and the opt-in has to exist
-    on both generations.
-
-    Giving Prime users a switch and Classic users none -- for identical
-    data, from the same store -- is the split this project keeps having
-    to unpick later. Checked by asking both schemas, because a source
-    check passes whether or not the field is in the form.
-    """
+    """The entities per region are opt-in on both generations, asked for in both
+    schemas."""
 
     @pytest.mark.asyncio
     async def test_both_settings_forms_offer_it(self):
@@ -983,18 +907,8 @@ class TestRegionSensorsOptionIsOfferedOnBothTiers:
 
 
 class TestTheRemovedConnectionOptions:
-    """`continuous` and `delay` are gone from the settings form (4.2).
-
-    roombapy 2.x keeps one supervised connection and reconnects on its
-    own -- the behaviour `continuous: true` selected, and what the
-    option's own description recommended. There is no polling mode left,
-    so the library has neither parameter and offering the choice would
-    offer something nothing reads.
-
-    Pinned because a form is easy to extend and these two are easy to
-    put back from muscle memory. A returning field would be a control
-    that does nothing.
-    """
+    """`continuous` and `delay` are not in the form: roombapy keeps one connection and
+    reconnects by itself, so nothing would read them."""
 
     @pytest.mark.asyncio
     async def test_neither_option_is_offered(self) -> None:
@@ -1023,13 +937,6 @@ class TestTheRemovedConnectionOptions:
                 assert "delay" not in keys, f"{name}: {section}.delay"
 
 
-# ── Merged from test_config_flow_v330.py ─────────────────────────────
-# Version-named test files are the pattern the v2.8 consolidation set
-# out to remove; this one survived it.
-#
-# The import is module-level here, as it was in the source file. The
-# rest of this file imports the class inside each helper instead; both
-# work, and unifying them would be churn for its own sake.
 from custom_components.roomba_plus.config_flow import (  # noqa: E402
     RoombaPlusOptionsFlow,
 )
@@ -1559,22 +1466,10 @@ class TestMaintenancePage:
 
 
 class TestAWrongLibrarySaysSo:
-    """`config_flow.py` imported `roombapy` at module level, so a wrong
-    version stopped Home Assistant loading the flow at all and the user
-    got "Config flow could not be loaded: Invalid handler specified".
-
-    @bandit254 saw that, tried three Roomba+ versions looking for one
-    that worked, and concluded the smaller releases must ship fewer
-    dependencies. They do not: 4.2.0 and 4.2.9 pin the same
-    `roombapy==2.0.2` and import the same class on the same line. The
-    fault was the installed library, which the message never named.
-
-    THE NOTICE NOW FIRES ON THE LIBRARY, NOT ON A CONFIG ENTRY.
-    Counting entries asks "is the other integration set up", a proxy for
-    "is the shared library wrong". The library answers directly and
-    catches the case the proxy misses -- discovery loading the built-in
-    integration's flow with no entry ever created.
-    """
+    """A wrong version of roombapy is named by a notice, instead of "Config flow could
+    not be loaded: Invalid handler specified". It looks at the library itself and not
+    at config entries, so it also covers discovery starting the built-in integration's
+    flow."""
 
     def test_both_modules_load_with_the_wrong_library(self) -> None:
         """In its own process: the library is wrong from the start there,
@@ -1645,13 +1540,7 @@ class TestAWrongLibrarySaysSo:
 
 
 class TestPresenceSchedulingOptionsStep:
-    """`async_step_presence_scheduling` had no test at all.
-
-    It writes four options at once. A step that drops one of them is
-    silent: the form shows the field, the user sets it, and the setting
-    does not take — the same shape as the service-schema failures that
-    `check_service_schemas.py` exists for, one layer up.
-    """
+    """The presence step writes four options at once, and none of them may be dropped."""
 
     @pytest.mark.asyncio
     async def test_it_shows_a_form_without_input(self):
@@ -1697,13 +1586,8 @@ class TestPresenceSchedulingOptionsStep:
 
 @pytest.mark.usefixtures("naming_map")
 class TestMapManagementOptionsStep:
-    """`async_step_map_management` had no test either.
-
-    It is the zone editor's index: pick a zone to edit, or submit blank
-    to save every pending edit at once. The blank-submit path is the one
-    that writes — an editor that collects edits and then fails to commit
-    them looks, to the user, exactly like an editor that works.
-    """
+    """The list of zones: pick one to edit, or submit blank to save every pending edit
+    at once."""
 
     def _flow_with_zones(self):
         """The EPHEMERAL branch reads RoomSegStore, not the cloud
@@ -1797,14 +1681,9 @@ class TestMapManagementOptionsStep:
 
 @pytest.mark.usefixtures("naming_map")
 class TestSmartZonesNamingStep:
-    """`async_step_smart_zones`, rebuilt in 4.2.19 (a tester's i7).
-
-    It listed every region id Roomba+ had ever seen as a field labelled
-    `zone_1`, pre-filled "Zone 1", and told him to find the numbers in
-    the iRobot app -- which shows none, and which named every one of his
-    rooms already. Now it asks only about rooms on the map without a
-    name anywhere, shows that map, and says what is missing otherwise.
-    """
+    """The step asks only for rooms on the map that have no name anywhere, shows that
+    map, and otherwise says what is missing. The iRobot app shows no region ids, so
+    the user cannot look them up."""
 
     _SMART_MAP = {"pmaps": [{"abc": "v1"}], "cap": {"pmaps": 1}}
 
@@ -1949,14 +1828,8 @@ class TestSmartZonesNamingStep:
 
 
 class TestSmartZonesManualStep:
-    """`async_step_smart_zones_manual` — the two-phase text entry for
-    zones the automatic step cannot find. No test until now.
-
-    Phase 1 takes a list of region ids, phase 2 takes `id=Name` lines.
-    Both parse free text, which is where a form quietly loses input:
-    every malformed line is skipped in silence, so a user who typed a
-    colon instead of an equals sign sees "saved" and no name.
-    """
+    """Names for zones the automatic step cannot find: first a list of region ids,
+    then lines of `id=Name`. A malformed line is skipped."""
 
     def _flow(self, options=None):
         # A Smart Map robot: the step is for robots with persistent maps.
@@ -2033,14 +1906,9 @@ class TestSmartZonesManualStep:
 
 
 class TestSaveZoneEditsAtomic:
-    """`_save_zone_edits_atomic` writes every pending zone edit at once.
-
-    ALIAS-CLEAR-ON-MATCH is the part worth pinning. When the name a user
-    types equals the name the cloud already has, the alias is DELETED
-    rather than stored. Storing it would shadow the cloud name forever:
-    rename the room in the iRobot app afterwards and Roomba+ would keep
-    showing the old one, with nothing to explain why.
-    """
+    """All pending edits are written at once. A name equal to the cloud's deletes the
+    alias instead of storing it, or the room would keep the old name after it is
+    renamed in the iRobot app."""
 
     def _flow(self, *, cloud_regions=None, options=None):
         flow = _make_options_flow()
@@ -2106,15 +1974,9 @@ class TestSaveZoneEditsAtomic:
 
 
 class TestReconfigureStep:
-    """`async_step_reconfigure` — how a user fixes a changed IP or a
-    re-provisioned password without losing their history.
-
-    THE POINT IS `**current.data`. A reconfigure that rebuilds the entry
-    data from the form alone drops the BLID, and with it the identity
-    every entity's unique_id is built from: the user gets a second set
-    of entities and an empty history, for what they thought was an IP
-    change.
-    """
+    """A changed address or password keeps the rest of the entry's data
+    (`**current.data`). Without the BLID every entity would get a new unique_id and an
+    empty history."""
 
     def _flow(self, current_data: dict):
         from custom_components.roomba_plus.config_flow import RoombaPlusConfigFlow
@@ -2158,12 +2020,9 @@ class TestReconfigureStep:
         assert geschrieben["data"]["blid"] == "B1"
         assert geschrieben["data"]["host"] == "192.0.2.12"
 
-    # ── 4.4.4: a working local connection decides the path ─────────────────
-    #
-    # A Combo j9+ set up from the account while its SKU was unknown ran
-    # cloud-only. Reconfigure proved the local connection and kept
-    # `cloud_only`; and it asked for a robot password the account had
-    # carried all along.
+    # ── A working local connection decides the path ── A robot set up from the account
+    # as cloud-only becomes local when reconfiguring proves the connection, and the
+    # account already holds its password.
 
     _ACCOUNT_ENTRY = {
         "connection_type": "cloud_only", "blid": "0123456789ABCDEF",
@@ -2344,13 +2203,8 @@ class TestReconfigureStep:
 
 
 class TestDiscoverRoombas:
-    """`_async_discover_roombas` — the search that populates the picker.
-
-    IT RETRIES WITH A WAKE DELAY. A Roomba asleep on its dock does not
-    answer the first probe; the loop sleeps `ROOMBA_WAKE_TIME * attempt`
-    between rounds. A discovery that gave up after one try would tell a
-    user with a perfectly good robot that nothing was found.
-    """
+    """The search tries again after `ROOMBA_WAKE_TIME * attempt`, since a robot asleep
+    on its dock does not answer the first time."""
 
     def _discovery(self, *, devices=None, host_device=None, fails=False):
         from unittest.mock import AsyncMock
@@ -2421,15 +2275,8 @@ async def _no_sleep(_seconds: float) -> None:
 
 
 class TestCloudConnectionTestStep:
-    """`async_step_test_cloud_connection` — validating credentials
-    before they are stored.
-
-    THE THREE OUTCOMES MUST STAY DISTINGUISHABLE. Wrong credentials send
-    the user back to the form with a message they can act on; a rate
-    limit is iRobot saying "later", not "wrong"; success writes. Folding
-    the middle case into the first tells somebody their correct password
-    is wrong.
-    """
+    """Three outcomes that stay apart: wrong credentials lead back to the form, a rate
+    limit says "later" and not "wrong", and success writes."""
 
     def _flow(self, *, data=None):
         from custom_components.roomba_plus.config_flow import RoombaPlusOptionsFlow
@@ -2523,13 +2370,8 @@ class TestCloudConnectionTestStep:
 
 
 class TestZoneIndexOptions:
-    """`_build_zone_index_options` renders the zone picker's labels.
-
-    It is the only place a user sees, at a glance, which zones are
-    hidden and which carry a local alias. A tag that stops being
-    attached is invisible: the list still looks right, and somebody
-    wonders for weeks why a room never gets cleaned.
-    """
+    """The labels of the zone picker show which zones are hidden and which have a
+    local name."""
 
     def _data(self, *, cloud_regions=None):
         from custom_components.roomba_plus.models import MapCapability
@@ -2605,19 +2447,9 @@ class TestZoneIndexOptions:
         assert any(o["value"] == "7" for o in optionen)
 
 
-# ── formerly tests/test_config_flow_real.py ─────────────────────────────────────
-#
-# The config flow, run through Home Assistant's own flow manager.
-#
-# QUALITY SCALE, config-flow-test-coverage (Bronze): 100 % of the config
-# flow, including recovery from errors. Until 4.2.11 every config-flow test
-# built the flow object by hand and called one step at a time; nothing ran
-# a flow the way Home Assistant does, through
-# `hass.config_entries.flow.async_init`, with discovery, unique-id handling
-# and step chaining as the real flow manager performs them.
-#
-# Only the network edges are replaced: robot discovery on the LAN, the
-# push-button password fetch, and the connection test.
+# ── The config flow through Home Assistant's own flow manager ── Discovery, unique ids
+# and the order of steps as in use. Only the network is replaced: the search, the
+# push-button password and the connection test.
 
 BLID = "ABCDEF123456"
 
@@ -2898,15 +2730,8 @@ class TestSmallHelpers:
         assert isinstance(flow, cf.RoombaPlusOptionsFlow)
 
 
-# ── formerly tests/test_config_flow_branches.py ─────────────────────────────────
-#
-# The remaining branches of the config and options flows.
-#
-# Quality scale, config-flow-test-coverage: 100 %. The real-flow tests in
-# test_config_flow_real.py cover discovery, setup and linking; these cover
-# the options steps and the error branches of reauth, reconfigure and the
-# cloud-credential test, on the options-flow double from test_config_flow.
-# Each test pins what a user would see, not only that a line ran.
+# ── The options steps, and the errors of a new login, reconfigure and the cloud test ──
+# Each test looks at what the user sees.
 
 def _smart(flow, *, has_cloud=True, regions=None, state=None):
     data = flow._config_entry.runtime_data
@@ -3287,19 +3112,9 @@ class TestLastBranches:
         angeboten.assert_called_once_with(flow.hass, account, "u@example.com", "pw")
 
 
-# ── formerly tests/test_prime_config_flow.py ──────────────────────────
-#
-# Tests for the V4/Prime cloud-account onboarding path in config_flow.py:
-# async_step_user()'s new third option, async_step_prime_account(),
-# async_step_prime_robot_picker(), _async_create_prime_entry(),
-# async_step_prime_classic_ip(), and async_step_prime_classic_analytics().
-#
-# NEW (V4/Prime implementation). Follows the existing bare-construction
-# pattern established by _make_reauth_flow() in test_config_flow.py
-# (object.__new__(RoombaPlusConfigFlow) + just enough FlowHandler
-# attributes for HA's async_abort/async_show_form/async_create_entry to
-# work), rather than the full pytest-homeassistant-custom-component flow
-# harness.
+# ── A Prime account in the config flow ── The account, the choice of a robot, the entry
+# it makes, and the local address and analytics of a Classic robot found there. The flow
+# is made with object.__new__ and the few attributes its answers need.
 
 def _setup_methods(result) -> list[str]:
     """What the first dialog offers."""
@@ -3340,14 +3155,9 @@ def _auth_error(name: str) -> Exception:
 
 @pytest.fixture(autouse=False)
 def _mock_clientsession():
-    """async_step_prime_account() imports async_get_clientsession inline
-    (from homeassistant.helpers.aiohttp_client), so it can't be patched
-    via a custom_components.roomba_plus.config_flow attribute -- patch
-    the actual source function instead. With a MagicMock() hass (this
-    file's flow.hass), the real implementation falls through to
-    creating a genuine aiohttp.ClientSession(), which then leaks a
-    lingering-timer failure at test teardown (same root cause fixed for
-    test_prime_setup.py earlier this session)."""
+    """The step imports async_get_clientsession inside the function, so it is patched
+    at its source. With a MagicMock hass the real one would open a session whose
+    timers outlive the test."""
     with patch(
         "homeassistant.helpers.aiohttp_client.async_get_clientsession",
         return_value=MagicMock(),
@@ -3522,10 +3332,8 @@ class TestAsyncStepPrimeRobotPicker:
         assert result["type"] == "abort"
         assert result["reason"] == "no_new_robots_found"
 
-    # ── A login with no robots says why (4.4.4, #218) ──────────────────────
-    #
-    # "Every robot is already configured" answered an empty login too:
-    # @jstride had nothing set up at all.
+    # ── A login with no robots says so ── It is not "every robot is already
+    # configured".
 
     async def _picker_with(self, account):
         flow = _make_flow()
@@ -3846,13 +3654,8 @@ class TestAsyncStepPrimeClassicAnalytics:
 
 @pytest.mark.usefixtures('_mock_clientsession')
 class TestAsyncStepUserFiltersPrimeDevicesFromLocalDiscovery:
-    """REAL FIELD BUG FOUND AND FIXED (chairstacker, with screenshots):
-    V4/Prime robots still respond to the same local UDP discovery
-    broadcast Classic robots use, even though they can't actually be
-    set up or controlled that way. RoombaInfo.sku is exactly what
-    distinguishes them -- this step wasn't checking it at all before,
-    so a Prime device appeared as a seemingly-normal, but entirely
-    non-functional, "local IP" choice."""
+    """Prime robots answer the local search too, but cannot be set up that way.
+    RoombaInfo.sku tells them apart, so they are not offered."""
 
     def _make_device(self, ip: str, sku: str, blid: str = "BLID1") -> MagicMock:
         device = MagicMock()
@@ -3938,23 +3741,9 @@ class TestAsyncStepUserFiltersPrimeDevicesFromLocalDiscovery:
 
 @pytest.mark.usefixtures('_mock_clientsession')
 class TestLocalDiscoveryFiltersOnPositiveClassicMatch:
-    """The local-discovery list now requires a POSITIVE Classic match
-    rather than the absence of a Prime one.
-
-    That inversion changes what happens to an SKU nobody recognises, and
-    the right answer changed with the tables. While the Classic list held
-    only SkuUtils.java's one-default-per-platform entries, it missed most
-    of the retail range — four of five real test robots — so excluding
-    unknowns would have locked out working hardware.
-
-    Classic is now a closed generation and its table is effectively
-    complete, while Prime keeps gaining models. An unrecognised SKU is
-    therefore far more likely to be a new Prime robot, and showing it
-    here yields a plausible-looking choice that cannot work.
-
-    Worth noting how this got written: the change passed the entire
-    suite untouched, because nothing tested the filter at all. A
-    behaviour this easy to invert deserved a test before it had one."""
+    """The local search offers only robots known to be Classic. That generation is
+    closed and its table complete, so an unknown SKU is most likely a new Prime robot,
+    which could be chosen here and never work."""
 
     def _visible(self, sku: str | None) -> bool:
         from custom_components.roomba_plus.config_flow import _is_classic_sku

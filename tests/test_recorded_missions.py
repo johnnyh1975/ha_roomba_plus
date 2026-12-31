@@ -1,24 +1,7 @@
-"""Field missions from discussion #286, played through the real setup.
-
-WHY. 4.9 rebuilds how Roomba+ follows a Classic mission (4.9-1). Each
-recording here is a mission as a robot reported it, message by message
-(`tests/fixtures/recordings`, mission ids, the dock id and favorite ids
-replaced). The rebuild has to decide as these tests expect, before and
-after.
-
-WHERE THE EXPECTATIONS COME FROM. From the field, not from a run of the
-current code: what the tester described and what the robot itself
-reported -- its phases, its `rechrgTm`, its mission number, the
-`initiator` of each start. Where today's code decides otherwise, the
-test is marked `xfail(strict=True)` with the reason; when a fix makes it
-pass, the strict mark fails the run, and the mark comes off.
-
-THE END OF A RECORDING. Several end a fraction of a second after the
-robot reported `cycle: none`, before it said anything again. A robot
-repeats its state while it charges, so `_play` sends the last
-`cleanMissionStatus` three more times, 30 s apart; that is the only
-message here a robot did not send.
-"""
+"""Missions as robots reported them, message by message (`tests/fixtures/recordings`),
+through the real setup. What is expected comes from the tester's account and the
+robot's own fields, never from a run of the code; what is decided otherwise today is
+`xfail(strict=True)`. How they are played: docs/development/tests.md#recorded-missions"""
 
 from __future__ import annotations
 
@@ -70,20 +53,11 @@ async def _play(
     away: tuple[float, float] | None = None, repeats: bool = True,
     until: float | None = None, then: tuple[dict[str, Any], ...] = (),
 ) -> _Played:
-    """Play a recording; `phases` renames phases in it, for the same
-    mission ended another way. With `freezer`, Home Assistant's timers
-    run on the recording's time between the messages. `reload_at`: the
-    entry is reloaded at that second, as a restart of Home Assistant
-    would set it up again (needs `freezer`); with `reboot`, as a reboot
-    of the host, whose monotonic clock starts again.
-
-    `away`: Home Assistant stopped at the first second and back at the
-    second; the robot's messages in between are not heard, and what they
-    said is the state it reports when it connects again. `repeats`: the
-    last mission message is sent three more times, 30 s apart, as a
-    robot on its dock does; a silent one sends nothing (Home Assistant's
-    timers still run for two minutes). `until` cuts the recording there,
-    `then` adds messages after it."""
+    """Play a recording. `phases` renames phases, `until` cuts it there, `then` adds
+    messages. `freezer`: Home Assistant's timers follow the recording. `reload_at`:
+    the entry is reloaded at that second, with `reboot` as after one of the host.
+    `away`: nothing is heard between two seconds. `repeats`: the last mission message
+    comes three more times, 30 s apart."""
     text = (RECORDINGS / name).read_text(encoding="utf-8")
     for old, new in (phases or {}).items():
         text = text.replace(f'"phase": "{old}"', f'"phase": "{new}"')
@@ -939,14 +913,9 @@ class TestTwoRechargesInOneMission:
         assert record.recharge_min == pytest.approx(128, abs=2)
 
 
-# ── Prime ────────────────────────────────────────────────────────────────────
-#
-# A Prime recording carries the robot's state, its mission timeline and
-# every mission history read. Home Assistant's timers run on the
-# recording's time (`freezer`), so the history is read as often as in
-# the field, and each read is answered with what the robot answered at
-# that moment. Events are counted from the end of setup: the setup reads
-# the history the robot had when the recording began.
+# ── Prime ── The timers run on the recording's time, so the history is read as often as
+# in use and answered as the robot did then. Events are counted from the end of the
+# setup, which reads the history from before.
 
 
 async def _play_prime(
@@ -1054,14 +1023,10 @@ class TestAPrimeWithRooms:
 
 
 class TestARoombaMini:
-    """@tmendo's Roomba Mini (sku prefix f, ss-mini 2.9.4) on a plain
-    dock: a whole-home clean of 11 rooms from Home Assistant, suction
-    light, no recharge; home with phase `hmUsrDock` (the timeline's
-    travel to the dock has reason 2), the bin emptied after the mission.
-    Mission 162. The timeline messages carry the mission's start command
-    each time: dozens of them, but one command. Its area figures differ
-    from the other Primes: `area` is 10 in every room and `totalArea`
-    is the mission's running total (107, 247 ... 775)."""
+    """A Roomba Mini on a plain dock: 11 rooms without a recharge, home with phase
+    `hmUsrDock`. Every timeline message carries the start command again: dozens, but
+    one command. `area` is 10 in every room and `totalArea` the running total of the
+    mission."""
 
     NAME = "prime_mini_ha_whole_home_evac.json"
     SKIPS = "prime_mini_ha_rooms_first_and_last_skipped.json"

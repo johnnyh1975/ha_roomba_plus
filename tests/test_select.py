@@ -177,24 +177,9 @@ class TestCarpetBoostSelect:
 
 
 class TestCarpetBoostWritesTheClassicPair:
-    """Carpet boost never left Home Assistant. The dropdown flashed the
-    chosen value and snapped back to "automatic" (@ScenicSystemsLLC,
-    reproduced three times on an S9+, twice by API and once in the UI).
-
-    TWO FAULTS STACKED. The handler called `vacuum.set_fan_speed`,
-    looking the vacuum entity up by the bare blid while it registers as
-    `roomba_plus_<blid>` -- so the lookup missed every time. And had it
-    found the entity, `async_set_fan_speed()` writes `suctionLevel`
-    through the PRIME robot object and returns silently when there is
-    none. This select only exists on CLASSIC robots, filtered on
-    `carpetBoost`/`vacHigh`, which Prime does not report.
-
-    So fixing the lookup alone would have produced a quieter version of
-    the same nothing -- no error line, same result.
-
-    It now writes the pair directly, as `_select_cleaning_passes` does,
-    and mirrors the descriptor's own read function.
-    """
+    """Carpet boost on Classic writes the pair `carpetBoost` and `vacHigh` itself, as
+    `_select_cleaning_passes` does its own. `vacuum.set_fan_speed` writes
+    `suctionLevel` to a Prime robot and does nothing here."""
 
     @staticmethod
     async def _select(option):
@@ -289,20 +274,8 @@ class TestSelectKeeputAttrs:
 
 
 class TestZoneSelectNotCreatedForEphemeral:
-    """v3.2.1 REMOVED — ZoneSelect (and the matching ZoneCleanButton in
-    button.py) used to be created for EPHEMERAL (900-series) robots too.
-    Confirmed dead weight: its only consumer anywhere in this codebase
-    was ZoneCleanButton, which read the selection purely to log it, then
-    sent the exact same plain "start" command regardless — the 900-series
-    MQTT API has no coordinate/region targeting at all. A selector with
-    zero functional consumers, feeding a button that ignores it, actively
-    misleads: it suggests targeted-room cleaning on hardware that
-    architecturally cannot do it.
-
-    This is a genuine gap the removal itself exposed: the EPHEMERAL
-    creation gate was never covered by a setup-level test before, only
-    ZoneSelect's internal .options logic was unit-tested directly.
-    """
+    """A 900-series has no zone select: its commands name no region, so a choice there
+    would do nothing."""
 
     def _run_setup(self, map_capability, room_seg_store=None):
         import asyncio
@@ -447,12 +420,8 @@ class TestNullRegressionExplicitNulls:
         assert _REUSABLE_PAD_DESC.current_option_fn({"padWetness": None}) is None
 
 
-# ─────────────────────────────────────────────────────────────────────────────
-# v3.4.2 NULL-REGRESSION — active_pmapv_details explicit null (tech-debt
-# backlog item, "select.py Cloud-Details-Null-Zugriffe": details.get(key, {})
-# only guards a MISSING key, not one present with an explicit null value from
-# the cloud coordinator — same class of bug as the padWetness case above.
-# ─────────────────────────────────────────────────────────────────────────────
+# ── active_pmapv_details with an explicit null ── details.get(key, {}) guards a missing
+# key only.
 
 class TestActivePmapvDetailsNullRegression:
     def test_async_setup_entry_survives_null_active_pmapv_details(self):
@@ -509,17 +478,7 @@ class TestActivePmapvDetailsNullRegression:
         assert "learning_percentage" not in attrs or attrs.get("learning_percentage") is None
 
 
-# ============================================================================
-# CLOUD SMART-ZONE SELECT
-#
-# Moved here from test_sensors.py (August 2026). Six classes testing
-# `select.py` sat in a file named for sensors, where nobody changing
-# select.py would look.
-#
-# `make_config_entry` and `_make_roomba` are COPIED rather than moved:
-# eight tests still in test_sensors.py use them. Two copies of a fixture
-# is the lesser evil against a cross-file import between test modules.
-# ============================================================================
+# ── Cloud smart-zone select ──
 
 
 def _make_roomba():
@@ -823,17 +782,7 @@ class TestCloudSmartZoneSelectNoMqttUpdate:
 # ── FavoriteButton ─────────────────────────────────────────────────────────────
 
 
-# ============================================================================
-# SETUP-ENTRY ROUTING -- which select entities get created for which robot.
-#
-# Moved here from test_sensors.py (August 2026), the last of the select
-# tests that lived under the sensors name. Four imports from `select`,
-# one from `sensor` -- it belongs here.
-#
-# The four `make_history*` helpers came with it. `make_config_entry`
-# and `_make_roomba` are already in this file, copied when the
-# CloudSmartZoneSelect classes moved.
-# ============================================================================
+# ── Which select entities a robot gets ──
 
 
 # ── 600-series cloud sensor creation (Q1 verification) ───────────────────────
@@ -1011,14 +960,9 @@ class TestSelectSetupEntryRouting:
 # ── 600-series cloud sensor creation (Q1 verification) ───────────────────────
 
 
-# ── formerly tests/test_coverage_select.py ──────────────────────────────────────
-#
-# select.py — quality scale, test-coverage.
-#
-# On a robot WITHOUT a cloud account, unnamed smart-map zones raise a repair
-# issue asking the user to name them; with a cloud account the names come
-# from the cloud and nothing is raised. Hidden zones do not count. Run
-# against Home Assistant's real issue registry.
+# ── Asking for the names of zones ── Without a cloud account, zones without a name
+# raise a notice; with one the names come from the cloud. Hidden zones do not count.
+# Against Home Assistant's real issue registry.
 
 def _zone_select_m(hass, *, has_cloud=False, account=None, options=None):
     """`account`: an iRobot account configured (a cloud coordinator

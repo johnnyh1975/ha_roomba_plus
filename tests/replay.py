@@ -1,35 +1,7 @@
-"""Replay what a Classic robot said through the real integration (4.7.0).
-
-WHY. The field fixes of 4.5 and 4.6 were checked against logs of the
-integration's decisions, and the replays built from them drove one
-callback with hand-made dependencies (tests/test_replay_field_mission.py).
-That proves the callback; it does not prove the setup wired it, that the
-other callbacks on the same message agree, or that the stores hold what
-the callback left in them. A field regression has come through each of
-those gaps at least once.
-
-HOW. A robot entry is set up through Home Assistant's own entry manager
-with a REAL roombapy client that never connects: `_phase_connect` is the
-only phase replaced, and it builds the client the way the real one does.
-Messages go in through `RoombaClient._handle_message`, the method the
-MQTT read loop calls, so the library's state machine merges them and
-fans them out to every callback the setup registered, in order.
-
-TIME. One clock for the whole integration: every module that reads
-`time.time()` or `time.monotonic()` -- directly or through an imported
-`monotonic` -- reads `ReplayClock` instead, so a mission of an hour runs
-in milliseconds and the gates that wait seconds see them pass. Every
-robot in a test shares it, and each counts its own seconds from when its
-replay began. The event loop keeps its own clock; patching
-`time.monotonic` itself would stall every `asyncio.sleep`.
-
-WHAT IS NOT REAL. Entity platforms are not set up (no entities, only the
-vacuum's registry entry so the actions can be targeted), and nothing is
-sent to a robot or fetched from the internet. A cloud account is
-optional: given `cloud_pmaps`, the real cloud coordinator runs with only
-its fetch replaced, answering with those maps -- rooms and time
-estimates come from there, as on a robot with a Smart Map.
-"""
+"""Replay what a robot said through the real integration, set up through Home
+Assistant with a real client that never connects. Every module that reads the time
+reads `ReplayClock`, so a mission of an hour takes milliseconds. What is real and what
+is not: docs/development/tests.md#the-replay"""
 
 from __future__ import annotations
 
@@ -71,10 +43,8 @@ class ReplayClock:
 
     def __init__(self) -> None:
         self.elapsed = 0.0
-        #: Wall-clock second the replay starts at. A recording moves it to
-        #: its own start (setup_from), so the robot's timestamps -- a
-        #: mission's `mssnStrtTm`, a command's `time` -- fall where they
-        #: fell in the field and a duration counts what the robot did.
+        # The second the replay starts at. A recording moves it to its own start
+        # (setup_from), so that the robot's times fall where they fell.
         self.epoch = EPOCH
 
     def move_to(self, elapsed: float) -> None:
@@ -170,13 +140,10 @@ Seconds = int | dict[str, int | None] | None
 
 
 def smart_map(pmap_id: str, rooms: list[tuple[str, str, Seconds]]) -> list[dict[str, Any]]:
-    """One cloud Smart Map: `(region id, name, seconds)` per room.
-
-    The shape of `tests/fixtures/irobot_pmaps_i3plus.json`, cut to what the
-    mission course reads. Seconds are the one-pass estimate, or a recording's
-    `{"one_pass_sec": ..., "two_pass_sec": ...}`; a room without them has no
-    estimate the cloud is confident in.
-    """
+    """One cloud Smart Map: `(region id, name, seconds)` per room, in the shape of
+    `tests/fixtures/irobot_pmaps_i3plus.json`. Seconds are the one-pass estimate or
+    `{"one_pass_sec": ..., "two_pass_sec": ...}`; without them the room has no
+    estimate."""
     regions = []
     for rid, name, seconds in rooms:
         region: dict[str, Any] = {"id": rid, "name": name, "region_type": "default"}
@@ -265,22 +232,11 @@ class Replay:
         platforms: tuple[str, ...] = (),
         before_platforms: dict[str, Any] | None = None,
     ) -> MockConfigEntry:
-        """Set the robot up with `reported` as the state it reported first.
-
-        `cloud`: an iRobot account served by tests/fake_irobot_cloud.py,
-        installed by the test on `aioclient_mock`. The cloud coordinator
-        then runs whole, its login and requests included; `cloud_pmaps`
-        replaces only its fetch. `cloud_password`: what the entry holds,
-        when it should differ from what the account accepts. `loads`:
-        whether the setup is expected to succeed. `robot`: a
-        tests/fake_classic_robot.py robot behind the client, so commands
-        reach it through roombapy and it answers; without one the client
-        is not connected and a command fails as on a robot that is away.
-
-        `platforms`: entity platforms to set up for real (4.7.0b5), such
-        as `("image",)`; the others stay off as before.
-        `before_platforms`: a message the robot sends while the platforms
-        are still being set up, after the mission callback is listening."""
+        """Set the robot up with `reported` as its first state. `cloud` is an account
+        of tests/fake_irobot_cloud.py, `cloud_pmaps` replaces only its fetch. `robot`
+        answers commands (tests/fake_classic_robot.py); without one they fail as on a
+        robot that is away. `platforms` are set up for real; `before_platforms` is a
+        message that comes meanwhile. `loads`: whether the setup is to succeed."""
         mp = self._monkeypatch
         _install_clock(mp, self.clock)
         for fetch in ("async_fetch_help", "async_fetch_catalogue"):
@@ -352,14 +308,9 @@ class Replay:
     async def setup_from(
         self, recording: dict[str, Any], *, platforms: tuple[str, ...] = (),
     ) -> MockConfigEntry:
-        """Set the robot up as it was when the recording started.
-
-        Its first state is the recording's `initial`. Its rooms, if the
-        recording has any, are a cloud map with the recorded ids and
-        estimates; the names are made up from the ids, since a recording
-        has none (the room course matches rooms by id and estimates by
-        the cloud's own name, so any consistent name will do).
-        """
+        """Set the robot up as it was when the recording started: its first state is
+        `initial`, its rooms are a cloud map with the recorded ids and estimates. The
+        names are made from the ids, since a recording has none."""
         assert recording.get("format") == 1, recording.get("format")
         started = recording.get("started_at")
         if started and self.clock.elapsed == 0.0:
@@ -431,14 +382,9 @@ class Replay:
         await self.hass.async_block_till_done()
 
 
-# ── Prime (4.7.0b2) ──────────────────────────────────────────────────────────
-#
-# A Prime robot has no client the integration builds: the account hands
-# out a `PrimeRobot`, whose streams are async generators. The fake below
-# is that robot with its network replaced -- every stream reads from a
-# queue the replay fills, and every read the setup makes answers from
-# the state the replay was given. The coordinators, stores and callbacks
-# around it are the integration's own, set up through the entry manager.
+# ── Prime ── The account hands out a `PrimeRobot` whose streams are async generators.
+# This is that robot without its network: a stream reads from a queue that the replay
+# fills.
 
 PRIME_BLID = "0123456789ABCDEF0123456789ABCDEF"
 
@@ -678,10 +624,8 @@ class PrimeReplay:
         robot = FakePrimeRobot(self.blid, sku, {k: dict(v) for k, v in shadows.items()})
         robot.history = history or []
         self.robot = robot
-        # ONE ACCOUNT FOR EVERY PRIME ROBOT IN THE TEST, as two robots
-        # on one iRobot login share one: it hands each entry its own
-        # robot by id, so a reload of the first after a second was set
-        # up still gets the first robot back.
+        # One account for all Prime robots of a test, as on one login: each entry gets
+        # its own by id, also after a reload.
         robots: dict[str, FakePrimeRobot] = self.hass.data.setdefault(_PRIME_ROBOTS, {})
         robots[self.blid] = robot
         if not isinstance(integration.async_acquire, _ReplayAccount):
@@ -753,14 +697,10 @@ class PrimeReplay:
     async def play(
         self, recording: dict[str, Any], *, freezer: Any = None, start: int = 0,
     ) -> None:
-        """A Prime recording, message by message, from message `start` on.
-        Each history read is what the robot answers when the integration
-        next asks.
-
-        With `freezer` (pytest-freezer), Home Assistant's timers run on
-        the recording's time too, in steps of at most TIMER_STEP_SEC: the
-        history poll, the grace timers. Without it they stand still, and
-        the integration reads the history only when a message makes it."""
+        """A Prime recording, message by message, from message `start` on. Each
+        history read is what the robot answers when it is asked next. With `freezer`,
+        Home Assistant's timers run on the recording's time, in steps of at most
+        TIMER_STEP_SEC; without it they stand still."""
         assert recording.get("format") == 1 and recording["robot"]["generation"] == "prime"
         assert self.robot is not None
         # A history read is an answer to a request the integration makes

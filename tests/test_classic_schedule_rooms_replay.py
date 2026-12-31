@@ -1,12 +1,6 @@
-"""Rule 11 for room-targeted Classic schedules.
-
-The schedule writer builds its region command through the one tested path
-`clean_room` uses -- the real `ClassicRoomCleaning`, resolving a real room
-list. These tests stand the robot up for real with `tests/replay.py` and
-`tests/fake_classic_robot.py`, feed it a cloud Smart Map, and let the
-backend read that room list and build the command, rather than a hand-made
-backend that could agree with a mistake.
-"""
+"""Rooms in a Classic schedule, with the real `ClassicRoomCleaning`: a robot set up by
+`tests/replay.py` and `tests/fake_classic_robot.py` with a cloud Smart Map, so the
+room list is read and the command built as in use."""
 from __future__ import annotations
 
 import asyncio

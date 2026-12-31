@@ -1,15 +1,7 @@
-"""The three schedule write services (#49, @utkjmitch).
-
-These write real schedules to real robots, and the read-modify-write
-trap has caught this project twice: `update_schedules()` replaces the
-whole container, so a list built from a stale or partial read deletes
-schedules rather than changing one.
-
-The services shipped with no tests of their own -- the only coverage was
-a line asserting the names were registered. What follows is aimed at the
-places where being wrong is expensive: the lock discipline, the
-sole-occupant decision, and never writing from a read that failed.
-"""
+"""The three actions that write schedules. `update_schedules()` replaces the whole
+container, so a list from an old or partial read deletes schedules. Tested most: the
+lock, whether a schedule is the only one in its container, and that nothing is written
+after a read that failed."""
 
 from tests.config_entries import make_entry
 from types import SimpleNamespace
@@ -125,14 +117,9 @@ class TestDeleteChoosesTheRightPath:
 
     @pytest.mark.asyncio
     async def test_the_decision_is_made_from_a_read_inside_the_lock(self):
-        """The pre-lock read is not the one that decides. A schedule
-        added between the two reads would otherwise be deleted along
-        with the requested one, because the whole container goes when it
-        looks like a single occupant.
-
-        Two reads before the write is the assertion: one to find the
-        container, one under the lock to decide. The third reads the
-        result back (4.9.0)."""
+        """Whether the whole container goes is decided by a read inside the lock, or a
+        schedule added meanwhile would be deleted too. So there are three reads: to
+        find the container, to decide, and to read back the result."""
         from custom_components.roomba_plus import prime_schedule_services as m
 
         h = _Harness([("C1", [_options("S1")])])
@@ -308,21 +295,12 @@ class TestFourSilentSignatureBugs:
     """
 
     def test_the_history_sync_passes_the_blid(self):
-        """`get_mission_history()` requires it, and the call never
-        supplied one -- so the wrapper reported "imported 0 missions",
-        which reads exactly like a robot with no history.
-
-        The comment beside this call already documents the previous life
-        of the same bug: a required `days` argument that made every sync
-        fail silently since the feature shipped. Fixing that one moved
-        the TypeError up a line rather than ending it."""
+        """`get_mission_history()` needs the blid. Without it the call fails and shows
+        as "imported 0 missions", which reads like a robot without a history."""
 
         from custom_components.roomba_plus import prime_mission_sync
 
-        # BEHAVIOUR, NOT SPELLING. An earlier version of this asserted
-        # that the source contained `get_mission_history(robot.blid)`,
-        # which breaks on reformatting and proves nothing about what the
-        # call does. Calling it and looking at the argument does.
+        # The call is made and its argument looked at.
         import asyncio
         from unittest.mock import MagicMock
 
@@ -339,14 +317,9 @@ class TestFourSilentSignatureBugs:
         robot.get_mission_history.assert_awaited_once_with("BLID")
 
     def test_the_status_coordinator_owns_the_trail_id(self):
-        """`_note_phase_for_timer` lives on PrimeStatusCoordinator and
-        touches `self._trail_mission_id`, which was only ever initialised
-        in PrimeCoordinator -- a different class it does not inherit
-        from.
-
-        So the whole phase-update block raised on its first line, hourly,
-        on every install: the trail clearing, the observed dock position
-        and the mission timer's on_phase_run all never ran."""
+        """`_note_phase_for_timer` is on PrimeStatusCoordinator, so
+        `_trail_mission_id` is set there. Without it the first line of every phase
+        update raises, and trail, dock position and mission timer stand still."""
         from unittest.mock import MagicMock
 
         from custom_components.roomba_plus.prime_coordinator import (
@@ -380,11 +353,8 @@ class TestFourSilentSignatureBugs:
         self._run_update(lock=_lock)
 
         assert seen["container"] == "C1"
-        # THE SAME LOCK AS A SWITCH OR AN ACTION ON THAT CONTAINER (4.8.2).
-        # The calendar passed the config entry where every other writer
-        # passes its id, so it took a lock of its own: an edit and a
-        # toggle at once could each write the container from a read the
-        # other made stale.
+        # The entry's id, as every other writer passes: with the entry itself the
+        # calendar would have a lock of its own.
         assert seen["entry"] == "E1"
 
     def test_an_edit_without_rooms_does_not_ask_to_resolve_none(self):
@@ -410,14 +380,8 @@ class TestFourSilentSignatureBugs:
 
 
 class TestAnEditKeepsTheWholeSeriesDays:
-    """Home Assistant hands us one occurrence. @DaRealGuGu edited the
-    Monday event of a Mon/Tue/Wed schedule and it became **Monday-only**
-    — the series collapsed to whichever day he had clicked.
-
-    Same principle as the frequency fix one layer up: an edit that says
-    nothing about recurrence must not change it, **and the day list IS
-    recurrence.**
-    """
+    """An edit of one occurrence keeps the series: Home Assistant hands over the one
+    that was clicked, and an edit that names no days changes none."""
 
     def _days(self, existing, weekday=0, explicit=None):
         from custom_components.roomba_plus.prime_schedule_services import (
@@ -456,19 +420,8 @@ class TestAnEditKeepsTheWholeSeriesDays:
 
 
 class TestOneWeekdayNumberingOnly:
-    """This module had **two** weekday tables disagreeing by one.
-    `_WEEKDAYS` counted from Sunday, as the robot does; the write table
-    counted from Monday.
-
-    @DaRealGuGu's Mon/Tue/Wed schedule came back as Tue/Wed/Thu after an
-    edit — every day shifted by exactly one, confirmed in the iRobot app
-    and in his diagnostics (`days: [2, 3, 4]`).
-
-    **The second table was only reached once schedule editing existed**,
-    which is why it survived until an edit was possible. And the tests
-    written for that path carried the same assumption, so they agreed
-    with it.
-    """
+    """One table of weekdays, counted from Sunday as the robot does. With a second one
+    from Monday an edit moves every day by one."""
 
     def test_the_two_tables_are_one(self):
         """Derived rather than written twice, so they cannot drift
@@ -504,16 +457,8 @@ class TestOneWeekdayNumberingOnly:
 
 
 class TestASingleDayScheduleMovesWithTheEdit:
-    """@chairstacker (#71, twice): he still could not change a weekday
-    in a40.
-
-    The preservation rule is right for a Mon/Wed/Fri series — editing
-    one occurrence must not drop the others. But Home Assistant sends
-    no BYDAY when you simply move an entry to another day, so the
-    stored days won every time and the move was discarded.
-
-    With exactly one stored day there is no series to protect.
-    """
+    """A schedule with one day moves with the edit. Home Assistant sends no BYDAY when
+    an entry is moved, and with one day there is no series to protect."""
 
     @staticmethod
     def _days(existing, weekday, explicit=None):
@@ -541,14 +486,8 @@ class TestASingleDayScheduleMovesWithTheEdit:
 
 
 class TestReshapedOptions:
-    """`_reshaped_options` lays the requested changes over a template.
-
-    It serves both create (template = an existing schedule) and update
-    (template = the schedule being changed), so every field is optional
-    and absence must mean "leave alone" rather than "clear". A branch
-    that treats a missing key as an empty value silently wipes a setting
-    the user never mentioned.
-    """
+    """`_reshaped_options` lays the requested changes over a template, for a new
+    schedule and for a change. A missing field means "leave alone", not "clear"."""
 
     def _template(self, **kw):
         from roombapy_prime.models.schedules_dnd import (
@@ -610,15 +549,8 @@ class TestReshapedOptions:
 
 
 class TestDaysForUpdate:
-    """`_days_for_update` decides which weekdays a schedule keeps.
-
-    THREE RULES, AND THEY FIGHT EACH OTHER. An explicit recurrence wins.
-    A multi-day schedule keeps its days, because editing one occurrence
-    of a Mon/Wed/Fri clean must not silently drop the other two. But a
-    SINGLE-day schedule moves with the edit — @chairstacker reported
-    twice (#71) that he still could not change a weekday, because the
-    preservation rule that is right for three days is wrong for one.
-    """
+    """`_days_for_update` has three rules: an explicit recurrence wins, a schedule of
+    several days keeps them, and one of a single day moves with the edit."""
 
     def _days(self, existing, weekday, explicit=None):
         from custom_components.roomba_plus.prime_schedule_services import (
@@ -650,17 +582,10 @@ class TestDaysForUpdate:
 
 
 class TestResolveRooms:
-    """`_resolve_rooms` turns what a user typed into region entries.
-
-    Names resolve through the coordinator's own `room_names` map — the
-    same source the schedule switches are labelled from, so whatever a
-    label shows is accepted here. Raw region ids pass through for rooms
-    the map has not named.
-
-    AN UNKNOWN NAME MUST RAISE. Dropping it silently would schedule a
-    clean of the rooms it did recognise, and the user would believe the
-    one they cared about was included.
-    """
+    """`_resolve_rooms` turns what a user typed into regions. The names are those of
+    the coordinator's `room_names`, as on the switches, and ids pass for rooms without
+    one. An unknown name raises: leaving it out would schedule the others only, and
+    the user would not know."""
 
     def _entry(self, room_names=None):
         entry = make_entry()
@@ -699,15 +624,9 @@ class TestResolveRooms:
             self._resolve(["Conservatory"], room_names={"3": "Kitchen"})
 
 
-# ── formerly tests/test_coverage_prime_schedule_services.py ─────────────────────
-#
-# prime_schedule_services.py — quality scale, test-coverage.
-#
-# Creating a Prime schedule from the calendar derives from an existing
-# schedule, because the API needs full options; with none to derive from
-# there is a clear message. Deleting the last schedule of a container
-# deletes the container instead of writing an empty list. Real parsed
-# schedules throughout (tests.test_prime_schedule_services._options).
+# ── Creating and deleting ── A new schedule is made from an existing one, as the API
+# needs full options; with none there is a clear message. Deleting the last one of a
+# container deletes the container.
 
 def _entry(containers):
     robot = prime_client()
@@ -1087,29 +1006,9 @@ class TestOneTemplatePath:
         assert robot.create_schedules.await_args.args[1][0].name == "HA 09:40"
 
 
-# ── formerly tests/test_schedule_create_shape.py ──────────────────────
-#
-# The confirmed shape of a schedule-create payload, pinned.
-#
-# WHERE IT COMES FROM. @utkjmitch created a schedule through the library,
-# read it back and deleted it -- three full cycles on a real account
-# (issue #49). This fixture is what crossed the wire, with ids redacted
-# and nothing else altered.
-#
-# WHY IT IS PINNED RATHER THAN DESCRIBED. Getting this shape wrong cost
-# four field rounds against an HTTP 500 with no field named: `initiator`
-# was ruled out, `is_smart_clean_fav` was ruled out, `created_time` was
-# dropped, and the actual cause turned out to be a missing `options`
-# level. A payload that once worked is worth more than any description of
-# one.
-#
-# WHAT IT PROVES BEYOND THE ENVELOPE. Per-region `padWetness` is stored,
-# which was open: this server accepts-and-ignores elsewhere (`schedHold`),
-# so a 200 proves nothing on its own. He wrote 1 where the global setting
-# is 3 and the stored per-region value was 2 -- a value distinctive enough
-# that the read-back cannot be confused with what was already there. That
-# is the method this project asks for and it was followed without being
-# asked.
+# ── What a schedule-create sends, pinned ── As it was accepted, read back and deleted
+# again on a real account. The `options` level is needed; without it the answer is an
+# error 500 that names no field. `padWetness` per region is stored.
 
 _FIXTURE = pathlib.Path(__file__).parent / "fixtures" / "schedule_create_confirmed.json"
 
@@ -1129,17 +1028,9 @@ class TestOurModelRoundTripsTheConfirmedPayload:
         assert ScheduleOptions.from_json(sent).to_json() == sent
 
     def test_the_wrapper_key_and_the_verb_share_a_name(self):
-        """A trap worth pinning. `commands` entries arrive wrapped as
-        `{"command": {...}}`, and the object inside ALSO has a `command`
-        key -- holding the verb `"start"`.
-
-        So after unwrapping, `commands[0]["command"]` still exists and is
-        a string. Anything deciding "is this wrapped?" has to check the
-        TYPE, not the presence of the key. `_schedule_region_ids` reads
-        the wrapper form and the unwrapped form for exactly this reason,
-        and got it wrong the first time -- room labels silently fell back
-        to bare times for a whole release.
-        """
+        """A command comes as `{"command": {...}}`, and the object inside has a
+        `command` too, the verb "start". Whether it is wrapped is seen by the type,
+        not by the key."""
         from roombapy_prime.models.schedules_dnd import ScheduleOptions
 
         options = ScheduleOptions.from_json(_payload()["sent"])

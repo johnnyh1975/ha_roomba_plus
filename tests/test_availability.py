@@ -1,10 +1,5 @@
-"""Live state follows the local connection (@mdarocha).
-
-A Classic robot ran its battery flat and dropped off the network. The
-Connected sensor went off; everything else kept reporting "cleaning,
-ready, 99 %, battery 1 %" for three and a half hours, because no entity
-ever tied its availability to the connection.
-"""
+"""Live state follows the local connection: with the robot off the network, no entity
+goes on reporting "cleaning, 99 %"."""
 
 from __future__ import annotations
 
@@ -218,10 +213,9 @@ EXPECTED_LIVE_CLASSES = {
     "PrimeDockStatusSensor", "PrimePadWashStatusSensor", "PrimeDockTankLevelSensor",
     "PrimePadDryStatusSensor", "PrimeErrorSensor", "PrimePhaseSensor",
     "PrimeReadinessSensor", "PrimeJobInitiatorSensor",
-    # Controls that SHOW a setting the robot reports, both generations —
-    # their value is device data (quality scale, entity-unavailable).
-    # Zone and map choosers show the user's choice, and buttons have no
-    # state; they stay available.
+    # Controls that show a setting of the robot, both generations: their value is device
+    # data. Zone and map choosers show the user's choice, and buttons have no state;
+    # they stay available.
     "SettingSwitch", "GentleModeSwitch", "PrimeCarpetBoostSwitch",
     "PrimeSettingSwitch", "PrimeQuietHoursSwitch", "PrimePadDrySwitch",
     "SimpleRoombaSelect", "PrimeSettingSelect", "PrimeCleaningModeSelect",
@@ -586,13 +580,7 @@ class TestAnUnavailablePrimeRobotIsAskedAgain:
         assert status.rereads == asked
 
 
-# ── formerly tests/test_coverage_small_gaps.py ──────────────────────────────────
-#
-# Small gaps in eight modules — quality scale, test-coverage (Silver).
-#
-# Mostly error branches and edge cases: a malformed input must not crash,
-# must not return something wrong, and where the code logs, it must log.
-# Each test pins what the branch is for, not only that it ran.
+# ── Malformed input: no crash, no wrong value, and a log line where the code logs ──
 
 BLID_m = "SMALLGAPS01"
 

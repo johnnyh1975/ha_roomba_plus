@@ -102,12 +102,7 @@ class TestNameFallback:
         assert self._resolve("", [self._area("kitchen", "Kitchen")]) is None
 
 
-# ── formerly tests/test_coverage_mid_gaps.py ────────────────────────────────────
-#
-# Mid-sized coverage gaps — quality scale, test-coverage (Silver).
-#
-# Error branches and fallbacks: bad cloud values, missing fields, foreign
-# entities. Each test pins what the branch protects against.
+# ── Bad cloud values, missing fields, foreign entities ──
 
 class TestAreaForSegment:
     """Home Assistant's own vacuum segment-to-area mapping, read from the

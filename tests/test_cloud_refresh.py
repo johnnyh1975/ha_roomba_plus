@@ -111,17 +111,8 @@ def _real_arithmetic_aligner():
 
 
 class TestCloudRefreshCallbackDispatchesV320Checks:
-    """make_cloud_refresh_callback's _on_cloud_refresh_complete dispatches
-    the surviving grid-store-dependent check.
-
-    v3.5.0 Repairs redesign: of the former five v3.2.0 checks, only
-    furniture_change (layout-change detection) remains a repair. The others
-    were removed — room_accessibility/stuck_hotspot data is already exposed
-    via the ?format=hazards endpoint + map, coverage_frequency was a
-    derivable nudge, and health_trend/performance are already surfaced by
-    their sensors. This test pins the surviving dispatch so it can't
-    silently drop out on a later refactor.
-    """
+    """_on_cloud_refresh_complete starts the check for moved furniture, the only one
+    of the checks on the grid store that is a repair."""
 
     def _run_callback(self):
         from custom_components.roomba_plus.cloud_refresh import make_cloud_refresh_callback
@@ -167,13 +158,9 @@ class TestCloudRefreshCallbackDispatchesV320Checks:
             assert gone not in dispatched
 
     def test_bootstrap_dispatched_even_when_aligner_is_none(self):
-        """v3.5.1 bug-hunt fix (mdarocha field report): the bootstrap task
-        must be scheduled when map_capability is SMART EVEN IF umf_aligner
-        is None — that's exactly the scenario this bootstrap exists to
-        rescue. Before this fix, requiring umf_aligner is not None at the
-        call site meant this task was NEVER scheduled for a robot whose
-        initial UMF response lacked points2d/regions at setup, no matter
-        how much cloud data accumulated afterward."""
+        """The bootstrap task is scheduled for a robot with Smart Maps although
+        umf_aligner is None: a map without points2d or regions at setup is the case it
+        is for."""
         from custom_components.roomba_plus.cloud_refresh import make_cloud_refresh_callback
         from custom_components.roomba_plus.models import MapCapability
 
@@ -335,13 +322,7 @@ class TestL5CorrelationFinalizeGlue:
 
 
 class TestBootstrapUmfAlignerConstructsWhenMissing:
-    """v3.5.1 bug-hunt fix (mdarocha field report) — direct tests for
-    _async_bootstrap_umf_aligner's new aligner-is-None handling. Zero
-    tests existed for this function before this fix — exactly matching
-    the pattern this project has caught before (a function built and
-    unit-tested for the case it already handled, never tested for the
-    scenario it was actually meant to rescue).
-    """
+    """_async_bootstrap_umf_aligner makes the aligner when there is none."""
 
     def _entry(self, umf_aligner=None, grid_store=None, geometry_store=None):
         entry = entry_mock()
@@ -530,13 +511,8 @@ class TestGsCoverageHookDispatch:
         assert "roomba_plus_gs_smart_coverage" not in dispatched
 
     def test_dispatched_before_grid_store_reading_checks(self):
-        """Ordering matters (plan §3.4): GS-SMART-COVERAGE must be queued
-        before furniture_change so a same-cycle backfill is visible to it.
-
-        v3.5.0: stuck_hotspot and room_accessibility were removed from this
-        ordering constraint along with their repair checks; furniture_change
-        is the only surviving grid-store-reading check.
-        """
+        """The coverage of the Smart Map is queued before the check for moved
+        furniture, so that the check sees what the same refresh filled in."""
         from custom_components.roomba_plus.models import MapCapability
         dispatched = self._run_callback(
             map_capability=MapCapability.SMART,
@@ -603,10 +579,7 @@ class TestGsSmartCoverageDispatchFunction:
     async def test_records_at_or_below_watermark_are_not_candidates(self):
         from custom_components.roomba_plus.cloud_refresh import _async_update_gs_smart_coverage
         hass, entry, data, gs, aligner, ms = _gs_coverage_env(watermark=10)
-        # `records` is a PROPERTY. These fixtures set
-        # `ms.records.return_value`, which only works against a call --
-        # and the code under test called it, so both sides agreed on a
-        # shape the real MissionStore does not have.
+        # `records` is a property, so it is set and not given a return_value.
         ms.records = records_of([
             {"id": "m_1", "nMssn": 10, "pmaps_info": [{"pmap_id": "p", "pmapv_id": "v"}]},
             {"id": "m_2", "nMssn": 9, "pmaps_info": [{"pmap_id": "p", "pmapv_id": "v"}]},
@@ -854,13 +827,8 @@ class TestGsCoverageHelperFunctions:
 
 
 class TestGsCoverageNonNumericCoordinateResilience:
-    """v3.4.0 bug hunt — coverage_mm/escape_events poses are cloud data,
-    untrusted. A non-numeric coordinate reaching aligner.umf_to_pose()
-    used to raise TypeError there (real arithmetic: cos_r * x_umf),
-    uncaught by either helper function or their caller
-    (_async_update_gs_smart_coverage has no try/except around these
-    calls) — crashing the whole per-mission processing step, not just
-    skipping the one bad point/event."""
+    """coverage_mm and escape_events come from the cloud. A coordinate that is not a
+    number skips that point or event, not the whole step after a mission."""
 
     def test_umf_points_to_pose_skips_non_numeric_coordinate(self):
         from custom_components.roomba_plus.cloud_refresh import _gs_coverage_umf_points_to_pose

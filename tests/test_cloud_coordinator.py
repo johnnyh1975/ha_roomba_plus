@@ -912,12 +912,8 @@ class TestCleanRoomPmapSelection:
         hass.config_entries.async_get_entry.return_value = config_entry
         hass.async_add_executor_job = AsyncMock()
 
-        # Capture the pmap_id sent to the robot.
-        #
-        # CAPTURED AT THE CLIENT since roombapy 2.x: the command no
-        # longer travels through the executor, so a side_effect there
-        # would never fire and the assertion below would compare against
-        # an empty dict.
+        # The pmap_id is captured at the client: the command does not go through the
+        # executor.
         sent_params = {}
 
         async def capture_send(cmd, params):
@@ -1216,16 +1212,9 @@ class TestActivePmapIdSeedFallback:
 # ─────────────────────────────────────────────────────────────────────────────
 
 class TestReviewRemainderErrorPaths:
-    """v3.3.0 REVIEW-REMAINDER findings, verified before/after:
-
-    A) aiohttp.ClientError and the 30 s TimeoutError previously bypassed
-       the F-RB-4 grace-period handler (only CloudApiError was caught) —
-       the transient class the grace period was built for flapped
-       entities to unavailable instead.
-    B) _login_irobot accepted a credentials dict missing the four keys
-       _signed_get depends on → bare KeyError later instead of a clean
-       AuthenticationError at the gate.
-    """
+    """aiohttp.ClientError and the 30 s TimeoutError are covered by the grace period
+    as CloudApiError is, and a login answer without one of the four signing keys fails
+    at the login."""
 
     def _grace_coordinator(self):
         from datetime import UTC, datetime
@@ -1272,14 +1261,10 @@ class TestReviewRemainderErrorPaths:
 
     @pytest.mark.asyncio
     async def test_login_rejects_incomplete_credentials(self):
-        """Fix B: a login response missing CognitoId (or any of the four
-        signing keys) fails at login, not with a KeyError at the first
-        request -- the gate lives in roombapy-prime.
-
-        AND IT IS NOT A PASSWORD PROBLEM. Re-entering the same, correct
-        credentials would not fix a malformed server response, so it
-        must not ask for reauthentication: a plain AuthError is a failed
-        update, only AuthCredentialsError is ConfigEntryAuthFailed."""
+        """A login answer without CognitoId, or any of the four signing keys, fails at
+        login and not at the first request. It is a failed update, not a password
+        problem: typing the same password again would not help, so it does not ask for
+        a new login."""
         from roombapy_prime import AuthError
 
         coord = _make_coordinator_v240_coordinator()
@@ -1300,20 +1285,8 @@ class TestReviewRemainderErrorPaths:
         assert excinfo.value.translation_key == "cloud_response_malformed"
 
 
-# ─────────────────────────────────────────────────────────────────────────────
-# v3.4.2 NULL-REGRESSION — active_pmapv_details explicit null, cloud_coordinator.py
-#
-# Same root cause as select.py's Cloud-Details-Null-Zugriffe tech-debt item
-# (fixed in the same release): pmap.get("active_pmapv_details", {}) only
-# guards a MISSING key, not one present with an explicit null value from the
-# cloud API. Found systemically across six call sites in this file —
-# active_pmap_id, active_user_pmapv_id, regions, zones, learning_percentage,
-# and the Variant A/B/C resolver inside _fetch_active_umf — all fixed with
-# the same (dict.get(key) or {}) guard. These tests cover the five
-# synchronous properties; _fetch_active_umf itself is async and network-
-# bound, exercised indirectly via TestActivePmapNewest-style fixtures above
-# rather than duplicated here.
-# ─────────────────────────────────────────────────────────────────────────────
+# ── active_pmapv_details with an explicit null ── `pmap.get(key, {})` guards a missing
+# key only. The five properties that read it give nothing instead of failing.
 
 class TestActivePmapvDetailsNullRegression:
     def _coordinator_with_null_details(self, extra_pmap_fields: dict | None = None):
@@ -1366,19 +1339,12 @@ class TestActivePmapvDetailsNullRegression:
         assert result and result[0].map_id == "p2"
 
 
-# ── formerly tests/test_coverage_cloud_coordinator.py ───────────────────────────
-#
-# cloud_coordinator.py — quality scale, test-coverage.
-#
-# The active map's geometry (UMF) is fetched from the cloud by map and
-# version id, both read from a loosely shaped pmap list. Missing ids and a
-# failing fetch give no geometry, never a partial or wrong one.
+# ── The geometry of the active map ── Fetched by map and version id from a loosely
+# shaped list. Missing ids or a failing fetch give no geometry, never a partial or wrong
+# one.
 
 def _coordinator(hass, umf=None, error=None):
-    # THROUGH THE CONSTRUCTOR (AGENTS.md rule 3). Built with __new__, this
-    # helper had no _umf_retries, the attribute 4.5.0b5 added, and every
-    # refresh test failed on it -- the hand-set attributes were a copy of
-    # __init__ that nobody kept in step.
+    # Through the constructor, so that it has every attribute __init__ sets.
     c = IrobotCloudCoordinator(
         hass, MagicMock(), "CLOUDBLID1", "user@example.com", "secret",
         has_pmaps=True,
@@ -2049,27 +2015,9 @@ class TestDailyDirtDensity:
         assert len(result) == 1
 
 
-# ── formerly tests/test_cloud_coordinator_internals.py ────────────────
-#
-# Tests for cloud_coordinator.py internal logic (normalization + EPHEMERAL).
-#
-# Merged (TEST-REORG follow-up) from test_cloud_normalizer.py and
-# test_cloud_ephemeral.py — both exclusively test cloud_coordinator.py's
-# internal logic (mission-history normalization/aggregation, and EPHEMERAL-
-# robot-specific coordinator behaviour), just at different feature angles.
-#
-# Part 1: _normalize_mission_history / _aggregate_history — defensive cloud
-# API parsing. The /missionhistory endpoint returns different structures
-# depending on firmware version and region; the normalizer tries multiple
-# source paths so the lifetime sensors work regardless of structure.
-#
-# Part 2: Phase 2b — Cloud support for EPHEMERAL robots (980/900-series).
-# Covers IrobotCloudCoordinator.has_pmaps gating, the cloud setup gate for
-# NONE-tier robots, config flow cloud_credentials menu visibility, and
-# EPHEMERAL coordinator behaviour (empty pmaps/favorites, populated
-# mission_history).
-#
-# No HA or roombapy installation required — uses conftest.py stubs.
+# ── Mission history and robots without a stored map ── The history has another
+# structure depending on firmware and region, and the normalizer knows each. A
+# 900-series has empty maps and favourites but a history.
 
 def _bare_coordinator_m(has_pmaps: bool = False) -> IrobotCloudCoordinator:
     """A coordinator through its constructor (AGENTS.md rule 3; see
@@ -2551,18 +2499,8 @@ class TestUpdateFailureSuppression:
 
     @pytest.mark.asyncio
     async def test_success_stamps_last_success_time(self):
-        """A successful `_async_update_data` sets `_last_success_time`.
-
-        THIS TEST USED TO ASSERT NOTHING AND SAY SO. It swallowed every
-        exception and closed with a comment -- "confirmed via logic trace
-        of _async_update_data" -- in place of the assertion its own
-        docstring promised. It could not fail, and it counted towards
-        coverage while covering nothing.
-
-        The timestamp is what the grace-period logic reads, so a
-        regression here would silently change how long stale data is
-        served after the cloud goes away.
-        """
+        """A successful `_async_update_data` sets `_last_success_time`, from which the
+        grace period decides how long old data is shown."""
         coord = _make_coordinator_v240_coordinator()
         coord._last_success_time = None
         with patch(

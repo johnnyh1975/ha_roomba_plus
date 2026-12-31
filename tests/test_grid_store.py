@@ -1043,15 +1043,8 @@ class TestGridStoreL7Format:
         assert gs.stuck_event_count == 8
 
     def test_async_load_migrates_v1_int_format(self):
-        """async_load converts plain-int v1 values to v2 dict format.
-
-        v2.9.0 — this test's "v1" refers to the stuck dict's OWN internal
-        format (plain int count vs. {"count","times"} dict, a v2.7.0 L7
-        change), which is orthogonal to the payload-level PAYLOAD_VERSION
-        marker (the units-fix discard check, also added in v2.9.0). The
-        fixture must include a current "version" field to get past that
-        gate before the stuck-format migration logic even runs.
-        """
+        """A stuck cell stored as a plain number becomes {"count", "times"}. The
+        payload has the current "version", or it is discarded before this step."""
         import asyncio
         from unittest.mock import AsyncMock, MagicMock, patch
         from custom_components.roomba_plus.grid_store import PAYLOAD_VERSION
@@ -1116,14 +1109,8 @@ class TestStuckPattern:
 
 
 class TestDiskFilledCells:
-    """v2.9.0 (DISK-FILL) — _disk_filled_cells() pure-geometry helper.
-
-    Each pose point's actual swept footprint (robot chassis radius), not
-    just the single cell its centre happens to land in. Confirmed via real
-    data (June 2026) that the old single-cell marking left the trace too
-    sparse to even form one connected blob under 8-connectivity, and
-    undercounted both edge_coverage_ratio and coverage_by_polygon.
-    """
+    """_disk_filled_cells(): each position marks what the robot's body covers, not
+    only the cell of its centre. With single cells the track does not even connect."""
 
     def test_single_point_covers_multiple_cells_for_realistic_radius(self):
         from custom_components.roomba_plus.grid_store import (
@@ -1352,12 +1339,8 @@ class TestCoverageAccuracyWithDiskFill:
         accurate) fraction for the same physical sweep."""
         import math as _m
 
-        # A short, tight loop confined to roughly the first third of a
-        # large 6000x6000mm room — deliberately leaves most of the
-        # polygon untouched by either variant, so there's room for a
-        # real difference between the two coverage fractions to show up
-        # (a path that already saturates both variants to 100% can't
-        # demonstrate the fix).
+        # A short loop in the first third of a large room (6000 x 6000 mm), so that
+        # neither variant covers all of it and they can differ.
         points = []
         x, y = 600.0, 600.0
         for i in range(40):
@@ -1383,14 +1366,8 @@ class TestCoverageAccuracyWithDiskFill:
 
 
 class TestGridStoreCorruptionResilience:
-    """Stress-test (real-store bug-hunt): async_load must survive corrupted
-    persisted data with a valid version (so it passes the version gate and
-    reaches deserialization) without raising.
-
-    Found via field-data stress test: cells=null → .items() AttributeError;
-    cells={"x,y": null} → float(None) TypeError. The original except
-    (KeyError, ValueError, IndexError) caught neither.
-    """
+    """Damaged data with a valid version does not stop async_load: cells=null, or
+    cells={"x,y": null}."""
     from custom_components.roomba_plus.grid_store import PAYLOAD_VERSION as _PV
 
     def _load_with(self, payload):
@@ -1467,18 +1444,9 @@ class TestStoreEncapGridAccessors:
 
 
 class TestStampingAlongThePath:
-    """v3.2.2 — disks are placed along each step, not only where poses
-    landed.
-
-    On a real 980 poses arrive ~1.8 s apart, so up to 542 mm at full
-    speed. Against a 170 mm footprint radius that leaves ~200 mm of
-    floor between consecutive disks which the robot demonstrably drove
-    over and the grid recorded as never visited.
-
-    Those holes concentrate on long straight runs -- including
-    thresholds, where a gap reads as a wall and splits a room that is
-    not split.
-    """
+    """Disks are placed along each step, not only where positions came in. A 980 sends
+    one about every 1.8 s, up to 542 mm apart, and the gap between two disks of 170 mm
+    radius would read as a wall."""
 
     def test_a_long_step_no_longer_leaves_a_hole(self):
         from custom_components.roomba_plus.grid_store import _disk_filled_cells
@@ -1487,11 +1455,8 @@ class TestStampingAlongThePath:
 
         far = _disk_filled_cells([(0.0, 0.0), (540.0, 0.0)], 170.0)
 
-        # THE MIDPOINT IS THE TEST. Two disks of radius 170 mm placed
-        # 540 mm apart reach 170 mm from each end, leaving the middle
-        # ~200 mm uncovered. Asserting on a cell count would pass
-        # either way -- ten cells from two disks clears any loose
-        # threshold. The gap has to be named.
+        # The middle is what is tested: two disks of 170 mm radius 540 mm apart leave
+        # about 200 mm uncovered there. A count of cells passes either way.
         gap_cells = {
             _mm_to_cell(x, 0.0)
             for x in range(200, 341, int(CELL_SIZE_MM))
@@ -1534,16 +1499,9 @@ class TestStampingAlongThePath:
 
 
 class TestBreaksDecideWhatGetsFilled:
-    """v3.2.2 — the grid learns where continuity broke.
-
-    Without them the stamp fell back to a plain distance rule (1200 mm),
-    which cannot separate fast driving at a slow message rate from a
-    small relocalisation: on a real 980 poses arrive ~1.8 s apart, so
-    542 mm of honest travel and a metre-scale jump sit uncomfortably
-    close together. The renderer's threshold calibrates itself against
-    this robot's own stream, so its verdict is worth more than any
-    constant here.
-    """
+    """The grid is told where the track broke. By distance alone (1200 mm) a fast
+    drive at slow messages looks like a small jump; the renderer's threshold follows
+    the robot's own stream."""
 
     def test_a_marked_step_is_not_filled_even_when_short(self):
         """Distance alone would have connected these two -- the break
@@ -1592,20 +1550,8 @@ class TestBreaksDecideWhatGetsFilled:
 
 
 class TestTheHeatmapIsNotUpsideDown:
-    """@pk-1966 (#78) noticed the coverage heatmap did not line up with
-    the room map, and marked four known places on both to show it.
-
-    Normalising his screenshot: y matched `1 - y` on all four points
-    while x kept its order. That is a vertical flip, not the rotation it
-    looks like — the rotation is the two tiles' aspect ratios fooling
-    the eye.
-
-    The renderer measured downward from the bottom of the grid while
-    every other map measures downward from the top. It had been upside
-    down since it was written, and nobody noticed because it has no
-    landmark: no dock icon, no room outlines, nothing to be upside down
-    relative to.
-    """
+    """The heatmap has the orientation of every other map: rows count downward from
+    the top. It shows no landmark, so nobody would see it upside down."""
 
     @staticmethod
     def _row_of(png_bytes, y_fraction):
@@ -1628,21 +1574,10 @@ class TestTheHeatmapIsNotUpsideDown:
         return gs
 
     def test_a_cell_high_in_mm_is_drawn_high_in_the_image(self):
-        """The whole bug in one assertion: larger y means further up on
-        screen, because image rows run downward.
-
-        ASYMMETRIC ON PURPOSE. A first version of this used two cells at
-        opposite ends and asserted both top and bottom were painted --
-        which is true in either orientation, so it passed with the flip
-        reverted. Three cells clustered low leaves the top of the image
-        empty, and that emptiness is what distinguishes the two.
-        """
-        # DIAGONAL, so top and bottom differ in x as well as being
-        # occupied. Symmetric data cannot distinguish the orientations:
-        # two cells at opposite ends paint top and bottom either way.
-        #
-        #   high y, low x   -> belongs TOP-LEFT
-        #   low y, high x   -> belongs BOTTOM-RIGHT
+        """A larger y is further up in the picture. Three cells low down leave the top
+        empty; one cell at each end would look right either way."""
+        # On a diagonal, so that top and bottom differ in x: high y with low x is top
+        # left, low y with high x is bottom right.
         gs = self._store_with({(0, 20), (20, 0)})
 
         png = gs.render_heatmap()

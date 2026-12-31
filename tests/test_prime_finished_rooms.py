@@ -1,10 +1,7 @@
-"""Tests for prime_finished_rooms.py: which finished rooms are announced.
-
-The reports are built through the library's own parser. Statuses, reasons
-and orders are those of the recordings in tests/fixtures/recordings
-(played in full by test_recorded_missions.py) and of @tmendo's report on
-his Roomba Mini of 24 December 2026 (stop 5, skip 7, two passes 0 and 0).
-"""
+"""Which finished rooms are announced. The reports go through the library's parser;
+statuses, reasons and orders are those of the recordings in tests/fixtures/recordings
+(played in full by test_recorded_missions.py) and of a Roomba Mini (stop 5, skip 7,
+two passes 0 and 0)."""
 
 from __future__ import annotations
 

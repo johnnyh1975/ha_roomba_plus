@@ -385,48 +385,9 @@ class TestAsyncSetupEntryCloudOnlyBranch:
 
         await sensor_mod.async_setup_entry(MagicMock(), entry, sync_add)
 
-        # 6 always-present + 4 capability-gated (unknown -> created by
-        # default) + 8 ro-stats-backed + 1 ro-configinfo-backed + 1
-        # error sensor (this session) = 20.
-        # 31 = 20 Prime-specific + 6 mission-history + 4 maintenance-date
-        # + 1 mission-progress sensor,
-        # the latter added once MissionStore was filled for Prime.
-        #
-        # A count assertion looks brittle and earns its keep: it fired
-        # the moment the mission sensors were wired in, which is the
-        # point at which you confirm the addition was deliberate rather
-        # than an accident of a shared code path.
-        # 35 since the initiator sensor. Prime reports
-        # `cleanMissionStatus.initiator` exactly as Classic does and had
-        # no sensor for it, so the 19 labels added to the shared table
-        # were readable on one generation only.
-        # 36 since the overdue sensor. The Classic one sat behind a
-        # `map_capability` check in a branch CLOUD_ONLY never reaches,
-        # so Prime had none -- on a generation that has zones as well
-        # as rooms and therefore more to fall behind.
-        # 37 since the room-cleaning history sensor: the single-entity,
-        # attribute-carrying form Classic has always shipped, which
-        # Prime had no equivalent of. The per-region entities are NOT
-        # counted here -- they are opt-in on both tiers.
-        # 38 since the maintenance status (4.5.0), on both generations.
-        # 41 since 4.6.0: missions_last_30d, completion_rate_30d and
-        # last_mission_area read only the mission store, which Prime
-        # fills. (The shared shadow sensors are added later, when their
-        # field arrives, and are not counted here.)
-        # 43 with the raw-state sensor and the optimal clean window (the
-        # entry has a presence manager).
-        # 46 with last error code and time and the last mission summary.
-        # 49 with the three presence sensors, which read the gaps between
-        # stored missions.
-        # 50 with last_error_zone.
-        # 52 with current_room and estimated_end_time (B5), created
-        # with mission_progress.
-        # 56 with one stream sensor per Prime cloud stream (B16).
-        # 67 with the Classic analytics on the mission store (4.8-7:
-        # stuck count and four cloud-history sensors), the health score
-        # and its trend (4.8-8), room areas and accessibility (4.8-9),
-        # the dirt correlation (its option is on) and the
-        # next clean (4.8-10).
+        # The number changes when a sensor is added, so an addition is meant and no
+        # accident of a shared path. Not counted: the sensors per region, which are
+        # opt-in, and those added when their field arrives.
         assert len(created) == 67, (
             "rooms-overdue was added for Prime: it reads the mission "
             "store and cloud regions, both of which Prime has, and it "
@@ -498,17 +459,9 @@ class TestAsyncSetupEntryCapabilityGating:
 
     @pytest.mark.asyncio
     async def test_an_absent_cap_keeps_the_entities(self):
-        """THE CONTRACT, OBSERVED. None means unknown -- the shadow has
-        not arrived -- and only an explicit 0 means absent. A robot that
-        has not reported its capabilities yet must get its entities
-        rather than lose them.
-
-        This replaces two assertions that looked for
-        `cap is None or cap.scrub != 0` in the source. Those passed on
-        any spelling of the expression and failed on a reformat, and the
-        behaviour tests beside them already covered 0 and non-zero --
-        the None case, which is the half that once cost a bug, was
-        covered by neither."""
+        """None means that the shadow has not come yet, and only an explicit 0 that
+        the robot lacks it. So a robot that has not reported what it can do gets its
+        entities."""
         from custom_components.roomba_plus import sensor as sensor_mod
 
         created: list = []
@@ -516,10 +469,8 @@ class TestAsyncSetupEntryCapabilityGating:
             MagicMock(), self._entry_with_cap(None),
             lambda e, **kw: created.extend(e),
         )
-        # Not every Prime sensor carries an entity_description -- the
-        # room-cleaning history names itself with _attr_translation_key,
-        # like its Classic parent. Reaching straight for the attribute
-        # raised AttributeError the moment one such sensor appeared.
+        # Not every Prime sensor has an entity_description: the cleaning history of the
+        # rooms has an _attr_translation_key, like its Classic parent.
         keys = {
             getattr(getattr(e, "entity_description", None), "key", "")
             for e in created
@@ -712,14 +663,8 @@ class TestPrimeErrorSensor:
         return PrimeErrorSensor("BLID123", config_entry)
 
     def test_reports_the_code_during_an_active_mission(self):
-        """The CODE, not a label. APK analysis found no error-code table
-        in the app at all -- for either generation -- and a field
-        capture contradicts the Classic reading outright: error 46 on a
-        physically stuck robot at 55% battery, which the Classic label
-        calls "Low battery".
-
-        Same reasoning as consumable parts 202/212: a wrong label gets
-        believed, a number invites a question."""
+        """The code and no label. The app has no table for it, and Classic's does not
+        fit: 46 is "Low battery" there and came from a stuck Prime robot at 55 %."""
         sensor = self._entity(cycle="clean", phase="run", error=46)
 
         assert sensor.native_value == "Error 46"
@@ -772,23 +717,9 @@ class TestPrimeErrorSensor:
         assert sensor.native_value is None
 
     def test_exposes_readiness_fields_as_attributes(self):
-        """A readiness-based START REFUSAL leaves `error` at 0 and puts
-        the reasons in cond_not_ready -- see the class docstring.
-
-        THE CODES ARE INTEGERS. This fixture used `["binFull"]`, a phase
-        name borrowed as a plausible-looking refuse reason, and nothing
-        rejected it because the field was typed `list[Any]`.
-
-        A real robot showed `notReady: 0` beside `condNotReady: [234]`,
-        and the app-side deserializer declares `List<Integer>`. The
-        library now types it accordingly and drops non-integers rather
-        than passing through whatever arrives, so an invented string no
-        longer survives to the attribute.
-
-        The meanings of the codes are still unknown -- 234 is the only
-        one anyone has seen. Naming them would be the same mistake this
-        fixture made.
-        """
+        """A refused start leaves `error` at 0 and puts the reasons in cond_not_ready.
+        They are integers, and the library drops anything else. What they mean is not
+        known; 234 is the only one seen."""
         sensor = self._entity(cycle="none", phase="charge", error=0, notReady=8, condNotReady=[234])
 
         attrs = sensor.extra_state_attributes
@@ -824,18 +755,8 @@ class TestPrimeErrorSensor:
 
 
 class TestDetectedPadStatesAreTranslated:
-    """`padPlate` and `NoPad` are wire values, not user-facing words.
-
-    @chairstacker ran a deliberate sequence -- both pads on, left off,
-    left back, right off, right back -- and the sensor tracked it
-    exactly. The sensor was never wrong; only its output was raw.
-
-    THIS ALSO CORRECTED A WRONG CONCLUSION. An earlier report showed
-    `padPlate` across two missions where the tester believed no pad was
-    fitted, and this project recorded a doubt that the sensor might be
-    reporting the mounting plate rather than the pad. It is not. A
-    deliberate sequence from one account beat two incidental
-    observations from another."""
+    """`padPlate` and `NoPad` are the robot's words and are shown translated.
+    `padPlate` does mean that a pad is on, not only its plate."""
 
     def test_every_pad_the_robot_can_name_is_one_of_the_options(self):
         """Home Assistant refuses a state outside the options of an ENUM
@@ -864,23 +785,9 @@ class TestDetectedPadStatesAreTranslated:
             data = json.loads(locale_file.read_text(encoding="utf-8"))
             states = data["entity"]["sensor"]["prime_detected_pad"]["state"]
 
-            # ALL SEVEN RobotPadCategory values, plus both spellings of
-            # "no pad". An ENUM sensor renders anything outside its
-            # options list as a raw string, so a robot reporting
-            # `reusableWet` would show that word to the user.
-            #
-            # APK analysis found six type-specific UI strings in the app
-            # ("Reusable Wet Mopping Pad attached", ...), so the types
-            # exist -- pad-plate robots simply never report them.
-            # SLUGS, not wire values. Home Assistant requires
-            # [a-z0-9-_]+ for translated ENUM states and rejects
-            # camelCase at validation time -- which is how the first
-            # attempt at this was caught, in CI, after a release.
-            #
-            # Both observed spellings of "no pad" collapse onto `no_pad`,
-            # which incidentally settles a question nobody could answer:
-            # one robot reported `NoPad`, the library's enum says
-            # `noPad`.
+            # All seven of RobotPadCategory and both spellings of "no pad", which become
+            # one. A value outside the options is refused by an ENUM sensor. Slugs,
+            # since Home Assistant takes only [a-z0-9-_] there.
             assert set(states) >= {
                 "pad_plate", "no_pad", "disp_dry", "disp_wet",
                 "reusable_dry", "reusable_wet", "invalid",
@@ -947,20 +854,9 @@ class TestWhichSensorsARobotGets:
 
 
 class TestPrimeCleaningModeSensor:
-    """Vacuuming or mopping, as a visible entity.
-
-    @DaRealGuGu asked for this as a vacuum sub-state. VacuumActivity has
-    six members and none of them is "mopping", so a vacuum entity
-    reporting it would be broken rather than extended -- a sensor is as
-    far as this can honestly go, plus the same value as a
-    `cleaning_mode` attribute for templates.
-
-    The values were confirmed by his own captures, including one taken
-    during the mopping half of a scheduled vacuum-then-mop run:
-
-        2  vacuuming
-        4  mopping
-        6  both engaged together"""
+    """Vacuuming or mopping, as a sensor of its own and as `cleaning_mode` on the
+    vacuum, since VacuumActivity has no "mopping". 2 is vacuuming, 4 mopping, 6 both
+    at once, as captures show."""
 
     def _value(self, cycle, mode):
         from unittest.mock import MagicMock
@@ -1021,16 +917,9 @@ class TestPrimeCleaningModeSensor:
 
 
 class TestFieldObservedDockStates:
-    """@chairstacker's pad wash status read "Unknown (671)" for a
-    condition this project can name.
-
-    671 is not in DockState -- the enum's 84 members come from APK
-    analysis and the pad-wash family stops at 669. But the meaning is
-    established by a controlled before/after: tank removed -> pwState
-    671; tank refitted -> 601 (PAD_WASH_OKAY), with dock.state,
-    dock.error and pdState unchanged throughout. One field carried the
-    whole signal.
-    """
+    """671 is a missing tank. It is not in DockState, whose pad wash values end at
+    669, but with the tank taken out pwState was 671 and with it back 601
+    (PAD_WASH_OKAY), while nothing else changed."""
 
     def _label(self, value):
         from custom_components.roomba_plus.sensor_prime import _dock_state_label
@@ -1064,20 +953,9 @@ class TestFieldObservedDockStates:
 
 
 class TestTheDockTankLevelSensorGatesOnPresence:
-    """Two docks, one capture each: fwVer 24 / dock.cap.pd 3 reports
-    `tankLvl`, fwVer 20 / pd 2 never sends the key -- not even while a
-    pad wash was failing for want of water.
-
-    Two variables differ at once, so the field cannot say which governs,
-    and the APK cannot either: pd/pw/pwo are not literals, the mapping
-    is a runtime-filled map<string, DockCapability>, and DockCapability
-    is purely categorical with no notion of a level 2 or 3.
-
-    Hence presence, not capability. The dock that stays silent produces
-    no entity rather than one reading "unknown" forever -- the lesson
-    from @jouwdan's vacuum-only Max 705, which got a pad-wash sensor it
-    could never populate.
-    """
+    """A dock that reports `tankLvl` gets the sensor, whatever `dock.cap.pd` says:
+    some never send the key, and what decides it is not known. The others get no
+    entity rather than one that is always unknown."""
 
     async def _sensors(self, dock):
         import importlib
@@ -1127,20 +1005,9 @@ class TestTheDockTankLevelSensorGatesOnPresence:
 
 
 class TestNoDockEntitiesWithoutADock:
-    """@utkjmitch's Y351020 sits on a plain charge dock and reports
-    `dock: {"known": false, "error": 0, "fwVer": ""}` -- no `cap` object
-    at all.
-
-    A missing cap was read as "the shadow has not arrived, fail open",
-    which is right when the shadow really is incomplete and wrong here:
-    `known: false` is the robot stating there is no such dock. It
-    produced pad wash and pad dry sensors on a robot that can do
-    neither.
-
-    Same family as the a17 Max 705 fix, different trigger -- there the
-    cap object was present and the key absent, here the object never
-    comes.
-    """
+    """`known: false` is the robot saying that it has no such dock, so there are no
+    sensors for washing and drying. A missing `cap` alone means that the shadow has
+    not come yet."""
 
     async def _sensors(self, dock):
         import importlib
@@ -1185,14 +1052,9 @@ class TestNoDockEntitiesWithoutADock:
 
 
 class TestErrorSeverityFromTheVendorsOwnConfig:
-    """The Prime error sensor shows a raw number on purpose: iRobot gives
-    Prime and Classic different help articles for the same code, so no
-    label of ours would be sourced.
-
-    A severity bucket is not a label. It is iRobot's own classification,
-    from the app's `error_allowed_modes` config, and it answers the one
-    question a bare number cannot: is this serious.
-    """
+    """The severity of a Prime error comes from the app's `error_allowed_modes`. It is
+    iRobot's own classification, not a label of ours, and says whether a bare number
+    is serious."""
 
     def _severity(self, code):
         from custom_components.roomba_plus.const import PRIME_ERROR_SEVERITY
@@ -1248,14 +1110,9 @@ class TestErrorSeverityFromTheVendorsOwnConfig:
 
 
 class TestEveryCountTypeTheAppKnows:
-    """`RobotHealthCountType` has exactly seven values, from the app's
-    own enum: Minutes, Missions, ComboMissions, Evacs, Battery,
-    PadWashesUsed, Sqft.
-
-    Five had appeared in catalogue responses. Battery and Sqft had not,
-    and were added anyway -- one line each against a sensor that would
-    otherwise show a bare number the day a robot reports one.
-    """
+    """All seven of `RobotHealthCountType` have a unit: Minutes, Missions,
+    ComboMissions, Evacs, Battery, PadWashesUsed, Sqft. Battery and Sqft were seen in
+    no answer so far."""
 
     def _units(self):
         from custom_components.roomba_plus.sensor_prime import _PART_COUNT_UNITS
@@ -1281,15 +1138,9 @@ class TestEveryCountTypeTheAppKnows:
 
 
 class TestThePhaseOptionsMatchTheVendorEnum:
-    """A phase outside `options` makes Home Assistant reject the value
-    and the entity goes unavailable. A missing one is not a cosmetic
-    gap: a robot returning to charge mid-mission (`hmUsrChrg`) would
-    have taken the sensor down.
-
-    The first version of this list was assembled from field captures. It
-    guessed at two values that are not in the vendor enum, and missed
-    five that are.
-    """
+    """Every phase of the vendor's enum is in `options`. Home Assistant refuses any
+    other value and the entity becomes unavailable, for example with `hmUsrChrg`, a
+    return to charge in the middle of a mission."""
 
     #: `Phase`, app 3.0.0, in the JSON casing the shadow uses.
     VENDOR_PHASES = {
@@ -1306,11 +1157,7 @@ class TestThePhaseOptionsMatchTheVendorEnum:
         return set(PrimePhaseSensor.options.fget(entity))
 
     def test_every_vendor_phase_is_offered(self):
-        # THROUGH THE TABLE NOW. Options carry translation keys, not
-        # firmware words, so a vendor phase is "offered" when
-        # PHASE_LABELS maps it to something the options list contains.
-        # Comparing the two sets directly stopped meaning anything the
-        # moment the sensor became translatable.
+        # Through PHASE_LABELS: the options are translation keys, not the robot's words.
         from custom_components.roomba_plus.const import PHASE_LABELS
 
         options = self._options()
@@ -1338,16 +1185,9 @@ class TestThePhaseOptionsMatchTheVendorEnum:
 
 
 class TestUnfinishedRoomsAreVisible:
-    """@chairstacker reported a mission that failed on a blocked door
-    and **left no trace anywhere**: the robot came back, the history
-    showed a completed entry, and nothing said a room had been skipped.
-
-    `mission_last_unfinished` carried the answer the whole time, and it
-    is an object rather than a flag — so this says "room 11, mission 61"
-    rather than "something was unfinished". With the mission number an
-    automation can tell a room still waiting from one picked up on the
-    next pass.
-    """
+    """A mission that skipped a room says so. `mission_last_unfinished` names the room
+    and the number of the mission, so an automation can tell a room still waiting from
+    one that the next mission did."""
 
     def _attrs(self, scores, names=None):
         from custom_components.roomba_plus.sensor_prime import (
@@ -1398,22 +1238,10 @@ class TestUnfinishedRoomsAreVisible:
 
 
 class TestAFrozenShadowIsNotReportedAsCleaning:
-    """@utkjmitch's Y351020 errored mid-mission on a Saturday and the
-    shadow froze at `{phase: "run", error: 48}` for **61 hours**. The
-    robot kept updating `batPct` — 75 up to 96, so it was alive and
-    talking — and never wrote a terminal phase.
-
-    Two daily schedules were silently skipped, the vacuum showed
-    "cleaning" for two and a half days, and **every cloud command was
-    swallowed**: stop, start, dock and find, each broker-confirmed, none
-    with any effect. iRobot's own app could not end its own phantom
-    mission. Only a power cycle cleared it.
-
-    Nothing here can unfreeze it. This stops the sensor repeating the
-    lie, which is what automations are built on — using the test he
-    proposed: **charging and running are mutually exclusive, and the
-    robot supplies both numbers.**
-    """
+    """A robot that says "run" while its battery fills is not cleaning. After an error
+    the shadow can stay at `phase: "run"` for days with only `batPct` going on, and
+    commands do nothing until the robot is switched off and on. Charging and running
+    exclude each other, and the robot reports both."""
 
     def _sensor(self, readings_spec, step_sec=340.0):
         """Feed (phase, bat_pct) pairs through one entity, advancing a
@@ -1478,16 +1306,9 @@ class TestAFrozenShadowIsNotReportedAsCleaning:
 
 
 class TestTheGraceWindowFromTheField:
-    """@utkjmitch's Y351020, on the first morning this detector existed:
-    a recharge-and-resume went `charge` → `run` at 37% and the next
-    reports still climbed to 40 — **the charge tail, on a robot that was
-    physically driving.** The sensor read `stale` twice, ~4 s and then
-    ~2 min, before settling.
-
-    The state `stale` names is cured by a power cycle, so a false
-    positive pages somebody for a healthy robot. The real freeze rises
-    for 61 hours; waiting out ten minutes costs detection nothing.
-    """
+    """Ten minutes are waited before the state counts as `stale`. After a recharge the
+    phase turns to run while the battery still rises a little, on a robot that is
+    driving."""
 
     def _sensor(self, *args, **kwargs):
         from tests.test_sensor_prime import TestAFrozenShadowIsNotReportedAsCleaning
@@ -1520,16 +1341,9 @@ class TestTheGraceWindowFromTheField:
 
 
 class TestTheVendorTextArrivesAsAttributes:
-    """The state stays a raw code — that argument holds — but it predates
-    the vendor catalogue (now `roombapy_prime.vendor_errors`), from the **Prime** app's own
-    locale files. "No text of ours would be sourced" stopped being true
-    the moment iRobot's arrived.
-
-    Error 48 reads "An obstacle blocked the entrance to a room", which
-    on one field robot explained 93 timeline error events and every
-    incomplete mission in its archive — a household that keeps the
-    playroom door shut so the dog cannot steal toys.
-    """
+    """The state stays the code, and the vendor's text is an attribute, from
+    `roombapy_prime.vendor_errors`. 48 is "An obstacle blocked the entrance to a
+    room"."""
 
     def _attrs(self, error, language="en", with_hass=True):
         from types import SimpleNamespace
@@ -1591,15 +1405,9 @@ class TestTheVendorTextArrivesAsAttributes:
 
 
 class TestBlockingFaultsSayWhatStillWorks:
-    """`blockFault` (app 3.0.0) checks exactly four codes before letting
-    a mission start. All four have been in the error catalogue for
-    weeks, and the integration drew no conclusion from any of them.
-
-    Three do not mean "broken" — they mean one half of what you asked is
-    impossible right now. A user sending a vacuum command against 287
-    got a command that left, was refused, and produced no explanation an
-    automation could read.
-    """
+    """Four codes make the app refuse a start (`blockFault`). Three of them block only
+    half of what a robot does, and the attributes say which half still works, so that
+    an automation can read why a command was refused."""
 
     @staticmethod
     def _blocking(**kwargs):
@@ -1658,14 +1466,9 @@ class TestBlockingFaultsSayWhatStillWorks:
 
 
 class TestTheFaultSceneReachesTheEntity:
-    """`FaultScene.scene_for()` shipped in roombapy-prime b5 with five
-    fully specified rules and was called by nothing.
-
-    The same code means different things per running task — a stall
-    during `padWash` is a dock problem, the same stall during
-    `cleanTask` is a robot problem. The robot never sends a scene;
-    `getFaultScene({cmStatus, command})` computes it.
-    """
+    """The same code means different things by what the robot is doing: a stall in
+    `padWash` is the dock's, in `cleanTask` the robot's. The robot sends no such
+    scene; `FaultScene.scene_for()` works it out from the state and the command."""
 
     def test_a_dock_task_is_recognised_from_the_phase(self):
         from roombapy_prime.models.mission_history import FaultScene
@@ -1690,17 +1493,8 @@ class TestTheFaultSceneReachesTheEntity:
 
 
 class TestTheBlockingReportDoesNotBlock:
-    """This reports; it gates only mission starts (4.4.2) — never the
-    dock controls.
-
-    App 3.0.0 greys out every Dock Control once a task begins, so a
-    drying cycle it started cannot be stopped there. @chairstacker calls
-    that the big drawback of the new UI, and being able to stop it from
-    Home Assistant the reason to keep ours as it is.
-
-    So a vacuum command against 287 still goes out. What changed is that
-    the robot's refusal is explainable in advance.
-    """
+    """A fault that blocks a start blocks starts only, never the controls of the dock:
+    drying can be stopped here while the app greys it out."""
 
     def test_a_message_comes_with_the_mode_lists(self):
         """Mode lists without words are half an answer. The vendor's own
@@ -1802,17 +1596,9 @@ class TestPrimeReadinessSensor:
 
 
 class TestTheInitiatorSensorSeparatesTwoQuestions:
-    """`cleanMissionStatus.initiator` and `lastCommand.initiator` are
-    different fields, and @chairstacker's dump shows them disagreeing at
-    the same moment:
-
-        cleanMissionStatus.initiator   "cloud"    started the mission
-        lastCommand.initiator          "rmtApp"   sent `stoppaddry`
-
-    The sensor reads the first, matching Classic's "Started by" exactly.
-    Reading the other under the same name would give two generations two
-    meanings for one sensor.
-    """
+    """`cleanMissionStatus.initiator` says who started the mission,
+    `lastCommand.initiator` who sent the last command, and the two can differ at one
+    moment. The sensor shows the first, as "Started by" does on Classic."""
 
     @staticmethod
     def _sensor(mission_initiator, last_command=None):
@@ -1878,15 +1664,8 @@ class TestTheInitiatorSensorSeparatesTwoQuestions:
 
 
 class TestTheThirdPhaseCategory:
-    """`CLEANING_PHASES` and `MISSION_END_PHASES` leave `padWash`,
-    `padDry` and `refill` in neither set — a gap this project has been
-    asking testers to resolve since a mid-mission wash was found.
-
-    The answer was in the research package. `isMissionPhaseStillRunning`
-    puts all three in "not running", and `isCleanDockTask` puts the same
-    three in a category of their own: a DOCK task. Not a missing
-    decision — a third state nothing modelled.
-    """
+    """`padWash`, `padDry` and `refill` are neither cleaning nor the end of a mission
+    but a task of the dock, as in the app (`isCleanDockTask`)."""
 
     def test_the_three_dock_phases_are_named(self):
         from custom_components.roomba_plus.const import DOCK_TASK_PHASES
@@ -1915,20 +1694,8 @@ class TestTheThirdPhaseCategory:
 
 
 class TestADockTheRobotDoesNotKnowSaysSo:
-    """@utkjmitch has reported `prime_dock_status` reading "unknown"
-    since a32. His dock block is the whole of
-    `{"fwVer": "", "known": false, "error": 0}` — no `state`, no `cap`.
-
-    @chairstacker's, for contrast, carries
-    `{"cap": {...}, "state": 301, "pdState": 701, "known": true}`.
-
-    That comparison answers the question @utkjmitch left open: he asked
-    whether another robot carries a `cap` where his carries nothing,
-    because that would mean `known: false` is about IDENTITY rather
-    than capability. It does. His dock is mute, not passive — and the
-    sensor was right to have nothing to report; it just did not say
-    which nothing.
-    """
+    """A dock the robot does not know has the block `{"fwVer": "", "known": false,
+    "error": 0}`, without `state` or `cap`. The sensor says that instead of "unknown"."""
 
     @staticmethod
     def _sensor(dock):
@@ -1968,26 +1735,13 @@ class TestADockTheRobotDoesNotKnowSaysSo:
         assert value not in (None, "not_reported")
 
 
-# ============================================================================
-# CONSUMABLE PARTS.
-#
-# Moved here from test_sensors.py (August 2026). `PrimeConsumablePartSensor`
-# is defined in this module; the class carries its own `_sensor` builder.
-# ============================================================================
+# ── Consumable parts ──
 
 
 class TestPrimeConsumableParts:
-    """Consumables for Prime robots, from chairstacker's request.
-
-    The data was already reachable -- the library had supported the
-    endpoint for a while and the integration simply never called it.
-    His screenshot made that obvious: everything in it was already in
-    our reach.
-
-    The values below are taken from that screenshot, which is also why
-    the unit handling matters: the SAME robot reports hours for its
-    filter and routines for its mop pads. A single hard-coded unit
-    would be wrong for most parts."""
+    """The parts of a Prime robot. The unit comes with each part: the same robot
+    counts hours for its filter and routines for its mop pads. The values are those of
+    a real robot."""
 
     def _sensor(self, part_id, **fields):
         from unittest.mock import MagicMock
@@ -2174,17 +1928,8 @@ class TestPrimeRegionLastCleanedSensor:
 
 
 class TestTheMissionStatusNamesItsRoom:
-    """The timeline report carries ids and nothing else, so
-    `current_room_id` was a number and there was no name beside it.
-
-    The device tracker resolves the same ids against `prime_room_names`
-    and shows a name. This sensor did not, so the two entities
-    disagreed about the same robot in the same moment.
-
-    `prime_room_names` holds rooms and zones together, which matters
-    here: a zone-targeted mission has never had a name to show
-    anywhere.
-    """
+    """The room in the mission status has a name, from `prime_room_names`, as in the
+    device tracker. That list holds the zones as well."""
 
     @staticmethod
     def _attrs(region_id, names, is_room=True):
@@ -2242,21 +1987,9 @@ class TestTheMissionStatusNamesItsRoom:
 
 
 class TestBothGenerationsReportTheSameStates:
-    """Classic and Prime deliberately spell their status differently --
-    Classic translates, Prime reports the robot's own words, because
-    every existing template matches on those.
-
-    What must match is WHICH states exist, not how they read. Two were
-    missing on both sides:
-
-    `chargeMidMission` -- a robot topping up mid-run reports `charge`
-    with its cycle still live. @chairstacker's timeline read Cleaning,
-    Docked, Cleaning three times in one morning.
-
-    `noContact` -- @utkjmitch's Combo (Y3-series) stopped transmitting at 36% and
-    every entity held its last value for nine days. This sensor said
-    `stuck` as if it had just arrived.
-    """
+    """Both generations have the same states, though Prime shows the robot's own words
+    and Classic translates. Among them `chargeMidMission`, a robot that charges with
+    its cycle still open, and `noContact`, one that no longer reports."""
 
     @staticmethod
     def _prime_phase(phase, cycle="none", last_ts=None):
@@ -2265,16 +1998,8 @@ class TestBothGenerationsReportTheSameStates:
         from custom_components.roomba_plus.sensor_prime import PrimePhaseSensor
 
         sensor = built(PrimePhaseSensor)
-        # A SimpleNamespace CARRYING WHAT THE COORDINATORS ACTUALLY
-        # WRITE, and a bare namespace for the coordinator so a phantom
-        # attribute read fails loudly.
-        #
-        # This used to set `coordinator.last_message_ts` on a MagicMock
-        # -- the exact attribute the code asked for, on an object that
-        # answers to anything. So the test described the code instead of
-        # the coordinator, and `no_contact` could not fire on any Prime
-        # robot while this passed (@utkjmitch, third instance of the
-        # same seam).
+        # What the coordinators really write, in a plain namespace, so that reading an
+        # attribute they do not have fails. A MagicMock would answer it.
         from types import SimpleNamespace
 
         entry = make_entry()
@@ -2338,15 +2063,9 @@ class TestBothGenerationsReportTheSameStates:
 
 
 class TestAPrimeRegionSensorFindsItsTimestamp:
-    """@chairstacker (#84): every per-region sensor read Unknown —
-    including the zone a mission had just finished.
-
-    `region_last_cleaned()` keys `{pmap_id}/{rid}` when the record knows
-    a map, and bare `rid` when it does not. A Prime sensor carries no
-    pmap, because region ids are unique across a Prime robot's maps —
-    so `None/107` missed, bare `107` missed, and the value was never
-    found.
-    """
+    """`region_last_cleaned()` has keys `{pmap_id}/{rid}` when the record knows a map
+    and `rid` when not. A Prime sensor has no map, since region ids are unique across
+    a Prime robot's maps, and still finds its value."""
 
     @staticmethod
     def _sensor(history, pmap_id=None):
@@ -2398,18 +2117,9 @@ class TestAPrimeRegionSensorFindsItsTimestamp:
 
 
 class TestSilenceThatPredatesTheRestart:
-    """A robot that went quiet BEFORE Home Assistant started never gets
-    a message timestamp — nothing arrives to set one — so the staleness
-    check had nothing to measure and reported the last known phase.
-
-    @utkjmitch's robot was silent for nine days, and every restart in
-    that window put it back to a confident `stuck`.
-
-    It now falls back to when the config entry was set up. An hour of
-    uptime with no message is an hour of silence, and that reading
-    cannot false-positive at startup because the elapsed time there is
-    zero.
-    """
+    """A robot that was silent before Home Assistant started has no time of a last
+    message. Then the time of the entry's setup counts: an hour without a message is
+    an hour of silence, and right after a start it is zero."""
 
     @staticmethod
     def _phase(last_ts, setup_ts=0.0):
@@ -2464,14 +2174,9 @@ class TestSilenceThatPredatesTheRestart:
         assert self._phase(time.time() - 9 * 86400) == "no_contact"
 
 
-# ── formerly tests/test_coverage_sensor_prime.py ────────────────────────────────
-#
-# sensor_prime.py — quality scale, test-coverage.
-#
-# Every Prime sensor reads a cloud shadow that may not have arrived yet. The
-# rule for all of them: no data is unknown — never a stale or invented
-# value, never an exception. Walked over every concrete sensor class, so a
-# new one is held to it without anyone adding it to a list.
+# ── Without data a Prime sensor is unknown ── Never an old or invented value, never an
+# error, since the shadow may not have come yet. Every concrete class is walked, so a
+# new one is held to it too.
 
 # Classes that need constructor data to exist at all (a part id, a region).
 _NEEDS_ARGS = {
@@ -2557,15 +2262,9 @@ def test_the_object_id_is_a_stable_string(cls):
 
 
 class TestTheRoomSensorsExistOnARealPrimeEntry:
-    """The overdue and history sensors on runtime data shaped like the
-    one Prime setup builds.
-
-    The setup test above passes a MagicMock as runtime data, which
-    answers `has_cloud` and `cloud_coordinator` with something truthy.
-    A real Prime entry has no Classic cloud coordinator at all, and
-    behind a `has_cloud` gate neither sensor was ever created -- while
-    the release notes of 4.0.0 announced both.
-    """
+    """The overdue and the history sensor with runtime data as the Prime setup builds
+    it. It has no Classic cloud coordinator, so a `has_cloud` gate would leave both
+    out, and a MagicMock would hide that."""
 
     @staticmethod
     async def _created(mission_store):

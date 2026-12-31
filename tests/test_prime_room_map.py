@@ -50,18 +50,9 @@ def _entry(rooms=None, raises=False):
 
 
 class TestPolygonsAndNamesAreSeparate:
-    """Classic draws room polygons and exposes names as ATTRIBUTES.
-
-    That is easy to get backwards. "A room map with names" sounds like
-    labels drawn into the image, and Classic does the opposite: since
-    v2.7.3 the labels were REMOVED from the PNG because the
-    xiaomi-vacuum-map-card renders its own overlay from the attributes.
-    Rotating per-room fill colours keep adjacent rooms distinguishable
-    without them.
-
-    An earlier draft of this file rasterised polygons into RoomSegStore
-    cells, which is the path that *does* draw labels -- and would have
-    doubled them up against the card's own."""
+    """The room polygons are in the picture, the names in the attributes: the map card
+    draws its own labels from them. Fill colours in turn tell neighbouring rooms
+    apart."""
 
     _KITCHEN = [(0.0, 0.0), (3.0, 0.0), (3.0, 4.0), (0.0, 4.0)]
 
@@ -228,14 +219,9 @@ class TestXvmcAttributes:
             assert set(point["map"]) == {"x", "y"}
 
     def test_anchors_are_bounding_box_corners_not_the_origin(self):
-        """THE v2.7.2 lesson, copied deliberately. Classic used the dock
-        origin (0, 0) as its first anchor, and for a robot docked in a
-        corner -- against a wall, which is where people put them -- that
-        point maps outside the rendered image and corrupts the card's
-        transform.
-
-        It would have reproduced here exactly: a Prime map's origin is
-        wherever the robot first docked."""
+        """The anchors are the corners of what is drawn, not the origin. The origin is
+        the dock, often against a wall, which can lie outside the picture and would
+        spoil the card's calibration."""
         offset = {
             "1": [(-5000.0, -5000.0), (-2000.0, -5000.0), (-2000.0, -1000.0)],
         }
@@ -258,24 +244,10 @@ class TestXvmcAttributes:
 
 
 class TestTheRoomMapIsRefreshedOnlyWhenItChanges:
-    """Room geometry is stable, and the refresh strategy has to match
-    that rather than the update rate of everything around it.
-
-    Two approaches were built and discarded:
-
-    A status-coordinator subscription fires on every shadow change --
-    battery percent, phase, dock state -- and each would have triggered
-    a get_map_metadata() cloud call. A request per battery percentage
-    point, for data that changes when somebody renames a room.
-
-    Re-rendering on every image request is what Classic's rooms map
-    does, and it is free there: the polygons already sit in
-    runtime_data. Prime's need a cloud call, so an open dashboard would
-    poll iRobot's servers indefinitely.
-
-    What actually invalidates the image is the MAP VERSION, which the
-    robot bumps when geometry changes. Checking it is a shadow read that
-    is already happening, so the common case costs nothing."""
+    """The room map is read again when the map's version changes, which the robot
+    raises with the geometry. The version is in the shadow that is read anyway. A
+    request to the cloud on every shadow or every picture would never end on an open
+    dashboard."""
 
     def _entity(self, version=None, rendered_for=None, *, maps=None,
                 reported_map=None, rendered_map="M1"):
@@ -381,34 +353,11 @@ class TestTheRoomMapIsRefreshedOnlyWhenItChanges:
         assert entity._polygons == {"room": [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0)]}
 
 
-# ── A class stood here and never ran ─────────────────────────────────
-#
-# `TestRoomsWithoutNames`, shadowed by a second class of the same name
-# below: Python keeps the later definition, so these tests were never
-# collected. Found by a collision check after a merge introduced one of
-# its own.
-#
-# DELETED RATHER THAN REPAIRED. It asserted that an unnamed room yields
-# `names["15"] == ""`. The code has returned `"Room 15"` for some time,
-# and the class that shadowed it asserts exactly that, on the same two
-# captures. Keeping both would mean two tests disagreeing about one
-# behaviour; keeping the older one would mean changing an expectation
-# nobody has held since it stopped running.
 
 
 class TestRoomsWithoutNames:
-    """Not every robot supplies room names in its map metadata.
-
-    Two real captures on the same day differed. One carried "Salon",
-    "Bureau", "Couloir" per room; the other carried region_type and
-    operating-mode defaults and no name field at all -- same firmware
-    family, same endpoint, same day.
-
-    Whether that is a per-robot difference, a per-map one, or depends on
-    whether the user ever renamed a room is unknown. What matters is that
-    the code cannot assume the field is there: an empty string renders as
-    a blank label on the map and an unnamed entry in the card's room
-    list, which looks like a bug rather than missing data."""
+    """Some robots give no name for a room in the map's metadata. The room is then
+    "Room 15" and not an empty label."""
 
     @pytest.mark.asyncio
     async def test_a_room_without_a_name_falls_back_to_its_id(self):
@@ -468,14 +417,7 @@ class TestRoomsWithoutNames:
 
 
 class TestFloorPlanFromTheMapBundle:
-    """Walls, carpet and the dock — the parts of the bundle worth
-    drawing.
-
-    All three were modelled from decompiled serializer classes and never
-    checked against real data until 30 July 2026, when two testers sent
-    captures. That is the same position `set_virtual_wall` was in while
-    it looked complete and failed for months, so these are tested against
-    the shapes those captures actually contained."""
+    """Walls, carpet and dock from the map bundle, in the shapes real captures have."""
 
     def _plan(self, parsed):
         from unittest.mock import AsyncMock, patch
@@ -621,16 +563,9 @@ class TestFloorPlanFromTheMapBundle:
 
 
 class TestRoomLabelOption:
-    """Labels in the image are OFF by default, and that reads backwards
-    until you know what Classic does.
-
-    Classic removed its own labels in v2.7.3 because the
-    xiaomi-vacuum-map-card renders an overlay from the `rooms` attribute,
-    and drawing both doubles them up. So the default suits the card user.
-
-    The option exists for everyone else: a plain picture-entity card
-    shows an image and nothing else, and for them the names have to be in
-    the picture or they do not exist."""
+    """Labels in the picture are off by default: the map card draws its own from the
+    `rooms` attribute, and both together would double them. The option is for a plain
+    picture card, which shows nothing but the image."""
 
     def test_the_default_is_off(self):
         from custom_components.roomba_plus.const import (
@@ -651,37 +586,13 @@ class TestRoomLabelOption:
 
 
 class TestRoomLabelsApplyToBothGenerations:
-    """The label option is about MAPS, not about robot generations.
-
-    Classic removed its labels in v2.7.3 for the same reason the Prime
-    map never drew them: the xiaomi-vacuum-map-card renders its own
-    overlay from the `rooms` attribute, and both at once doubles them up.
-    So the same preference belongs on both, and a Classic user with a
-    plain picture-entity card has exactly the problem the option solves.
-
-    The key was briefly named prime_* while only the Prime map existed.
-    It was renamed the same day, before shipping.
-
-    Worth recording why the rename happened at all: a comment had already
-    been written arguing AGAINST it, on the grounds that changing the key
-    would reset the preference for existing users. There were no existing
-    users -- the constant was hours old and had never been in a release.
-    The argument was reasonable in general and false in this case, and
-    nobody would have checked."""
+    """The label option is about maps and so for both generations: a Classic user with
+    a plain picture card needs the names in the picture as well."""
 
     @pytest.mark.asyncio
     async def test_both_options_forms_offer_it(self):
-        """The Prime and Classic branches of the settings step are
-        separate schemas -- adding it to one and not the other would
-        leave half the users unable to reach it.
-
-        WAS A SOURCE-TEXT COUNT (`source.count(...) >= 3`), which is
-        not the same question. Verified by deleting the option from
-        the Classic branch entirely and leaving a comment that
-        mentioned the constant: this test passed, and so did the other
-        5,595. Half the users would have lost the option with nothing
-        failing. It asks the schema now.
-        """
+        """Prime and Classic have schemas of their own in this step, and both offer
+        the option. The schemas are asked."""
         from unittest.mock import MagicMock
 
         from custom_components.roomba_plus.const import CONF_MAP_ROOM_LABELS
@@ -768,13 +679,8 @@ class TestRoomLastSettings:
 
 
 class TestTheTrailIsClearedPerMission:
-    """Positions only ever accumulated in the first version.
-
-    Last night's path stayed on the map underneath tonight's, and after a
-    week the map was a solid block. Bounded by count is not the same as
-    bounded by mission -- the 5000-point cap would have kept several
-    missions' worth visible at once, which looks like a rendering bug
-    rather than like history."""
+    """The trail starts anew with each mission. A cap on the number of points alone
+    would keep several missions' paths on the map."""
 
     def _coordinator(self, mission_id, positions, previous=None):
         from unittest.mock import MagicMock
@@ -835,15 +741,8 @@ class TestTheTrailIsClearedPerMission:
 
 
 class TestBareGeoJsonFeature:
-    """At least one robot sends a bare Feature, not a FeatureCollection.
-
-    The Roomba Max 705 (W155042) returns its border layer that way --
-    reported by @jouwdan in PR #63, on a SKU nobody had tested.
-
-    Reading only `features` yielded nothing on that robot: no error, no
-    log line, just a map without walls. That is the failure mode this
-    project keeps producing -- a shape assumption that is right for the
-    robots you have."""
+    """Some robots send a layer as a bare Feature, not as a FeatureCollection. Reading
+    only `features` would give a map without walls and no error."""
 
     def test_a_bare_feature_is_read(self):
         from custom_components.roomba_plus.prime_room_map import rings_mm
@@ -893,19 +792,9 @@ class TestBareGeoJsonFeature:
 
 
 class TestLiveBundleUpdatesTheRoomsMap:
-    """The rooms map redraws during a mission, not only when the map
-    version changes.
-
-    Contributed by @jouwdan (PR #63), who found that MapUpdateMessage
-    carries a SECOND url: `livemap_url` alongside `livemap_url_raw`. We
-    had been consuming only the raw occupancy grid, which is what the
-    other Prime image entity renders. The second returns a full map
-    bundle.
-
-    THE TWO ENTITIES ARE SPLIT BY CAPABILITY, which is why this needs a
-    dispatcher signal rather than a direct call: PrimeMapImage watches
-    the stream and has no renderer, PrimeRoomsImage draws its own map and
-    never sees the stream."""
+    """The rooms map is drawn anew during a mission, from the bundle behind
+    `livemap_url`. A signal carries it over: PrimeMapImage follows the stream and
+    draws nothing, PrimeRoomsImage draws and does not see the stream."""
 
     def test_live_updates_mark_the_image_dirty_without_rendering(self, hass):
         """The dispatcher path must not spend CPU when nobody is viewing."""
@@ -1008,21 +897,9 @@ class TestLiveBundleUpdatesTheRoomsMap:
 
 
 class TestPolygonVerticesAreNotPoses:
-    """Room corners are static geometry, not consecutive robot poses.
-
-    `add_pose` applies a 500 mm jump rejection meant for telemetry from
-    a driving robot. A 4 x 4 metre room has corners 4000 mm apart, so
-    three of its four vertices were discarded as noise and the map was
-    fitted to whatever survived.
-
-    @jouwdan reported this against a13 and I could not reproduce it. He
-    came back with before/after screenshots (PR #64). He was right; my
-    check looked at the trail path, where the filter belongs, and not at
-    this one -- twice, because he had also said outlines live in the map
-    bundle before three testers confirmed it.
-
-    The fix is his: seed the fit directly and compute it, bypassing the
-    telemetry path entirely."""
+    """The corners of a room do not go through `add_pose`, whose 500 mm limit is for a
+    driving robot: a room of 4 x 4 m would lose three of its four corners, and the map
+    would be fitted to the rest."""
 
     def _fitted(self, rings):
         from custom_components.roomba_plus.map_renderer import (
@@ -1127,19 +1004,8 @@ class TestTheFitChangeDoesNotTouchClassic:
 
 
 class TestTheRobotMarkerIsActuallyVisible:
-    """Two testers independently reported the marker "not working" on
-    a20. It was drawn the whole time.
-
-    The measurement, not the impression: the marker was (60, 170, 255)
-    and the trail it sits at the end of is (120, 200, 255) -- a
-    difference of 90 across three channels out of 765. The dock, at
-    (200, 200, 90), differs from the same trail by 245, and both testers
-    could see that one immediately.
-
-    "I cannot see it" and "it is not there" look identical in a
-    screenshot, which is why this is asserted on pixels rather than on
-    the drawing call existing.
-    """
+    """The robot's marker stands out from the trail it is at the end of. Checked on
+    the pixels: drawn in nearly the trail's colour it is there and cannot be seen."""
 
     def _render(self, dock_at_end=False):
         import io
@@ -1174,14 +1040,8 @@ class TestTheRobotMarkerIsActuallyVisible:
         return sum(abs(x - y) for x, y in zip(a, b))
 
     def test_the_marker_is_big_enough_to_survive_scaling(self):
-        """Contrast is useless if nothing is left to carry it.
-
-        At radius 7 the marker was fourteen pixels on a 600-pixel
-        render -- about four and a half on the card @chairstacker
-        screenshotted, where a two-pixel ring is half a pixel. He still
-        could not make out the robot after the colour was fixed, which
-        is a size problem wearing a contrast problem's clothes.
-        """
+        """The marker is large enough on a card, where a picture of 600 pixels is
+        shown at about a third of its size."""
         image, entity, positions = self._render()
 
         px, py = entity._renderer._mm_to_px_fit(*positions[-1][:2])
@@ -1255,17 +1115,8 @@ class TestTheRobotMarkerIsActuallyVisible:
 
 
 class TestTrailCountersMeasureSurvival:
-    """`position_points` counts what the robot sent. Everything after it
-    can still drop every sample: one without a `point`, or a point
-    without x/y, is skipped silently.
-
-    @DaRealGuGu's capture had 2267 messages and 5553 points and no robot
-    marker on the map -- and no number in it could say whether they
-    arrived and were dropped, or arrived and were drawn out of view.
-
-    Same shape as every other counter mistake here: counting arrival
-    instead of survival.
-    """
+    """The counters say how many samples became points of the trail, not only how many
+    came in: one without a `point`, or without x and y, is skipped."""
 
     def _feed(self, samples):
         from types import SimpleNamespace
@@ -1284,15 +1135,7 @@ class TestTrailCountersMeasureSurvival:
 
     @staticmethod
     def _sample(x=None, y=None, with_point=True):
-        """A TUPLE, because that is what the library produces.
-
-        This fixture built `SimpleNamespace(x=..., y=...)` when it was
-        written, matching the `getattr(point, "x")` the code did -- so
-        the test agreed with the bug and passed while no robot ever got
-        a trail point. Exactly what tests/prime_fixtures.py exists to
-        prevent, made in a test rather than in the code, for the second
-        time in this project.
-        """
+        """A tuple, as the library gives it."""
         from types import SimpleNamespace
 
         point = None if not with_point else (x, y)
@@ -1341,18 +1184,9 @@ class TestTrailCountersMeasureSurvival:
 
 
 class TestWatcherFailuresReachDiagnostics:
-    """The outer retry loop logged and wrote nothing a capture could see.
-
-    Only the DECODE path ever set `last_error`, so a diagnostics
-    download showing every counter at zero and `last_error: null` could
-    not distinguish "nothing arrived" from "this task has been crashing
-    and retrying since setup".
-
-    @chairstacker's capture was exactly that: all zeros, mid-mission, no
-    error anywhere. His aside is what pointed here -- the map timestamp
-    moved at roughly four-minute intervals instead of the two to twelve
-    seconds he was used to, and `backoff` doubles from 5s to 300s.
-    """
+    """An error that starts the watcher again is in `last_error` too. Otherwise a
+    download with all counters at zero does not tell "nothing arrived" from "crashing
+    since the setup"."""
 
     def _entity(self):
         from custom_components.roomba_plus.image import PrimeMapImage
@@ -1412,17 +1246,9 @@ class TestWatcherFailuresReachDiagnostics:
 
 
 class TestTheVersionCheckWatchesTheMapOnScreen:
-    """It watched `p2maps[0]` while rendering a different map.
-
-    `_async_refresh_rooms()` picks the map the robot says it is standing
-    on and only falls back to the first when that is unknown. On a
-    two-map account the two diverge, and then a change to the map being
-    shown goes unnoticed while a change to the other one triggers a
-    pointless refresh.
-
-    @chairstacker has two maps and edited the older one -- exactly the
-    arrangement where this shows.
-    """
+    """The version that is watched is that of the map on screen, not that of the first
+    in the list. `_async_refresh_rooms()` shows the map the robot is on, and with two
+    maps the two differ."""
 
     _MAPS = [
         {"p2map_id": "WHOLE_HOUSE", "active_p2mapv_id": "v1"},
@@ -1509,23 +1335,9 @@ class TestTheVersionCheckWatchesTheMapOnScreen:
 
 
 class TestTrailPointsAreActuallyAppended:
-    """THE MISSING ROBOT MARKER, and it was two getattr() calls.
-
-    `_feed_trail` read `getattr(sample.point, "x", None)` and skipped
-    every sample when it came back None -- which it always did, because
-    `PositionSample.point` is a plain `(x, y)` tuple. The trail list
-    stayed empty on every robot, forever, while `position_points`
-    counted the samples arriving.
-
-    That is @DaRealGuGu's capture explained: 2267 messages, 5553 points,
-    no marker. The marker is drawn only when this list is non-empty, and
-    what he saw instead was the trajectories layer from the downloaded
-    bundle -- which looks like a trail and is not one.
-
-    The defensiveness is what hid it. An exception would have been found
-    in a day; a silent `continue` written against an unverified shape
-    survived every release.
-    """
+    """A sample becomes a point of the trail. `PositionSample.point` is a plain `(x,
+    y)` tuple; read by attribute, every sample would be skipped, and without a trail
+    there is no marker of the robot."""
 
     def _feed(self, cur_path):
         from roombapy_prime.models.livemap import PositionUpdateMessage
@@ -1587,13 +1399,8 @@ class TestTrailPointsAreActuallyAppended:
 
 
 class TestTheImageFollowsTheSelection:
-    """The select writes an id; the image has to read it -- in both the
-    render and the version check.
-
-    Those two diverging is the bug that was just fixed: watching one
-    map's version while rendering another. Adding a third source of
-    truth without wiring it into both would put it straight back.
-    """
+    """The map chosen in the select is used for both, the drawing and the check of its
+    version."""
 
     def _entity(self, selected):
         from unittest.mock import MagicMock
@@ -1635,14 +1442,8 @@ class TestTheImageFollowsTheSelection:
 
 
 class TestTheTrailClearsOnANewMissionNumber:
-    """It used to require catching a shadow update while the robot was
-    cleaning, and a Prime robot may push `ro-currentstate` only around
-    the edges of a run -- every field capture shows `phase: charge`.
-
-    @chairstacker ended up with four missions' trails on one map and
-    could only clear it by reloading the integration. The mission number
-    had moved each time; we were not looking when it did.
-    """
+    """The trail also ends when the mission number changes. A Prime robot may report
+    its state only around the ends of a mission, so the start itself can go unseen."""
 
     def _coordinator(self, points=5):
         from unittest.mock import MagicMock
@@ -1723,16 +1524,9 @@ class TestTheTrailClearsOnANewMissionNumber:
 
 
 class TestTheDockIsDrawnWhereItWasSeen:
-    """The map bundle's `dockPose` records where the dock stood when the
-    map was BUILT, and nothing corrects it when the dock moves.
-
-    @utkjmitch's map put the dock on a spot now occupied by a treadmill,
-    while the iRobot app showed it correctly on the same map. `dockPose`
-    is the only dock data the bundle carries, so the app reads something
-    fresher -- and a robot reporting `charge` is standing on the dock,
-    reporting its position through the same stream in the same
-    coordinates.
-    """
+    """The dock is drawn where the robot last stood while charging. The bundle's
+    `dockPose` is where it was when the map was made, and nothing corrects it when the
+    dock moves."""
 
     def _image(self, *, observed=None, bundle=(1000.0, 2000.0, 0.0)):
         from types import SimpleNamespace
@@ -1866,18 +1660,8 @@ class TestStaticPrimeRoomsMap:
 
 
 class TestZonesHaveNamesToo:
-    """Two testers reported this independently and neither was answered.
-
-    @connormxy: "the zones seem to lack a name but have a number".
-    @chairstacker: "zone names are missing, though — just as they are in
-    the Whole_House map", i.e. on both his maps, so not a multi-map
-    problem.
-
-    `CleanZoneFeatureProperties` carries `name` — it is the one field
-    distinguishing a saved clean zone from an ad-hoc one. Nothing read
-    it: `_room_names_from_bundle` reads the `rooms` layer only, so every
-    zone fell through to the `Zone {id}` fallback.
-    """
+    """Zones have names as well, in the `name` of `CleanZoneFeatureProperties`, in
+    another layer than the rooms."""
 
     @staticmethod
     def _layer(features):
@@ -1930,15 +1714,8 @@ class TestZonesHaveNamesToo:
 
 
 class TestTheRobotIsDrawnOnlyOnItsOwnMap:
-    """The zone fix bound clean and keep-out outlines to the plan being
-    drawn, and stopped there. Positions and the trail belong to the
-    ROBOT, not to the map on screen.
-
-    @chairstacker, same shape of report as the zones: "the robot still
-    shows up on an incorrectly selected map - and so do the trails."
-    His screenshots show a Whole_House run laid over a second map's
-    rooms.
-    """
+    """The robot and its trail are drawn only on the map it is on, not on another one
+    that was chosen."""
 
     @staticmethod
     def _image(plan_id, live_id):
@@ -1949,11 +1726,7 @@ class TestTheRobotIsDrawnOnlyOnItsOwnMap:
         image = built(PrimeRoomsImage)
         image._floor_plan = SimpleNamespace(p2map_id=plan_id)
         image._config_entry = make_entry()
-        # ON THE ENTITY, not on runtime_data. The first version of this
-        # test set `runtime_data.prime_live_bundle` -- which nothing in
-        # production writes -- so it agreed with a check that read the
-        # same non-existent attribute. Both were wrong together and the
-        # suite was green.
+        # On the entity: nothing writes a live bundle to runtime_data.
         image._live_bundle = (
             {"manifest": {"pmap_id": live_id}} if live_id else None
         )
@@ -1976,16 +1749,9 @@ class TestTheRobotIsDrawnOnlyOnItsOwnMap:
 
 
 class TestZoneNamesReachTheRenderedMap:
-    """@chairstacker (#64): zone names appeared in his calendar entries
-    and not on the map.
-
-    The builder merges three sources -- the bundle's rooms layer, its
-    `cleanZones` layer, and `lastCommand.regions[].region_name` -- into
-    `runtime.prime_room_names`. The renderer was then handed the rooms
-    layer ALONE, so every zone name the merge had just resolved was
-    dropped between the merge and the picture. The calendar reads the
-    merged store, which is why the same names showed up there.
-    """
+    """The picture has the names of `runtime.prime_room_names`, which is made of the
+    rooms layer, the `cleanZones` layer and the names in the last command. From the
+    rooms layer alone it would have no names of zones."""
 
     @staticmethod
     def _plan(*, rooms_layer, stored_names):
@@ -2088,14 +1854,8 @@ class TestWhatTheFloorPlanKeepsOfTheBundle:
 
 
 class TestZonesReachTheMap:
-    """@chairstacker (#84): no zone names on the map, while his own
-    diagnostics carried every one of them.
-
-    A `CleanZoneFeature` has a Polygon beside its name, and nothing read
-    it — so a zone had a name in `prime_room_names` and no shape to
-    attach it to. The `map_clean_zones` option that is supposed to
-    control this was read in the options flow and nowhere else.
-    """
+    """A zone's outline is read as well as its name: a `CleanZoneFeature` has a
+    Polygon beside the name. The `map_clean_zones` option decides whether it is drawn."""
 
     @staticmethod
     def _bundle():
@@ -2148,17 +1908,7 @@ class TestZonesReachTheMap:
 
 
 class TestZonesAreActuallyDrawn:
-    """The half I kept deferring.
-
-    Reading zone polygons out of the bundle is tested above; that they
-    reach the rendered image was not. Three times this week a fix
-    looked right and did nothing — a heatmap flip whose first tests
-    passed with the fix reverted, a zone-name reader whose mocks agreed
-    with a broken call site — so "the code is there" is not the claim
-    worth making.
-
-    This renders a PNG and looks at the pixels.
-    """
+    """The zones are in the picture: a PNG is made and its pixels are looked at."""
 
     @staticmethod
     def _rendered(zone_polygons):
@@ -2223,14 +1973,9 @@ class TestZonesAreActuallyDrawn:
         assert (120, 190, 255) not in set(pixels_of(img))
 
 
-# ── formerly tests/test_coverage_mid_gaps_2.py ──────────────────────────────────
-#
-# Mid-sized coverage gaps, second batch — quality scale, test-coverage.
-#
-# The cloud map bundle is GeoJSON-ish and not always shaped the same: a bare
-# Feature where a collection is expected, rings that are not rings, a dock
-# point without numbers. The parser must take what it can and skip the
-# rest, never crash and never invent geometry.
+# ── A map bundle that is not always shaped the same ── A bare Feature instead of a
+# collection, rings that are none, a dock without numbers: take what can be read, skip
+# the rest, invent no geometry.
 
 def _sq(x=0.0, y=0.0, s=1.0):
     return [[[x, y], [x + s, y], [x + s, y + s], [x, y + s], [x, y]]]

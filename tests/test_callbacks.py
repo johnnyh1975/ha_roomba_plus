@@ -42,13 +42,8 @@ class TestAsyncRecordMissionNpicksDelta:
     async_record_mission itself — mirrors nstuck_delta's existing plumbing)."""
 
     def test_two_consecutive_missions_have_independent_npicks_delta(self):
-        """v3.2.0 bug-hunt fix — npicks_at_start's mission-end reset was
-        missing (nstuck_at_start's parallel reset existed, npicks_at_start's
-        didn't). Verifies the practically-observable behaviour this
-        defends: back-to-back missions each get npicks_delta computed
-        against THEIR OWN start value, not bled over from the previous
-        mission — mission 1 has no pickup (delta=0), mission 2 has one
-        (delta>0), and the two must not interfere with each other."""
+        """Each mission gets its npicks_delta from its own start value: the first has
+        no pickup (0), the second has one, and neither changes the other."""
         from custom_components.roomba_plus.callbacks import make_mission_callback
 
         def _msg_with_picks(phase: str, npicks: int, mssn_strt_tm: int) -> dict:
@@ -126,14 +121,9 @@ class TestANewMapVersionFromTheRobot:
 
 
 class TestCloudRoomFallback:
-    """v2.10.1 CLOUD-ROOM-FALLBACK — current_room_idx structurally can
-    never advance into the LAST planned room (AUTO-ADVANCE-ROOM's
-    confidence gate requires cycle in (clean, quick), which flips to
-    none/dock at exactly the moment the robot enters its last room).
-    cloud_coordinator.cloud_missions' finEvents (already-cached, no new
-    fetch) is checked as an opportunistic override before committing to
-    the full 90s safety-cap wait.
-    """
+    """The room index cannot advance into the last planned room, as the cycle turns to
+    none just then. The cloud's finEvents, already fetched, can confirm the end before
+    the 90 s cap runs out."""
 
     def _run(
         self,
@@ -277,18 +267,9 @@ class TestCloudRoomFallback:
 
 
 class TestRoomIndexCorroboration:
-    """v2.9.0 — ROOM-INDEX CORROBORATION.
-
-    Reported by Thonno (i7+, lewis 22.52.10) on v2.8.3: the time gate alone
-    confirmed a false mission end after the robot sat in an ambiguous end
-    phase for ~12 seconds during a genuine inter-room transition — well
-    past END_SIGNAL_MIN_HOLD_SECONDS (2.0s). The diagnostics snapshot from
-    that exact run showed phase=="run" immediately afterwards, confirming
-    the mission never actually ended. Fix: if MissionTimerStore still has
-    unvisited planned rooms, an ambiguous end phase (charge/hmPostMsn) can
-    never confirm a genuine end, regardless of how long the time gate has
-    been satisfied.
-    """
+    """With planned rooms still unvisited, an ambiguous end phase (charge, hmPostMsn)
+    does not end the mission, however long it held: robots stay in it for ten seconds
+    and more between two rooms."""
 
     def _run_phases_with_rooms(
         self,
@@ -298,17 +279,10 @@ class TestRoomIndexCorroboration:
         room_estimates_sec: list | None = None,
         total_estimated_sec: float | None = 999.0,
     ) -> list[dict]:
-        """Drive the callback with a MissionTimerStore that has a room plan.
-
-        v2.9.0 — room_estimates_sec/total_estimated_sec default to
-        "estimate data exists" (matching the common case where the
-        room-index corroboration SHOULD apply). Must be explicitly set to
-        None/[] to exercise the CONFIDENCE GUARD test scenarios (Auto-mode/
-        no-estimate missions, where current_room_idx can never be trusted).
-        An unconfigured MagicMock() attribute is technically "not None",
-        which would silently bypass the confidence guard in either
-        direction — explicit values are required for a real test.
-        """
+        """Drive the callback with a MissionTimerStore that has a room plan. Estimates
+        exist by default; None or [] is the case without any, where the room index
+        cannot be trusted. They are set explicitly, because an unset MagicMock
+        attribute is not None."""
         hass, entry, recorded, _ = callback_env()
         mts = MagicMock()
         mts.planned_rooms = planned_rooms or []
@@ -431,24 +405,11 @@ class TestRoomIndexCorroboration:
         assert len(captured_kwargs) == 1
 
     def test_unvisited_rooms_safety_cap_prevents_permanent_hang(self):
-        """v2.9.0 — reproduces the exact field regression reported by Thonno
-        (i7+, lewis 22.52.10, 2026-06-19): a genuine, fully-completed
-        mission never confirmed because current_room_idx never advanced
-        past 0 (AUTO-ADVANCE-ROOM did not fire for this firmware/scenario).
-        end_signal_streak reached 10, time_held reached 66+ seconds, yet
-        unvisited_rooms stayed True the entire captured session — the
-        mission was never recorded and MissionTimerStore was never cleared.
-
-        UNVISITED_ROOMS_MAX_SUPPRESSION_SECONDS (90s) must eventually let
-        confirmation through regardless of current_room_idx, so a real
-        mission end can never hang forever.
-        """
+        """A finished mission is recorded even if the room index never moved: after
+        UNVISITED_ROOMS_MAX_SUPPRESSION_SECONDS (90 s) the end counts regardless."""
         recorded = self._run_phases_with_rooms(
-            # _patch_callbacks_time advances monotonic by 10s per call —
-            # need enough repeated ambiguous-phase messages for time_held
-            # to cross the 90s safety cap while current_room_idx never
-            # advances (mirrors the field log: streak kept climbing,
-            # unvisited_rooms stayed True throughout).
+            # Each call moves the clock by 10 s: enough messages for the 90 s cap, while
+            # the room index stays where it is.
             [("run", 0)] + [("charge", 0)] * 11,
             planned_rooms=["Corridoio", "Camera da letto"],
             current_room_idx=0,  # never advances — exactly what Thonno saw
@@ -492,17 +453,9 @@ class TestRoomIndexCorroboration:
         )
 
     def test_confidence_guard_skips_suppression_with_no_estimates_at_all(self):
-        """v2.9.0 CONFIDENCE GUARD — confirmed regression: when no room has
-        ANY time estimate (e.g. every planned room uses Auto pass mode, or
-        cloud TE1 data hasn't reached GOOD_CONFIDENCE for any of them),
-        current_room_idx can never advance via AUTO-ADVANCE-ROOM, making
-        unvisited_rooms permanently True for the entire mission. Without
-        this guard, EVERY genuine end for such a mission (likely the
-        majority — Auto is the default pass mode) would wait out the full
-        90s safety cap instead of the normal 2s time gate. The guard must
-        skip the room-index check entirely here, falling back to the plain
-        time gate immediately.
-        """
+        """Without a time estimate for any room the index never advances, so the check
+        of unvisited rooms is skipped and the plain time gate decides. Otherwise every
+        mission in auto pass mode would wait for the 90 s cap."""
         recorded = self._run_phases_with_rooms(
             [("run", 0), ("charge", 0), ("charge", 0), ("charge", 0)],
             planned_rooms=["Corridoio", "Camera da letto"],
@@ -948,20 +901,9 @@ class TestADockedEvacuationIsNotAMission:
         assert cb.state.had_cleaning_phase is starts
 
 
-# ═══════════════════════════════════════════════════════════════════════
-# PARTIAL-MESSAGE-SAFE LOOKUP (v2.9.1) — Thonno's "stuck_and_resumed
-# instead of completed" report. Root cause: the mission-start-triggering
-# MQTT delta only updates cleanMissionStatus, NOT bbrun (a separate
-# top-level key) — reported.get("bbrun", {}) on that exact message
-# silently defaulted nstuck_at_start to 0 instead of the robot's true
-# lifetime nStuck count, so the very next message carrying bbrun (any
-# nonzero lifetime count) falsely looked like a brand-new stuck event.
-#
-# phase_message() always includes bbrun in every message — unlike real MQTT deltas
-# — so this whole bug class was invisible to the rest of this test file.
-# These tests build messages WITHOUT bbrun/lastCommand to actually
-# exercise the fallback path.
-# ═══════════════════════════════════════════════════════════════════════
+# ── Messages without bbrun and lastCommand ── The message that starts a mission often
+# holds only cleanMissionStatus. A missing `bbrun` is not nStuck 0, or the next message
+# looks like a new stuck event. phase_message() always has it.
 
 def _msg_no_bbrun(phase: str, sqft: int = 100, last_command: dict | None = None) -> dict:
     """Build an MQTT message updating ONLY cleanMissionStatus — no bbrun,
@@ -1045,15 +987,9 @@ class TestNstuckBaselineSurvivesPartialStartMessage:
 
 
 class TestFullLifecycleSequenceToResult:
-    """Real-data validation: drive the full make_mission_callback chain with
-    realistic phase SEQUENCES (not single messages) and assert async_record_
-    mission is invoked with the result the sequence should produce.
-
-    Sequences mirror what a real 980 emits over MQTT:
-      completed:  run → run → charge (debounced end)
-      cancelled:  run → pause → stop (deliberate stop)
-      error/stuck: run → stuck (nStuck increments)
-    """
+    """The whole callback with phase sequences as a 980 sends them, down to the result
+    handed to async_record_mission: run, run, charge is completed; run, pause, stop is
+    cancelled; run, stuck with a higher nStuck is an error."""
 
     def _run_sequence(self, phases_nstuck):
         """Feed (phase, nstuck) messages; return list of async_record_mission
@@ -1248,10 +1184,8 @@ class TestCrossCorrCaptureGlue:
         humid_state.state = "63.5"
         hass.states.get.return_value = humid_state
 
-        # callback_env's hass.async_create_task CLOSES the coroutine
-        # (avoids "never awaited" warnings) instead of running it — so we
-        # capture+run it ourselves to observe the actual async_save call,
-        # same technique the fixture itself uses for _capture_append.
+        # The hass of callback_env closes coroutines, so they are caught and run here to
+        # see the async_save call.
         created: list[Any] = []
 
         def _capture_task(_hass, coro, name=None, **_kw):
@@ -1317,30 +1251,13 @@ class TestCrossCorrCaptureGlue:
 # ─────────────────────────────────────────────────────────────────────────────
 
 class TestTheTravelSignalIsReadDuringCleaning:
-    """The travel read and its evaluation both sat inside the
-    `phase != "run"` branch. Travel happens DURING `run`.
-
-    So the field was only ever looked at in phases where it cannot be 1,
-    `was_travelling` stayed False for whole missions, and the return
-    edge could not fire once. @ScenicSystemsLLC captured nine unbroken
-    seconds of `operatingMode: 1` at a confirmed room boundary and the
-    display did not move.
-
-    His Braava is the other half of the proof: she emits no travel
-    signal at all, and her display advanced anyway -- late, through the
-    phase route, which needs `hmPostMsn` and was correctly placed in
-    that same branch. One misplacement, two opposite symptoms.
-    """
+    """The travel signal is read during `run`, which is where a robot travels. In the
+    branch for other phases it is never 1, and the return edge cannot fire."""
 
     def test_a_run_phase_flip_is_an_edge(self) -> None:
         """His capture, reduced: cleaning, nine seconds of travel,
         cleaning again -- all while the phase never leaves `run`."""
-        # THIS USED TO TEST ITSELF. It reimplemented the edge detection
-        # inline -- `if was and not now: returns += 1` -- and asserted on
-        # its own copy, so it passed whatever production did. Reintroducing
-        # the very fault this class documents (the read moved into a
-        # `phase != "run"` branch) left it green. It now drives the
-        # production function, possible since Group 5 lifted it out.
+        # The production function, not a copy of its rule.
         from custom_components.roomba_plus.callbacks import (
             _evaluate_travel_edge,
             _MissionState,
@@ -1375,31 +1292,10 @@ class TestTheTravelSignalIsReadDuringCleaning:
 
 
 class TestTheRobotLearnsItsOwnRoomTimes:
-    """@ScenicSystemsLLC watched his robot finish the Hallway and dock
-    while the display still read Guest Bathroom -- the fourth run of the
-    same two rooms, and the display never moved once.
-
-    THREE FAULTS IN ONE CHAIN, and 4.2.4 fixed the least important of
-    them.
-
-    1. `cleaned_in_room` was declared, read in the confirmation
-       condition, reset after an advance -- and assigned True NOWHERE.
-       So `_returned_from_travel and cleaned_in_room` could never hold,
-       the travel route was unreachable, and every transition fell
-       through to the phase route.
-
-    2. The phase route requires a per-room estimate, and his robot runs
-       in auto pass mode, where the cloud offers none BY DESIGN -- the
-       robot decides passes at runtime, so there is nothing to estimate.
-       The fallback is a whole-house mean divided by this mission's room
-       count: 5.9 hours per room, a threshold no real mission crosses.
-
-    3. And we measured the real figure the whole time. The progress
-       sensor shows `time_in_current_room_sec` every thirty seconds, and
-       it was discarded at exactly the moment it became final.
-
-    His question was the right one: four real runs, nothing learned.
-    """
+    """The robot's own room times are learned. In auto pass mode the cloud has no
+    estimate, and the mean over the whole house is far too long, so the room display
+    would never move on. `cleaned_in_room` has to become True on the way, or the
+    travel route never confirms."""
 
     def test_a_measured_room_time_is_written_and_found(self) -> None:
         """The write and the lookup have to agree on the key, or the
@@ -1465,27 +1361,9 @@ class TestTheRobotLearnsItsOwnRoomTimes:
 
 
 class TestLastCleanedRoomsReportsWhatWasCleaned:
-    """The attribute named rooms that were cleaned and showed rooms that
-    were requested -- or worse, rooms from a mission two runs back.
-
-    THE COMPLETED-ROOM SOURCE IS PRIME-ONLY. `timeline.finEvents`
-    carries real completions with a status; a Classic record has no
-    timeline at all. So the resolution returned nothing every time, the
-    vacuum entity kept its last successful answer, and
-    @ScenicSystemsLLC saw all seven rooms of a whole-house run still
-    listed after two separate two-room missions.
-
-    The requested list was the obvious substitute and the wrong one: it
-    is resolved at mission START, so a room the robot never reached --
-    flat battery, stuck, cancelled -- is in it all the same. Naming a
-    plan in a field called `last_cleaned_rooms` is worse than naming
-    nothing.
-
-    Room tracking confirms transitions from observations now, on both
-    generations. The rooms it advanced through are rooms the robot
-    worked in, which is the honest Classic answer and did not exist
-    before this release.
-    """
+    """`last_cleaned_rooms` holds the rooms the tracker advanced through. A Classic
+    record has no timeline with completions, and the requested rooms may include one
+    the robot never reached."""
 
     @staticmethod
     def _observed(planned, index):
@@ -1530,16 +1408,9 @@ class TestLastCleanedRoomsReportsWhatWasCleaned:
 
 
 class TestMeasuredRoomTimesAverage:
-    """Keeping only the latest measurement made the estimate swing with
-    each run. @ScenicSystemsLLC's Guest Bathroom measured 232, 220, 197
-    and 250 seconds across four missions -- a 25% spread the estimate
-    followed exactly, and no sign of settling.
-
-    PER CLEANING MODE, because a mop pass and a vacuum pass over the
-    same floor are not the same room to a robot. Averaging them
-    together produces a figure that describes neither, which is why the
-    cloud keys its own estimates by parameters too.
-    """
+    """Several measurements are averaged, because one room takes 200 to 250 s from run
+    to run. Per cleaning mode: a mop pass and a vacuum pass over the same floor are
+    different times."""
 
     @staticmethod
     def _store():
@@ -1643,21 +1514,9 @@ class TestMeasuredRoomTimesAverage:
 
 
 class TestTravelEdgeDrivenThroughTheCallback:
-    """The travel-end block of `_on_mission_message`, DRIVEN, not read.
-
-    `soho` robots emit no phase change between rooms, so the room display
-    sat on the first planned room for a whole mission (@ScenicSystemsLLC).
-    Bit 0 of `operatingMode` is Traveling, and the robot is in the new
-    room once the drive ENDS — so the return edge, travel → not-travel,
-    is the boundary candidate.
-
-    WHY THIS CLASS EXISTS. The neighbouring tests check the bit decoding
-    in isolation, and `test_the_callback_uses_the_return_edge` searches
-    the callback's SOURCE for the edge. None drove a message through it,
-    so the block was uncovered — and it is the first block Group 5 plans
-    to lift into its own method. Refactoring code no test executes is how
-    it gets broken; this pins its behaviour first.
-    """
+    """The travel-end block of `_on_mission_message`, driven with messages. `soho`
+    robots send no phase change between rooms; bit 0 of `operatingMode` is Traveling,
+    and the robot is in the new room once the drive ends."""
 
     def _msg(self, *, travelling: bool, phase: str = "run") -> dict:
         return {
@@ -1758,14 +1617,7 @@ def _capture_log(name: str, level: int):
 
 
 class TestEvaluateTravelEdgeDirectly:
-    """`_evaluate_travel_edge`, tested as the unit it now is.
-
-    Before Group 5 this logic sat inside a 1,230-line closure, reachable
-    only by building a whole mission callback and feeding it a message
-    sequence. Lifted out, each transition is one line of setup. That is
-    the concrete payoff of the extraction, and why the remaining blocks
-    are worth the same treatment.
-    """
+    """`_evaluate_travel_edge` by itself: each transition is one line of setup."""
 
     def _ms(self, *, was_travelling: bool, started_at=None):
         from custom_components.roomba_plus.callbacks import _MissionState
@@ -1822,22 +1674,9 @@ class TestEvaluateTravelEdgeDirectly:
 
 
 class TestEndGateInvariant:
-    """The assumption the end gate stands on, pinned.
-
-    The end-of-mission decision and its diagnostic log both depend on
-    `ms.end_signal_first_ts`. For an AMBIGUOUS end phase the time gate is
-    measured from it — so it must be set by the time the streak reaches
-    the debounce count. That is not enforced by the gate. It is set in a
-    different block of the callback, when a streak starts.
-
-    Until Group 5 the decision and the log each computed the gate on
-    their own, and they disagreed exactly where this invariant would be
-    broken: the log guarded `first_ts == 0` as "held for 0 s", the
-    decision took `monotonic() - 0` as "held since boot". They agreed in
-    practice only because this invariant held. Now they share one
-    computation; this test is what keeps that safe if the streak logic
-    is ever changed.
-    """
+    """`ms.end_signal_first_ts` is set by the time the streak reaches the debounce
+    count. It is set in another block than the end gate that measures from it, so this
+    pins what the gate relies on."""
 
     def test_a_running_ambiguous_streak_always_has_a_start_time(self):
         from custom_components.roomba_plus.callbacks import make_mission_callback
@@ -1868,10 +1707,8 @@ class TestEndGateInvariant:
         cb = make_mission_callback(hass, entry)
 
         cb(phase_message("run"))
-        # `stop` is the only end phase that is NOT a room-transition
-        # candidate — `charge` and `hmPostMsn` both are, which is exactly
-        # why they need the time gate. (First draft of this test used
-        # hmPostMsn and failed: it is ambiguous.)
+        # `stop` is the only end phase that is never a pause between rooms; `charge` and
+        # `hmPostMsn` can be.
         cb(phase_message("stop"))
         # `stop` ends the mission, which schedules the record write; let
         # it finish rather than leave a pending task behind.
@@ -1881,16 +1718,9 @@ class TestEndGateInvariant:
 
 
 class TestHandleMissionStartDemandOverride:
-    """The non-obvious output of `_handle_mission_start`.
-
-    When the DirtThresholdManager fired a start within the last 30 s, the
-    mission's initiator is overridden to "demand" — on a COPY, returned
-    to the caller, which records it. Every existing test set
-    `demand_triggered_ts = None`, so this path was never exercised, and
-    it is exactly the part the Group 5 extraction could break silently:
-    if the caller dropped the return value, missions would be recorded
-    with the robot's own initiator and nothing would fail.
-    """
+    """A start by the DirtThresholdManager within the last 30 s makes the mission's
+    initiator "demand", on a copy that is returned. The caller has to use it, or the
+    robot's own initiator is recorded."""
 
     def _call(self, *, demand_ts):
         import time
@@ -1988,14 +1818,8 @@ class TestTheStartIsAnEvent:
 
 
 class TestEndGateRoomChecksDirectly:
-    """The end gate's two room checks, tested as units.
-
-    Until Group 5 both were closures inside `_on_mission_message`, reachable
-    only through a whole mission callback. They decide whether an
-    ambiguous end phase is a pause between rooms — the v2.9.0 fix Thonno
-    prompted when a two-room mission was closed after the first room.
-    Each case is now one line of setup.
-    """
+    """The end gate's two room checks by themselves: is an ambiguous end phase a pause
+    between rooms?"""
 
     START = 1789747781
 
@@ -2165,15 +1989,8 @@ class TestTheStuckTimeReachesTheClassifier:
         assert seen == [1000.0]
 
 
-# ── formerly tests/test_coverage_callbacks.py ───────────────────────────────────
-#
-# callbacks.py — quality scale, test-coverage.
-#
-# Recording a finished mission also feeds the robot profile (relocation
-# baseline, battery capacity, lifetime energy), resets the skip counter, and
-# schedules the repair checks. None of that ran in a test: the existing
-# fixtures never carried navigation or battery data, and no hass was
-# 'running'.
+# ── What a finished mission feeds ── The robot profile (relocation baseline, battery
+# capacity, lifetime energy), the skip counter and the repair checks.
 
 def _seed_entry(store, hr=500):
     entry = make_entry()
@@ -2348,44 +2165,14 @@ class TestSmallHelpers:
             robot_profile_store=SimpleNamespace(room_estimate_cache=_Bad())))
         cb._remember_measured_room_time(entry, "Kitchen", 120)   # must not raise
 
-# ── formerly tests/test_recharge_does_not_end_a_mission.py ────────────
-#
-# A recharge mid-mission is not the end of the mission.
-#
-# FROM A REAL RUN, and from an independent implementation making the
-# opposite decision on the same data. @AlakazipLabs captured mission 519
-# on an i3 (daredevil 2.6.0): 79 minutes of cleaning, a self-return at
-# 20% battery, 58 minutes on the dock with the mission still open, a
-# self-resume at 79%, 46 more minutes, then a genuine finish.
-#
-# His own from-scratch mission logger -- not Home Assistant, a separate
-# SQLite table off the same shadow stream -- treated `phase: charge` as
-# terminal and closed the row at the recharge: **81 minutes recorded of a
-# 189-minute run**. Two implementations, the same trap, arrived at
-# independently.
-#
-# WHAT SEPARATES THE TWO IS `cycle`, NOT `phase`. Both moments are
-# `phase: charge`. The recharge carries `cycle: clean` -- the cleaning
-# cycle is still open -- and the real end carries `cycle: none`. `nMssn`
-# and `missionId` never change across the whole run, so neither can be
-# used to tell them apart.
-#
-# This integration already reads it that way. Nothing here fixes
-# anything; it pins a discriminator that had no test, on a sequence where
-# getting it wrong costs two thirds of a mission.
+# ── A recharge mid-mission is not its end ── From a real i3 run of 189 minutes with 58
+# on the dock. Both moments are `phase: charge`; the recharge has `cycle: clean`, the
+# end `cycle: none`. `nMssn` and `missionId` stay the same.
 
 class TestAReachedRoomIsNotACleanedRoom:
-    """4.2.13. A j7+ was sent to two rooms; the second one's door was
-    closed. The robot finished the first and went home -- and the room
-    tracker, which also advances on the phase the robot reports when it
-    heads home, moved to the room behind the door. The mission record
-    listed both rooms as cleaned. With a cloud account the cloud's room
-    events replace that a few minutes later; without one it stayed in the
-    room history for good.
-
-    The last room reached now counts only if the robot RAN there after
-    arriving.
-    """
+    """A room behind a closed door is not cleaned. The tracker also advances on the
+    phase of the way home, so the last room counts only if the robot ran there after
+    arriving."""
 
     @staticmethod
     def _entry(planned, index):

@@ -1,24 +1,7 @@
-"""What the entities show for real missions, from the robot's messages on.
-
-Most tests of a sensor give it a record built for the test. When the
-code that writes the record used another key, both stayed green and the
-entity stayed empty (#342, #350). Here a recording or a cloud history
-goes through the real setup and the state machine is read
-(tests/entity_values.py).
-
-TWO KINDS OF TEST.
-
-- `TestWhatTheTestersSaw`, `TestWhatTheCloudHolds`: expectations from the
-  testers' accounts, the robot's own counters and the cloud's figures,
-  never from a run of the code.
-- `TestNothingChangedUnnoticed`: every value of every platform as it is today, per
-  recording (tests/fixtures/entity_values). It says nothing about right
-  or wrong. A change that is meant is written with
-
-      UPDATE_ENTITY_VALUES=1 pytest tests/test_entity_values.py
-
-  and shows in the diff; a restructuring changes none.
-"""
+"""What the entities show for real missions: a recording or a cloud history goes
+through the real setup, and the state machine is read (tests/entity_values.py). The
+two kinds of test, and how to write the snapshots again:
+docs/development/tests.md#what-the-entities-show"""
 
 from __future__ import annotations
 

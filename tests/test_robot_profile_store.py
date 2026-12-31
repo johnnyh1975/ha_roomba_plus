@@ -241,13 +241,9 @@ class TestTheMissionsFixedTime:
 
 
 class TestLifetimeSqftStaleness:
-    """v2.9.0 (J) — STALENESS TRACKING. Field-confirmed (980 9-series +
-    aftermarket NiMH battery): the robot's onboard lifetime sqft counter
-    (bbrun.sqft / runtimeStats.sqft) can remain frozen for weeks while the
-    robot keeps actively cleaning and every OTHER bbrun.* counter keeps
-    incrementing normally. We cannot make the firmware send fresher data,
-    but we can detect and surface "this number hasn't changed in N days".
-    """
+    """The robot's own total area (bbrun.sqft, runtimeStats.sqft) can stand still for
+    weeks while it cleans and every other counter goes on. What is shown is how many
+    days it has not changed."""
 
     def test_first_observation_always_counts_as_changed(self):
         """A fresh install (lifetime_sqft_last_value is None) must get an
@@ -530,12 +526,7 @@ class TestComputeHealthScore:
         assert score_ready >= score_no_baseline
 
 
-# ═══════════════════════════════════════════════════════════════════════
-# Merged from test_device_intelligence.py (TEST-REORG, v2.9.1) — v1.9.0
-# Device Intelligence Phase 3/4/5/6: battery_capacity_mah, nav_panics,
-# cliff_events_front/rear sensors, mop lid/tank binary sensors, pad
-# wetness selects, map_training button.
-# ═══════════════════════════════════════════════════════════════════════
+# ── Battery capacity, cliff events, mop lid and tank, pad wetness, map training ──
 
 # ── FakeEntity helpers ────────────────────────────────────────────────────────
 
@@ -752,10 +743,7 @@ class TestMapTrainingButton:
         assert keys.count("map_training") == 1
 
 
-# ═══════════════════════════════════════════════════════════════════════
-# Merged from test_wear_intelligence.py (TEST-REORG, v2.9.1) — L4 Wear
-# Intelligence: MissionStore.wear_rate_since_reset().
-# ═══════════════════════════════════════════════════════════════════════
+# ── Wear: MissionStore.wear_rate_since_reset() ──
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -791,10 +779,8 @@ class TestWearRateSinceReset:
 
     def test_value_at_exactly_3_days_elapsed(self):
         store = MissionStore()
-        # Use 4 days to guarantee > 3 days threshold regardless of current
-        # wall-clock time. _iso() rounds to hour=10, so 3.x days may be
-        # < 3 days elapsed depending on when the test runs.
-        # Rate = 4hr / 4days = 1.0 h/day (with tolerance for rounding)
+        # Four days, to be over the threshold of three at any time of day, since _iso()
+        # rounds to 10 o'clock. 4 h in 4 days is about 1.0 h per day.
         reset_at = _iso(days_ago=4)
         result = store.wear_rate_since_reset(0, reset_at, 4)
         assert result is not None
@@ -856,13 +842,8 @@ class TestWearIntegration:
 
 
 class TestRobotProfileStoreCorruptionResilience:
-    """Stress-test (real-store bug-hunt): async_load must survive a corrupted
-    or hand-edited persisted store without raising — degrade to defaults.
-
-    Found via field-data stress test: baseline_by_weekday / room_dirt
-    set to null (or a non-dict) made .items() raise AttributeError, which the
-    original except (TypeError, ValueError, KeyError) did not catch.
-    """
+    """A damaged store gives the defaults and does not raise: baseline_by_weekday or
+    room_dirt can be null or anything but a dict."""
 
     def _load_with(self, payload):
         async def mock_load_fn():
@@ -981,16 +962,9 @@ class TestRelocBaseline:
         assert rank > 90  # current window is higher than nearly all history
 
     def test_percentile_rank_is_order_statistic_not_magnitude(self):
-        """Honest property check: reloc_percentile_rank is a rank statistic
-        — it reflects whether the current window is unusual for this
-        robot, not by how much. Two differently-sized sustained increases
-        that create the same window structure (10 uniform new values
-        against the same older baseline) rank identically, because rank
-        statistics discard magnitude by design. This is expected, not a
-        bug — the property that matters is captured by the other tests
-        (None below min missions, zero-inflated ties ranking mid, a
-        clearly-still-typical reading ranking low).
-        """
+        """reloc_percentile_rank says whether the present window is unusual for this
+        robot, not by how much. Two increases of different size that make the same
+        order rank the same."""
         rps_a = RobotProfileStore()
         for _ in range(100):
             rps_a.update_reloc_baseline(1)
@@ -1009,14 +983,9 @@ class TestRelocBaseline:
         assert rank_a == rank_b  # same window structure -> same rank
 
     def test_percentile_rank_zero_inflated_history_ranks_typical_reading_mid(self):
-        """v3.5.0 — the whole reason the fixed multiplier was replaced: on
-        a robot whose history is entirely zero, a current reading of zero
-        is completely typical. It must rank near the middle (mean-rank tie
-        handling), not misleadingly at either extreme — a naive fixed
-        threshold against a zero baseline would either never fire or
-        hair-trigger on the first nonzero value, neither of which reflects
-        reality here.
-        """
+        """On a robot that never had to find itself again, a zero is ordinary and
+        ranks in the middle, not at either end. A fixed threshold against zero would
+        never fire, or at the first value."""
         rps = RobotProfileStore()
         for _ in range(100):
             rps.update_reloc_baseline(0)
@@ -1265,20 +1234,10 @@ def _consecutive_dates(n: int, start: str = "2026-06-01") -> list[str]:
 
 
 class TestHealthScoreHistory:
-    """L10 (v3.2.0) — record_health_score / health_score_trend /
-    health_score_declining_days.
-
-    Trend significance is judged against this robot's own learned
-    reference-period mean/stdev (mirrors TestEstcapNoiseBaseline's
-    self-calibration style) — but unlike estcap's lifetime-running Welford
-    stats, the reference period is deliberately kept strictly OLDER than
-    the current comparison window (see _reference_scores()'s docstring for
-    why a lifetime baseline doesn't work here: it absorbs an ongoing
-    decline into itself and inflates its own variance by mixing pre- and
-    post-decline values). Consequence: health_score_baseline_ready needs
-    _HEALTH_SCORE_BASELINE_MIN_DAYS (14) reference days on top of the
-    14-day recent window — 28 days total, not 14.
-    """
+    """The health score's history and trend, judged by this robot's own mean and
+    spread. Those come from days older than the window compared, or a decline would
+    become part of its own measure (_reference_scores()). So it takes 28 days: 14 for
+    the reference and 14 for the window."""
 
     def test_first_record_seeds_history(self):
         rps = RobotProfileStore()
@@ -1561,13 +1520,8 @@ class TestRoomAccessibilityScores:
         assert result["1"]["score"] == 100.0
 
     def test_explicit_none_value_does_not_crash(self):
-        """v3.2.0 bug-hunt fix — a dict with an explicit None value for a
-        present key (not just an absent key) must be treated as "no
-        signal for this room", not crash. Found via systematic review:
-        the mean-calculation step already filtered None defensively
-        (`if v is not None`), but the per-rid scoring step originally
-        didn't apply the same guard, so it wasn't just theoretical —
-        reproduced directly against the unpatched method during review."""
+        """A key that is there with the value None means "nothing known about this
+        room", as a missing key does."""
         result = RobotProfileStore.room_accessibility_scores(
             coverage_by_room={}, stuck_by_room={"1": None, "2": 5},
             time_per_area_by_room={},
@@ -1791,14 +1745,7 @@ class TestCrossCorrelation:
         assert rps.correlation_results()["sensor.const"]["r"] is None
 
 
-# ── formerly tests/test_coverage_mission_archive.py ─────────────────────────────
-#
-# mission_archive.py — quality scale, test-coverage.
-#
-# The archive is filled once from the cloud's mission history, page by page
-# backwards, and then grows mission by mission. It must stop cleanly on a
-# failing or empty page, never store a mission twice, and classify every
-# mission from the record's own fields.
+# ── Damaged and older stored data ──
 
 class TestRobotProfileStorePersistence:
 

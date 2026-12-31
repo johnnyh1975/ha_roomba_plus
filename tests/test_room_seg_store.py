@@ -244,27 +244,17 @@ class TestIdentityMatchingAcrossRecomputes:
         assert any(d.id == first_door_id for d in store.doors)
 
     def test_unmatched_existing_door_is_kept_not_deleted(self):
-        """Mirrors test_unmatched_existing_room_is_kept_not_deleted, for
-        doors. GridStore decays/prunes low-traffic cells every mission —
-        a narrow, infrequently-crossed doorway's connecting cells can
-        legitimately drop out of the visited-cell set for one recompute
-        even while both rooms it connects are still very much there and
-        still get re-matched to their existing persisted ids. The door
-        itself (and its observations history) must not be silently
-        deleted just because that one recompute didn't re-detect a
-        connection between them."""
+        """A door that is not found again once is kept, as a room is. The grid drops
+        cells that are rarely crossed, so a narrow doorway can be missing from one run
+        while both its rooms are still there."""
         store = _store()
         store.maybe_recompute(_two_room_grid())
         assert len(store.doors) == 1
         door_id = store.doors[0].id
         room_ids = set(store.rooms.keys())
 
-        # Same two room blobs, corridor cells (6,3)/(7,3)/(8,3) removed —
-        # rooms are temporarily disconnected in this recompute's input.
-        # An unrelated, far-away rect is added purely so the growth gate
-        # in maybe_recompute() actually triggers a recompute (mirrors a
-        # realistic mission: most of the home grows/stays stable while
-        # one narrow corridor happens to decay out).
+        # The same two rooms without the corridor cells (6,3), (7,3) and (8,3). The
+        # rectangle far away only makes the grid grow enough for a new run.
         cells = _rect(0, 6, 0, 6)
         cells.update(_rect(9, 15, 0, 6))
         cells.update(_rect(30, 40, 30, 40))
@@ -282,13 +272,9 @@ class TestIdentityMatchingAcrossRecomputes:
 
 
 class TestStaleRoomAbsorptionCleanup:
-    """v3.2.1 — a persisted room whose entire (or near-entire) former
-    territory is now claimed by a DIFFERENT, currently-matched room must
-    be deleted, not kept forever like an ordinary "not detected this
-    round" miss. Field-confirmed: a 122-cell phantom room 100% contained
-    inside a 521-cell live room, complete with 3 doors pointing into the
-    interior of its absorber.
-    """
+    """A stored room whose area now belongs to another room is deleted, together with
+    its doors. It is not just "not found this time": in one home a room of 122 cells
+    lay wholly inside one of 521."""
 
     def test_fully_absorbed_room_is_deleted(self):
         store = _store()
@@ -296,20 +282,14 @@ class TestStaleRoomAbsorptionCleanup:
         room_ids = list(store.rooms.keys())
         phantom_id = room_ids[0]
 
-        # Manually seed a phantom room whose cells are a PURE SUBSET of
-        # the other persisted room's cells — simulates the field scenario
-        # where an earlier partial-grid recompute created a small sliver
-        # region that a later, more-complete recompute's cluster fully
-        # subsumes.
+        # A room whose cells are all part of the other stored room, as an early run on a
+        # sparse grid leaves it.
         live_id = room_ids[1]
         subset_cells = set(list(store.rooms[live_id].cells)[:5])
         store.rooms["room_phantom"] = SegRoom(id="room_phantom", cells=subset_cells)
 
-        # Recompute against a grid that reproduces the SAME two clusters
-        # (phantom's cells are invisible to segment_rooms — they were
-        # never actually part of the input grid — so segment_rooms will
-        # naturally re-match live_id's full cluster onto both live_id AND
-        # the phantom's now-subset cells, absorbing the phantom).
+        # The same grid again: the segmentation knows nothing of the extra room, so the
+        # other one is matched with all its cells and takes it in.
         cells = _two_room_grid()
         cells.update(_rect(30, 40, 30, 40))  # forces the growth gate
         store.last_cell_count = 0
@@ -318,16 +298,9 @@ class TestStaleRoomAbsorptionCleanup:
         assert "room_phantom" not in store.rooms
 
     def test_room_absorbed_across_multiple_rooms_is_still_deleted(self):
-        """v3.2.1 FIELD FIX — a room whose cells are split across SEVERAL
-        matched rooms, none individually reaching STALE_ABSORPTION_RATIO,
-        must still be deleted if the UNION reaches it. Field-confirmed
-        post-3.2.1: a real recompute produced a room 100% claimed
-        elsewhere but split 72.7% / 10.0% / 17.2% across three different
-        matched rooms — the original single-absorber `any(...)` check
-        missed this because no single absorber crossed 80%, even though
-        the room was, in aggregate, exactly as stale as a single-absorber
-        case would be.
-        """
+        """A room whose cells went to several others is deleted when all of them
+        together reach STALE_ABSORPTION_RATIO. A real one was split 72.7, 10.0 and
+        17.2 %, and none of the three alone was enough."""
         store = _store()
         store.maybe_recompute(_two_room_grid())
         room_ids = list(store.rooms.keys())
@@ -474,16 +447,9 @@ class TestDoorDistanceGate:
         assert store.doors[0].id == door_id
 
     def test_far_observation_creates_second_door_for_same_pair(self):
-        """A new crossing detected far from the existing door of that
-        pair must produce an ADDITIONAL door, not overwrite the first.
-
-        Drives _match_doors() directly with a synthetic segmentation
-        result rather than through the full watershed pipeline — a real
-        two-corridor floor plan large enough to reliably avoid spurious
-        extra watershed seeds would make this test fragile to unrelated
-        tuning changes in room_segmentation.py; the distance-gate logic
-        itself only needs label_to_id + result.doors as documented.
-        """
+        """A crossing far from the known door of two rooms is a second door and does
+        not move the first. _match_doors() is called with a made-up segmentation, so
+        that the test does not depend on the tuning of room_segmentation.py."""
         store = RoomSegStore(min_distance_cells=3.0)
         store.rooms["room_1"] = SegRoom(id="room_1", cells={(0, 0)})
         store.rooms["room_2"] = SegRoom(id="room_2", cells={(1, 0)})
@@ -932,10 +898,8 @@ class TestWatershed:
 
 class TestMergeRegions:
     def test_shallow_saddle_gets_merged(self):
-        # One big blob, artificially split into two labels by a fake
-        # boundary down the middle -- the "saddle" between them (deep in
-        # the blob interior) should NOT be a real constriction, so they
-        # must merge back into one region.
+        # One area cut in two by a line in the middle. That is no narrow place, so the
+        # two become one again.
         cells = _rect(0, 10, 0, 10)
         xs = [c[0] for c in cells]; ys = [c[1] for c in cells]
         mask_2d = [[True]*10 for _ in range(10)]
@@ -976,13 +940,8 @@ class TestSegmentRoomsEndToEnd:
         assert 6 <= door["cell"][0] <= 9  # door sits in the connecting corridor
 
     def test_door_saddle_mm_reflects_corridor_width_not_one_cell_floor(self):
-        """A door's saddle_mm must scale with the actual corridor it
-        connects through. Two otherwise-identical room pairs, one joined
-        by a 1-cell-wide corridor and one by a 3-cell-wide corridor,
-        must NOT report the same saddle_mm — the old (raw-dist, min-over-
-        boundary) implementation reported exactly 150.0mm (1 cell) for
-        both, since any boundary touch point at the mask edge wins
-        regardless of true corridor width."""
+        """A door's saddle_mm follows the width of the passage: one cell and three
+        cells wide are not the same."""
         narrow = _rect(0, 6, 0, 6)
         narrow.update(_rect(9, 15, 0, 6))
         for x in range(6, 9):
@@ -1032,20 +991,10 @@ class TestSegmentRoomsEndToEnd:
         assert sizes == [669, 420, 347, 308, 264]
 
     def test_door_saddle_mm_does_not_collapse_to_one_cell_floor(self):
-        """Field bug (v2.10.0/2.10.1): every door's saddle_mm landed on
-        exactly 1 cell * cell_mm (150.0mm) regardless of the actual
-        doorway geometry, because the door-finding loop took min() of
-        the RAW (unsmoothed) distance transform over the entire shared
-        boundary between two rooms — and that boundary almost always
-        contains at least one touch point sitting right at the edge of
-        the visited mask (dist == 1.0 exactly), unrelated to where the
-        real doorway is. merge_regions() already solves the same
-        "min over boundary" problem correctly by operating on the
-        Gaussian-smoothed distance field instead — this fixture
-        (real anonymised grid data from a field archive) is the exact
-        shape that triggered the bug: confirmed all 5 doors collapsed to
-        precisely 150.0 before the fix.
-        """
+        """saddle_mm is taken from the smoothed distance, as in merge_regions(). In
+        the raw one the border of two rooms nearly always touches the edge of the
+        visited area, so every door would be one cell wide (150.0 mm). With the grid
+        of a real home, where all five doors were."""
         import json
         import os
         fixture_path = os.path.join(
@@ -1082,19 +1031,9 @@ class TestSegmentRoomsEndToEnd:
     reason="Real-data fixture (.dms) not available in this environment",
 )
 class TestStaleRoomAndDoorFixesAgainstRealField:
-    """Real-data regression (field-store bug-hunt, 2026-07-02): a real 980
-    OG's persisted GridStore, frozen as a fixture, reproduced BOTH v3.2.1
-    RoomSeg bugs at once — a 122-cell phantom room_7 100% absorbed into
-    room_5, three doors pointing into it, and two door-pairs whose two
-    observations were 2348mm / 1956mm apart yet averaged into one
-    position. This test drives the real pipeline against that exact grid
-    and asserts the pathology is gone, not just the synthetic unit cases
-    above.
-
-    Frozen snapshot in tests/fixtures/ takes priority over the
-    /mnt/user-data/uploads fallback, same pattern as
-    TestMissionClassificationAgainstRealRecords in test_callbacks.py.
-    """
+    """The whole way with the stored grid of a real 980, which had two faults at once:
+    a room of 122 cells inside another with three doors into it, and two doors 2 m
+    apart merged into one. Neither is there afterwards."""
     import json as _json
     from pathlib import Path as _Path
 
@@ -1190,19 +1129,8 @@ class TestStaleRoomAndDoorFixesAgainstRealField:
 
 
 class TestMultiAbsorberStaleCleanupAgainstRealField:
-    """Real-data regression (field-store bug-hunt, 2026-07-03, SECOND
-    snapshot — one mission after 3.2.1 shipped): the single-absorber
-    stale-cleanup fix from the first snapshot had a genuine gap. A real
-    post-3.2.1 recompute produced `room_6`, 100% claimed elsewhere but
-    split 72.7% / 10.0% / 17.2% across THREE matched rooms — no single
-    absorber crossed STALE_ABSORPTION_RATIO (0.8), so the original
-    `any(...)`-based check left it stranded (209 overlapping cells
-    total). Drives the real pipeline against this second snapshot and
-    asserts the union-based fix catches it.
-
-    Frozen snapshot in tests/fixtures/, same priority pattern as
-    TestStaleRoomAndDoorFixesAgainstRealField above.
-    """
+    """A second grid of the same home, with a room split 72.7, 10.0 and 17.2 % between
+    three others. It is deleted, since all of them together count."""
     import json as _json
     from pathlib import Path as _Path
 
@@ -1337,14 +1265,8 @@ class TestBoundaryHistory:
 
 
 class TestAFailedLoadKeepsTheTuning:
-    """The load path reset the store by calling `self.__init__()`, which
-    takes `min_distance_cells` and `merge_ratio` as parameters with
-    defaults — so a store built with non-default tuning silently lost it
-    the first time a stored payload failed to parse.
-
-    Found by mypy, which flags `self.__init__()` as unsound for a
-    different reason (subclassing). The parameter loss was underneath.
-    """
+    """A stored file that cannot be read resets the rooms but keeps min_distance_cells
+    and merge_ratio as the store was made with."""
 
     def test_reset_keeps_the_constructor_arguments(self):
         from custom_components.roomba_plus.room_seg_store import RoomSegStore
@@ -1367,21 +1289,9 @@ class TestAFailedLoadKeepsTheTuning:
 
 
 class TestRoomsWaitForEnoughCoverage:
-    """v3.2.2 — segmentation no longer runs after a single mission.
-
-    The growth gate that existed does nothing on the first run:
-    `self.rooms` is empty, so the condition short-circuits and rooms
-    were derived from the sparsest map the robot will ever produce.
-
-    That is the worst moment for this algorithm family. An unvisited
-    threshold is indistinguishable from a wall, so a room gets split
-    that is not split; more missions cross the threshold and the false
-    split disappears.
-
-    Observed on a real 980's own archives: 7 rooms after one mission,
-    6 after four, 5 once coverage settled. A user saw seven rooms
-    appear as entities and two later vanish.
-    """
+    """Rooms are made only once enough is covered. After one mission a doorway not yet
+    driven through looks like a wall and splits a room; a real home had seven rooms
+    after one mission, six after four, five in the end, and each had become an entity."""
 
     @staticmethod
     def _cells(n=400):
@@ -1429,22 +1339,10 @@ class TestRoomsWaitForEnoughCoverage:
 
 
 class TestARefutedRoomIsDeleted:
-    """A room whose cells the new segmentation divided differently used
-    to survive forever.
-
-    The staleness check asked whether 80% of its cells were absorbed by
-    **matched** rooms. When those cells had scattered across clusters
-    that were themselves new, nothing absorbed 80%, and the room stayed.
-
-    `maybe_recompute()` receives the whole cumulative visited grid, not
-    one mission's slice — so a room that fails to match was not
-    unobserved. Its cells were in the input and the segmentation chose
-    to divide them differently. **Refuted, not unseen.**
-
-    Field evidence (R980040, 445 missions): four rooms with
-    `recompute_count == 0` and 931 cells between them, never once
-    re-recognised. Total room cells 8814 against a grid of 6614.
-    """
+    """A stored room whose cells the new run divided otherwise is deleted.
+    `maybe_recompute()` gets the whole grid and not one mission, so the cells were
+    seen and the room is refuted. That holds also when they went to rooms that are new
+    themselves."""
 
     @staticmethod
     def _store():
@@ -1466,12 +1364,8 @@ class TestARefutedRoomIsDeleted:
         store._match_rooms(self._result({1: {(x, 0) for x in range(12)}}))
         assert "room_1" in store.rooms
 
-        # THE SAME TWELVE CELLS, split four ways. Each new cluster
-        # shares 3 of 12 with the old room -- Jaccard 0.25, under the
-        # 0.30 match threshold -- so none of them matches it, and none
-        # of them absorbs 80% of it alone either. Checking matched
-        # rooms only, nothing absorbs anything and room_1 survives
-        # forever on cells that no longer describe a room.
+        # The same twelve cells split four ways. Each new area shares 3 of 12 with the
+        # old room, under the 0.30 needed for a match, and none takes 80 % of it alone.
         store._match_rooms(self._result({
             i + 1: {(x, 0) for x in range(i * 3, (i + 1) * 3)}
             for i in range(4)
@@ -1506,18 +1400,9 @@ class TestARefutedRoomIsDeleted:
 # Same module: this file already imports `segment_rooms` in three
 # places and discusses room_segmentation.py's tuning.
 class TestConstrictionWidthIsPhysical:
-    """v3.2.2 — the distance transform is short by the robot's radius.
-
-    A cell counts as visited when the robot's CENTRE was inside its
-    footprint, so the covered area stops one radius short of every
-    obstacle. The distance field therefore measures clearance for a
-    point robot; the real half-width of a gap is that value plus r.
-
-    Measured on this project's own grid archives, saddle values run
-    54-172 mm. As widths those would be narrower than the robot itself,
-    which cannot be true of a gap it demonstrably drove through.
-    Corrected they land at 448-684 mm: doors and furniture gaps.
-    """
+    """A passage is wider than the distance field says by the robot's radius on each
+    side, since a cell counts when the robot's centre was in it. Real grids give 54 to
+    172 mm raw, less than the robot itself, and 448 to 684 mm corrected."""
 
     @staticmethod
     def _two_rooms_with_a_gap():
@@ -1654,15 +1539,10 @@ class TestANameSurvivesItsAreaBeingAbsorbed:
 
 
 class TestTheSecond980sHome:
-    """A tester's 980, kept with his permission (tests/fixtures/tester_980,
-    no BLID, no credentials, no addresses): the second home every change to
-    the 900-series areas is checked against, beside the maintainer's own.
-
-    A dining room and a kitchen with furniture the coverage breaks around,
-    so his areas are split by furniture rather than by walls -- the
-    opposite failure to the maintainer's flat. Areas 7 and 8 are the
-    mission of 27 August that did not start on the dock (every cell at the
-    same low weight, 0.113)."""
+    """A 980 in a second home (tests/fixtures/tester_980, with permission, no ids or
+    addresses). Its areas are split by furniture. Areas 7 and 8 are a mission that did
+    not start on the dock, every cell at the weight 0.113. A change to the areas is
+    checked against both homes."""
 
     import json as _json
     from pathlib import Path as _Path
@@ -1744,15 +1624,10 @@ class TestTheSecond980sHome:
 
 
 class TestTheMaintainers980Rooms:
-    """The maintainer's own 980 against how his flat is actually divided
-    (tests/fixtures/maintainer_980_rooms, October 2026): the coverage
-    grid of six clean missions, every cell labelled with its room, the
-    seven openings with a real crossing of each, and the three room pairs
-    that only share a wall. Room names replaced.
-
-    Rooms by walls, where the second 980's home is rooms by furniture
-    (TestTheSecond980sHome). A change to the areas runs against both.
-    """
+    """A 980 in a home split by walls (tests/fixtures/maintainer_980_rooms, room names
+    replaced): six missions, every cell labelled with its room, seven openings with a
+    real crossing, and three pairs of rooms that share only a wall. The other home is
+    TestTheSecond980sHome."""
 
     import json as _json
     from pathlib import Path as _Path

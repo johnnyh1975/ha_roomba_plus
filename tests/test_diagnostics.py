@@ -307,16 +307,9 @@ class TestLiveMapStatsInDiagnostics:
 
 
 class TestPushFreshnessInDiagnostics:
-    """The first thing to look at when Prime sensors appear frozen.
-
-    `last_update_success` stays True forever if a push stream stops
-    delivering, because nothing raises -- the generator simply never
-    yields again. A coordinator can therefore report itself perfectly
-    healthy while showing hours-old data, which is what a field report
-    described.
-
-    This field is the only one that separates "quiet because nothing is
-    happening" from "quiet because the stream died"."""
+    """How old the last push is. `last_update_success` stays True when a stream stops
+    delivering, because nothing raises; only this field tells "nothing happens" from
+    "the stream died"."""
 
     def _freshness(self, ts):
 
@@ -330,19 +323,9 @@ class TestPushFreshnessInDiagnostics:
         return _push_freshness(data)
 
     def test_never_having_received_anything_is_reported_without_a_verdict(self):
-        """REWORDED (this session). This used to assert the note said
-        "the stream is not delivering" -- a fault claim.
-
-        It is often not a fault. Shadow deltas arrive on CHANGE, and a
-        robot parked on a full battery changes almost nothing, so zero
-        messages after a restart with no mission since is the expected
-        reading.
-
-        The wording mattered more than it looks: a tester's diagnostics
-        came back with that note, and its author read it back and went
-        hunting a connection bug on a robot that simply had nothing to
-        say. A diagnostic that states a conclusion gets that conclusion
-        believed."""
+        """A robot that never sent anything is reported without a verdict: deltas come
+        on change, and one parked with a full battery changes almost nothing. A note
+        that names a fault gets believed."""
         result = self._freshness(0)
 
         assert result["last_message_ts"] is None
@@ -385,25 +368,16 @@ class TestPushFreshnessInDiagnostics:
         downloading it is already trying to work out why something is
         wrong; a traceback here replaces their answer with a second
         problem."""
-        # A MagicMock would NOT exercise this -- float(MagicMock())
-        # succeeds and returns 1.0. It takes a genuinely
-        # unconvertible value, which is what a corrupted or
-        # wrong-typed store entry would actually look like.
+        # Not a MagicMock: float(MagicMock()) is 1.0. This is what a damaged store entry
+        # looks like.
         assert self._freshness("not a timestamp")["note"] == "unreadable"
         assert self._freshness(object())["note"] == "unreadable"
         assert self._freshness(None)["seconds_ago"] is None
 
 
 class TestPrimeConnectionDiagnostics:
-    """Two fields added to answer questions a tester's data raised, and
-    written without tests until a bug hunt pointed that out.
-
-    Untested diagnostics are a particular trap: they are only ever read
-    when something is already wrong, so a mistake here surfaces at the
-    worst moment and points the investigation somewhere false. That has
-    already happened once in this project -- a note reading "the stream
-    is not delivering" sent its own author hunting a connection bug on a
-    robot that simply had nothing to report."""
+    """Two fields about the connection. Diagnostics are read when something is already
+    wrong, so a mistake here leads the search to the wrong place."""
 
     def _data_with_token(self, expires=None):
         import time
@@ -515,15 +489,9 @@ class TestPrimeConnectionDiagnostics:
 
 
 class TestPrimeStoreSummary:
-    """Store state in diagnostics, because their sensors read from them
-    and nothing else reveals whether they are populated.
-
-    Three states look identical from outside: a store that was never
-    created, one that failed to load, and one that nothing writes to.
-    Prime was in all three at different points -- MissionStore was never
-    created, then created but unread by any sensor, then read but with
-    no writer. "My mission sensors are empty" has to be diagnosable
-    without guessing which."""
+    """Whether the stores are there and filled. A store that was never made, one that
+    failed to load and one nobody writes to look the same from outside: empty mission
+    sensors."""
 
     def _summary(self, **stores):
         from unittest.mock import MagicMock
@@ -590,20 +558,8 @@ class TestPrimeStoreSummary:
 
 
 class TestShadowDump:
-    """The named shadows' CONTENTS, not just their names.
-
-    Until this existed, diagnostics listed which shadows had been seeded
-    and nothing about what was in them. That gap cost real time: the
-    `audio` block in rw-settings is still unknown months after a tester
-    reported its key names by hand, because he had to type them out
-    rather than send a file. And whether the settings shadow spells a
-    field `padPlate` or `pad_plate` currently blocks a pad-wetness
-    control -- a question one download answers.
-
-    Dumped rather than summarised on purpose: a summary can only show
-    what somebody already thought to look for, and the recurring problem
-    here has been the opposite. `googleControl` and five capability
-    flags were both found because a tester pasted raw output."""
+    """The contents of the named shadows, not only their names, and not a summary: one
+    can show only what somebody already thought to look for."""
 
     def _dump(self, shadows):
         from unittest.mock import MagicMock
@@ -615,16 +571,8 @@ class TestShadowDump:
         return _prime_shadow_dump(data)
 
     def test_settings_come_through_whole(self):
-        """CONFIRMED 31 July 2026 (@chairstacker). This test carried an
-        `assumed` marker because the padWetness spelling was borrowed
-        from the command domain and had never been seen in a real
-        shadow. A capture now reads:
-
-            "padWetness": {"disposable": 3, "reusable": 1, "padPlate": 1}
-
-        camelCase, as assumed. The marker is removed because the
-        assumption became a fact -- which is what the marker was for.
-        """
+        """The settings shadow as a capture has it, in camelCase: "padWetness":
+        {"disposable": 3, "reusable": 1, "padPlate": 1}."""
         """The point of the whole thing: padWetness and audio are the two
         blocks currently blocking work, and both are settings rather than
         secrets."""
@@ -695,15 +643,8 @@ class TestShadowDump:
 
 
 class TestCredentialsNeverReachTheDump:
-    """A password hash was leaving in diagnostics exports.
-
-    @jouwdan found `ro-configinfo.passwordHash` in his own file and
-    redacted it by hand before attaching it to a public issue. The
-    redaction set had been assembled from fields somebody happened to
-    notice -- never from asking what a CATEGORY of secret looks like.
-
-    That is the worst kind of gap: the file says **REDACTED** in several
-    places, so it reads as safe."""
+    """No password, hash or token in a download, by the kind of field and not by a
+    list of names somebody noticed. `ro-configinfo.passwordHash` is one of them."""
 
     def _dump(self, shadows, blid="B"):
         from unittest.mock import MagicMock
@@ -776,22 +717,9 @@ class TestCredentialsNeverReachTheDump:
 
 
 class TestThePrimeScheduleProbe:
-    """The probe that exists to answer "does this robot report a
-    schedule at all", and could not.
-
-    Two faults, both silent:
-      - it read `data.household_id`; the field is `prime_household_id`
-        (models.py), and this same file reads it correctly elsewhere.
-        The probe returned None unconditionally, on every install.
-      - `SchedulesList.schedules` is `list[dict]`, so
-        `getattr(schedule, "options")` was None for every schedule --
-        a robot WITH schedules would have been reported as one whose
-        schedules cannot be read.
-
-    Worse than absent: the probe answered "cannot read" while looking
-    like "has none", which is precisely the distinction it was added
-    for.
-    """
+    """Whether the robot has schedules. The id is in `prime_household_id`, and
+    `SchedulesList.schedules` holds dicts, not objects. "Cannot be read" and "has
+    none" are two answers."""
 
     _RAW = {"household_schedules": [{
         "household_schedule_id": "HS-1",
@@ -946,16 +874,8 @@ class TestThePrefixIsCheckedAgainstTheRobotsDeployment:
 
 
 class TestTheTimelineShapeIsReported:
-    """Diagnostics reported a bare True/False for the mission timeline
-    and threw the rest away. One capture already came back True -- the
-    data had arrived, and we recorded only that it had.
-
-    It matters because the Prime mission history is modelled from the
-    app's source and has never been seen on the wire. Four sensors read
-    a store the Prime path does not fill, and the mapping to fill it is
-    a small function once somebody knows the field names. Building it
-    against a model instead cost four field rounds last time.
-    """
+    """The shape of the mission timeline is in the download, not only whether there is
+    one."""
 
     def _shape(self, value):
         from custom_components.roomba_plus.diagnostics import _shape_of
@@ -1035,14 +955,8 @@ class TestTheTimelineShapeIsReported:
         ]
 
 class TestNothingReadsHassOffTheConfigEntry:
-    """`ConfigEntry` does not define `hass`. `_prime_room_last_settings`
-    read `config_entry.hass`, got None, and returned
-    `{"note": "no hass on this entry"}` from every download ever taken.
-
-    That is why `room_last_settings` sat in the tester notes as "never
-    confirmed" for weeks — the block meant to show it never ran.
-    Surfaced by @chairstacker's download, not by a report about it.
-    """
+    """`ConfigEntry` has no `hass`, so `_prime_room_last_settings` gets it from
+    elsewhere; read off the entry, the section says only "no hass on this entry"."""
 
     def test_the_attribute_really_is_absent(self):
         """If Home Assistant ever adds it, this guard is wrong rather
@@ -1053,14 +967,8 @@ class TestNothingReadsHassOffTheConfigEntry:
 
 
 class TestFavouritesReportTheTierInUse:
-    """The block used to read the Prime list unconditionally.
-
-    On @pk-1966's i7+ it reported 0 favourites while
-    `cloud.favorite_count` said 6 in the same download. Nothing was
-    wrong with his buttons -- the diagnostics were looking at
-    `prime_favorites`, which a Classic robot never fills, and the
-    number that would have told him so sat in a different section.
-    """
+    """Favourites are counted in the list the robot uses: `prime_favorites` stays
+    empty on a Classic robot, whose favourites come from its cloud."""
 
     @pytest.mark.asyncio
     async def test_classic_reports_the_cloud_coordinator(self):
@@ -1174,18 +1082,9 @@ class TestFavouritesReportTheTierInUse:
 
 
 class TestNavigationTelemetryIsExported:
-    """Firmware analysis of the i-series documents twelve fields in
-    `mssnNavStats`, validated against a real m6 dump. This integration
-    reads one of them.
-
-    Among the rest: `kdp`/`sfkdp`, a kidnapped-detection signal that the
-    live-map work went looking for and concluded did not exist on
-    Classic robots. It does. Nobody had looked here.
-
-    Exported verbatim rather than key-by-key, because the 980 is a
-    different platform from the i-series and choosing keys in advance
-    would decide the question this exists to answer.
-    """
+    """`mssnNavStats` is in the download as it is, among it `kdp` and `sfkdp`, the
+    signal that the robot was picked up. The series differ in their keys, so none is
+    chosen in advance."""
 
     @pytest.mark.asyncio
     async def test_the_whole_object_survives(self):
@@ -1218,14 +1117,9 @@ class TestNavigationTelemetryIsExported:
 
 
 class TestDockIdentityIsExported:
-    """The i-series OTA carries dock firmware for 14 hardware/variant
-    combinations named `dock_hw{N}_var{M}`, and `dock.hwRev`/`dock.varID`
-    map straight onto N and M.
-
-    So the dock model is determinable, and until now was not determined
-    — which bears on which docks can evacuate, which have a fresh-water
-    tank, and why `empty-now` does nothing on one tester's install.
-    """
+    """The dock's `hwRev` and `varID` are in the download. They name its model
+    (`dock_hw{N}_var{M}` in the firmware), and that decides whether it can empty the
+    bin or has a water tank."""
 
     @pytest.mark.asyncio
     async def test_the_four_identifying_fields(self):
@@ -1246,21 +1140,9 @@ class TestDockIdentityIsExported:
 
 
 class TestTheBlidSurvivesNowhere:
-    """@utkjmitch (#83): the blid appeared in clear text twice in his
-    download, inside the `lastCommand` repr.
-
-    `map_id` is `<blid>-<epoch>`, so a redaction list matching key names
-    never touched it -- the secret was a substring of a composite value
-    under a key that does not sound sensitive.
-
-    `_redact_values` was built for exactly this after an earlier report
-    about `p2map_id`, and then applied only to the shadow section. The
-    outer pass checked key names and did not know the blid at all.
-
-    A diagnostics file exists to be pasted into a public issue. One
-    field leaking it through a side door defeats redacting it
-    everywhere else.
-    """
+    """The robot id is nowhere in the download, also not inside another value:
+    `map_id` is `<blid>-<epoch>`, and the repr of `lastCommand` holds it too. A list
+    of key names does not catch these."""
 
     @staticmethod
     async def _run(payload, blid):
@@ -1311,24 +1193,9 @@ class TestTheBlidSurvivesNowhere:
 
 
 class TestWeRecordWhatWeSent:
-    """Three testers in one week reported a command that produced
-    nothing -- no error, no mission, robot on its dock. Every time the
-    first question was "did it go out, and with what?", and every time
-    nothing could answer it.
-
-    The robot keeps `lastCommand`, and it is useful -- but only for
-    commands it RECEIVED. @mrsnyds' robot showed a `dock` from three
-    hours before his attempt, which is equally consistent with "we never
-    sent one", "we sent one and it never arrived", and "it arrived and
-    was ignored". One record, three readings, no way to choose.
-
-    So this is our side of the wire.
-
-    WHAT `ok` MEANS AND DOES NOT. It is the publish result, which every
-    call site used to discard. False proves the robot never saw it.
-    True is not proof it acted -- roombapy-prime records a robot that
-    ignored four verbs for 61 hours with every one broker-confirmed.
-    """
+    """What Roomba+ sent is in the download. The robot's `lastCommand` holds only
+    commands it received. `ok` is the result of the publish: False means the robot
+    never saw it, True does not mean that it acted."""
 
     def test_a_payload_keeps_only_identifying_fields(self) -> None:
         from custom_components.roomba_plus.command_record import _summarise
@@ -1392,22 +1259,9 @@ class TestWeRecordWhatWeSent:
 
 
 class TestOurSideOfTheWireIsRecorded:
-    """Three testers in one week reported a command that produced
-    nothing -- no error, no mission, robot on its dock. Each time the
-    first question was whether it went out and with what, and each time
-    nothing could answer.
-
-    The robot keeps `lastCommand`, and it is useful -- but only for
-    commands it RECEIVED, which is precisely what was in doubt.
-    @mrsnyds' robot showed a `dock` from three hours before his attempt:
-    equally consistent with "never sent", "sent and lost" and "arrived
-    and ignored".
-
-    A CLOUD-ONLY DUMP HAD NEITHER SIDE. It takes an early return long
-    before the section that summarises the robot's own record, so it
-    carried no last command, no map ids and no versions -- though the
-    same fields sit raw in the named shadows it already includes.
-    """
+    """Both sides of the last command are in every download, a cloud-only one
+    included: what was sent, and what the robot says it received. Without the first,
+    "never sent", "lost" and "ignored" look the same."""
 
     @staticmethod
     def _picture(shadows):
@@ -1479,20 +1333,9 @@ class TestOurSideOfTheWireIsRecorded:
 
 
 class TestTheShadowsBecomeAState:
-    """A cloud-only dump was never missing the data, only a translation.
-
-    Every field the local sections read lives in the named shadows the
-    robot already publishes -- `cleanMissionStatus`, `bbchg`, `bbmssn`,
-    `cap`, `sku`, `p2maps` -- just split across four documents. Merged,
-    they are the same shape a locally connected robot reports, so the
-    sections written against a state work unchanged.
-
-    THE EARLIER ATTEMPT USED THE WRONG TEST. "Does this helper need only
-    runtime data" is a question about function signatures, not about
-    what the robot can tell us. It closed three gaps and left every
-    state-derived section local-only, with the state sitting three keys
-    away in the same dump.
-    """
+    """A cloud-only download has the sections made from the robot's state. The named
+    shadows hold the same fields (`cleanMissionStatus`, `bbchg`, `cap`, `p2maps`) in
+    four documents; merged, they have the shape of a local robot's state."""
 
     SHADOWS = {
         "classic": {"cap": {"pose": 2}, "sku": "q352020"},
@@ -1551,15 +1394,8 @@ class TestTheShadowsBecomeAState:
 
 
 class TestTheErrorIsDecodedForBothDumps:
-    """A cloud-only dump reported the error as a bare number, because
-    the decoding lived in the section that reads the MQTT client. The
-    same number sits in `cleanMissionStatus.error`, and the label table
-    is shared.
-
-    224 is the one that matters: "Smart Map localization failed", which
-    one tester hit three releases running. A reporter should not have to
-    look that up, and neither should the person reading their dump.
-    """
+    """The error has its text in both kinds of download, not only its number: 224 is
+    "Smart Map localization failed"."""
 
     @staticmethod
     def _decode(code):
@@ -1592,20 +1428,9 @@ class TestTheErrorIsDecodedForBothDumps:
 
 
 class TestALocalDumpSaysWhatItIsAndHowStaleItIs:
-    """Two things a cloud-only dump reported and a local one did not.
-
-    CONNECTION TYPE. A cloud-only dump names it; a local one did not, so
-    working out which branch produced a file meant inferring it from
-    which sections were present. That cost real time this week -- a
-    missing section was read as a Prime-versus-Classic difference when
-    it was a connection-type one, twice.
-
-    FRESHNESS. `last_mqtt_message_ts` has been kept on the local side
-    all along, for the staleness watchdog, and never reported. A robot
-    that has said nothing for hours looks identical to a healthy one in
-    every other field -- which is exactly the state one tester was in
-    while three explanations were being weighed.
-    """
+    """A local download names its connection type and the age of the last message
+    (`last_mqtt_message_ts`). A robot that has said nothing for hours looks healthy in
+    every other field."""
 
     def test_silence_since_startup_is_said_plainly(self) -> None:
         """Nothing yet and never are different states, and the one that
@@ -1621,16 +1446,8 @@ class TestALocalDumpSaysWhatItIsAndHowStaleItIs:
 
 
 class TestTheActiveMapVersionIsRecorded:
-    """`get_active_map_versions()` is called to build a floor plan and
-    to pick a map, and both used the answer as a local variable. It was
-    never stored, so no download could show it.
-
-    THAT ABSENCE WAS MISREAD FOUR TIMES. A missing `active_p2mapv_id`
-    in a download was taken as the robot not reporting which map it is
-    on -- and a whole chain of explanation was built on it, when the
-    robot had almost certainly reported one and this file simply had
-    not been told.
-    """
+    """The active map version from `get_active_map_versions()` is kept and shown.
+    Missing from a download, it reads as if the robot reported none."""
 
     def test_never_read_is_distinct_from_no_maps(self) -> None:
         """An empty answer and "we have not asked yet" mean different
@@ -1680,25 +1497,9 @@ class TestTheActiveMapVersionIsRecorded:
 
 
 class TestAFailedAlignmentSaysWhy:
-    """`aligner_aligned: false` with room polygons present says the
-    geometry arrived and the mapping did not, and stops there.
-
-    Three different situations produced that same line:
-
-      - the floor plan outline never arrived from the cloud
-      - it arrived and the gap search found no door-shaped gaps in it
-      - it arrived, gaps were found, and the match still failed
-
-    @Thonno has eight room polygons, real doors between every room, and
-    zero door markers. Which of the three he is in was not answerable
-    from a download, so it was a guess -- and he had already re-added
-    the device once, chasing a cause that turned out to be unrelated.
-
-    THE ALIGNMENT DOES NOT NEED A POSITION. Door candidates are the
-    midpoints of gaps in the outline, so a robot that publishes no pose
-    can still align, provided the outline has gaps. That makes these two
-    numbers the whole question.
-    """
+    """A failed alignment says why: no outline came from the cloud, the outline has no
+    gap that looks like a door, or gaps were found and did not match. No position is
+    needed, since the candidates are the middles of the gaps."""
 
     @staticmethod
     def _chain(aligner):
@@ -1893,17 +1694,9 @@ class TestTheRobotsAddressStaysOut:
 
 
 class TestAFalseAlignmentSaysWhatItCosts:
-    """`aligner_aligned: false` reads like a defect and often is not
-    one. Matching needs door candidates from the floor plan AND markers
-    derived from observed positions; a robot publishing no position has
-    the first and never the second. The fallback calibration then runs
-    in UMF space, room lookup is correct, and only the drawn map lacks
-    outlines.
-
-    @Thonno removed and re-added his device chasing this, then asked
-    whether that had broken it. It had not, and his room tracking was
-    working throughout -- the field gave him no way to know.
-    """
+    """`aligner_aligned: false` says what it costs. A robot that publishes no position
+    never aligns; its rooms are still recognised, and only the drawn map lacks
+    outlines."""
 
     def test_an_unaligned_aligner_explains_itself(self) -> None:
         from types import SimpleNamespace
@@ -1971,14 +1764,8 @@ class TestAFalseAlignmentSaysWhatItCosts:
 
 
 class TestLastMissionRoomEvents:
-    """The diagnostic section added after @Thonno's Kitchen report.
-
-    His diagnostic held no mission record, so it could not show why the
-    Kitchen was left out of the room history. This section puts the
-    room events of the newest record beside the rooms the tracker
-    stored, and states plainly which region ids were counted and which
-    were seen but not counted.
-    """
+    """The room events of the newest mission beside the rooms the tracker stored, with
+    the region ids that counted and those that were seen and did not."""
 
     def _data(self, record):
         data = runtime_data()
@@ -2039,15 +1826,9 @@ class TestLastMissionRoomEvents:
 
 
 class TestTheCloudMapVersionsAreVisible:
-    """#183: a single-map i-series sent 260913T011853 and failed with
-    error 224 on every room clean; the app and his favourites sent
-    250610T143229 and worked. Which cloud field held which could not be
-    read from the download: it listed the cloud's maps and their owners
-    and none of their versions.
-
-    Now every version field of every map is there, the favourites'
-    versions, and what a room command would carry per map.
-    """
+    """Every version field of every cloud map is in the download, those of the
+    favourites, and what a room command would carry. A room clean with the wrong
+    version ends in error 224."""
 
     _CLOUD = {
         "pmaps": [{
@@ -2170,13 +1951,9 @@ class TestTheCloudMapVersionsAreVisible:
 
 
 class TestUmfZoneShapes:
-    """4.2.20 — the download says whether the map HAS obstacle zones, not
-    only whether the integration could read them (I14 of the card plan).
-
-    The zone below has the shape of the one real UMF map with obstacle
-    zones we have seen: a polygon over `points2d`, an `extent_type`, a
-    confidence -- and no `cx`/`cy`. The integration's reader finds
-    nothing in it, which until now looked the same as "no zones"."""
+    """The download says whether the map has obstacle zones, not only whether they
+    could be read. The zone has the shape of a real one: a polygon over `points2d`, an
+    `extent_type`, a confidence, and no `cx` or `cy`."""
 
     _REAL_SHAPE = {
         "id": "144863393",

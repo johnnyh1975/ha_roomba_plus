@@ -1,18 +1,6 @@
-"""The REST API on a Prime-only household (I1 of the card plan).
-
-The views were registered by the Classic setup alone, so a household
-with only Prime robots had no `/api/roomba_plus/*` routes -- the card's
-history, household and digest views had nothing to call. Registering
-them for Prime is one line; what needs proving is that every view
-answers sensibly on a Prime entry's runtime data, which has a mission
-store and no cloud coordinator, grid store, archive or local robot.
-
-Built on a REAL RoombaData shaped like the one Prime setup builds, and
-a real MissionStore with a record the way the Prime sync writes it. A
-MagicMock runtime data answers every attribute with something truthy,
-which is how the Prime room sensors stayed uncreated behind a passing
-test (I2).
-"""
+"""The REST API on a household with only Prime robots: every view answers on a Prime
+entry, which has a mission store and no cloud coordinator, grid store, archive or
+local robot. The runtime data and the store are real."""
 from __future__ import annotations
 
 from tests.config_entries import make_entry

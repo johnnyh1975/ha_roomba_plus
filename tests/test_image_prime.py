@@ -129,13 +129,8 @@ class TestPrimeMapImage:
 
 
 class TestPrimeMapImageWatchRetry:
-    """_async_watch_live_map()'s own outer retry loop -- REAL BUG FOUND
-    AND FIXED (architecture review, not a field report): this had the
-    exact same missing-retry gap already found and fixed twice before
-    in PrimeCoordinator/PrimeStatusCoordinator, but this entity had
-    NEVER actually run before this session (Platform.IMAGE was missing
-    from PRIME_PLATFORMS the whole time), so the bug never had a
-    chance to surface via real usage the way the other two did."""
+    """_async_watch_live_map() starts again when the stream ends, as PrimeCoordinator
+    and PrimeStatusCoordinator do."""
 
     def _entity(self, prime_robot=None, prime_rest=None, config_entry=None):
         from custom_components.roomba_plus.image_prime import PrimeMapImage
@@ -223,10 +218,7 @@ class TestPrimeMapImageBackgroundTask:
         entity._blid = "TESTBLID"
         entity._prime_robot = prime_client()
         entity._config_entry = entry_mock()
-        # async_create_background_task() receives the coroutine as an argument
-        # but (being a MagicMock) never awaits/schedules it -- close it
-        # explicitly so this test doesn't leak a "coroutine was never
-        # awaited" warning, same pattern already used elsewhere in this suite.
+        # The mock takes the coroutine and never runs it, so it is closed here.
         entity._config_entry.async_create_background_task.side_effect = (
             lambda hass, coro, name, **kw: coro.close()
         )
@@ -244,17 +236,9 @@ class TestPrimeMapImageBackgroundTask:
 
 
 class TestPrimeMapSurvivesRestart:
-    """The last map is stored and restored.
-
-    Prime shows a PNG that iRobot renders, and that arrives only during
-    and after a mission -- so a restart, reload or update leaves the
-    entity with nothing until the robot next runs. Two testers hit this
-    within minutes of updating to a11.
-
-    The a11 change to report `unavailable` rather than a blank white
-    square did not cause it; it made it visible. Both states mean "no
-    map", but one of them looks like a broken image and the other says
-    so."""
+    """The last map is stored and restored. The picture comes from iRobot during and
+    after a mission only, so without that a restart leaves the entity unavailable
+    until the robot runs again."""
 
     def _entity(self):
         from custom_components.roomba_plus.image_prime import PrimeMapImage
@@ -414,17 +398,9 @@ class TestPrimeMapSurvivesRestart:
 
 
 class TestPrimeMapFlushOnRemoval:
-    """The delayed map write is flushed when the entity goes away.
-
-    async_delay_save means a reload can leave the OLD entity's pending
-    write to land after the NEW one has already loaded -- overwriting a
-    current map with a stale one, which is worse than losing an update.
-    Store.async_save cancels the pending timer as well as writing, so it
-    is both flush and guard.
-
-    Classic solved exactly this for MissionTimerStore in v3.3.0, in its
-    own bug hunt. This entity was written today with the delayed saving
-    copied from that store, and the flush was not copied with it."""
+    """The delayed write happens when the entity goes. Otherwise the old entity's
+    write could land after the new one loaded and replace the current map with an old
+    one. Store.async_save writes and cancels the timer."""
 
     def _entity(self, *, has_store=True, has_png=True):
         from unittest.mock import AsyncMock, MagicMock
@@ -476,17 +452,9 @@ class TestPrimeMapFlushOnRemoval:
 
     @pytest.mark.asyncio
     async def test_the_watch_task_is_cancelled_and_waited_for(self):
-        """The flush was inserted ahead of existing cleanup -- which must
-        still happen, or a reload leaks a background task per cycle.
-
-        AND THE TASK IS AWAITED. `cancel()` only requests a stop; it
-        returns before the task has unwound, so the livemap unsubscribe
-        in watch_live_map()'s finally could still be pending when
-        async_unload_entry disconnects the robot on the next line.
-
-        This asserted only the cancel, which is why the missing await
-        went unnoticed.
-        """
+        """The task is cancelled and waited for. `cancel()` only asks it to stop, and
+        the unsubscribe in watch_live_map()'s finally could still be open when
+        async_unload_entry disconnects the robot."""
         import asyncio
 
         entity = self._entity()

@@ -29,13 +29,7 @@ def _region(rid, score, unfinished=None, traffic=None, last_cleaned=None):
 
 
 def _response(regions, ranges=None):
-    """THE VENDOR'S OWN SHAPE. `CleanScoreDto` carries `regions`
-    directly; the `clean_scores` level an earlier version of these
-    fixtures used appears nowhere in iRobot's model.
-
-    That mistake passed every test, because the fixture was written to
-    match the invented reader -- the same failure as the ONCE anchor
-    earlier the same day."""
+    """The vendor's shape: `CleanScoreDto` carries `regions` directly."""
     return {
         "p2map_id": "M1",
         "error": None,
@@ -154,15 +148,9 @@ class TestUnfinishedRoomsAreASeparateQuestion:
 
 
 class TestThePrimeEvaluationPath:
-    """The gates are the same — presence, blocking sensors and the enable
-    switch are questions about the household, not about the robot's
-    generation. What differs is everything before and after them.
-
-    Classic derives dirt density from cloud records, builds a weekday
-    baseline from at least four, and compares with a user-set multiplier:
-    three layers of inference. Then it starts a **whole** clean, because
-    a density averaged over a mission cannot say which room was dirty.
-    """
+    """Presence, blocking sensors and the switch are the same on Prime. The rest
+    differs: Classic derives a density from the cloud's records, compares it with a
+    baseline and starts a whole clean, while Prime gets a score per room."""
 
     def _manager(self, *, blocked=False, scores=None, selected="M1", docked=True):
         from unittest.mock import AsyncMock, MagicMock, patch
@@ -336,14 +324,7 @@ class TestThePrimeEvaluationPath:
 
 
 class TestTheVendorsOwnResponseShape:
-    """`CleanScoreDto` carries `regions` DIRECTLY. A first version of
-    this module looked for a `clean_scores` level that appears nowhere
-    in iRobot's model — **and every test passed, because the fixtures
-    were written to match the invented shape.**
-
-    The same failure as the ONCE anchor earlier the same day: test and
-    code agreed with each other and neither agreed with the vendor.
-    """
+    """`regions` directly under the answer, as in the vendor's CleanScoreDto."""
 
     #: Verbatim from the v3.0.0 CleanScoreDto / SmartCleanRegionDto
     #: serialisers.
@@ -405,14 +386,9 @@ class TestBothResponseShapesAreAccepted:
 
 
 class TestUnfinishedIsAnObjectNotAFlag:
-    """`mission_last_unfinished` is structured:
-    `CleanScoreDto$SmartCleanMissionInfoDto` declares `startTime`,
-    `nMssn` and `missionId`. This module read it for truthiness alone.
-
-    With the mission number a caller can say "the kitchen was left
-    undone by mission 61, and 62 has since run" — the difference
-    between a room still waiting and one picked up on the next pass.
-    """
+    """`mission_last_unfinished` is an object with `startTime`, `nMssn` and
+    `missionId`. With the number one can tell a room still waiting from one the next
+    mission did."""
 
     def _info(self, regions):
         from custom_components.roomba_plus.prime_dirt import unfinished_missions

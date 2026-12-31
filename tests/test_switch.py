@@ -1,11 +1,6 @@
-"""Tests for the switch platform (coverage bug-hunt — was 0% covered).
-
-Covers the three config switches and especially their INVERTED logic:
-EdgeClean and AlwaysFinish both negate the underlying robot preference
-(openOnly / binPause), which is the most bug-prone part. Also covers
-async_setup_entry gating (which switches appear for which robots) and the
-turn_on/turn_off → set_preference command mapping.
-"""
+"""The Classic switches. EdgeClean and AlwaysFinish show the opposite of the robot's
+setting (openOnly, binPause). Also which switches a robot gets, and what turning one
+on or off sends with set_preference."""
 from __future__ import annotations
 
 from tests.config_entries import make_entry
@@ -31,10 +26,7 @@ from custom_components.roomba_plus import switch as sw
 def _make(cls, state):
     """Build a switch instance bypassing __init__, with vacuum_state set."""
     roomba = classic_client()
-    # THE ROBOT CLIENT IS ASYNC SINCE roombapy 2.x. A MagicMock answers a
-    # coroutine call with a MagicMock, which cannot be awaited -- so these
-    # have to be AsyncMock or every test that sends a command fails on the
-    # await rather than on what it is testing.
+    # The client is async, so these are AsyncMock: a MagicMock cannot be awaited.
     for _coro in ("send_command", "set_preference", "connect", "disconnect"):
         setattr(roomba, _coro, AsyncMock())
     roomba.master_state = {"state": {"reported": state}}
@@ -298,13 +290,8 @@ class TestPrimeSwitchSetupCapabilityGating:
 
     @pytest.mark.asyncio
     async def test_excluded_when_carpet_boost_is_zero(self):
-        """REWORDED (this session): asserts on carpet boost specifically
-        rather than on an empty list.
-
-        The Prime branch now also creates setting switches -- child lock,
-        eco charging, two-pass, extra suction -- so "nothing was added"
-        stopped meaning "carpet boost was excluded". It fired the moment
-        those arrived, which is the count assertion doing its job."""
+        """No carpet boost. The list is not empty, as the branch also makes the
+        setting switches."""
         entry = self._entry({"carpetBoost": 0})
         added: list = []
         await async_setup_entry(MagicMock(), entry, lambda e: added.extend(e))
@@ -330,16 +317,9 @@ class TestPrimeSwitchSetupCapabilityGating:
 
 
 class TestPrimeSettingSwitches:
-    """Four rw-settings booleans, exposed as switches.
-
-    All four are recorded in the write-path test status as write ✅ /
-    read-back ✅ -- the robot echoed the new value, which is the proof
-    that it accepted it. childLock additionally has a confirmed physical
-    effect: the robot announced it audibly.
-
-    Built from one description-driven class rather than four copies of
-    PrimeCarpetBoostSwitch, so the shadow name and read path exist in one
-    place."""
+    """Four yes-or-no settings of rw-settings as switches. The robot sent the new
+    value back for all of them, and childLock it announced aloud. One class with
+    descriptions, so the shadow's name and the way to read it are in one place."""
 
     def _descriptions(self):
         from custom_components.roomba_plus.switch import PRIME_SETTING_SWITCHES
@@ -347,41 +327,17 @@ class TestPrimeSettingSwitches:
         return PRIME_SETTING_SWITCHES
 
     def test_only_settings_with_their_own_write_command_are_present(self):
-        """An exact set, not a minimum, so that adding one is a
-        deliberate act with a reason attached.
-
-        padDryAllowed joined the four in a20, as the only AutoWash field
-        with its own `SetPadDryAllowCommand` in app 2.2.4 -- the rest
-        appeared to travel as a bundle, and writing one field of a
-        bundle alone is how schedHold behaves: accepted, ignored.
-
-        padWashAllowed joined after app 3.0.0 inverted that reading. Its
-        settings handler writes 24 keys INDIVIDUALLY and padWashAllowed
-        is among them, while padDryAllowed is not -- the field this
-        project withheld turned out to be the writable one, and the
-        field it shipped is the exception that needs its own command.
-
-        @chairstacker asked for these controls in issue #46. Five
-        shipped as selects in a33; this is the sixth."""
+        """An exact set, so that a switch is added on purpose. A field is only offered
+        when it can be written by itself: padDryAllowed has a command of its own, and
+        padWashAllowed is among the 24 keys the app's settings write one by one."""
         assert {d.wire_key for d in self._descriptions()} == {
             "childLock", "ecoCharge", "noAutoPasses", "vacHigh",
             "padDryAllowed", "padWashAllowed",
         }
 
     def test_the_autowash_settings_are_selects_not_switches(self):
-        """These were once withheld entirely, on the reading that app
-        2.2.4 wrote them as a ten-boolean bundle whose grouping was not
-        statically readable.
-
-        App 3.0.0 settled it the other way: its settings handler writes
-        24 keys individually. Five of the six became SELECTS in a33 —
-        they carry values, not flags — and `padWashAllowed` is the sixth
-        and is a switch.
-
-        This test used to assert all six stayed out. It kept passing
-        after five of them shipped, because they shipped as selects and
-        it only looked at switches.
-        """
+        """The five AutoWash settings with values are selects, not switches.
+        `padWashAllowed` is yes or no and is a switch."""
         offered = {d.wire_key for d in self._descriptions()}
 
         # A flag, and now offered.
@@ -466,30 +422,10 @@ class TestPrimeSettingSwitches:
 
 
 class TestNoPadWetnessControlIsOffered:
-    """Deliberately absent, and the reason is not the obvious one.
-
-    The first reason given was that the robot picks which of the three
-    pad categories applies, so a control would have to guess. An APK
-    pass disproved that: the app reads the whole map, changes one entry
-    and writes all three back -- the same read-modify-write shape as
-    set_virtual_wall. Guessing was never required.
-
-    The real blocker came from the deserializer side. MoppingAsset-
-    Constants holds SEPARATE wetness tables:
-
-        kPadWetnessMap      / kReversePadWetnessMap
-        kPadPlateWetnessMap / kReversePadPlateWetnessMap
-
-    with their own schema constants (kPadWetness,
-    kPadWetnessPadPlateFieldName, kPadPlateWetnessLevel). A `1` under
-    `disposable` may not mean what a `1` under `padPlate` means, and a
-    control writing one level across all three would be wrong for at
-    least one -- silently, because the robot accepts it.
-
-    The tables are BSS constants, so their contents cannot be read
-    statically. What settles it is an rw-settings capture with
-    padWetness populated, which the shadow dump added in this release
-    will produce from the next mopping-robot download."""
+    """No pad wetness here. The app has separate tables for the kinds of pad
+    (kPadWetnessMap, kPadPlateWetnessMap), so 1 under `disposable` may not mean what 1
+    under `padPlate` means. One level written to all three could be wrong for one, and
+    the robot would take it."""
 
     def test_no_pad_wetness_switch(self):
         from custom_components.roomba_plus.switch import PRIME_SETTING_SWITCHES
@@ -507,15 +443,8 @@ class TestNoPadWetnessControlIsOffered:
 
 
 class TestSettingSwitchesGateOnTheDockToo:
-    """`padDryAllowed` had no capability gate at all, so a robot on a
-    plain charge dock was offered a pad-drying setting for a dock that
-    cannot dry.
-
-    The vendor's own gate table puts pad drying under `dock.cap.pd` — a
-    DOCK property. Every description could only name a ROBOT capability
-    until now, and `dock_cap` was already being fetched at the call site
-    and thrown away into `_dock_cap`.
-    """
+    """A setting can depend on the dock too: `padDryAllowed` is offered only when
+    `dock.cap.pd` says that the dock can dry."""
 
     @staticmethod
     def _description(**kwargs):
@@ -614,15 +543,8 @@ class TestSettingSwitchesFollowKeyPresenceToo:
 
 
 class TestPrimePadDrySwitch:
-    """@chairstacker: the start/stop pad-dry buttons only ever appear
-    together, and a switch is "one activity/log entry" he can show as a
-    single colour-coded tile.
-
-    The condition that usually blocks turning a button pair into a
-    switch is met here: the dock reports PAD_DRY_IN_PROGRESS, so the
-    switch shows what the dock is DOING rather than remembering what
-    was last pressed.
-    """
+    """One switch starts and stops the drying of the pad. It shows what the dock does
+    (PAD_DRY_IN_PROGRESS), not what was pressed last."""
 
     @staticmethod
     def _switch(dock_state=None, has_dock=True):
@@ -634,10 +556,7 @@ class TestPrimePadDrySwitch:
         coordinator = entry.runtime_data.prime_status_coordinator
         if has_dock:
             coordinator.data = {
-                # `pdState` -- the field the switch reads. This helper
-                # set `state` and the tests passed, because the code
-                # read `state` too. Both were wrong the same way, which
-                # is how a switch that could never be on shipped green.
+                # `pdState`, the field the switch reads.
                 "ro-currentstate": {"dock": {"pdState": dock_state}}
             }
         else:
@@ -711,18 +630,9 @@ class TestPrimePadDrySwitch:
 
 
 class TestPadDrySwitchDoesNotAskAPushCoordinatorToRefresh:
-    """@chairstacker (#71): every press returned "Failed to perform the
-    action switch/turn_on. Update method not implemented".
-
-    The message came from the refresh request after the send, not from
-    the send. `PrimeStatusCoordinator` is push-driven and has no
-    `_async_update_data`, so `async_request_refresh()` falls through to
-    Home Assistant's default and raises.
-
-    The command had already gone out and the dock had already acted.
-    The switch reported failure for work that succeeded — which is the
-    worst shape a failure can take, because it invites pressing again.
-    """
+    """The switch asks for no refresh after sending. `PrimeStatusCoordinator` gets its
+    data pushed and has no `_async_update_data`, so `async_request_refresh()` would
+    raise, and a command that worked would be shown as failed."""
 
     @staticmethod
     def _switch():
@@ -772,22 +682,9 @@ class TestPadDrySwitchDoesNotAskAPushCoordinatorToRefresh:
 
 
 class TestPadDrySwitchReadsTheRightDockField:
-    """@chairstacker (#71): the switch behaved as a momentary one — on
-    briefly, then off, and turning it off did nothing.
-
-    The dock reports three status fields in separate numeric bands:
-    `state` for the dock itself (301 = DOCK_READY), `pw_state` for pad
-    washing (601), `pd_state` for pad drying (701 = PAD_DRY_OKAY).
-
-    `PAD_DRY_IN_PROGRESS` is 702 — a 700-band value, so it can only
-    appear in `pd_state`. Reading `state` for it meant `is_on` was never
-    true whatever the dock was doing: Home Assistant showed the switch
-    on until the next state write, then it read 301 and reported off.
-
-    The pad-dry status sensor beside it read `pd_state` correctly all
-    along, which is why his screenshot showed "Pad dry in progress"
-    while the switch showed off.
-    """
+    """The switch reads `pd_state`. The dock has three numbers in ranges of their own:
+    `state` for itself (301 ready), `pw_state` for washing (601), `pd_state` for
+    drying (701 done, 702 in progress). In `state` 702 never appears."""
 
     @staticmethod
     def _switch(dock_state=None, pd_state=None):
@@ -845,17 +742,8 @@ class TestPadDrySwitchReadsTheRightDockField:
 
 
 class TestGentleModeAnswersToTwoNames:
-    """The switch appeared only when a robot reported `gentle`.
-
-    S9+ robots advertise the feature in their capabilities (`cap.gentle:
-    1`) and carry it in state as **`gentleMode`**, so the switch was
-    never created for them at all -- on a robot that supports it
-    (@ScenicSystemsLLC, two S9+ units, identical key lists).
-
-    Which name a robot uses is firmware-dependent, like `cleanSchedule`
-    versus `cleanSchedule2` and `bbpanic` versus `bbrun.nPanics`.
-    Accepting both is the only reading that works everywhere.
-    """
+    """A robot names the setting `gentle` or `gentleMode`, depending on the firmware,
+    and both give the switch. An S9+ has `cap.gentle: 1` and `gentleMode`."""
 
     @pytest.mark.parametrize(("key", "off", "on"), [
         ("gentle", False, True), ("gentleMode", False, True), ("gentleMode", 0, 1),
@@ -901,13 +789,8 @@ class TestGentleModeAnswersToTwoNames:
             await replay.unload()
 
 
-# ── formerly tests/test_coverage_mid_gaps_4.py ──────────────────────────────────
-#
-# Coverage gaps, fourth batch — quality scale, test-coverage.
-#
-# switch.py: the Classic setting switches only react to their own key, and
-# the Prime switches read cloud shadows that may be absent. A switch whose
-# source is missing shows unknown, never a guessed on/off.
+# ── Switches whose source is missing ── Classic setting switches react to their own key
+# only, and a Prime shadow may be absent. The switch is then unknown, never a guess.
 
 def _bare(cls, **attrs):
     e = cls.__new__(cls)

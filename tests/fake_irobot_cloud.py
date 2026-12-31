@@ -1,36 +1,7 @@
-"""A fake iRobot cloud for tests: Roomba+ and roombapy-prime run unchanged.
-
-WHY. Most tests that touch the cloud replace the cloud coordinator's
-fetch, the account or the REST client with a mock. A mock takes any name
-and any shape, so a call with the wrong argument, a renamed attribute or
-a lost assignment passes. Several of this project's worst bugs went
-through exactly there (`self._config_entry` for `self.config_entry` in
-2.8.0, `.records()` for `.records`). The Sophos integration and
-aio-syslog-netflow test against a stand-in for the other side instead,
-and so does this.
-
-HOW. `install(aioclient_mock)` answers every request Home Assistant's
-shared aiohttp session sends: the session roombapy-prime's login and
-REST clients use (`cloud_account.async_acquire` passes
-`async_get_clientsession(hass)`). Login, AWS signing, request building,
-response parsing and the coordinator all run for real; only the server
-is this class. A request it does not know is answered 404 and kept in
-`unanswered`, so a test can assert that nothing unexpected was asked.
-
-WHERE THE ANSWERS COME FROM. Each route names its source:
-- the login answer and the Classic REST answers: real captures, cleaned
-  of ids and tokens (roombapy-prime `tests/fixtures/`, this repository's
-  `tests/fixtures/irobot_*_i3plus.json`);
-- discovery and Gigya: the keys roombapy-prime's login reads
-  (`auth.login`, `_login_gigya`), values made up. No capture of these
-  exists in either repository; marked SYNTHETIC below.
-What a real server does that no capture shows (an unknown robot, an
-expired session) is not modelled: such a request gets the 404 above, so
-a test that relies on it fails instead of passing on a guess.
-
-Only Classic robots so far. Prime (shadows, MQTT) comes when the
-recording corpus has enough of it.
-"""
+"""A fake iRobot cloud: `install(aioclient_mock)` answers every request of Home
+Assistant's shared session, so login, signing, parsing and the coordinator run for
+real. An unknown request gets a 404 and is kept in `unanswered`. Classic robots only.
+Where the answers come from: docs/development/tests.md#the-fake-cloud"""
 from __future__ import annotations
 
 import copy
@@ -275,13 +246,9 @@ I3PLUS_MAP_VERSION = "251229T165154"
 
 
 def i3plus_cloud() -> FakeIRobotCloud:
-    """An account with the robot of the i3+ captures: its maps, its
-    mission history and its part counters, as iRobot's cloud served
-    them (tests/fixtures/irobot_*_i3plus.json).
-
-    No capture of that map's UMF exists (irobot_mission_umf_i3plus.json
-    is a mission's map), so the request for it stays unanswered: see
-    I3PLUS_NO_UMF."""
+    """An account with the robot of the i3+ captures
+    (tests/fixtures/irobot_*_i3plus.json). No capture of its map's UMF exists, so the
+    request for it stays unanswered: see I3PLUS_NO_UMF."""
     cloud = FakeIRobotCloud()
     cloud.add_classic_robot(
         I3PLUS_BLID, sku="i355640", name="Robbie",

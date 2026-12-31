@@ -248,11 +248,9 @@ class TestRoombaMapImageAttrs:
         assert isinstance(room["outline"][0], list)  # [x, y] arrays not {x, y} dicts
         assert "icon" in room
         assert "x" in room and "y" in room
-        # XVMC couples on the display name (room_id slug) -- names survive
-        # map retraining, region ids need not. The region id is published
-        # beside it since 4.2.20 (I12): clean_room takes it too (#88), and
-        # it is what lets the card match a tap on the map to the select's
-        # entry when a room has an alias. It is not the XVMC id.
+        # The map card goes by the name, which survives a new map; region ids need not.
+        # The region id beside it is for clean_room and for matching a room with a local
+        # name.
         assert room["room_id"] == "kitchen"
         assert room["region_id"] == "r1"
         # calibration_points key (renamed from "calibration" for XVMC compat)
@@ -370,13 +368,8 @@ class TestRoombaRoomsImage:
         assert "rooms_map" in entity._attr_unique_id
 
     def test_entity_name_not_locale_slug(self):
-        """translation_key drives the display name; _attr_name must NOT be set.
-
-        v3.0.0 locale-slug fix: having both _attr_name and _attr_translation_key
-        caused _attr_name to override the translation in modern HA versions, so
-        the English name showed in non-English locales (e.g. 'Rooms Map' in DE).
-        Fix: remove _attr_name entirely; only _attr_translation_key remains.
-        """
+        """The name comes from translation_key; an _attr_name would win over it and
+        show English in every language."""
         import collections
         from custom_components.roomba_plus.image import RoombaRoomsImage
         # HA wraps _attr_* as cached_property; create a minimal instance to read the value.
@@ -868,14 +861,9 @@ class TestTerminalMissionImageRefresh:
 
 
 def _make_map_entity():
-    """Build a minimal RoombaMapImage suitable for exercising on_message()'s
-    phase-transition / END-DEBOUNCE decision logic in isolation.
-
-    _handle_mission_end is replaced with a MagicMock so the test verifies
-    *when* it gets called without exercising the heavy downstream renderer/
-    ZoneStore/GeometryStore/GridStore/OutlineStore side effects — those are
-    covered separately by their own store-level tests.
-    """
+    """A RoombaMapImage with what on_message() needs to decide about a mission's
+    phases and end. _handle_mission_end is a mock, so the test sees when it is called;
+    the stores behind it have their own tests."""
     from custom_components.roomba_plus.image import RoombaMapImage
 
     roomba = classic_client()
@@ -884,30 +872,17 @@ def _make_map_entity():
     entity = built(RoombaMapImage)
     entity.vacuum = roomba
     entity._renderer = MagicMock()
-    # v3.2.1 DOCK-ANCHOR — a real int, not a bare MagicMock: incidental
-    # dock-contact-confirmed triggers (e.g. tests that happen to send a
-    # charge/hmPostMsn burst for unrelated reasons) do arithmetic on
-    # this (max(0, point_count - len(segment))) — a MagicMock there
-    # raises TypeError, unrelated to whatever that other test actually
-    # checks.
+    # A real number: a contact with the dock calculates with it, also in tests that are
+    # about something else.
     entity._renderer.point_count = 0
     entity._zone_store = None
     entity._driving_home = False
-    # v3.2.1 DOCK-ANCHOR — EPHEMERAL by default: this is the tier every
-    # dock-anchor test in this file (and most of this evening's work)
-    # actually concerns. Tests specifically verifying SMART-robot
-    # behaviour (e.g. the new EPHEMERAL-only gates) override this
-    # explicitly afterward.
+    # A robot without stored maps by default, which is what the tests about the dock are
+    # for. Those about Smart Maps override it.
     entity._map_capability = MapCapability.EPHEMERAL
     entity._config_entry = entry_mock()
-    # v3.2.1 DOCK-ANCHOR — explicit None, not left as an
-    # auto-generating MagicMock: incidental dock-contact-confirmed
-    # triggers (see entity._renderer.point_count comment above) would
-    # otherwise do arithmetic against a MagicMock
-    # (dock_theta_baseline, geometry_store.record_drift's return value)
-    # and raise TypeErrors unrelated to whatever a given test actually
-    # checks. Tests that specifically need these stores set them
-    # explicitly afterward.
+    # None and not a MagicMock: a contact with the dock would calculate with what it
+    # answers. A test that needs these stores sets them afterwards.
     entity._config_entry.runtime_data.robot_profile_store = None
     entity._config_entry.runtime_data.geometry_store = None
     entity._attr_unique_id = "test_blid_map"
@@ -1299,14 +1274,9 @@ class TestTheMapEndsWithMissionFlow:
         assert entity._had_cleaning_phase is False
 
 class TestMissionCheckpointV282:
-    """v2.8.2 — mission-in-progress checkpoint (save on stuck, resume-or
-    -salvage on the next message). Protects against the case that matters
-    most for a robot with a high mission-failure rate: a mission that gets
-    stuck and never reaches a clean end (HA restart, manual intervention)
-    before that happens — without this, _mission_points (and therefore
-    ZoneStore/GeometryStore/GridStore/OutlineStore) would simply lose that
-    data, since those stores are only ever fed at a genuine mission end.
-    """
+    """A mission's points are saved when the robot gets stuck and taken up, or saved
+    for good, at the next message. The stores are filled only at the end of a mission,
+    and a stuck one may never reach it."""
 
     # ── _consume_pending_checkpoint() ────────────────────────────────────
 
@@ -1393,15 +1363,9 @@ class TestMissionCheckpointV282:
         assert entity._mission_thetas == []
 
     def test_resume_does_not_require_an_actively_cleaning_phase(self):
-        """bug-hunt fix — a matching mssnStrtTm alone proves this is the
-        same physical mission. Previously this also required current_phase
-        to be in CLEANING_PHASES, which meant landing on an ordinary
-        inter-room transition blip (charge/hmPostMsn) as the first
-        post-restart message would wrongly salvage a still-running mission.
-        Resume must fire regardless of what current_phase happens to be —
-        the normal phase-transition/END-DEBOUNCE logic, run immediately
-        after against this same message, is what actually decides whether
-        the mission keeps going or has genuinely ended."""
+        """The same mssnStrtTm is enough to know the mission. The first message after
+        a restart can be a pause between rooms, and requiring a cleaning phase would
+        close a running mission."""
         entity = _make_map_entity()
         entity.vacuum_state = {"cleanMissionStatus": {"mssnStrtTm": 12345}}
         entity._pending_checkpoint = {
@@ -1557,17 +1521,10 @@ class TestMissionCheckpointV282:
         entity._renderer.restore_state.assert_called_once_with({"fake": "state"})
 
     def test_empty_checkpoint_still_gets_cleared(self):
-        """bug-hunt fix — _handle_mission_end() has an early-return when
-        _mission_points is empty (nothing to process). A checkpoint can
-        legitimately be saved with empty mission_points (a stuck event
-        fired before any pose message had arrived yet), and
-        _salvage_orphaned_checkpoint() loads exactly that. Before this fix,
-        the checkpoint-clear call sat after the early-return and never ran
-        for this case — the same empty checkpoint would be reloaded and
-        re-salvaged (a no-op) on every subsequent HA restart forever. Uses
-        the real _handle_mission_end (not the mocked one from
-        _make_map_entity()) since that's exactly the code path being
-        verified."""
+        """A checkpoint without points is cleared too. A robot can get stuck before
+        its first position, and _handle_mission_end() returns early then; the
+        checkpoint would come back at every restart. With the real
+        _handle_mission_end."""
         from custom_components.roomba_plus.image import RoombaMapImage
 
         entity = built(RoombaMapImage)
@@ -1873,15 +1830,10 @@ class TestRoomPalette:
 # ── ZONE-LAYER-CACHE (v2.9.0) ────────────────────────────────────────────────
 
 class TestTheRoomsMapLabels:
-    """Room names on the Classic rooms map (option "Draw room names").
-
-    Two gaps, both found answering a tester (#189): the label went into a
-    PNG cached on the map version alone, so switching the option on --
-    or naming a zone -- changed nothing on screen until the map changed;
-    and an unnamed room got no label at all, though the naming notice
-    lists zones by number. The Prime rooms map has shown the number
-    since 4.2.10.
-    """
+    """Room names on the Classic rooms map (option "Draw room names"). The option and
+    the names are part of what the picture is cached by, so a change shows at once. A
+    room without a name gets its number, as in the notice that asks for names and on
+    the Prime map."""
 
     ROOMS = {
         "11": [(0, 0), (1000, 0), (1000, 1000), (0, 1000)],
@@ -2024,11 +1976,8 @@ class TestZoneLayerCache:
     def test_second_call_returns_identical_bytes_without_recomputing(self):
         entity, aligner = self._entity_with_rooms(self.ROOMS)
         png1 = entity._render_rooms_png()
-        # Sabotage the live data with a different (still non-empty) room set
-        # under the SAME cache key — emptying it instead would legitimately
-        # hit the separate "no polygons → blank image" early-return, which
-        # tests nothing about the cache. If the cache is working, the second
-        # call must still return the original png unchanged.
+        # Other rooms under the same cache key. An empty set would end at "no polygons,
+        # blank image" and say nothing about the cache.
         aligner._room_polygons = {
             "r1": [(0, 0), (9000, 0), (9000, 9000), (0, 9000)]
         }
@@ -2084,18 +2033,10 @@ class TestZoneLayerCache:
 
 
 class TestDockAnchorBuffering:
-    """v3.2.1 DOCK-ANCHOR — field-confirmed rationale: 3 of the last 4 real
-    missions ended stuck_and_resumed/stuck_and_abandoned/error, and a stuck
-    event is exactly the moment a human is most likely to have physically
-    lifted and repositioned the robot — breaking vSLAM's continuous
-    camera-landmark tracking. self._mission_points (which feeds
-    GridStore/RoomSegStore/OutlineStore) must stop accumulating directly
-    for the REST of a mission once a stuck event occurs — but unlike the
-    original flag-only version, points are now BUFFERED (not dropped) and
-    retroactively corrected once a dock contact confirms the true
-    position (see TestDockContactConfirmed below and
-    Dock_Anchor_Korrektur_Plan.md).
-    """
+    """After a robot got stuck, its points are held back for the rest of the mission:
+    someone probably lifted it, and its position is off. They are not dropped, but
+    corrected once a contact with the dock shows the true position
+    (TestDockContactConfirmed)."""
 
     def test_initially_not_buffering(self):
         entity = _make_map_entity()
@@ -2349,14 +2290,8 @@ class TestInterpolateAndCorrectSegment:
 
 
 class TestHandleDockContactConfirmed:
-    """v3.2.1 DOCK-ANCHOR — _handle_dock_contact_confirmed(): the actual
-    correction-application logic for both Fall A (buffered, after a
-    stuck event) and Fall B (direct, no buffering). Called directly
-    here — the debounce that triggers it is covered separately by
-    TestImageEndDebounceV281 (mission-end path) and would need
-    _time_mod mocking to also exercise the Fall-B mid-mission path,
-    which is orthogonal to what this class actually verifies.
-    """
+    """_handle_dock_contact_confirmed() applies the correction, to points held back
+    after the robot got stuck and to those that were not. Called directly."""
 
     def test_fall_a_buffered_segment_is_corrected_and_merged(self):
         entity = _make_map_entity()
@@ -2469,10 +2404,8 @@ class TestHandleDockContactConfirmed:
         entity._last_dock_anchor_index = 0
         entity._dock_anchor_buffering = False
 
-        # CLOSES THE COROUTINE. A bare patch swallows the call but the
-        # coroutine argument was already built, and dropping it is
-        # reported as "never awaited" in whichever later test happens
-        # to trigger collection.
+        # Closes the coroutine: a bare patch drops it, and a later test is blamed for
+        # it.
         with patch.object(
             entity._config_entry, "async_create_task",
             side_effect=lambda _hass, coro, *a, **k: coro.close(),
@@ -2573,13 +2506,8 @@ class TestMissionStartDockThetaBaselineCapture:
 
 
 class TestDockAnchorSmartRobotExclusion:
-    """v3.2.1 DOCK-ANCHOR — field-confirmed gap: the whole mechanism
-    (buffering, dock-contact debounce, mission-start baseline capture)
-    originally had NO map_capability gate at all. SMART robots get authoritative room data
-    from the cloud's own persistent map — GridStore/RoomSegStore/
-    OutlineStore (the actual beneficiaries) are themselves EPHEMERAL-
-    only constructs, so this must not run for SMART at all.
-    """
+    """None of this runs on a robot with Smart Maps: its rooms come from the cloud's
+    map, and the grid, rooms and outline stores it serves are for the 900 series."""
 
     def test_stuck_event_does_not_enter_buffering_for_smart(self):
         entity = _make_map_entity()
@@ -2636,14 +2564,9 @@ class TestDockAnchorSmartRobotExclusion:
 
 
 class TestCheckpointSavedAtDockContactResolution:
-    """v3.2.1 DOCK-ANCHOR — checkpoint must be saved not just when
-    entering BUFFERING (stuck event) but also when it RESOLVES (dock
-    contact confirmed) — otherwise an HA restart between a successful
-    resolution and the next stuck event would restore the stale,
-    pre-resolution checkpoint (still buffering, original uncorrected
-    segment), silently reverting the correction and losing whatever
-    _mission_points accumulated since.
-    """
+    """The checkpoint is also saved when a contact with the dock settled the
+    correction. Otherwise a restart would bring back the uncorrected points and lose
+    those that came since."""
 
     def test_checkpoint_saved_on_resolution_when_mission_still_active(self):
         entity = _make_map_entity()
@@ -2690,16 +2613,9 @@ class TestCheckpointSavedAtDockContactResolution:
 
 
 class TestAxisSwapFix:
-    """v3.2.1 AXIS-SWAP FIX — roombapy's own source (roomba.py) documents
-    `pose_point_x -> co_ords["y"]`, `pose_point_y -> co_ords["x"]`
-    ("# x and y are reversed..."). _handle_pose() must apply this swap
-    at the single point raw firmware fields enter the system. Confirmed
-    independently NOT to be the explanation for the "live map doesn't
-    match room layout" symptom investigated this session (that was
-    vSLAM continuity loss after stuck events, see Dock_Anchor_Korrektur_
-    Plan.md) — fixed anyway as a real, independently-confirmed
-    discrepancy from the documented convention.
-    """
+    """roombapy turns the axes: `pose_point_x` is its co_ords["y"], `pose_point_y` its
+    co_ords["x"]. _handle_pose() does the same at the one place where the raw fields
+    come in."""
 
     def test_raw_x_field_becomes_mission_points_y(self):
         entity = _make_map_entity()
@@ -2769,21 +2685,10 @@ class TestNullRegressionExplicitNulls:
 
 
 class TestPickupIsNotDrift:
-    """v3.2.2 — a carried robot gets a constant offset, not a ramp.
-
-    The dock-anchor ramp assumes error compounds gradually, which is
-    true for odometry and vSLAM error and false for a robot that was
-    lifted. Set one down two metres away and EVERY pose afterwards is
-    off by the same two metres — the first as much as the last. A ramp
-    then under-corrects the start of the segment and drags points that
-    were still accurate away from where the robot actually was.
-
-    `bbrun.nPicks` is already read, stored per mission and documented in
-    callbacks.py as "the robot was physically picked up during this
-    mission". The map never asked; the code comment deferred this
-    "pending real field validation that simple linear interpolation
-    isn't enough".
-    """
+    """A robot that was lifted is off by the same distance at every position
+    afterwards, so it is corrected by a constant. A ramp, right for an error that
+    builds up while driving, would move positions that were still right.
+    `bbrun.nPicks` tells the two apart."""
 
     @staticmethod
     def _segment():
@@ -2829,19 +2734,9 @@ class TestPickupIsNotDrift:
 
 
 class TestSeveralPickupsInOneMission:
-    """A mission can break more than once, and the correction has to
-    say which stretch the dock measurement actually covers.
-
-    The first version of the pickup branch shifted the entire buffered
-    stretch by one offset. That is right for one lift and wrong for two:
-    the second stretch has its own independent offset, so a single shift
-    is as wrong for it as the linear ramp it replaced was for the first.
-
-    What the dock verifies is the position of the LAST segment — the one
-    that ends at the dock. Earlier segments are unverified by that
-    measurement and are left alone rather than corrected on evidence
-    that does not cover them.
-    """
+    """With several lifts the contact with the dock says where the last stretch lies,
+    and only that. The earlier ones each have an offset of their own and are left
+    alone."""
 
     @staticmethod
     def _segment():
@@ -2905,15 +2800,9 @@ class TestSeveralPickupsInOneMission:
 
 
 class TestAnchoringBeforeTheGrid:
-    """v3.2.2 — pre-break segments are placed, or left out.
-
-    They were being stamped into the accumulated grid at unverified
-    positions all along: `_mission_points` holds every pose, including
-    those before a discontinuity, and the dock correction deliberately
-    does not touch them. So this is not a new risk over the status quo
-    — it replaces "stamp at an arbitrary wrong offset" with "stamp at a
-    checked offset, or not at all".
-    """
+    """Stretches before a break go into the grid at a checked offset or not at all.
+    `_mission_points` holds every position, and the correction at the dock does not
+    touch these."""
 
     @staticmethod
     def _distinctive(ox=0.0, oy=0.0, cell=150.0):
@@ -3013,14 +2902,9 @@ class TestAnchoringBeforeTheGrid:
         assert out[-len(anchored):] == anchored
 
 
-# ── formerly tests/test_coverage_image.py ───────────────────────────────────────
-#
-# image.py — quality scale, test-coverage.
-#
-# At mission end the Classic map hands the mission's path to the learning
-# stores: geometry (doorways from gaps in the path), the occupancy grid
-# (with weekday and hour of stuck events), outline and room segmentation.
-# Built through the real constructor, which no test used before.
+# ── What the end of a mission hands to the learning stores ── Doorways, the grid with
+# the time of each stuck event, the outline and the rooms. Built through the real
+# constructor.
 
 
 def _drive_segmentation(scheduled):
@@ -3650,17 +3534,9 @@ class TestImageDelivery:
         assert await c.async_image() == expected
 
 
-# ── formerly tests/test_image_cloud_coverage.py ───────────────────────
-#
-# Cloud-coverage fallback on RoombaMapImage.async_image() for pose-less
-# robots (i3+/lewis-daredevil firmware) — real captured i3+ fixtures.
-#
-# Covers RoombaMapImage._async_cloud_coverage_png() and its integration
-# into async_image(): a robot whose `cap` has no `pose` key can never fill
-# the local renderer (nothing ever calls add_pose()), so when the renderer
-# has no data, async_image() falls back to compositing the newest cloud
-# mission's coverage layer instead of serving a blank canvas. Pose-capable
-# robots are untouched (const.has_pose() gates the whole path).
+# ── The cloud's coverage for a robot without positions ── A robot whose `cap` has no
+# `pose` never fills the renderer, so async_image() draws the coverage of its newest
+# cloud mission instead of a blank picture. With real i3+ data.
 
 _FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -3678,10 +3554,8 @@ _MISSION_UMF = _load("irobot_mission_umf_i3plus.json")
 _HOUSEHOLD_PMAPS = _load("irobot_pmaps_i3plus.json")
 
 
-# Newest record (index 0): nMssn 434, startTime 1787562322, pmaps_info
-# points at pmap_id "0wOiGRFqRaKPJuVkOdwRtQ" / pmapv_id "260824T091539" —
-# the MISSION's OWN map, deliberately different from the household pmap
-# list's pmap_id "D8MepS5KRD6DTWlG-g5IEw" (irobot_pmaps_i3plus.json).
+# The newest record names the map of the mission itself, which is not the one in the
+# account's list (irobot_pmaps_i3plus.json).
 _NEWEST_RECORD = _MISSION_HISTORY[0]
 
 
@@ -3739,10 +3613,8 @@ def _make_entity_m(
     entity.hass = MagicMock()
     entity.hass.async_add_executor_job = AsyncMock(side_effect=_run_executor)
     entity.vacuum = classic_client()
-    # The implementation resolves capabilities through
-    # roomba_reported_state(self.vacuum), i.e. master_state["state"]["reported"]
-    # — the same shape the MQTT layer delivers and that test_image.py builds.
-    # Setting only .vacuum_state would leave the real lookup on a MagicMock.
+    # roomba_reported_state() reads master_state["state"]["reported"], so the state goes
+    # there and not only into .vacuum_state.
     entity.vacuum.master_state = {"state": {"reported": vacuum_state}}
     entity.vacuum_state = vacuum_state
 
@@ -3810,10 +3682,8 @@ class TestCloudCoverageFallbackCoreRegression:
         cc.api.get_pmap_umf.assert_awaited_once_with(
             data.blid, _MISSION_PMAP_ID, _MISSION_PMAPV_ID
         )
-        # The whole feature rests on this distinction: the fetch must use
-        # the MISSION's own pmap_id/pmapv_id (from pmaps_info on the
-        # mission-history record), never the household pmap list's
-        # pmap_id — the two are deliberately different in the fixtures.
+        # Fetched with the map and version of the mission (pmaps_info), not with those
+        # of the account's list; the two differ here on purpose.
         called_args = cc.api.get_pmap_umf.await_args.args
         assert _HOUSEHOLD_PMAP_ID not in called_args
 
@@ -4118,25 +3988,16 @@ class TestCloudCoverageSkipsOverlays:
 
         result = await entity.async_image()
 
-        # render_keepout_zones is only reachable via self._renderer, and
-        # the renderer here is a bare MagicMock with has_data=False — if
-        # the overlay branch ran it would call render_keepout_zones() on
-        # it and that call's return value (a MagicMock, not real PNG
-        # bytes) would replace the result. Getting real PNG bytes back
-        # proves the overlay branch was skipped.
+        # Real PNG bytes show that no overlay was drawn: the renderer is a MagicMock,
+        # and its render_keepout_zones() would have replaced them.
         assert result[:8] == b"\x89PNG\r\n\x1a\n"
         entity._renderer.render_keepout_zones.assert_not_called()
         entity._renderer.render.assert_not_called()
 
 
 class TestARobotThatPromisesPoseAndNeverSendsOne:
-    """@pk-1966 asked whether the cleaning path would simply never work
-    on his model. It would not have, and his asking is what found it.
-
-    The fallback was gated on `cap.pose`. His i7 declares `pose: 2` and
-    never sends one, so the gate stood aside on the robot that promises
-    pose and does not deliver.
-    """
+    """Some robots declare `pose: 2` and never send a position. The cloud's coverage
+    is for them too, so it does not go by `cap.pose` alone."""
 
     @pytest.mark.asyncio
     async def test_the_fallback_is_not_blocked_by_the_flag(self):
@@ -6067,12 +5928,9 @@ class TestTheRoomsNoticeIsOnePerRobot:
             assert issue.translation_placeholders == {"name": entry.title}
 
 
-# ── The learning does not depend on the cleaning-path entity ────────────────
-#
-# The mission end of the cleaning path feeds the coverage grid, the
-# doorways, the outline and the room areas. Home Assistant does not add a
-# disabled entity, so with "Cleaning path" disabled a whole mission went by
-# without any of it: the grid stayed empty and the coverage map with it.
+# ── The learning does not depend on the cleaning-path entity ── Home Assistant does not
+# add a disabled entity. The grid, the doorways, the outline and the rooms are fed all
+# the same.
 
 _LEARNING_ROBOT = {
     "name": "Robbie", "sku": "R980040", "softwareVer": "v2.4.17-138",

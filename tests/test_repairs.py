@@ -45,18 +45,13 @@ from custom_components.roomba_plus.robot_counters import ContactCounters
 
 def _make_entry(mission_store=None, maintenance_store=None):
     entry = make_entry()
-    # v3.5.1 bug-hunt fix — see TestErrorRecurrence._entry's comment further
-    # down for the full explanation (module-level _event_armed state in
-    # repairs.py can leak between tests if entry_id is left to MagicMock's
-    # default object-identity representation).
+    # An id of its own per call: _event_armed in repairs.py lives as long as the module
+    # and goes by it.
     entry.entry_id = f"test_entry_{uuid.uuid4().hex}"
     data = runtime_data()
     data.mission_store = mission_store or MissionStore()
     data.maintenance_store = maintenance_store or MaintenanceStore()
-    # Only the two fields that are actually read remain here. Four
-    # siblings were removed with the F6a/F6b scaffolding -- the
-    # fixture kept setting them long after nothing consumed them,
-    # and MagicMock accepted every one without complaint.
+    # The only field of the trend that is read.
     data.cleaning_speed_trend_value = "stable"
     data.battery_retention_value = 95.0
     data.roomba_reported_state = MagicMock(return_value={"bbrun": {"hr": 100}})
@@ -336,13 +331,9 @@ class TestFurnitureChange:
 
     @pytest.mark.asyncio
     async def test_stale_issue_deleted_before_recreate_past_suppression(self):
-        """v3.2.0 bug-hunt fix — confirmed against HA's actual
-        IssueRegistry source: async_create_issue on an EXISTING issue
-        does NOT reset dismissed_version (dataclasses.replace doesn't
-        include it in the overridden fields), so without an explicit
-        delete first, an issue that was dismissed once would stay
-        invisible in the Repairs UI forever, even past the 30-day
-        suppression window this code intends to re-fire after."""
+        """An issue is deleted before it is created again: async_create_issue on an
+        existing one keeps its dismissed_version, so one that was dismissed would
+        never be seen again."""
         hass = _make_hass()
         entry, gs = self._entry_with_candidates([
             {"cell": (1, 2), "x_mm": 150.0, "y_mm": 300.0},
@@ -394,13 +385,8 @@ class TestFurnitureChange:
 
 
 def _make_contact_entry(batpct=None, phase=""):
-    """Build a fake config entry for async_check_battery_contact_issue tests.
-
-    Reconstructed in v3.5.0 after the Repairs redesign removed the sibling
-    test class this helper originally lived in; TestBatteryContactIssue still
-    relies on it. Provides every runtime_data attribute the contact-issue
-    check reads.
-    """
+    """An entry with every attribute of runtime_data that the check for the battery
+    contacts reads."""
     entry = make_entry()
     entry.title = "Upstairs"
     rd = entry.runtime_data
@@ -874,23 +860,14 @@ class TestErrorRecurrence:
 
     def _entry(self, ms, aligner=None, archive=None):
         entry = make_entry()
-        # v3.5.1 bug-hunt fix (real CI failure): entry_id must be an
-        # explicit, per-call-unique string, not left to MagicMock's default
-        # object-identity representation. _event_armed (repairs.py) is
-        # module-level state keyed by f"{entry_id}_{key}" that persists for
-        # the whole test session — if two different tests' MagicMock
-        # instances happen to get the same memory address after garbage
-        # collection (environment/GC-timing dependent, confirmed to differ
-        # between local runs and CI), their entry_id string reprs collide,
-        # and one test's fired state silently suppresses another's.
+        # An id of its own per call. _event_armed in repairs.py lives as long as the
+        # module and goes by it, and the default text of two mocks can be the same, so
+        # one test would silence another.
         entry.entry_id = f"test_entry_{uuid.uuid4().hex}"
         entry.runtime_data.mission_store   = ms
         entry.runtime_data.umf_aligner     = aligner
-        # v2.8.2: must be explicit. entry is a bare MagicMock, so an unset
-        # mission_archive attribute auto-vivifies into a non-None MagicMock
-        # — async_check_error_recurrence would then treat it as "has
-        # records" and try to iterate a MagicMock, crashing every test that
-        # doesn't set this explicitly.
+        # Set explicitly: an unset attribute is a MagicMock, which reads as an archive
+        # with records.
         entry.runtime_data.mission_archive = archive
         return entry
 
@@ -1019,15 +996,9 @@ class TestErrorRecurrence:
 
 
 class TestErrorRecurrenceArchivePreferred:
-    """v2.8.2 — async_check_error_recurrence prefers MissionArchive (ARC1)
-    over the local MissionStore when the archive has records.
-
-    Motivation (confirmed against live field data): some failing missions
-    never produce a local MissionStore record at all (the mission fails
-    before the local "had a cleaning phase" gate that creates one), but are
-    fully visible in the cloud-derived archive. The two sources are not
-    merged, to avoid double-counting a mission present in both.
-    """
+    """async_check_error_recurrence uses the mission archive when it has records,
+    since some failed missions never get a local record. The two are not merged, or a
+    mission in both would count twice."""
 
     def _archive_with_pause_ids(self, pause_id: int, count: int):
         from homeassistant.util import dt as dt_util
@@ -1097,13 +1068,9 @@ class TestErrorRecurrenceArchivePreferred:
 
     @pytest.mark.asyncio
     async def test_falls_back_to_mission_store_when_archive_has_only_old_records(self):
-        """v2.8.2 bug-hunt fix — record_count > 0 alone is not enough to
-        prefer the archive; its 30-day window must actually have data.
-        Without this, a cloud sync gap during exactly the trailing 30 days
-        (archive has months of older history, just nothing recent) would
-        report 'no recent archive records -> no failures' even while the
-        local MissionStore — which doesn't depend on cloud connectivity at
-        all — keeps recording a genuine recurring failure during that gap."""
+        """The archive needs records within its 30 days to be used, not only any.
+        Without the cloud for that time it holds older ones only, while the local
+        store goes on recording failures."""
         from custom_components.roomba_plus.repairs import async_check_error_recurrence
         from homeassistant.util import dt as dt_util
         from datetime import timedelta
@@ -1248,14 +1215,8 @@ class TestCancellationRecurrence:
 
 
 class TestSmberrMergedIntoContactRepairs:
-    """v3.5.0 Repairs redesign — the standalone smberr_high Repair was
-    merged into async_check_battery_contact_issue and
-    async_check_dock_health as a confidence input (via the shared
-    _smberr_elevated() helper — see tests/test_edge_cases.py::
-    TestSmberrTypeSafety for its own type-safety coverage), rather than
-    just deleted. These tests verify the merge actually changes behavior
-    in both consumers, not just that the helper itself works standalone.
-    """
+    """The robot's count of communication errors (smberr) lowers the thresholds of
+    the notices about the battery contacts and the dock. Tested in both."""
 
     @pytest.mark.asyncio
     async def test_dock_health_thresholds_halve_when_smberr_elevated(self):
@@ -1572,16 +1533,9 @@ class TestCloudStaleEvent:
 
     @pytest.mark.asyncio
     async def test_fires_for_unrelated_staleness_after_auth_recovery(self):
-        """Bug-hunt fix, found by checking HA's own DataUpdateCoordinator
-        source rather than trusting the mock: last_exception is STICKY —
-        HA never resets it to None on a later successful refresh. Naively
-        checking 'is last_exception a ConfigEntryAuthFailed' alone would
-        mean a single historical auth failure, resolved via reauth days
-        ago, permanently suppresses this event for any later, unrelated
-        genuine staleness. This is exactly that scenario: last_exception
-        still holds an old ConfigEntryAuthFailed, but last_update_success
-        is True (the coordinator has since recovered) — a NEW staleness
-        must still fire normally."""
+        """An old rejected login does not silence a new staleness: last_exception is
+        never reset by Home Assistant, not even by a refresh that works.
+        last_update_success is True here, so the coordinator has recovered since."""
         from custom_components.roomba_plus.const import (
             CLOUD_STALE_MINUTES, EVENT_CLOUD_STALE,
         )
@@ -1959,21 +1913,10 @@ class TestRoombaFirmwareUpdated:
 
 
 class TestMapRetrainWorkflow:
-    """v2.9.0 MAP-RETRAIN-WF — async_check_map_retrain_workflow() escalation.
-
-    Tracks notReady&64 ("Smart Map updating") duration via repairs.py's
-    in-memory _map_updating_since dict — same pattern as
-    _health_low_since (INTEG-HEALTH).
-
-    v3.5.0 Repairs redesign: stage 2 (WARN threshold) now fires the
-    map_retrain_in_progress event instead of a Repair Issue — longer than a
-    typical retrain is worth a Logbook entry, not yet a must-act problem.
-    Stage 3 (STUCK threshold) remains a Repair Issue — genuinely stuck is
-    Gate-C actionable. roomba_plus_map_retrain_started/completed already
-    exist (cloud pmapv_id-driven) and are what TRIGGER+ listens to; this
-    tracks a different signal (the live notReady bit), so firing an event
-    at stage 2 doesn't duplicate that automation-facing signal.
-    """
+    """async_check_map_retrain_workflow(): how long the robot says that its map is
+    updating. Longer than usual fires the event map_retrain_in_progress, stuck is a
+    notice. map_retrain_started and _completed come from the cloud's map version and
+    are something else."""
 
     def setup_method(self):
         from custom_components.roomba_plus import repairs as repairs_mod
@@ -1981,10 +1924,8 @@ class TestMapRetrainWorkflow:
 
     def _make_entry(self, entry_id=None):
         entry = make_entry()
-        # v3.5.1 bug-hunt fix — see TestErrorRecurrence._entry's comment.
-        # map_retrain_in_progress also uses _fire_once/_event_armed, so this
-        # class has the same latent cross-test leakage risk a real CI run
-        # caught elsewhere, even though no test here currently fails from it.
+        # An id of its own per call: _event_armed in repairs.py lives as long as the
+        # module and goes by it.
         entry.entry_id = entry_id or f"test_map_entry_{uuid.uuid4().hex}"
         entry.title = "Upstairs"
         return entry
@@ -2127,16 +2068,9 @@ class TestMakeMapUpdatingCallback:
         return self._check
 
     def test_wire_67_means_the_map_is_updating(self):
-        """CORRECTED: notReady is a scalar index, not a bitmask.
-
-        This used to feed 64 and assert "bit 64 set". The app decodes
-        notReady as an index into a readiness enum -- wire 67 maps to
-        `DownloadingMap`, which is where the 64 was inferred from, since
-        `67 & 64` is true.
-
-        So was `64 & 64`, and `65`, `66`, `68`, `69`, `70`, `71`: eight
-        unrelated states told the user to wait for a map update.
-        """
+        """notReady is one value and not a set of bits. 67 is "the map is updating";
+        `67 & 64` is true as well, but also for 65, 66 and 68 to 71, which mean other
+        things."""
         from custom_components.roomba_plus.callbacks import make_map_updating_callback
         check = self._patched_check()
 
@@ -2197,17 +2131,9 @@ class TestMakeMapUpdatingCallback:
         check.assert_not_called()
 
 
-# ═══════════════════════════════════════════════════════════════════════
-# Merged from test_repairs_parser.py (TEST-REORG, v2.9.1) — SmartZoneNamingRepairFlow
-# zone-name parser unit tests. Original module docstring:
-#
-#   Unit tests for the SmartZoneNamingRepairFlow zone name parser.
-#   Covers both input styles supported after v1.4.4.9:
-#     - Newline-separated  (canonical, one entry per line)
-#     - Comma-separated    (fallback for when the textarea collapses to one line)
-#   Also tests edge cases: mixed whitespace, duplicate IDs, names containing
-#   commas, names containing equals signs, unknown IDs, and empty input.
-# ═══════════════════════════════════════════════════════════════════════
+# ── The names typed for zones ── One per line, or with commas when the box shows one
+# line. With odd spaces, ids given twice, commas and equals signs in names, unknown ids
+# and nothing at all.
 
 def _parse_zone_input(raw: str, unlabelled: list[str]) -> dict[str, str]:
     """The names the dialog saves for what was typed into its text box."""
@@ -2730,17 +2656,9 @@ class TestFavoriteMultiCommandDefs:
 
 
 class TestCleanupRemovedRepairs:
-    """v3.5.0 Repairs redesign bug-hunt fix — async_cleanup_removed_repairs.
-
-    Unit tests elsewhere in this file mock issue_registry entirely, so they
-    can never catch this class of bug: a Repair Issue that was ACTIVE in a
-    user's real registry before upgrading, which nothing in the new code
-    would ever create OR delete again, left permanently stuck. These tests
-    exercise the actual filtering logic against a registry-shaped fake
-    (keyed the same way real IssueRegistry.issues is:
-    dict[(domain, issue_id), entry-with-translation_key]) rather than
-    mocking the whole thing away.
-    """
+    """async_cleanup_removed_repairs deletes notices of kinds that no longer exist.
+    One that was open before an update would stay for ever. The fake registry has the
+    shape of the real one, {(domain, issue_id): entry}."""
 
     def _fake_registry(self, issues: dict):
         """issues: {(domain, issue_id): translation_key}"""
@@ -2853,22 +2771,8 @@ class TestCleanupRemovedRepairs:
 
 
 class TestDecodeNotReady:
-    """`cleanMissionStatus.notReady` is decoded through an explicit
-    wire-to-index table, not a formula.
-
-    THREE THEORIES, TWO WRONG. First a bitmask, for four releases.
-    Then the app's `jsonInt <= 10 ? jsonInt : jsonInt - 3`, which held
-    below 10 by coincidence and looked right above 60 -- where wire and
-    index do run parallel, but FOUR apart rather than three.
-
-    The firmware settles it: the mapping is an arbitrary lookup table
-    whose order is deliberately broken. `BUMPED` is wire 33 and state
-    21; nothing arithmetic joins them.
-
-    Cost of the second theory: two field reports. @Thonno's i7+ and
-    @ScenicSystemsLLC's S9+ both reported wire 68 while docked and
-    charging, read as "Off dock". It is `LOADING_MAP`.
-    """
+    """`cleanMissionStatus.notReady` is read from a table, since the numbers follow no
+    rule: `BUMPED` is wire 33 and state 21. Wire 68 is `LOADING_MAP`."""
 
     @staticmethod
     def _decode(raw):
@@ -2905,23 +2809,17 @@ class TestDecodeNotReady:
         assert self._decode(200) is None
 
     def test_states_the_firmware_cannot_express(self):
-        """`LocalizationFailed`, `NotDocked`, `LidOpen` and others are
-        in the app's enum with no wire value at all. A robot hitting one
-        reports 99 (`UNKNOWN START REFUSE`).
-
-        Which is why @Thonno's start could fail with error 224 "Smart
-        Map localization failed" while `notReady` showed a map state --
-        the two fields have different vocabularies.
-        """
+        """`LocalizationFailed`, `NotDocked`, `LidOpen` and others are in the app's
+        list without a number of their own; a robot reports 99 (`UNKNOWN START
+        REFUSE`). So a start can fail with error 224 while `notReady` shows a state of
+        the map."""
         from custom_components.roomba_plus.const import (
             READINESS_WIRE_TO_INDEX,
         )
 
         reachable = set(READINESS_WIRE_TO_INDEX.values())
-        # 20 (Lid open) and 25 (Bumper offline) became reachable once
-        # lewis' own table was read -- ruby does not carry them. 36
-        # (Charge timeout) once the Classic app's refusal table was (4.5.0):
-        # wire 38.
+        # States without a number. 20, 25 and 36 have one in the tables of newer
+        # firmware and the Classic app.
         for unreachable in (48, 53, 24, 72):
             assert unreachable not in reachable
 
@@ -2931,22 +2829,9 @@ class TestDecodeNotReady:
 
 
 class TestTheSharedLibraryConflictIsAnnounced:
-    """Home Assistant installs integration dependencies into ONE shared
-    environment. Roomba+ requires `roombapy` 2.x; the built-in `roomba`
-    integration expects the 1.x API. Only one copy gets installed, so
-    one of the two stops loading:
-
-        ImportError: cannot import name 'Roomba' from 'roombapy'
-
-    Nothing connected that stack trace to having two integrations for
-    the same robots. @Thonno found it and mentioned it almost as an
-    aside, unsure whether it mattered.
-
-    NEITHER INTEGRATION CAN FIX IT -- it is a property of the platform,
-    and resolving it properly means the built-in one moving to 2.x,
-    which is not ours to do. Saying so turns a stack trace into a
-    sentence.
-    """
+    """Home Assistant installs one `roombapy` for all integrations. Roomba+ needs 2.x
+    and the built-in `roomba` integration 1.x, so one of them does not load. Neither
+    can change that, but the notice says it."""
 
     def test_every_language_has_the_text(self) -> None:
         import json
@@ -3082,19 +2967,9 @@ class TestTheBuiltInRoombaFromHomeAssistant2026_11:
 
 
 class TestTheZoneNamingDialogIsUsable:
-    """A tester updated, got the notice, and could not act on it:
-
-      - it did not say which of his two robots it meant
-      - it gave no way to tell where the zones are
-      - and the pre-filled box showed `20=21=23=` on one line, which
-        the instructions directly above it call invalid
-
-    THE PRE-FILL WAS ALWAYS BUILT WITH NEWLINES. A plain `str` schema
-    field renders as a one-line input and collapses them. That was known
-    -- the parser had been taught to accept commas as a workaround --
-    but the box still displayed something the dialog called wrong, and
-    the user was left to guess what to type instead.
-    """
+    """The notice about zones without names says which robot it means and where the
+    zones are, and the box is filled one per line: a plain text field shows one line
+    and would run them together."""
 
     def test_every_language_names_it_too(self) -> None:
         """A placeholder passed and never used would be worse than not
@@ -3111,15 +2986,8 @@ class TestTheZoneNamingDialogIsUsable:
 
 
 class TestTheNamingFormNamesTheRobot:
-    """The robot name was added to the issue CARD, and the user is
-    looking at the fix-flow FORM — a separate string, which lived only
-    in `en.json` and not in `strings.json`, so editing the obvious file
-    changed the text nobody was reading.
-
-    A tester reported the same two problems against 4.2.9 that he had
-    reported before, and he was right: one fix had landed in the wrong
-    place.
-    """
+    """The form names the robot as well, not only the card of the notice. The two are
+    separate texts."""
 
     def test_the_form_description_carries_the_robot(self) -> None:
         import json
@@ -3155,15 +3023,8 @@ class TestTheNamingFormNamesTheRobot:
 
 
 class TestTheZoneFormIsRecognisableAsAForm:
-    """A tester opened it and wrote "I haven't the foggiest idea what to
-    do here". His screenshot explains why better than the sentence does:
-    a borderless grey box holding `2=`, `20=`, `21=` reads as a result
-    list, and the format hint sat below it, off screen.
-
-    A labelled, empty field per zone cannot be read as output. It also
-    removes the `id=Name` format, and with it the parser, the "No valid
-    entries found" error, and every way to write it wrong.
-    """
+    """One labelled empty field per zone. A box with `2=`, `20=` in it reads like a
+    result, and its format can be got wrong."""
 
     def test_the_card_title_names_the_robot(self) -> None:
         """Two robots produced two cards with the same generic title,
@@ -3198,14 +3059,8 @@ class TestTheZoneFormIsRecognisableAsAForm:
         assert "type a name" in text.lower()
 
 
-# ── formerly tests/test_coverage_repairs.py ─────────────────────────────────────
-#
-# repairs.py, the zone-naming repair flow — quality scale, test-coverage.
-#
-# What a user sees after "smart zones need naming": one field per zone, or a
-# multi-line `3=Kitchen` box when there are many. Names are saved with the
-# map they belong to; with no map to attach them to, the user is told
-# instead of names being saved into nowhere.
+# ── Naming the zones ── One field per zone, or a box with `3=Kitchen` per line when
+# there are many. Names are saved with their map; without one the user is told.
 
 def _flow(hass, *, options=None, state=None):
     entry = MockConfigEntry(domain=DOMAIN, data={"blid": "B"}, options=options or {})

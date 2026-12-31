@@ -304,13 +304,8 @@ STATE_BRAAVA = {
 
 STATE_EMPTY = {}
 
-# v3.4.1 MAP-CAP-NO-POSE — field-confirmed (mdarocha, i3+, "daredevil"
-# firmware, config-entry diagnostics upload). Real cap object has no
-# "pose" key at all (not just pose=0 — the key is entirely absent),
-# while smart_map.pmap_ids in the same diagnostics has one real entry —
-# confirming genuine SMART-tier persistent maps despite has_pose being
-# False. Only the fields relevant to the has_pose/has_smart_map
-# distinction are reproduced here, not the full diagnostics payload.
+# An i3+ (daredevil) has no "pose" key in `cap` at all, and still has a real map in
+# smart_map.pmap_ids. Only the fields that tell has_pose from has_smart_map are here.
 STATE_I3_DAREDEVIL_NO_POSE_CAP = {
     "cap": {
         "binFullDetect": 2, "addOnHw": 1, "oMode": 2, "dockComm": 1,
@@ -533,24 +528,10 @@ class TestGetLocalizedErrorEntry:
 
 
 class TestMapCapabilityGatingNoLocalPose:
-    """v3.4.1 MAP-CAP-NO-POSE — field-confirmed (mdarocha, i3+, "daredevil"
-    firmware). __init__.py's _phase_spatial gates map/cloud-coordinator
-    setup on `(has_pose(state) or has_smart_map(state)) and map_enabled`.
-    Previously this was `has_pose(state) and map_enabled` alone, which
-    silently skipped has_smart_map entirely for any robot whose `cap`
-    object omits "pose" — even with real, populated pmaps. That in turn
-    skipped cloud_coordinator creation (gated on map_capability !=
-    NONE), with valid cloud credentials configured and unused: no map,
-    and total_cleaned_area fell back to the already-known-unreliable
-    bbrun.sqft instead of the cloud-backed MissionArchive.cumulative_sqft
-    it's supposed to prefer.
-
-    _phase_spatial itself isn't unit-tested directly anywhere in this
-    suite (it needs a real hass + config_entry + HA storage to exercise
-    GeometryStore/GridStore.async_load, and no existing test built that
-    scaffolding) — this tests the exact boolean condition the fix
-    changes, using has_pose/has_smart_map, which are directly.
-    """
+    """Maps and the cloud coordinator are set up for `(has_pose(state) or
+    has_smart_map(state)) and map_enabled`. A robot whose `cap` has no "pose" but
+    which has maps would otherwise get neither, whatever its account. Tested on the
+    condition with the real functions."""
 
     def test_old_condition_would_incorrectly_exclude_this_robot(self):
         """Documents the bug: has_pose alone says no map capability at
@@ -625,13 +606,8 @@ class TestGetRobotProfile:
         )
 
     def test_v4_prime_sku_prefix_known_but_unprofiled(self, caplog):
-        """'G185020' — the real, confirmed SKU for both live V4/Prime test
-        accounts (chairstacker, jadestar1864 — Roomba 405 Combo) — is a
-        known family via the 'g' prefix (added alongside V4 onboarding
-        prep), same 'known but no RobotProfile yet' treatment as 'c'
-        above. No RobotProfile entry exists for it — no real battery/
-        maintenance field data has been collected for this SKU, only
-        login/state confirmation via roombapy-prime."""
+        """'G185020', a Roomba 405 Combo, is a known family by its 'g' and has no
+        RobotProfile, as nothing is measured about its battery and parts."""
         from custom_components.roomba_plus.const import get_robot_profile
         import logging
         with caplog.at_level(logging.INFO, logger="custom_components.roomba_plus.const"):
@@ -700,16 +676,8 @@ class TestTheVendorTextComesFromTheLibrary:
 
 
 class TestEveryInitiatorHasALabel:
-    """An unmapped initiator falls through to "None" — the same answer
-    as "no initiator information at all". Two different real situations,
-    one indistinguishable display.
-
-    That is how `demand` was found: one value at a time, by someone
-    building a blueprint and noticing his demand-triggered mission
-    looked like it had no initiator.
-
-    The vendor's `Initiator` enum lists 25. This table had six.
-    """
+    """Every initiator the vendor lists has a label. An unknown one shows as "None",
+    the same as no initiator at all."""
 
     def test_the_table_covers_the_vendor_enum(self):
         from roombapy_prime.models.mission_history import Initiator
@@ -731,19 +699,9 @@ class TestEveryInitiatorHasALabel:
         assert JOB_INITIATOR_SLUGS["dockBtn"] != JOB_INITIATOR_SLUGS["manual"]
 
 class TestThePhaseSetsAgreeAcrossModules:
-    """`{"run", "hmMidMsn", "evac"}` is written out as a literal in
-    three places: `const.CLEANING_PHASES`, `callbacks`
-    and `presence_manager`.
-
-    Only const.py carries the reasoning — including that `evac` is in
-    the set DELIBERATELY, against the vendor's own rule, because an i7+
-    goes through evac mid-mission and treating it as an ending reset the
-    map renderer early.
-
-    So a later reader who finds the vendor rule and "fixes" const.py
-    leaves two copies behind, and the ones without the comment are the
-    ones that keep the old behaviour. This makes that loud.
-    """
+    """`evac` is in CLEANING_PHASES on purpose, against the vendor's own rule: an i7+
+    empties its bin mid-mission, and reading that as an ending reset the map early.
+    The other modules use the same set."""
 
     def test_callbacks_matches_const(self):
         from custom_components.roomba_plus.callbacks import (
@@ -774,19 +732,9 @@ class TestThePhaseSetsAgreeAcrossModules:
 
 
 class TestThePhaseSetHasOneSource:
-    """`{"run", "hmMidMsn", "evac"}` existed as a literal in three
-    files: const.py, callbacks.py and presence_manager.py.
-
-    They agreed, which is why nothing caught it. The risk is what
-    happens next: only const.py carries the reasoning — including why
-    `evac` deliberately differs from the vendor's own rule table, an
-    i7+ evacuating mid-mission and a map renderer that reset early when
-    that was read as an ending.
-
-    A copy without the reasoning is the one somebody "corrects" later,
-    and then presence logic and mission logic disagree about whether the
-    robot is cleaning.
-    """
+    """The set of cleaning phases exists once, in const.py. With copies, one could be
+    changed alone, and presence and missions would disagree about whether the robot is
+    cleaning."""
 
     def test_the_importers_get_the_same_set(self):
         from custom_components.roomba_plus.callbacks import (
@@ -812,20 +760,9 @@ class TestThePhaseSetHasOneSource:
         assert {"completed", "cancelled"} <= _MISSION_END_PHASES
 
 
-# ── formerly tests/test_room_event_rules.py ─────────────────────────────────────
-#
-# Room events answer two questions, and they must not be confused.
-#
-# "Was this room CLEANED?" — room history — counts a finished pass or any
-# pass that cleaned floor. "Is this room FINISHED?" — the end gate, stuck
-# recovery, learned figures, coverage, the archive's classification — counts
-# only a finished pass (status 0 or 6).
-#
-# They shared one constant until 4.2.11. The iRobot app does not evaluate
-# `status` at all (APK 7.18.0), so its history is looser than {0, 6}; that
-# cost @Thonno his Kitchen. But loosening the constant everywhere would let
-# a room still in progress close a mission after its first room — the
-# v2.9.0 fault — and let half a pass shrink learned room sizes.
+# ── Cleaned and finished are two questions ── Cleaned, for the room history: a finished
+# pass or any that covered floor. Finished, for the end gate and the learned figures:
+# status 0 or 6 only, or a room in progress would close the mission.
 
 def _room(rid, status, pass_area=None):
     room = {"rid": rid, "status": status, "passCount": 1, "area": 100}
@@ -948,15 +885,9 @@ class TestTheEndGateStillRequiresAFinishedPass:
 
 
 class TestTheDirtIndexDividesByRoomSize:
-    """The dirt index divides passes by the ROOM's area. Both the
-    live path and the archive seeding used `totalArea or area`. Since the
-    firmware writes `totalArea` only from the second pass on, that gave the
-    room size for a one-pass room and the covered union for a two-pass
-    one — the same room's density jumped with its pass count.
-
-    The registry's own example: area 72, two passes, totalArea 42. The
-    divisor must be 72.
-    """
+    """The dirt index divides by the room's area, not by `totalArea or area`: the
+    firmware writes `totalArea`, the covered union, only from the second pass on. The
+    example: area 72, two passes, totalArea 42, divisor 72."""
 
     TWO_PASSES = {"rid": "19", "status": 0, "passCount": 2,
                   "area": 72, "passArea": 40, "totalArea": 42}
@@ -998,42 +929,13 @@ class TestTheDirtIndexDividesByRoomSize:
         assert derived.rooms_completed["19"]["area"] == pytest.approx(72.0)
 
 
-# ── formerly tests/test_prime_platform_coverage.py ────────────────────
-#
-# Comprehensive PRIME_PLATFORMS coverage test.
-#
-# REAL BUG THIS IS BUILT TO PREVENT: PrimeBinPresentSensor/
-# PrimeTankPresentSensor/PrimeRobotConnectivitySensor (binary_sensor.py)
-# and PrimeCarpetBoostSwitch (switch.py) were built and unit-tested in
-# isolation, but PRIME_PLATFORMS (const.py) was never updated to include
-# their platforms — meaning HA never actually called either module's
-# async_setup_entry() for a real CLOUD_ONLY config entry, so none of
-# these entities were ever created for a real user despite fully working,
-# individually-tested code existing for them. Caught only by manually
-# reviewing a real field tester's own screenshots (which never showed
-# these entities), not by any test.
-#
-# TWO DIRECTIONS, BOTH NEEDED (an earlier version of this file only had
-# the first one, which turned out to have the SAME structural flaw as
-# the original bug: a second, separately-maintained list that could
-# drift out of sync just as easily as PRIME_PLATFORMS itself did):
-#
-# 1. FORWARD: for every platform actually listed in PRIME_PLATFORMS,
-#    calling that module's own async_setup_entry() against a realistic
-#    CLOUD_ONLY config_entry must produce at least one entity. Iterates
-#    PRIME_PLATFORMS directly -- no separate list to drift.
-#
-# 2. BACKWARD: a module with a branch for CLOUD_ONLY is in PRIME_PLATFORMS.
-#    scripts/check_package_rules.py holds that one.
+# ── Every platform of a Prime robot makes entities ── An entity that works in its own
+# tests is never made when its platform is not in PRIME_PLATFORMS. The opposite
+# direction is in scripts/check_package_rules.py.
 
 
-# Maps a Platform enum value to its own platform module's filename --
-# NOT a duplicate risk-of-drift list like the removed
-# _EXPECTED_MINIMUM_ENTITIES was: this is a STATIC, structural fact
-# about Home Assistant's own platform-name convention (Platform.SENSOR
-# always means sensor.py, for every HA integration, not just this
-# one) -- it cannot itself silently drift the way a maintained "which
-# platforms does OUR integration support" list can.
+# Home Assistant's own rule, Platform.SENSOR is sensor.py, not a list of what this
+# integration supports.
 _PLATFORM_TO_MODULE: dict[Platform, str] = {
     Platform.VACUUM: "vacuum",
     Platform.SENSOR: "sensor",
@@ -1050,19 +952,11 @@ _PLATFORM_TO_MODULE: dict[Platform, str] = {
 
 
 def _make_cloud_only_config_entry() -> MagicMock:
-    """A single, realistic CLOUD_ONLY config_entry, explicit about
-    every attribute each platform's own CLOUD_ONLY branch actually
-    reads (deliberately NOT relying on MagicMock's own
-    auto-attribute-generation for anything a real async_setup_entry
-    branches on, e.g. prime_status_coordinator -- an accidentally
-    "truthy" auto-generated MagicMock there would mask whether that
-    guard is real)."""
+    """A CLOUD_ONLY entry with every attribute set that a platform's setup branches
+    on: an attribute MagicMock makes up is truthy and would hide whether a guard
+    works."""
     config_entry = make_entry()
-    # The maintenance list is opt-in (CONF_ENABLE_MAINTENANCE_LIST,
-    # default off), so a realistic entry for THIS check is one where the
-    # user asked for it -- otherwise the class reads as unreachable when
-    # it is merely unrequested. The guard's own message says to add the
-    # data here rather than exempt the class, and it is right.
+    # The maintenance list is opt-in, so this entry asked for it.
     config_entry.options = {"enable_maintenance_list": True}
     data = config_entry.runtime_data
     data.connection_type = ConnectionType.CLOUD_ONLY
@@ -1100,17 +994,9 @@ class TestForwardEveryListedPlatformCreatesEntities:
 
 
 class TestEveryPlatformWorksOnDataTheLibraryActuallyReturns:
-    """The MagicMock run above answers "is this platform wired at all".
-    It cannot answer "does it work", and the difference cost a feature.
-
-    `getattr(m, "anything")` on a MagicMock returns a truthy MagicMock.
-    So code reading `.schedule_id` off what is really a dict passes here
-    and produces nothing in the field. PrimeScheduleSwitch did exactly
-    that for its entire life: green in this file, zero entities for
-    every real user, found by manual review rather than by any test.
-
-    This run uses the library's own parsers (tests/prime_fixtures.py).
-    """
+    """The same platforms on data from the library's own parsers
+    (tests/prime_fixtures.py). A MagicMock answers `.schedule_id` also where the
+    library returns a dict, and the entity would never exist in use."""
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize("platform", PRIME_PLATFORMS)
@@ -1136,17 +1022,8 @@ class TestEveryPlatformWorksOnDataTheLibraryActuallyReturns:
 
 
 class TestNoPrimeEntityClassIsNeverBuilt:
-    """The third direction, and the one the two above cannot see.
-
-    Both existing checks compare what a run produces. A class that is
-    never instantiated in ANY run is absent from every comparison --
-    which is the exact shape of the schedule-switch bug: nothing was
-    missing from a list, nothing failed, a class simply never got built
-    and no test was looking for it.
-
-    So this asks the code what Prime entity classes exist, and the
-    platforms what they actually build.
-    """
+    """A class that no run ever makes is missing from every comparison. So the code is
+    asked which Prime entity classes there are, and the platforms which they make."""
 
     @pytest.mark.asyncio
     async def test_every_prime_entity_class_is_reachable(self) -> None:
@@ -1180,14 +1057,8 @@ class TestNoPrimeEntityClassIsNeverBuilt:
                 f"custom_components.roomba_plus.{_PLATFORM_TO_MODULE[platform]}"
             )
             created: list = []
-            # OPTIONAL ENTITIES NEED THEIR OPTION ON. The fixture's
-            # `options` is a MagicMock, so `.get()` used to return a
-            # truthy mock and every option read as enabled -- which is
-            # why this guard passed while the region sensors were gated
-            # on a coordinator a Prime entry does not have.
-            #
-            # Explicit options make the guard mean what it says: these
-            # classes are reachable on an entry that has asked for them.
+            # Optional entities need their option on, set explicitly: a MagicMock's
+            # `.get()` is truthy for every option.
             _entry = prime_fixtures.cloud_only_config_entry()
             _entry.options = {"region_sensors": True, "room_schedule": True}
             _entry.runtime_data.prime_room_names = {"10": "Kitchen"}
@@ -1211,22 +1082,9 @@ class TestNoPrimeEntityClassIsNeverBuilt:
 
 
 class TestEveryPrimeEntityBelongsToTheRobotDevice:
-    """A device-metadata fix that was applied to some entities and not
-    others -- and nothing noticed for two releases.
-
-    `IRobotEntity.__init__` takes an optional config_entry, and for a
-    Prime entity it is the ONLY source of model, serial and the device
-    name (there is no roombapy state to read them from). Its own
-    docstring records this being fixed after an architecture review.
-    Six Prime classes across four files never got the argument:
-    PrimeFavoriteButton, PrimeLocateButton, PrimeDockButton,
-    PrimeSettingSelect, PrimeSettingSwitch, PrimeRoomsImage. Their
-    device pages carried model=None, serial=None, and a device name
-    that depended on which entity happened to register first.
-
-    A textual check on the call sites would drift with the next
-    refactor. This asks the entities.
-    """
+    """Every Prime entity passes its config entry on. For a Prime robot it is the only
+    source of model, serial number and device name; without it, the device page
+    depends on which entity registered first."""
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize("platform", list(PRIME_PLATFORMS) + [Platform.CALENDAR])
@@ -1279,14 +1137,8 @@ class TestRegionSensorsGrowWithTheMap:
         from tests import prime_fixtures
 
         entry = prime_fixtures.cloud_only_config_entry()
-        # `prime_room_names` ON THE ENTRY, not `regions_by_pmap` on a
-        # Classic coordinator. A Prime entry has no `cloud_coordinator`
-        # at all, so this fixture agreed with a gate that could never
-        # open -- @chairstacker ticked the option, ran a zone mission,
-        # reloaded, and got no entities (#84) while this test passed.
-        # THE OPTION HAS TO BE ON. It defaults to False, and the old
-        # gate never opened on Prime anyway -- so this test passed
-        # without ever exercising the code it names.
+        # The names are on the entry (`prime_room_names`), since a Prime entry has no
+        # `cloud_coordinator`, and the option is on, as it is off by default.
         entry.options = {**getattr(entry, "options", {}), "region_sensors": True}
         entry.runtime_data.prime_room_names = {"10": "Kitchen"}
         coordinator = entry.runtime_data.prime_status_coordinator
@@ -1348,26 +1200,9 @@ class TestRegionSensorsGrowWithTheMap:
         assert len(created) == before
 
 
-# ── formerly tests/test_vendor_platform_fixtures.py ───────────────────
-#
-# Capability gates checked against iRobot's OWN sample robot states.
-#
-# WHERE THIS DATA COMES FROM. The Prime app ships simulator responses in
-# `res/raw` -- one complete `state.reported` per hardware platform, kept
-# by the vendor for its own demo mode. Seven platforms, covering a Braava
-# jet m6, an i7, a j9, an s9 and three others.
-#
-# WHY IT MATTERS. Every field structure this project relies on was
-# reconstructed from tester captures, and testers own the robots they own:
-# nobody in the group has an s9 or a j9 or an R111840. These fixtures cover
-# capability combinations no capture could reach, and they come from the
-# vendor rather than from us.
-#
-# WHAT THEY ARE NOT. A snapshot from app version 2.2.4, and simulator data
-# rather than live robots -- so a disagreement between a fixture and a real
-# capture is a question, not a verdict. Read them as "the vendor thinks
-# this shape is representative", which is worth a great deal and is not the
-# same as "this is what your robot sends".
+# ── What a robot can do, checked against iRobot's own samples ── The Prime app ships
+# one `state.reported` per platform for its demo mode, seven in all. They are samples,
+# not captures: a difference from a real robot is a question.
 
 _FIXTURE = pathlib.Path(__file__).parent / "fixtures" / "vendor_platform_shadows.json"
 
@@ -1435,16 +1270,8 @@ class TestCapabilityValuesAreNotBooleans:
 
 
 class TestPadValuesHaveTwoSpellings:
-    """Found by these fixtures, not by a tester.
-
-    `san_marino` (Braava jet m6) reports `reusablewet` and `stingray`
-    reports `reusableWet` -- the same value with different casing, from
-    the vendor's own sample data. MOP_PAD_SLUGS knows only the camelCase
-    form, so a Braava would have shown "Unknown".
-
-    No tester could have found this: it needs two robots that differ
-    only in how the vendor spelled a string.
-    """
+    """The vendor spells one pad value two ways: `reusablewet` on a Braava jet m6,
+    `reusableWet` elsewhere. Both have a label."""
 
     def test_both_spellings_appear_in_the_vendors_own_data(self):
         pads = {

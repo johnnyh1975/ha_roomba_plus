@@ -69,10 +69,7 @@ class TestTheQualityScaleFileIsTrue:
         if "status: todo" in block:
             return  # honest either way
 
-        # THE TEST SUITE JOB DOES NOT INSTALL mypy — the Typing job
-        # does. Without this, the guard failed in CI on
-        # `No module named mypy` and read as a stale `done` claim,
-        # which is precisely the thing it exists to distinguish from.
+        # The job for the tests has no mypy, the Typing job does.
         pytest.importorskip("mypy", reason="mypy is checked by its own CI job")
 
         result = subprocess.run(
@@ -86,16 +83,9 @@ class TestTheQualityScaleFileIsTrue:
         )
 
     def test_async_dependency_is_only_claimed_when_the_library_is_async(self):
-        """It said `done` once with the comment "roombapy is async-capable
-        via paho-MQTT thread", which is what the rule exists to exclude.
-        It was corrected to `todo` against a count, and back to `done`
-        against another one — so the claim is checked the same way it was
-        broken, rather than trusted.
-
-        The pinned library must define coroutines. That none of them is put
-        back in a thread is what scripts/check_no_executor_coroutines.py
-        holds.
-        """
+        """async-dependency is claimed only while the pinned library defines
+        coroutines. That none of them is put into a thread is in
+        scripts/check_no_executor_coroutines.py."""
         import inspect
         import pathlib
 
@@ -186,17 +176,8 @@ class TestPrimeCodeDoesNotReadClassicSources:
 
 
 class TestRuntimeDataReadsAreReal:
-    """`no_contact` shipped in a46 and could not fire on a single Prime
-    robot, because the check read an attribute neither coordinator has.
-    `getattr` returned None, a type guard turned that into "never
-    stale", and the feature was inert on one generation while working
-    on the other.
-
-    Third instance of the shape this week, and the second to ship in the
-    same release as a guard script written for it — `check_prime_sources`
-    cannot see this one, because the object is right and only the
-    attribute is imagined.
-    """
+    """What a check reads from a coordinator exists on it. A `getattr` for a name
+    neither coordinator has gives None, and the notice never comes."""
 
     def test_the_guard_passes(self):
         import subprocess
@@ -235,21 +216,9 @@ class TestTheDocumentedStateListIsComplete:
 
 
 class TestTheScaleMatchesTheRules:
-    """The manifest claims a tier; `quality_scale.yaml` records rule by
-    rule whether it is earned. Nothing tied the two together, so the
-    claim could drift in either direction -- and this file already
-    carries the scar from one of those: `strict-typing` said `done`
-    before anyone had run mypy, and the first real run reported 565
-    errors and eleven runtime bugs.
-
-    So the tier is checked here against the rule file, and strict-typing
-    has its own check above that runs the type checker rather than
-    reading the word `done`.
-
-    Platinum is claimed only once every rule reads `done` -- and the
-    typing rule has its own separate check above that actually runs the
-    type checker.
-    """
+    """The manifest's tier fits `quality_scale.yaml`, rule by rule. Platinum only once
+    every rule reads `done`; the typing rule has a check of its own above that runs
+    the type checker."""
 
     @staticmethod
     def _rules():
@@ -322,15 +291,7 @@ class TestTheScaleMatchesTheRules:
 
 
 class TestTheBadgeMatchesTheManifest:
-    """The manifest said `platinum` and the README badge still said Gold,
-    in three places -- one of which named every Platinum rule as met
-    while claiming the Gold tier in the same sentence.
-
-    `check_version_badge.py` next door catches exactly this shape for the
-    version number, and was written because the two drifted. The quality
-    tier is the same kind of claim in the same file and had no such
-    check.
-    """
+    """The tier in the README badge is the one in the manifest."""
 
     @staticmethod
     def _claimed() -> str:

@@ -16,15 +16,9 @@ from tests.runtime_data import runtime_data, runtime_data as make_runtime_data
 
 
 def started_ago(seconds_ago: int) -> int:
-    """A mission start `seconds_ago`, as the robot reports it: epoch
-    seconds (`mssnStrtTm`).
-
-    These tests took it from `loop.time()`, which is the monotonic clock:
-    seconds since the machine booted. Half an hour or an hour after a
-    boot that is 0 for one second, and 0 means "no start known" -- a run
-    with no area and no start is not recorded, and the test found no
-    record. Two tests failed that way, now and then, on a fresh machine.
-    """
+    """A mission start `seconds_ago`, as the robot reports it (`mssnStrtTm`). Not from
+    `loop.time()`: that counts from the boot of the machine, and a start of 0 means
+    none is known."""
     import time as _time_mod
 
     return int(_time_mod.time()) - seconds_ago
@@ -82,19 +76,13 @@ def stub_hass(loop=None):
                 _os.makedirs(_os.path.dirname(p), exist_ok=True)
                 return p
         async def async_add_executor_job(self, fn, *args):
-            # INLINE, NOT ON THE LOOP'S DEFAULT EXECUTOR: the tests close
-            # their loop without waiting for it, and the executor's thread
-            # outliving the test fails Home Assistant's thread check
-            # whenever it is still alive (seen on HA 2026.10).
+            # Not on the loop's executor: the tests close their loop without waiting,
+            # and a thread that outlives the test fails Home Assistant's thread check.
             return fn(*args)
 
         def async_create_task(self, coro, *args, **kwargs):
-            # CLOSES IT rather than dropping it. Production launches
-            # repair checks this way from synchronous callbacks; a stub
-            # that ignores the argument leaves the coroutine to be
-            # garbage-collected, and Python reports every one of them as
-            # "was never awaited". That noise is indistinguishable from
-            # a real missing await.
+            # Closes it rather than dropping it, or Python reports it as "never
+            # awaited".
             import asyncio as _asyncio
             if _asyncio.iscoroutine(coro):
                 coro.close()
@@ -121,15 +109,8 @@ def callback_env():
                 a.close()
     hass.async_create_task = _close_coro
 
-    # v2.9.0 — pytest_homeassistant_custom_component installs its own
-    # asyncio event loop policy (HassEventLoopPolicy) at import time, which
-    # affects what asyncio.get_event_loop() returns globally for the whole
-    # test session. Relying on it here made these tests fail under pytest
-    # (while passing fine standalone) because the loop captured at hass.loop
-    # assignment time and the loop used later to drain run_coroutine_threadsafe
-    # calls were not reliably the same object. Creating and owning an
-    # explicit, dedicated loop for this test environment sidesteps the
-    # global policy entirely.
+    # A loop of its own: the test plugin sets an event loop policy, so
+    # `asyncio.get_event_loop()` need not give the same loop twice.
     hass.loop = asyncio.new_event_loop()
     hass.is_running = True
 
@@ -169,15 +150,9 @@ def callback_env():
 
 @contextmanager
 def callbacks_clock():
-    """Patch callbacks._time_mod so that monotonic() returns increasing values.
-
-    Each call returns a value 10 s larger than the previous one, ensuring the
-    END_SIGNAL_MIN_HOLD_SECONDS (2.0 s) time gate is always satisfied for
-    genuine-end scenarios.  Tests that specifically require a rapid burst
-    (time_held < 2 s) should supply their own side_effect instead.
-
-    time() returns a constant 1000.0 (used only for last_mqtt_message_ts).
-    """
+    """Each `monotonic()` in callbacks is 10 s later than the last, so an end signal
+    has always held long enough. A test of a rapid burst gives its own side effect.
+    `time()` stays at 1000.0."""
     _c = itertools.count(1)
     with patch("custom_components.roomba_plus.callbacks._time_mod") as tmock:
         tmock.monotonic.side_effect = lambda: float(next(_c)) * 10.0

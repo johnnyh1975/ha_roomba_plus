@@ -1,11 +1,6 @@
-"""Tests for the device_tracker platform (v2.9.0 DEVICE-TRACKER).
-
-Tier-aware location reporting: SMART robots get room-level granularity via
-the shared _resolve_smart_tier_room_state() function (same source as
-RoombaMissionProgress's current_room), EPHEMERAL robots get "Angedockt"/
-"Unterwegs" only for now (room/zone detection extension point, currently
-returning None — see _resolve_ephemeral_tier_room's docstring).
-"""
+"""The device tracker: the current room on a robot with Smart Maps, from
+_resolve_smart_tier_room_state() as for the mission progress, and only docked or under
+way on the 900 series."""
 from __future__ import annotations
 
 from custom_components.roomba_plus.models import MapCapability
@@ -190,13 +185,8 @@ class TestLocationNameSmartTier:
 
 
 class TestLocationNameEphemeralTier:
-    """v2.9.0 — EPHEMERAL tier (e.g. the 980) must ALWAYS get a sensible
-    state, even though room/zone detection isn't available yet. The
-    extension point (_resolve_ephemeral_tier_room) currently always
-    returns None — confirmed structurally limited for dense-MQTT-sampling
-    robots — but the platform around it is fully tier-agnostic, ready for
-    when that's fixed.
-    """
+    """A 900-series robot has no rooms here (_resolve_ephemeral_tier_room returns
+    None) and still always gets a sensible state."""
 
     def test_active_mission_shows_generic_fallback_not_none(self):
         tracker, roomba, _ = _make_tracker(map_capability_value="ephemeral")
@@ -311,19 +301,10 @@ class TestSourceType:
 
 
 class TestEntityRegistryEnabledDefault:
-    """v2.10.3 — device tracker must be enabled by default.
-
-    TrackerEntity.entity_registry_enabled_default returns False when both
-    mac_address and device_info are None. Both are always None here:
-    we use BLID for identity (no MAC), and TrackerEntity's own device_info
-    is None by design ('device tracker entities should not create device
-    registry entries'). Without _attr_entity_registry_enabled_default = True
-    the entity is registered but disabled, invisible in the UI.
-
-    Confirmed root cause of Thonno's field report: 'I don't seem to have
-    that entity on my i7+' — the entity existed in the registry but was
-    disabled by default on every installation regardless of robot tier.
-    """
+    """The tracker is enabled by default.
+    TrackerEntity.entity_registry_enabled_default is False without a MAC address and
+    device_info, and both are None here, so _attr_entity_registry_enabled_default is
+    set."""
 
     def test_entity_registry_enabled_default_is_true(self):
         """entity_registry_enabled_default must return True on instances.
@@ -340,14 +321,9 @@ class TestEntityRegistryEnabledDefault:
 
 
 class TestPrimeReadsItsPhaseFromTheShadow:
-    """@chairstacker (#70): the tracker always said "Docked" on a Prime
-    robot, whatever it was doing.
-
-    `roomba_reported_state(self.vacuum)` returns `{}` when there is no
-    local robot — which is every Prime entry — so the phase was always
-    empty, the docked guard always matched, and `_resolve_room()`'s own
-    Prime branch was unreachable.
-    """
+    """A Prime robot's phase comes from the shadow:
+    `roomba_reported_state(self.vacuum)` is `{}` without a local robot, and an empty
+    phase reads as docked."""
 
     @staticmethod
     def _tracker(phase):
@@ -385,14 +361,8 @@ class TestPrimeReadsItsPhaseFromTheShadow:
 
 
 class TestTheRoomNameCacheRefillsWhenEmpty:
-    """@chairstacker (#70 follow-up): the tracker reported rooms in a38
-    and reported "Room 16" — the number, not the name.
-
-    `async_added_to_hass` fetches the room list once, at setup. On a
-    cold start the map bundle has usually not been built yet, so the
-    cache stays empty and every room falls through to `Room {id}`
-    forever.
-    """
+    """The list of room names is fetched again while it is empty. At setup the map
+    bundle is often not there yet, and rooms would stay "Room 16"."""
 
     @staticmethod
     def _tracker(cached):
@@ -435,17 +405,8 @@ class TestTheRoomNameCacheRefillsWhenEmpty:
 
 
 class TestZonesReachTheTrackerCache:
-    """@chairstacker (#70): the tracker showed nothing while a zone was
-    being cleaned.
-
-    He assumed the missing zone names from #47 were the cause. They are
-    not. `available_rooms()` reads `rooms_metadata`, which carries rooms
-    and not zones — so a zone-targeted mission produced a region id that
-    matched nothing in the cache. This would still be empty if every
-    zone on his map had a name.
-
-    Two mechanisms, and an earlier fix covered only one of them.
-    """
+    """Zones are in the tracker's list too. `available_rooms()` reads
+    `rooms_metadata`, which has none, so the id of a cleaned zone would match nothing."""
 
     @staticmethod
     def _tracker(rooms, zone_names):
@@ -504,20 +465,8 @@ class TestZonesReachTheTrackerCache:
 
 
 class TestAZoneCleanIsNamedToo:
-    """@chairstacker (#64): during a zone mission the tracker read
-    "Cleaning" — its fallback for "somewhere, unknown" — while his own
-    diagnostics carried all seven zone names under
-    `region_names.merged`.
-
-    A timeline event has three place fields: `room` and `travel`, both
-    keyed `region_id`, and `zone`, keyed `zone_id`. Only the first two
-    were read, so a zone mission produced no id — and a name lookup
-    with nothing to look up.
-
-    Three rounds of explanation called this a protocol gap. It was a
-    field nobody read, which is the same shape as `zone_layers` and
-    `pd_state` this week.
-    """
+    """A timeline event names its place in `room` and `travel`, by `region_id`, or in
+    `zone`, by `zone_id`. All three are read, or a zone mission has no id to look up."""
 
     @staticmethod
     def _resolve(event_kwargs, names):
@@ -593,18 +542,9 @@ class TestAZoneCleanIsNamedToo:
 
 
 class TestAStuckRobotDoesNotSayCleaning:
-    """@utkjmitch's Combo (Y3-series) went `stuck` at 11:52, drained for six hours,
-    declared battery-low, and stopped transmitting at 36%.
-
-    Nine days later this entity still read "Cleaning" — because `stuck`
-    is not a mission-end phase (correctly; the mission did not end) so
-    it fell through to the active label, and because the last value any
-    entity received stays until a new one arrives.
-
-    Not added to MISSION_END_PHASES: that set means "the mission
-    finished" and drives history and statistics. A stuck robot's mission
-    did not finish. This is a display question.
-    """
+    """A stuck robot is not shown as cleaning, however long ago it reported. `stuck`
+    stays out of MISSION_END_PHASES, which drives history and statistics: the mission
+    did not finish."""
 
     def test_stuck_reports_stuck(self):
         tracker, roomba, _ = _make_tracker()
@@ -637,18 +577,9 @@ class TestAStuckRobotDoesNotSayCleaning:
 
 
 class TestAnErrorIsNotAnArrival:
-    """@utkjmitch: his robot finished a mission, drove home, aborted the
-    final approach two inches short of a powered dock, and sat there
-    flashing red with error 1010.
-
-    `device_tracker` said **"Docked."**
-
-    `stop` is a mission-end phase and a failed docking reports exactly
-    that, so the entity concluded arrival from the mission having ended.
-    Last week the same entity said "Cleaning" for nine days about a
-    robot that had stopped transmitting: one root, states derived from
-    what should follow rather than from what the robot reports.
-    """
+    """A robot that failed to dock is not docked. It reports `stop`, a mission-end
+    phase, together with an error such as 1010, and the end of a mission does not mean
+    arrival."""
 
     def test_an_error_is_reported_as_an_error(self):
         tracker, roomba, _ = _make_tracker()
@@ -682,27 +613,9 @@ class TestAnErrorIsNotAnArrival:
 
 
 class TestTheDockWorkingIsNotTheRobotCleaning:
-    """@chairstacker (#70, third round): the tracker showed "Docked" at
-    the end of a mission and then flipped back to "Cleaning" minutes
-    later, with the robot in its dock throughout.
-
-    His CSV export dates every step. Mission ends 13:59:45 `hmPostMsn`,
-    tracker "Docked". The dock then empties the bin and washes the pad --
-    phase `padWash` at 14:01:15. The tracker reads "Cleaning" at
-    14:04:34.358, two milliseconds before the `fin` mission event and
-    171 ms before the vacuum entity goes `docked`.
-
-    TWO CAUSES, and each test here covers one:
-
-      * `padWash` was in none of the phase sets, so it fell through to
-        the active branch -- which means "the robot is out somewhere on
-        a mission", the one thing it was not.
-      * `state` reads `prime_status_coordinator` while only
-        `prime_coordinator` was subscribed, so the entity wrote nothing
-        when the phase changed and everything when the map bundle
-        happened to refresh. That is the three-minute gap, and why the
-        flip looked untethered to any event.
-    """
+    """A robot in its dock stays "Docked" while the dock empties the bin or washes the
+    pad (`padWash`). The tracker listens to `prime_status_coordinator`, which it
+    reads, and not only to `prime_coordinator`."""
 
     def _tracker(self, phase: str):
         from types import SimpleNamespace
@@ -794,12 +707,7 @@ class TestTheTrackerListensWhereItReads:
         )
 
 
-# ── formerly tests/test_coverage_mid_gaps.py ────────────────────────────────────
-#
-# Mid-sized coverage gaps — quality scale, test-coverage (Silver).
-#
-# Error branches and fallbacks: bad cloud values, missing fields, foreign
-# entities. Each test pins what the branch protects against.
+# ── Bad cloud values, missing fields, foreign entities ──
 
 def _tracker(prime_rooms=None):
     from custom_components.roomba_plus.device_tracker import RoombaDeviceTracker

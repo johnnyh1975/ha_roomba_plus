@@ -692,14 +692,9 @@ class TestExplainMissionRecordOverride:
         assert store.explain_mission(mission_id="c_nonexistent") is None
 
 
-# ── formerly tests/test_coverage_mid_gaps_2.py ──────────────────────────────────
-#
-# Mid-sized coverage gaps, second batch — quality scale, test-coverage.
-#
-# The cloud map bundle is GeoJSON-ish and not always shaped the same: a bare
-# Feature where a collection is expected, rings that are not rings, a dock
-# point without numbers. The parser must take what it can and skip the
-# rest, never crash and never invent geometry.
+# ── A map bundle that is not always shaped the same ── A bare Feature instead of a
+# collection, rings that are none, a dock without numbers: take what can be read, skip
+# the rest, invent no geometry.
 
 def _dtm(hass, options=None, **runtime):
     from custom_components.roomba_plus.dirt_threshold_manager import DirtThresholdManager

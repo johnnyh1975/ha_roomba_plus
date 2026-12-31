@@ -1,14 +1,5 @@
-"""v2.9.0 TRIGGER+ — device_trigger.py tests.
-
-No tests existed for this file before TRIGGER+ (verified: zero references
-to device_trigger anywhere in tests/ prior to this file). Coverage here
-focuses on the 6 new v2.9.0 trigger types; the pre-existing ones
-(cleaning_started, stuck, etc.) are exercised only via async_get_triggers()
-smoke coverage, since reproducing their full state_trigger integration
-behaviour would require the real-hass machinery this test suite
-deliberately avoids (see conftest.py / mission_timer_store test comments
-on async_test_home_assistant() event-loop corruption).
-"""
+"""The device triggers. The six that need an event are driven one by one; the others
+only through async_get_triggers(), as their state triggers need a full Home Assistant."""
 from __future__ import annotations
 
 from unittest.mock import MagicMock, patch
@@ -192,10 +183,8 @@ class TestEventBasedV290Triggers:
         from custom_components.roomba_plus import device_trigger as dt_mod
         from custom_components.roomba_plus.const import EVENT_ROOM_COMPLETED
 
-        # HA 2026.x refuses to validate an event-trigger schema without a
-        # hass registered in the current context -- `async_attach_trigger`
-        # builds one through `TRIGGER_SCHEMA`. `async_set_hass` is what a
-        # running instance does at startup.
+        # Home Assistant 2026 checks the trigger's schema only with a hass in the
+        # current context.
         from homeassistant.helpers import config_validation as cv
 
         cv._hass.hass = hass
@@ -219,10 +208,8 @@ class TestEventBasedV290Triggers:
         from custom_components.roomba_plus import device_trigger as dt_mod
         from custom_components.roomba_plus.const import EVENT_MAP_RETRAIN_STARTED
 
-        # HA 2026.x refuses to validate an event-trigger schema without a
-        # hass registered in the current context -- `async_attach_trigger`
-        # builds one through `TRIGGER_SCHEMA`. `async_set_hass` is what a
-        # running instance does at startup.
+        # Home Assistant 2026 checks the trigger's schema only with a hass in the
+        # current context.
         from homeassistant.helpers import config_validation as cv
 
         cv._hass.hass = hass

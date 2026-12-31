@@ -1,10 +1,6 @@
-"""Guards on the SHAPE of the repository, not on what it does.
-
-The manifest's requirements, the imports `sensor.py` passes on from its
-five domain modules, the blueprints, the private-data check and the
-release body. Rules about how the source is written are in
-`scripts/check_package_rules.py`, not here.
-"""
+"""The shape of the repository: the manifest's requirements, what `sensor.py` passes
+on from its domain modules, the blueprints, the check for private data and the release
+body. How the source is written is in `scripts/check_package_rules.py`."""
 
 from __future__ import annotations
 
@@ -35,25 +31,13 @@ def test_no_requirement_contains_a_space() -> None:
 
 
 def test_roombapy_prime_requirement_is_pinned_to_a_tag() -> None:
-    """A separate, earlier real gap in this project: the roombapy-prime
-    requirement was unpinned for a while (installing whatever the
-    default branch happened to be at install time), and separately,
-    entirely absent from requirements-test-frozen.txt. This test only
-    guards the pinning half directly checkable from manifest.json --
-    it asserts an "@<something>" tag reference exists after the git
-    URL, not that requirements-test-frozen.txt is in sync (a plain
-    text file, not something with an obvious single source of truth
-    to compare against automatically)."""
+    """roombapy-prime is pinned in manifest.json, or an installation would get
+    whatever is newest."""
     manifest = _load_manifest()
     roombapy_prime_reqs = [r for r in manifest["requirements"] if r.startswith("roombapy-prime")]
     assert len(roombapy_prime_reqs) == 1, "expected exactly one roombapy-prime requirement entry"
     requirement = roombapy_prime_reqs[0]
-    # AN INDEX PIN OR A GIT TAG, both are exact. The library went to
-    # PyPI, so `roombapy-prime[map]==0.3.1` is now the normal form; the
-    # git spelling stays valid for installing an unpublished
-    # prerelease. What must never appear is an unpinned name, which
-    # would let a Home Assistant install pick up a different version
-    # from the one this release was tested against.
+    # A version from the index or a git tag, both exact. Never the bare name.
     assert "==" in requirement or "git+" in requirement, (
         "expected an exact pin: either `==<version>` or a git tag"
     )
@@ -201,19 +185,9 @@ from custom_components.roomba_plus import sensor_helpers as sh
 # ── device removal hook ──────────────────────────────────────────────────
 
 class TestHomeAssistantCanFindOurHooks:
-    """A hook Home Assistant looks up by name is only reachable if the
-    name matches exactly, and a mismatch fails the way everything else
-    has failed this week: nothing errors, the hook simply never runs.
-
-    `async_remove_config_entry_device` was written as `...devices`, and
-    took a list where Home Assistant passes one entry. So Home Assistant
-    found no hook and refused every device removal with "Failed to
-    remove device entry, rejected by integration" -- with nothing in our
-    logs, because our code was never reached.
-
-    Anyone who replaced a robot and tried to delete the old device from
-    the UI hit that refusal.
-    """
+    """A hook has the exact name and arguments Home Assistant looks for. With
+    `async_remove_config_entry_devices`, one letter too many, a device could not be
+    deleted, and our log would say nothing."""
 
     def test_the_removal_hook_has_the_name_home_assistant_looks_for(self):
         import custom_components.roomba_plus as init
@@ -273,13 +247,8 @@ class TestHomeAssistantCanFindOurHooks:
         assert await init.async_remove_config_entry_device(hass, entry, dev) is True
 
 
-# ── formerly tests/test_coverage_mid_gaps_4.py ──────────────────────────────────
-#
-# Coverage gaps, fourth batch — quality scale, test-coverage.
-#
-# switch.py: the Classic setting switches only react to their own key, and
-# the Prime switches read cloud shadows that may be absent. A switch whose
-# source is missing shows unknown, never a guessed on/off.
+# ── Switches whose source is missing ── Classic setting switches react to their own key
+# only, and a Prime shadow may be absent. The switch is then unknown, never a guess.
 
 class TestTimestampConversionsCatchOverflow:
     """`datetime.fromtimestamp` raises OverflowError for values beyond the
@@ -292,11 +261,8 @@ class TestTimestampConversionsCatchOverflow:
         assert sh._ts_or_none(10**20) is None
 
 
-# ── scripts/check_private_data.py (4.3.6) ─────────────────────────────────────
-#
-# The values that must be found are assembled at run time, so this file
-# does not carry them itself -- the check reads this file's added lines
-# too.
+# ── scripts/check_private_data.py ── The values to be found are put together when the
+# test runs, since the check reads this file too.
 
 
 from importlib import util

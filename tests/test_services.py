@@ -138,10 +138,8 @@ class TestServicesRegistration:
             # v3.5.0 FULL-BACKUP
             (DOMAIN, "create_backup"),
             (DOMAIN, "restore_backup"),
-            # v4.0.0a23 -- Prime schedule writes, contributed in #49.
-            # Registered from prime_schedule_services.py rather than
-            # here: they share the read-modify-write-under-lock
-            # discipline with prime_schedule_switch.py.
+            # Registered in prime_schedule_services.py, with the lock they share with
+            # prime_schedule_switch.py.
             (DOMAIN, "create_schedule"),
             (DOMAIN, "update_schedule"),
             (DOMAIN, "delete_schedule"),
@@ -165,11 +163,8 @@ class TestServicesRegistration:
         assert registered[(DOMAIN, "clean_room")] is first_handler
         assert len(registered) == 39
 
-    # THE REMOVAL TESTS ARE GONE WITH THE REMOVAL (4.2.11, quality scale:
-    # action-setup). Services used to disappear when the last entry
-    # unloaded; they are now registered once in async_setup and stay for
-    # the whole run. What replaces the old contract is below and in
-    # TestServiceGuard.
+    # Actions are registered once in async_setup and stay when an entry is unloaded: see
+    # below and TestServiceGuard.
 
     def test_async_setup_registers_the_services_before_any_entry(self):
         """So an automation can be validated while no robot is loaded."""
@@ -403,11 +398,7 @@ class TestHandleSmartStartConnectionTypeBranching:
         entry.runtime_data.connection_type = ConnectionType.LOCAL_PUSH
         entry.runtime_data.blocking_manager = None
         started = []
-        # `send_command("start")`, because that is what roombapy has.
-        # This fixture used to set `.start` on the mock -- an attribute
-        # `roombapy.Roomba` does not define -- so the test supplied the
-        # very thing the production path was missing.
-        # And async, because roombapy 2.x made it a coroutine.
+        # `send_command("start")` and async, as in roombapy: its Roomba has no `.start`.
         async def _send(cmd):
             started.append(cmd)
 
@@ -424,18 +415,7 @@ class TestHandleSmartStartConnectionTypeBranching:
 
     @pytest.mark.asyncio
     async def test_prime_with_rooms_now_delegates_instead_of_refusing(self):
-        """REVERSED (this session). This test used to assert a
-        Prime-specific refusal whose stated reason was that region
-        commands "have had zero effect in two live field tests".
-
-        That was true when written and is not any more: region cleaning
-        is confirmed working on real Prime hardware, from a saved
-        favorite and built from scratch. The blocker was a missing
-        `initiator` field and two wrong wire keys, not the transport.
-
-        A refusal justified by a finding is only as good as the finding.
-        A Prime robot with a backend now goes through to clean_room like
-        any other."""
+        """A Prime robot with a backend goes through to clean_room like any other."""
         from custom_components.roomba_plus.services import async_handle_smart_start
         from custom_components.roomba_plus.models import ConnectionType
 
@@ -779,14 +759,9 @@ class TestCleanRoomPerRoomPasses:
 
     @pytest.mark.asyncio
     async def test_empty_room_passes_raises_no_rooms_resolved(self):
-        """room_passes=[] passes the 'exactly one of' checks but yields no rooms.
-
-        Bug-hunt regression: an empty array is not None, so it slips past both
-        'provide either' guards and room_names becomes [], which name
-        matching returns as [] without raising (it only raises on *unknown*
-        names). The explicit guard must raise no_rooms_resolved instead of
-        an IndexError on the empty list.
-        """
+        """room_passes=[] is not None, so it passes the two checks for "either of
+        these", and its names are [], which match without an error. It has a check of
+        its own that raises no_rooms_resolved."""
         from custom_components.roomba_plus.services import async_handle_clean_room
 
         config_entry = _make_smart_config_entry(zone_data=self.ZONE_DATA, two_pass_state=False)
@@ -875,14 +850,9 @@ class TestCleanRoomPerRoomPasses:
 
 
 class TestCleanRoomSmartGateMessage:
-    """The non-SMART rejection must name the Braava jet m6 and point at the
-    real condition (a finalized Smart Map), not just an i7/s9/j model list.
-
-    Regression guard for the misleading message that omitted the m6 — the exact
-    model a field user (KingAnt) reported with. SMART capability is detected
-    from persistent pmaps, not a hardcoded model list, so a finalized m6 map
-    qualifies and the user-facing text must reflect that.
-    """
+    """The refusal of a robot without Smart Maps names the Braava jet m6 as well, and
+    the real condition, a finished Smart Map, not only a list of models. The robot is
+    judged by its stored maps."""
 
     def _make_non_smart_call(self, hass, capability):
 
@@ -1321,13 +1291,8 @@ class TestAutoCleanDirtyRooms:
         entry = make_entry()
         entry.options = {}
         data = entry.runtime_data
-        # A CLASSIC entry: `prime_robot` is None, not a MagicMock.
-        #
-        # These tests assert on `roomba.start`, so they describe a local
-        # robot -- but a bare MagicMock() answers truthy to every
-        # attribute, so `if data.prime_robot is not None` took the Prime
-        # branch and awaited a Mock. The fixture was describing a robot
-        # that is both generations at once.
+        # None is what makes a Classic entry. A MagicMock is not None, and the start
+        # would take Prime's way.
         data.prime_robot = None
         data.prime_rest = data.prime_robot
         # And the local client is awaited since roombapy 2.x -- the same
@@ -1850,13 +1815,8 @@ class TestEveryStoreIsDecidedForTheBackup:
 
 
 class TestPrimeBackupsCaptureTheCloud:
-    """Prime keeps its data in iRobot's cloud, so the local stores find
-    almost nothing and a backup would be an empty promise.
-
-    "It is already in the cloud" is not a reason to skip it. A cloud can
-    change its API, retire a version, or lose an account -- this project
-    has spent weeks reverse-engineering one that did exactly the first.
-    """
+    """A backup of a Prime robot holds what is in iRobot's cloud, since its local
+    stores have almost nothing. The cloud can change, or an account can be lost."""
 
     def _entry(self, robot=None, household="HH"):
         entry = make_entry()
@@ -1948,18 +1908,9 @@ class TestPrimeBackupsCaptureTheCloud:
 
 
 class TestEveryHandlerMatchesWhatHomeAssistantCalls:
-    """`ServiceRegistry._execute_service` calls `await
-    target(service_call)` — one argument.
-
-    Three handlers took `(hass, call)`: clean_sequence, create_backup
-    and restore_backup. Invoking any of those actions raised TypeError,
-    for as long as they had existed.
-
-    Nothing caught it. The tests called them directly with both
-    arguments, so they never went through the registry that would have
-    failed — and mypy flagged the registration as an `arg-type` error
-    that nobody had run mypy to see.
-    """
+    """Every handler takes one argument, as `ServiceRegistry._execute_service` calls
+    it: `await target(service_call)`. Called directly with two, a wrong one would
+    pass."""
 
     def test_no_registered_handler_takes_hass(self):
         import inspect
@@ -1998,13 +1949,8 @@ class TestEveryHandlerMatchesWhatHomeAssistantCalls:
 
 
 class TestCleanZoneService:
-    """@chairstacker: the app stopped allowing zone favourites, leaving
-    no way to send the robot to a zone on demand. He was about to build
-    a calendar workaround for it.
-
-    The backend has sent zones since v2.7.0 -- `clean_rooms` recognises
-    the `zid_` prefix. Nothing exposed it.
-    """
+    """clean_zone sends a robot to a zone; `clean_rooms` knows it by the prefix
+    `zid_`."""
 
     def _setup(self, zone_names=None):
         """A hass/entry pair wired the way the handler walks it."""
@@ -2174,14 +2120,7 @@ class TestCleanZoneService:
 
 
 class TestCleanZoneCleaningMode:
-    """@chairstacker asked for vac-only / mop-only / vac & mop /
-    vac-then-mop on a zone, so he can build the few ad-hoc scripts he
-    wants instead of getting a button per zone per mode.
-
-    Every piece already existed: `clean_rooms` takes `operating_mode`
-    and `clean_room` has passed it for a long time. `clean_zone` simply
-    never did.
-    """
+    """clean_zone takes a cleaning mode, as clean_room does."""
 
     @staticmethod
     def _setup(names=None):
@@ -2254,16 +2193,9 @@ class TestCleanZoneCleaningMode:
 
 
 class TestCleaningModeIsTierAware:
-    """"Vacuum and mop" is 32 on Prime and 6 on Classic.
-
-    32 is field-verified on Prime -- the robot answered `command 32 ->
-    status 6`. 6 is what the iRobot app itself sends on a mopping
-    Classic robot (a user's capture on roomba_rest980's issue tracker,
-    `operatingMode: 6` alongside
-    `padWetness`). Resolving against the wrong table would send a value
-    that generation has never been seen to accept, on the field that
-    decides whether water goes on the floor.
-    """
+    """"Vacuum and mop" is 32 on Prime and 6 on Classic. A Prime robot answered 32
+    with status 6, and the iRobot app sends 6 with `padWetness` to a Classic one. The
+    other generation's number is one it was never seen to accept."""
 
     @staticmethod
     def _backend(cloud_only: bool):
@@ -2310,19 +2242,10 @@ class TestCleaningModeIsTierAware:
 
 
 class TestASwallowedCommandIsReported:
-    """@Young9898 documented three routes to the same signature on one
-    i3+ in a single day: a command accepted into `lastCommand`, with
-    `notReady: 0` and `error: 0`, and nothing happening.
-
-    A stale `user_pmapv_id`. A region start sent off the dock — 6/6
-    from the dock, 0/2 mid-floor. And `notReady: 1` after a false cliff
-    reading on a dark rug, which swallows every motion command until
-    the robot is physically moved.
-
-    Enumerating causes does not scale: the first was diagnosed and
-    written down, and the other two are indistinguishable from it
-    without a capture. Watching for the symptom covers all three.
-    """
+    """A command that is taken into `lastCommand` and does nothing is reported, with
+    `notReady: 0` and `error: 0` too. It can be an old map version, a start off the
+    dock, or a cliff sensor that saw a dark rug; watching for the result covers them
+    all."""
 
     @staticmethod
     async def _run(status, caplog):
@@ -2661,23 +2584,9 @@ class TestASwallowedCommandIsReported:
 
 
 class TestAListThatArrivedAsText:
-    """`room_name: '{{ room_list }}'` renders the template to text, and a
-    list rendered to text is its Python repr:
-
-        ["['Master Closet', 'Hallway', 'Great Room']"]
-
-    One element, and no robot has a room by that name.
-
-    @mnsnyds reported this three times across as many releases, each
-    time correctly saying the rooms exist. His own error message proved
-    it and neither of us read it: the message joins its list with
-    `', '.join(...)`, so the brackets and quotes he could see were
-    INSIDE a single string. All three "unknown" rooms were in the
-    "known rooms" list printed beside them.
-
-    THE TEMPLATE IS NOT WRONG. Quoting a template in YAML is how they
-    are written, and most survive as native types. This one does not.
-    """
+    """`room_name: '{{ room_list }}'` arrives as text, ["['Master Closet',
+    'Hallway']"], and is read as the list it was. Quoting a template in YAML is how it
+    is written, so this is not the user's mistake."""
 
     @staticmethod
     def _unwrap(names):
@@ -2727,14 +2636,7 @@ class TestAListThatArrivedAsText:
 
 
 class TestRunFavoriteIsNotPrimeOnly:
-    """`run_favorite` carried "V4/Prime only" in its docstring for
-    several releases while its Classic branch sat twenty lines below,
-    and `docs/FEATURES.md` described the service without qualification.
-
-    A stale restriction is worse than no comment: it sends the next
-    reader looking for a feature that already exists, and it tells a
-    Classic user the service is not for them.
-    """
+    """`run_favorite` is for both generations, and nothing about it says otherwise."""
 
     def test_the_docstring_no_longer_claims_otherwise(self) -> None:
         import inspect
@@ -2748,25 +2650,10 @@ class TestRunFavoriteIsNotPrimeOnly:
 
 
 class TestRoomsAndZonesTakeTheSameOptions:
-    """`clean_room` offered `two_pass`; `clean_zone` offered
-    `smart_scrub` and `pad_wetness`. One field, `cleaning_mode`, was
-    common to both -- and only after it had been repaired.
-
-    @theChef613 asked the obvious question after hitting two of the
-    gaps: why not all of them on both?
-
-    THERE WAS NEVER A TECHNICAL REASON. Both services reach the robot
-    through `clean_rooms()`, which takes every one of these. The split
-    came from the two being extended at different times with nobody
-    comparing them afterwards -- the same shape as the `cleaning_mode`
-    gap, and as `two_pass` missing from a schema before that.
-
-    A field is only useful when all three agree: documented in
-    services.yaml so the UI offers it, accepted by the schema so Home
-    Assistant does not refuse the call, and read by the handler so it
-    reaches the robot. Each of those three has been the broken one at
-    least once.
-    """
+    """`clean_room` and `clean_zone` take the same options, since both go through
+    `clean_rooms()`. An option has to be in three places: services.yaml, so that it is
+    shown, the schema, so that it is accepted, and the handler, so that it reaches the
+    robot."""
 
     SHARED = ("cleaning_mode", "two_pass", "smart_scrub", "pad_wetness")
 
@@ -2813,19 +2700,9 @@ class TestRoomsAndZonesTakeTheSameOptions:
 
 
 class TestPerRoomOptionsCoverAllFour:
-    """`room_passes` let a caller set the pass count per room and
-    nothing else, while `clean_rooms()` had always taken four parallel
-    lists -- passes, cleaning mode, smart scrub, pad wetness. Three of
-    them were filled with one value spread across every room.
-
-    So a quarter of an existing capability was reachable. @theChef613
-    asked for per-area options after finding three separate gaps of
-    this shape; this is the fourth.
-
-    PRECEDENCE IS UNCHANGED and applies to all four: an explicit
-    per-room value, else the call-level field, else None meaning "leave
-    the robot's own setting alone".
-    """
+    """Passes, cleaning mode, smart scrub and pad wetness can each be set per room.
+    For all four the value of the room wins, then that of the call, and None leaves
+    the robot's own setting alone."""
 
     def test_the_documentation_describes_all_four(self) -> None:
         import pathlib
@@ -2979,13 +2856,8 @@ class TestServiceGuard:
             assert "entry_not_loaded" in d.get("exceptions", {}), f.name
 
 
-# ── formerly tests/test_coverage_services.py ────────────────────────────────────
-#
-# services.py — quality scale, test-coverage.
-#
-# Quiet hours on a Prime robot take exactly one of two shapes: a daily
-# window (start AND end) or a one-off end (ends_at). Anything else is a
-# clear refusal before the cloud is touched. Real registry and entries.
+# ── Quiet hours on Prime ── Either a daily window with start and end, or an end for
+# once (ends_at). Anything else is refused before the cloud is asked.
 
 def _robot_entity(hass, *, prime=True):
     entry = MockConfigEntry(domain=DOMAIN, data={"blid": "PB"})

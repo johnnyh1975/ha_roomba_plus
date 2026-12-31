@@ -1,17 +1,7 @@
-"""Stand-ins for the libraries' clients that know what the clients can do.
-
-A `MagicMock` answers any name and any argument, so a method that was
-renamed, or called with an argument it does not take, passes. These have
-only the names of the real classes, coroutines are awaited, and a call
-must fit the real signature.
-
-    robot = classic_client(master_state=...)
-    robot = prime_client(get_dnd_settings=AsyncMock(return_value="dnd"))
-    api = cloud_client()
-
-For how the parts work together there are the fakes that answer like a
-robot: `tests/replay.py` and `tests/fake_irobot_cloud.py`.
-"""
+"""Stand-ins for the libraries' clients that know what the clients can do: the names
+of the real classes only, coroutines awaited, and a call must fit the real signature.
+For how the parts work together there are `tests/replay.py` and
+`tests/fake_irobot_cloud.py`."""
 
 from __future__ import annotations
 

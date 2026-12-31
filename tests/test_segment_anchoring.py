@@ -21,19 +21,8 @@ def _meander(width_cells: int, height_cells: int, ox: float = 0.0, oy: float = 0
 
 
 def _distinctive(ox: float = 0.0, oy: float = 0.0):
-    """An L-shaped run, which is what a real home produces.
-
-    A FILLED RECTANGLE CANNOT LOCATE ITSELF, and the first version of
-    these tests used one. Shift it a few cells and it still overlaps
-    almost as well, so the ambiguity check refuses it -- correctly. That
-    refusal looked like a bug until the same check placed an L-shape
-    exactly and unambiguously.
-
-    Real coverage is irregular: rooms meet at corners, furniture leaves
-    holes, walls turn. The irregularity is what makes a pattern
-    matchable, and a test on a perfect rectangle measures the one case
-    where the method genuinely cannot work.
-    """
+    """An L-shaped run, as real homes give. A filled rectangle fits nearly as well a
+    few cells further on, so it cannot be placed, and refusing it is right."""
     return _meander(14, 5, ox, oy) + _meander(5, 14, ox, oy)
 
 
@@ -79,13 +68,8 @@ class TestFindingTheOffset:
 
 
 class TestRefusingRatherThanGuessing:
-    """A wrong placement folds the map onto itself and no later mission
-    repairs it. Refusing costs only that a segment stays out of the grid
-    -- it still shows in the live view, where uncertainty is honest.
-
-    These four are the point of the module. If any of them started
-    returning a Placement, the module would be actively dangerous.
-    """
+    """A stretch that cannot be placed surely is refused. A wrong place folds the map
+    onto itself for good, while a refusal only leaves the stretch out of the grid."""
 
     def test_a_tiny_segment_is_refused(self):
         """Two blobs overlap somewhere almost regardless of where they
@@ -114,13 +98,8 @@ class TestRefusingRatherThanGuessing:
 
 
 class TestNoneIsNotZero:
-    """The distinction a caller must not blur.
-
-    `None` means "not established", never "no offset needed". Reading it
-    as zero would write the segment into the grid at whatever offset it
-    happened to carry -- the exact outcome this module exists to
-    prevent.
-    """
+    """`None` means "not known", never "no offset needed". Read as zero, the stretch
+    would go into the grid wherever it happened to lie."""
 
     def test_a_refusal_is_distinguishable_from_a_zero_placement(self):
         known = _cells(_distinctive())
@@ -156,16 +135,8 @@ class TestSearchBounds:
 
 
 class TestAmbiguityIsRefusedEvenWhenExact:
-    """The finding that corrected these tests, kept as a check.
-
-    A filled rectangle laid exactly over itself is a PERFECT match and
-    is still refused, because a few cells' shift scores almost as well.
-    The method has not identified anything there, and saying so is the
-    whole safety argument.
-
-    This looked like a bug when the first version of these tests used
-    rectangles throughout. It is the behaviour working.
-    """
+    """A rectangle laid exactly over itself fits perfectly and is still refused, since
+    a few cells further on it fits almost as well."""
 
     def test_a_rectangle_cannot_locate_itself(self):
         known = _cells(_meander(12, 12))

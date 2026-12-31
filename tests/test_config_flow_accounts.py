@@ -1,22 +1,7 @@
-"""Setting up several robots of one iRobot account (4.3).
-
-Until 4.2 every robot was its own setup from scratch: the account's
-credentials typed again each time, one robot picked per run, and on the
-local path the HOME button pressed on every robot. These tests run the
-flow through Home Assistant's own flow manager and hold it to what
-replaces that:
-
-  * an account another entry already uses is offered, not asked for
-  * after one robot, the account's other robots appear as discovered,
-    one click each, carrying no secret
-  * a robot found on the network whose BLID is on a known account needs
-    no HOME button: its password comes from the account
-  * a Classic robot added from the account keeps the account without
-    a separate question
-
-Only the network edges are replaced: the cloud login, robot discovery
-on the LAN, the connection test, and the entry's own setup.
-"""
+"""Several robots of one iRobot account, through Home Assistant's own flow manager. A
+known account is offered, not asked for; its other robots appear as discovered,
+without a secret; one found on the network takes its password from the account; a
+Classic robot added from it keeps the account. Only the network is replaced."""
 from __future__ import annotations
 
 import json

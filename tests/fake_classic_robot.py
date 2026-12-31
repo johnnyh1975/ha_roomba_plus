@@ -1,35 +1,7 @@
-"""A fake Classic robot: commands go through roombapy for real and get
-the answer the recordings show.
-
-WHY. A test that checks a room clean replaces `send_command` with a mock
-and compares the payload. That proves the payload builder, not that the
-service reached it, that roombapy accepted it, or that what the robot
-answers is followed as a mission. tests/replay.py already feeds what a
-robot says through the real roombapy client; this closes the other
-direction, as tests/fake_irobot_cloud.py does for the cloud.
-
-HOW. `attach(client)` gives a real `RoombaClient` this object as its
-MQTT client, so `send_command` builds its JSON and checks its region
-scope as on a robot, and `publish` arrives here. A command is kept in
-`commands`, and the robot answers through `client._handle_message`, the
-method the MQTT read loop calls.
-
-WHAT IT ANSWERS, AND FROM WHERE. Only what a recording shows:
-- `start` from the dock, with or without regions: the command echoed as
-  `lastCommand`, then `cycle: clean` with `phase: charge` and the
-  sender as initiator, then `phase: run` with `nMssn` one higher, the
-  command's time as `mssnStrtTm` and a new mission id. Seen in every
-  Classic recording with a start from the dock: j7, j9, i7 and Braava
-  m6 (tests/fixtures/recordings/classic_j9_rooms_one_by_one_with_a_braava.json
-  at 47.04–47.774 is one). A 600 skips the `charge` step
-  (classic_600_app_no_position.json at 3.184–5.759): `charge_step=False`.
-- Anything else (`stop`, `dock`, `pause`, `resume`, a start away from
-  the dock): kept in `commands`, no answer. No recording shows the
-  robot's answer to these from Home Assistant, so a test cannot lean on
-  one; it sends what it needs with `report`.
-- Error 224 (*Smart Map localization failed*): not modelled. Field
-  reports (#294) show that it happens, not the messages around it.
-"""
+"""A fake Classic robot: commands go through roombapy for real and get the answer the
+recordings show. `attach(client)` gives a real `RoombaClient` this object as its MQTT
+client. What it answers, and from which recording:
+docs/development/tests.md#the-fake-classic-robot"""
 from __future__ import annotations
 
 import asyncio

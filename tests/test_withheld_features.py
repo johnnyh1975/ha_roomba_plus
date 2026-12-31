@@ -1,15 +1,6 @@
-"""Why a capability is not being offered.
-
-@connormxy's `vacuum.clean_area` did not appear. Home Assistant filtered
-his robot out of its own service picker because our `supported_features`
-did not include the flag -- no error, no log line, nothing to search
-for. He uninstalled three integrations and reconfigured from scratch to
-find out that one word in our code was wrong.
-
-The decision to withhold is usually right. What is wrong is that a
-correct decision and a bug look identical from outside: both are simply
-an absent button.
-"""
+"""Why a feature is not offered. Home Assistant leaves a robot out of its picker when
+`supported_features` lacks the flag, without an error or a log line, so the
+diagnostics name what was left out and why."""
 
 from tests.config_entries import make_entry
 from unittest.mock import MagicMock, patch
@@ -129,18 +120,9 @@ class TestTheBlockNeverBreaksTheDownload:
 
 
 class TestVendorCapabilitiesAreReportedNotEnforced:
-    """`cwia` says whether iRobot's own "Clean While Away" exists on this
-    robot. It does **not** say whether ours works — ours disables
-    schedules through `enabled`, which every Prime robot can do.
-
-    **Using the flag as a gate would hide a working feature.**
-    `ddAutomation` is the same shape: it says iRobot offers Dirt
-    Detective, not that `clean_score` is missing.
-
-    What it is good for is a report: somebody comparing our presence
-    scheduling against the app's can see in one line whether the app has
-    one at all.
-    """
+    """`cwia` says that iRobot's own "Clean While Away" exists on this robot, and
+    `ddAutomation` that its Dirt Detective does. Neither says anything about what
+    Roomba+ does, so they are reported and hide nothing."""
 
     def _caps(self, shadows):
         from types import SimpleNamespace
@@ -187,14 +169,9 @@ class TestVendorCapabilitiesAreReportedNotEnforced:
 
 
 class TestTheGatesLiveInThreeShadows:
-    """`capabilityFromKey` gates 35 features and they are not all in one
-    place: 28 read the unnamed THING shadow (`cap.*`, `digiCap.*`), five
-    read `ro-currentstate` (`dock.cap.*`), and two read `rw-settings`
-    (`detergent`, `suctionLevel`).
-
-    The last two are plain top-level keys rather than a block, which is
-    why a scan for three nested families missed them.
-    """
+    """The app's 35 gates (`capabilityFromKey`) are in three shadows: 28 in the
+    unnamed one (`cap.*`, `digiCap.*`), five in `ro-currentstate` (`dock.cap.*`), and
+    two are plain keys of `rw-settings` (`detergent`, `suctionLevel`)."""
 
     def _caps(self, shadows):
         from types import SimpleNamespace
@@ -237,14 +214,8 @@ class TestTheGatesLiveInThreeShadows:
 
 
 class TestFavouritesAreReportedInDiagnostics:
-    """@chairstacker's two favourites appear as buttons on v3.5.1 and
-    not on the alpha. Everything between the fetch and the entities is
-    wired correctly, so the answer is either "the option is off" or "the
-    list arrived empty" — **and his report had no way to tell those
-    apart.**
-
-    Neither does a maintainer reading it, which is why this is here.
-    """
+    """The download tells "the option is off" from "the list came empty" when
+    favourites have no buttons."""
 
     def _diag(self, favourites, option=None):
         from custom_components.roomba_plus.diagnostics import (
@@ -259,12 +230,7 @@ class TestFavouritesAreReportedInDiagnostics:
         }
         return entry, diag
 
-    # THESE USED TO ASSERT ON THE FIXTURE AND ON SOURCE TEXT, so none
-    # of them called the code they were named after. That is how the
-    # Classic branch got away with reading `prime_favorites` -- a
-    # structural zero on every Classic robot, which @pk-1966's i7+
-    # download reported next to a cloud section saying six. A source
-    # check passes whether the block is right or wrong; these call it.
+    # The code is called, not its source read.
 
     @staticmethod
     def _run(data, options=None):

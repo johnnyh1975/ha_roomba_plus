@@ -1,10 +1,6 @@
-"""The map the naming forms show, and which rooms they ask about (4.2.19).
-
-A tester was asked to name numbered zones with nothing in Home Assistant
-saying which room a number was -- on a 980 with no map at all, and on an
-i7 whose rooms all had names in his iRobot account. Everything needed to
-answer the form must be in the form.
-"""
+"""The map in the forms that ask for room names, and which rooms they ask about.
+Everything needed to answer is in the form, since the robot's numbers are shown
+nowhere else."""
 from __future__ import annotations
 
 from types import SimpleNamespace

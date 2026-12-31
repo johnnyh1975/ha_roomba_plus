@@ -1,16 +1,5 @@
-"""Tests for entity.py's IRobotEntity base class.
-
-v3.4.2 NULL-REGRESSION — this base class had NO dedicated test file before
-this addition, despite being the constructor every single entity in this
-integration runs through. Found via the same systematic sweep that fixed
-select.py/cloud_coordinator.py's active_pmapv_details null-guard gap:
-`hwPartsRev`/`dock` sub-objects being explicitly `null` (not just absent)
-in a robot's local MQTT state — the same confirmed-real class of bug as
-`cleanMissionStatus: None`/`bbrun: None` elsewhere in this codebase — would
-previously raise AttributeError right in DeviceInfo construction inside
-__init__, before HA even finishes setting up the entity. A single affected
-robot would have broken every entity's setup, not just one.
-"""
+"""IRobotEntity, the base of every entity. `hwPartsRev` or `dock` can be null in the
+robot's state; an error in its constructor would break every entity of that robot."""
 from __future__ import annotations
 
 from tests.config_entries import make_entry
@@ -63,17 +52,9 @@ class TestIRobotEntityInitNullGuards:
 
 
 class TestPrimeDeviceInfo:
-    """REAL BUG FOUND AND FIXED (architecture review, not a field
-    report): every Prime entity passes roomba=None (no roombapy Roomba
-    object exists for a cloud-only device) -- IRobotEntity.__init__
-    previously always built DeviceInfo from roomba_reported_state(None)
-    == {}, regardless of connection type. Every Prime robot's device
-    page showed a generic "Roomba XXXX" name, no model, no serial, no
-    firmware version -- despite PrimeFirmwareVersionSensor and others
-    already showing the SAME underlying data correctly as individual
-    sensors. Device-level info and sensor-level info are entirely
-    separate code paths; only the sensor one had ever been built
-    correctly for Prime."""
+    """A Prime robot has no roombapy object (roomba=None), so the device's name,
+    model, serial number and firmware come from the entry and the shadows, not from
+    roomba_reported_state(None), which is {}."""
 
     def _make_prime_config_entry(self, title="Bogdana", serial_info=None, software_shadow=None):
         config_entry = make_entry()
@@ -166,21 +147,10 @@ class TestPrimeDeviceInfo:
 
 
 class TestPrimeNeverRenamesItsOwnDevice:
-    """`_async_update_device_name` resolves from `vacuum_state`, which is
-    `{}` on a CLOUD_ONLY entry by design — so it fell through to
-    `Roomba {blid[-4:]}` and overwrote the name
-    `_build_prime_device_info` had just set from `config_entry.title`.
-
-    Two sources for one name, and this one runs from EVERY entity's
-    `async_added_to_hass`.
-
-    @ratpic83 caught it from the far end: `friendly_name` flipping
-    between "MalleHausMaus" and "Roomba 6099" across 72 entities at
-    once, four times in an hour. Each flip is a 72-entity state burst,
-    and every connected websocket client was dropped with "4096 pending
-    messages" — a wall-mounted tablet and two browser sessions
-    together, which is what ruled out a slow client.
-    """
+    """A Prime robot's device keeps the name from the entry. `vacuum_state` is `{}`
+    there, so `_async_update_device_name`, which every entity runs when it is added,
+    would rename it to "Roomba 6099" and back, with a change of every entity each
+    time."""
 
     def test_the_rename_is_skipped_without_a_classic_robot(self):
         import asyncio
@@ -362,13 +332,7 @@ class TestTheEntityUsesItsOwnDeviceEntry:
         assert names == (["Roomba", "Robbie"] if own else ["Robbie", "Roomba"])
 
 
-# ── formerly tests/test_coverage_small_gaps.py ──────────────────────────────────
-#
-# Small gaps in eight modules — quality scale, test-coverage (Silver).
-#
-# Mostly error branches and edge cases: a malformed input must not crash,
-# must not return something wrong, and where the code logs, it must log.
-# Each test pins what the branch is for, not only that it ran.
+# ── Malformed input: no crash, no wrong value, and a log line where the code logs ──
 
 BLID = "SMALLGAPS01"
 
@@ -578,15 +542,10 @@ class TestMaintenanceEntitiesFollowTheEntries:
 
 
 class TestDeviceInfoAsADataclass:
-    """Home Assistant 2026.12 made DeviceInfo a dataclass. Setting a key on
-    it (`device_info["connections"] = …`) or unpacking it (`**device_info`)
-    warns and stops working in 2027.12; the user's own log showed both,
-    from entity.py. The device info is now built once from a dict of
-    fields, and a change rebuilds it from those fields.
-
-    The stand-in is a keyword-only dataclass without item access, as the
-    2026.12 one is once its mapping methods are gone; the test runs the
-    same on the TypedDict versions CI tests against."""
+    """DeviceInfo is a dataclass from Home Assistant 2026.12: setting a key or
+    unpacking it stops working in 2027.12. It is built from a dict of fields, and a
+    change builds it again. The stand-in is such a dataclass, so the test runs the
+    same on older versions."""
 
     @staticmethod
     def _dataclass_device_info(monkeypatch):

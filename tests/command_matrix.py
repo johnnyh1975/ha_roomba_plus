@@ -1,14 +1,7 @@
 """Every command path of the integration, driven with the same inputs.
-
-`record_all(hass)` runs each path that builds a start or region command
-through its public entry point and returns what reached the robot,
-keyed `<path>/<scenario>`. `tests/fixtures/command_payloads.json` holds
-what the code sent before 4.7-5 bundled the command building
-(`tests/test_commands.py` compares against it).
-
-Not a test module: it builds its objects through their constructors and
-leaves the comparing to the test.
-"""
+`record_all(hass)` runs each path that builds a start or region command through its
+public entry point and returns what reached the robot, keyed `<path>/<scenario>`.
+`tests/test_commands.py` compares it with `tests/fixtures/command_payloads.json`."""
 
 from __future__ import annotations
 

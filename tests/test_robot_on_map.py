@@ -1,11 +1,6 @@
-"""robot_on_map.py: the robot in the rooms map's frame (L15, 4.9.2).
-
-NO RECORDING HAS A HEADING, so what is checked is that heading and
-position agree: a robot that drives straight on must move, on the map,
-the way its heading there points. That holds for both sources by what
-the firmware's frame is (map_renderer.map_mm_to_view); whether a robot's
-own heading is right is not something these tests can say.
-"""
+"""The robot in the frame of the rooms map. No recording has a heading, so these check
+that heading and position agree: a robot that drives straight on moves on the map the
+way its heading points there. Whether its own heading is right they cannot say."""
 from __future__ import annotations
 
 import math
