@@ -25,7 +25,7 @@ from .entity import IRobotEntity, forget_withheld_entity
 from .entity_cleanup import async_remove_entities_by_suffix
 from .models import ConnectionType, RoombaConfigEntry
 from .robot_command import command_with_map, tells_regions
-from .robot_map import CloudMap, cloud_map_of, cloud_maps
+from .robot_map import CloudMap
 from .robot_parts import Abilities, PAD_WETNESS_KEY, PadWetness
 from .zone_naming import (
     classic_zone_name, collect_region_ids, resolve_zone_name, unlabelled_zone_ids,
@@ -189,7 +189,7 @@ async def async_setup_entry(
         if data.has_cloud:
             cc = data.cloud_coordinator
             active_pmap_id = cc.active_pmap_id  # type: ignore[union-attr]
-            for cloud_map in cloud_maps(cc.data):  # type: ignore[union-attr]
+            for cloud_map in cc.maps:  # type: ignore[union-attr]
                 if cloud_map.regions or cloud_map.zones:
                     entities.append(
                         CloudSmartZoneSelect(
@@ -794,7 +794,7 @@ class CloudSmartZoneSelect(IRobotEntity, SelectEntity):
         try:
             cc = self._config_entry.runtime_data.cloud_coordinator
             if cc and cc.data:
-                cloud_map = cloud_map_of(cc.data, self._pmap_id)
+                cloud_map = cc.map_with_id(self._pmap_id)
                 learning_pct = cloud_map.learned_percent if cloud_map is not None else None
         except Exception:  # noqa: BLE001
             pass

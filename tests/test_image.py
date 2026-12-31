@@ -8,6 +8,7 @@ test files; see git history for provenance.
 from __future__ import annotations
 
 
+from custom_components.roomba_plus.robot_map import cloud_maps
 from tests.builders import make_aligner
 from tests.config_entries import make_entry
 import datetime
@@ -5836,7 +5837,8 @@ class TestTheFloorPlansAreSetUp:
         data.renderer = _renderer()
         data.roomba = classic_client(master_state={"state": {"reported": {}}})
         data.blid = "0123456789ABCDEF"
-        data.cloud_coordinator = MagicMock(data=cloud_data) if has_cloud else None
+        data.cloud_coordinator = (
+            MagicMock(data=cloud_data, maps=cloud_maps(cloud_data)) if has_cloud else None)
         added = []
         with patch.object(img, "async_remove_deleted_floor_plans") as remove:
             await img.async_setup_entry(hass, entry, lambda ents, *a, **k: added.extend(ents))

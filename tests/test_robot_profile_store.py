@@ -9,6 +9,7 @@ from __future__ import annotations
 
 
 
+from tests.builders import cloud_coordinator
 from tests.runtime_data import runtime_data
 import asyncio
 from datetime import datetime
@@ -383,7 +384,7 @@ class TestLearningPercentage:
 
     def test_learning_percentage_returns_value(self):
         from custom_components.roomba_plus.cloud_coordinator import IrobotCloudCoordinator
-        cc = object.__new__(IrobotCloudCoordinator)
+        cc = cloud_coordinator()
         cc.data = {
             "pmaps": [{
                 "pmap_id": "map1",
@@ -396,13 +397,13 @@ class TestLearningPercentage:
 
     def test_learning_percentage_none_when_absent(self):
         from custom_components.roomba_plus.cloud_coordinator import IrobotCloudCoordinator
-        cc = object.__new__(IrobotCloudCoordinator)
+        cc = cloud_coordinator()
         cc.data = {"pmaps": [{"active_pmapv_details": {"map_header": {}}}]}
         assert cc.learning_percentage is None
 
     def test_learning_percentage_none_when_no_data(self):
         from custom_components.roomba_plus.cloud_coordinator import IrobotCloudCoordinator
-        cc = object.__new__(IrobotCloudCoordinator)
+        cc = cloud_coordinator()
         cc.data = None
         assert cc.learning_percentage is None
 

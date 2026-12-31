@@ -37,7 +37,7 @@ from .mission_rules import in_cloud_words
 from .reported_state import loaded_data
 from .robot_command import COMMAND_KEY, RobotCommand
 from .robot_counters import RUN_KEY
-from .robot_map import CloudMap, MapRegion, cloud_map_of, cloud_maps, newest_map, read_maps, robot_maps
+from .robot_map import CloudMap, MapRegion, newest_map, read_maps, robot_maps
 
 if TYPE_CHECKING:
     from .mission_store import MissionStore
@@ -371,6 +371,8 @@ class IrobotCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         #: Reads in a row without outlines.
         self._umf_retries = 0
         self._maps_read_at: datetime | None = None
+        #: (the records of the maps, what `maps` read in them).
+        self._maps: tuple[Any, tuple[CloudMap, ...]] = (None, ())
         #: The next read is early, since there was none yet.
         self._waiting_for_first_fetch = False
         #: No login before this time.
@@ -824,6 +826,21 @@ class IrobotCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         return [p for p in parts if isinstance(p, dict) and p.get("part_id") is not None]
 
     @property
+    def maps(self) -> tuple[CloudMap, ...]:
+        """The maps of the account, read once for each answer of the cloud.
+
+        Why: docs/development/cloud-data.md#the-maps-are-read-once
+        """
+        records = (self.data or {}).get("pmaps")
+        if records is not self._maps[0]:
+            self._maps = (records, tuple(read_maps(records)))
+        return self._maps[1]
+
+    def map_with_id(self, map_id: str | None) -> CloudMap | None:
+        """The map with this id, or None."""
+        return next((cloud_map for cloud_map in self.maps if cloud_map.id == map_id), None)
+
+    @property
     def active_pmap_id(self) -> str | None:
         """The map edited last. Not where the robot is.
 
@@ -831,13 +848,13 @@ class IrobotCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """
         if not self.data:
             return self._seeded_pmap_id
-        newest = newest_map(cloud_maps(self.data))
+        newest = newest_map(self.maps)
         return newest.id if newest is not None else self._seeded_pmap_id
 
     @property
     def _active_map(self) -> CloudMap | None:
         """The record of the active map, None before the cloud answered."""
-        return cloud_map_of(self.data, self.active_pmap_id) if self.data else None
+        return self.map_with_id(self.active_pmap_id) if self.data else None
 
     def ran_on_map(self, record: MissionRecord, pmap_id: str | None = None) -> bool:
         """Whether the mission was on this map, by default the active one.
@@ -874,7 +891,7 @@ class IrobotCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     @property
     def learning_percentage(self) -> int | None:
         """How complete iRobot thinks the active map is, 0 to 100."""
-        known = (cloud_map.learned_percent for cloud_map in cloud_maps(self.data))
+        known = (cloud_map.learned_percent for cloud_map in self.maps)
         return next((percent for percent in known if percent is not None), None)
 
     def seed_pmap_id_from_local(self, reported_state: dict[str, Any]) -> None:
@@ -918,7 +935,7 @@ class IrobotCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         Why: docs/development/cloud-data.md#which-map
         """
         result: dict[str, dict[str, str]] = {}
-        for cloud_map in cloud_maps(self.data):
+        for cloud_map in self.maps:
             names: dict[str, str] = {}
             for region in (*cloud_map.regions, *cloud_map.zones):
                 if region.id and region.name:
@@ -931,7 +948,7 @@ class IrobotCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     def region_names_by_type(self) -> dict[str, dict[str, dict[str, str]]]:
         """{map: {"rid": {id: name}, "zid": {id: name}}} of all maps."""
         result: dict[str, dict[str, dict[str, str]]] = {}
-        for cloud_map in cloud_maps(self.data):
+        for cloud_map in self.maps:
             by_type: dict[str, dict[str, str]] = {"rid": {}, "zid": {}}
             for kind, regions in (("rid", cloud_map.regions), ("zid", cloud_map.zones)):
                 for region in regions:
@@ -1021,7 +1038,7 @@ class IrobotCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     def floor_plan_version(self, pmap_id: str) -> str | None:
         """The version of this map that is drawn, None where the account does not have it."""
-        cloud_map = cloud_map_of(self.data, pmap_id)
+        cloud_map = self.map_with_id(pmap_id)
         return cloud_map.version if cloud_map is not None else None
 
     async def async_floor_plan(self, pmap_id: str) -> dict[str, Any] | None:

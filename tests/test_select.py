@@ -443,6 +443,7 @@ class TestActivePmapvDetailsNullRegression:
         cc = MagicMock()
         cc.active_pmap_id = "p1"
         cc.data = {"pmaps": [{"active_pmapv_details": None}]}
+        cc.maps, cc.map_with_id.return_value = (), None
         config_entry.runtime_data.cloud_coordinator = cc
 
         added: list = []
@@ -468,6 +469,7 @@ class TestActivePmapvDetailsNullRegression:
         cc = MagicMock()
         cc.keepout_zones = []
         cc.data = {"pmaps": [{"active_pmapv_details": None}]}
+        cc.maps, cc.map_with_id.return_value = (), None
         entry = make_entry()
         entry.runtime_data.cloud_coordinator = cc
         entity = CloudSmartZoneSelect(

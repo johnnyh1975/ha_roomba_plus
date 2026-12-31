@@ -121,9 +121,10 @@ class CloudMap:
                 current.get("creator") == "user"
                 or version in (raw.get("user_pmapv_id"), current.get("last_user_pmapv_id"))
             ),
+            # Without its details the record has no rooms, so it cannot be the active map.
             changed=_id(
                 current.get("last_user_pmapv_id"), current.get("active_pmapv_id"), raw.get("active_pmapv_id")
-            ),
+            ) if current.get("pmap_id") else "",
             learned_percent=_whole(header.get("learning_percentage")),
             regions=tuple(MapRegion.room(region, map_id) for region in _records(details.get("regions"))),
             zones=tuple(MapRegion.zone(zone, map_id) for zone in _records(details.get("zones"))),

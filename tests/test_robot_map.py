@@ -67,6 +67,11 @@ class TestReading:
         assert newest_map([old, new, CloudMap(id="undated")]) is new
         assert newest_map([CloudMap(id="undated")]) is None
 
+    def test_a_map_without_its_details_is_not_the_newest(self):
+        full, bare = _record("full", current={"last_user_pmapv_id": "260101T000000"}), {
+            "pmap_id": "bare", "active_pmapv_id": "260601T000000"}
+        assert newest_map(cloud_maps({"pmaps": [full, bare]})).id == "full"
+
     @given(st.recursive(
         st.none() | st.booleans() | st.integers() | st.floats() | st.text(max_size=3),
         lambda inner: st.lists(inner, max_size=3) | st.dictionaries(
