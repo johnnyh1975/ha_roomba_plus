@@ -776,28 +776,22 @@ class TestFunctionSizeGuard:
 
 
 class TestLongCommentGuard:
-    """Two fifths of the integration's lines were comments and docstrings (#352)."""
+    """Three lines for a comment, six for a docstring."""
 
-    @pytest.mark.parametrize(("text", "known", "result"), [
-        ("# why\n" * 3 + "x = 1\n", (0, 0), 0),
-        ("# why\n" * 4 + "x = 1\n", (0, 0), 1),
-        ("# why\n" * 4 + "x = 1\n", (1, 0), 0),
-        ("x = 1\n", (1, 0), 1),
-        # Two short ones, and comments behind code, are no long one.
-        ("# why\n" * 3 + "x = 1\n" + "# why\n" * 3, (0, 0), 0),
-        ("x = 1  # why\n" * 5, (0, 0), 0),
-        ('"""Keep.\n' + "\n" * 4 + '"""\n', (0, 0), 0),
-        ('"""Keep.\n' + "\n" * 5 + '"""\n', (0, 0), 1),
-        ('"""Keep.\n' + "\n" * 5 + '"""\n', (0, 1), 0),
+    @pytest.mark.parametrize(("text", "result"), [
+        ("# why\n" * 3 + "x = 1\n", 0),
+        ("# why\n" * 4 + "x = 1\n", 1),
+        ("# why\n" * 3 + "x = 1\n" + "# why\n" * 3, 0),
+        ("x = 1  # why\n" * 5, 0),
+        ('"""Keep.' + "\n" * 5 + '"""\n', 0),
+        ('"""Keep.' + "\n" * 6 + '"""\n', 1),
     ])
-    def test_the_counts_may_only_go_down(
-        self, tmp_path, monkeypatch, text, known, result
+    def test_a_longer_one_is_refused(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, text: str, result: int,
     ) -> None:
         guard = _load("check_long_comments")
         (tmp_path / "keeper.py").write_text(text, encoding="utf-8")
         monkeypatch.setattr(guard, "PACKAGE", tmp_path)
-        monkeypatch.setattr(
-            guard, "KNOWN", {"keeper.py": guard.Counts(*known)} if any(known) else {})
         assert guard.main() == result
 
 
