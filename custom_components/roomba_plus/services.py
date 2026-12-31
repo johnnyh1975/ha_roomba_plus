@@ -385,6 +385,7 @@ async def _async_warn_if_swallowed(
     grace = _PRIME_SWALLOWED_COMMAND_GRACE_SEC if prime else _SWALLOWED_COMMAND_GRACE_SEC
 
     waited = 0.0
+    halts, last_command = getattr(data, "halts", 0), command_watch.last_command(entry)
     status: dict[str, Any] | None = None
     log = getattr(data, "command_watches", None)
 
@@ -420,6 +421,10 @@ async def _async_warn_if_swallowed(
                     "was watched; not sending it again. Whether it arrived is "
                     "unknown; the entry reloads.", what,
                 )
+            return
+        if getattr(data, "halts", 0) != halts or command_watch.halted_since(entry, last_command):
+            # Stopped or sent home since: sending the start again would undo that.
+            _record("halted")
             return
         if command_watch.cycle_is_open(status) or waited >= grace:
             break
@@ -1318,8 +1323,8 @@ async def async_handle_clean_zone(call: ServiceCall) -> None:
         # positional, and a one-element list reached the first zone only
         # -- the same fault @tar-gezed found in vacuum.start, here for
         # two zones or more.
-        def _each(value: Any) -> list[Any] | None:
-            return [value] * len(prefixed) if value is not None else None
+        def _each(value: Any, count: int = len(prefixed)) -> list[Any] | None:
+            return [value] * count if value is not None else None
 
         # THIS ROBOT'S COMMAND, BOUND NOW (review of I34, B1). A closure
         # over the loop's names sent the zones of the last robot of the
@@ -1612,6 +1617,11 @@ async def _async_smart_start_now(
     there are some, else straight to the robot."""
     data: RoombaData = config_entry.runtime_data
     if data.blocking_manager is not None:
+        if rooms and not override and data.blocking_manager.blocking_entities:
+            # Checked now: a start that waits must not fail on a name later.
+            await _matched_rooms(
+                async_get_room_cleaning_backend(config_entry), eid, rooms,
+            )
         await data.blocking_manager.check_and_start(rooms, override)
     elif rooms:
         await hass.services.async_call(
@@ -1804,6 +1814,10 @@ def _route_optimize_order(
 _SMART_ORDER_MIN_MISSIONS = 10  # v3.3.0 SMART-ORDER — index trust gate
 
 
+async def _send_simple(robot: Any, verb: str) -> Any:
+    return await robot.send_simple_command(verb)
+
+
 async def async_handle_auto_clean_dirty_rooms(call: ServiceCall) -> None:
     """v3.3.0 SMART-ORDER — roomba_plus.auto_clean_dirty_rooms.
 
@@ -1881,10 +1895,9 @@ async def async_handle_auto_clean_dirty_rooms(call: ServiceCall) -> None:
                     "auto_clean_dirty_rooms: starting rooms %s for %s "
                     "(the robot's own scores)", room_ids, eid,
                 )
-                _backend, _ids = backend, room_ids
                 await async_send_watched(
                     hass, config_entry, "auto_clean_dirty_rooms",
-                    lambda: _backend.clean_rooms(_ids),
+                    functools.partial(backend.clean_rooms, room_ids),
                 )
                 continue
 
@@ -1940,19 +1953,17 @@ async def async_handle_auto_clean_dirty_rooms(call: ServiceCall) -> None:
             # AttributeError instead of falling back to a whole-house
             # clean -- the one case this branch exists for.
             if data.prime_robot is not None:
-                _prime = data.prime_robot
                 verb = start_verb(config_entry)
                 _ok = await async_send_watched(
                     hass, config_entry, "auto_clean_dirty_rooms",
-                    lambda: _prime.send_simple_command(verb),
+                    functools.partial(_send_simple, data.prime_robot, verb),
                 )
                 record_command(config_entry, verb, {"command": verb}, ok=bool(_ok))
                 raise_if_not_delivered(_ok, verb)
             elif data.roomba is not None:
-                _roomba = data.roomba
                 await async_send_watched(
                     hass, config_entry, "auto_clean_dirty_rooms",
-                    lambda: _roomba.send_command("start"),
+                    functools.partial(data.roomba.send_command, "start"),
                 )
             continue
 
@@ -2631,6 +2642,10 @@ def _sequence_ends(entry: Any) -> set[Callable[[], None]]:
     return ends
 
 
+#: States of a vacuum that is not, or not yet, on a mission.
+_NOT_ON_A_MISSION = frozenset({"docked", "idle", "unavailable", "unknown"})
+
+
 async def async_handle_clean_sequence(
     call: ServiceCall
 ) -> None:
@@ -2738,12 +2753,20 @@ async def async_handle_clean_sequence(
         else:
             hass.async_create_task(coro, name=name)
 
+    # A robot still at its dock has not finished anything yet: first it has to leave.
+    current = hass.states.get(trigger_entity)
+    left = current is not None and current.state not in _NOT_ON_A_MISSION
+
     @callback
     def _on_trigger_state_change(event: Any) -> None:
+        nonlocal left
         new_state = event.data.get("new_state")
         if new_state is None:
             return
         state_str = new_state.state
+        if not left:
+            left = state_str not in _NOT_ON_A_MISSION
+            return
         should_fire = (
             state_str == "docked"
             or (state_str in ("idle", "error") and not require_completed)

@@ -1005,7 +1005,7 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X95', 'did_unfreeze is not restored after a restart (4.8.3, R4)',
         'presence_manager.py',
-        '        self._did_unfreeze = stored.get("did_unfreeze") is True\n',
+        '        self._did_unfreeze = self._absence_done = stored.get("did_unfreeze") is True\n',
         '',
         ('tests/test_presence_manager.py',),
     ),

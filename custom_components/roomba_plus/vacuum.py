@@ -74,6 +74,7 @@ from .mission_rules import error_is_stale, mission_command, mission_command_regi
 from .entity import IRobotEntity
 from .models import ConnectionType, MapCapability, RoombaConfigEntry
 from .command_record import record_command
+from .command_watch import note_halt
 from .mission_store import MissionStore
 from .mission_timer_store import MissionTimerStore
 from .position_room import PositionRoomTracker
@@ -1386,6 +1387,7 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
                 translation_placeholders={"operation": busy},
             )
 
+        note_halt(self._config_entry, verb)
         if self._connection_type is ConnectionType.CLOUD_ONLY:
             await _send_confirmed(self._prime_robot, verb)
             note_verb(self._config_entry, verb)
@@ -1539,6 +1541,7 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
         wait dance above entirely: a Prime robot takes "dock" while it
         cleans.
         """
+        note_halt(self._config_entry, "dock")
         if self._connection_type is ConnectionType.CLOUD_ONLY:
             # THROUGH _async_send_verb, not around it. "dock" is listed
             # in _DOCK_GUARDED_VERBS, but this branch called
@@ -1653,6 +1656,7 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
             )
             record_command(self._config_entry, f"{command} (send_command)", params or None)
         else:
+            note_halt(self._config_entry, command)
             await self.vacuum.send_command(command, params or {})
             # IN THE SENT COMMANDS TOO (4.3.4). A command sent by hand
             # left no trace in the diagnostics, so a test of one could

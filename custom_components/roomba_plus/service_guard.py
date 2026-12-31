@@ -13,8 +13,9 @@ pattern the architecture review kept finding — every handler is wrapped
 once, here, at registration. The wrapper refuses the call with a
 translated ServiceValidationError before the handler runs.
 
-Targets that are not Roomba+ entities, or not found at all, are left to
-the handlers, which already reject them with their own messages.
+A target that is not there, or belongs to another integration, is refused
+here too: several handlers skipped the first in silence and failed with a
+raw AttributeError on the second.
 """
 
 from __future__ import annotations
@@ -57,16 +58,33 @@ def _entity_ids(call: ServiceCall) -> list[str]:
     return _entity_ids_of(dict(call.data))
 
 
-def raise_if_target_not_loaded(hass: HomeAssistant, call: ServiceCall) -> None:
-    """Refuse a call aimed at a Roomba+ robot whose entry is not loaded."""
+def raise_if_target_unusable(hass: HomeAssistant, call: ServiceCall) -> None:
+    """Refuse a target that is unknown, not of Roomba+, or not loaded."""
     ent_reg = er.async_get(hass)
     for entity_id in _entity_ids(call):
         reg_entry = ent_reg.async_get(entity_id)
-        if reg_entry is None or reg_entry.config_entry_id is None:
-            continue  # the handler reports unknown entities itself
-        entry = hass.config_entries.async_get_entry(reg_entry.config_entry_id)
+        if reg_entry is None:
+            raise ServiceValidationError(
+                f"Entity {entity_id} not found",
+                translation_domain=DOMAIN,
+                translation_key="entity_not_found",
+                translation_placeholders={"entity_id": entity_id},
+            )
+        entry = hass.config_entries.async_get_entry(reg_entry.config_entry_id or "")
+        if entry is None and reg_entry.platform == DOMAIN:
+            raise ServiceValidationError(
+                f"No config entry for {entity_id}",
+                translation_domain=DOMAIN,
+                translation_key="config_entry_not_found",
+                translation_placeholders={"entity_id": entity_id},
+            )
         if entry is None or entry.domain != DOMAIN:
-            continue
+            raise ServiceValidationError(
+                f"{entity_id} is not a Roomba+ entity",
+                translation_domain=DOMAIN,
+                translation_key="not_a_roomba_plus_vacuum",
+                translation_placeholders={"entity_id": entity_id},
+            )
         if entry.state is not ConfigEntryState.LOADED:
             raise ServiceValidationError(
                 f"{call.service}: the Roomba+ entry for {entity_id} is not "
@@ -82,7 +100,7 @@ def guarded(handler: Handler) -> Handler:
 
     @functools.wraps(handler)
     async def _wrapper(call: ServiceCall) -> ServiceResponse:
-        raise_if_target_not_loaded(call.hass, call)
+        raise_if_target_unusable(call.hass, call)
         return await handler(call)
 
     return _wrapper
