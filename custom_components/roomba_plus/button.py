@@ -1,27 +1,8 @@
-"""Button platform for Roomba+.
+"""The buttons: commands, maintenance ("replaced", "cleaned"), and starts of a clean.
 
-Two categories of buttons:
-
-COMMAND BUTTONS — send a direct command to the robot:
-  EvacButton      — trigger bin evacuation (Clean Base models only)
-  LocateButton    — play find-me tone
-
-EXPERIMENTAL COMMAND BUTTONS — disabled by default, enabled manually:
-  SpotButton      — spot clean (small area around current position)
-  QuickButton     — quick/shorter full-floor clean
-  SleepButton     — send robot to low-power sleep
-  OffButton       — power robot off completely
-
-  These commands are confirmed present in the iRobot firmware protocol
-  (documented in dorita980 issue #39 via Android app reverse engineering)
-  but their exact behaviour across all firmware versions and models has
-  not been fully verified. They are gated on MapCapability.EPHEMERAL
-  (900-series) where they are known to work. Disabled by default so
-  users must explicitly enable them — the standard HA pattern for
-  features that are real but not yet fully validated.
-
-MAINTENANCE RESET BUTTONS — a part was replaced (`PART_RESETS`) or
-  cleaned (`CLEANING_TASKS`); MaintenanceStore keeps the hours or the time.
+Those for spot, quick, sleep and off are switched off: they come from the protocol and are only known
+to work on a 900.
+Why: docs/development/controls.md
 """
 from __future__ import annotations
 
@@ -65,8 +46,6 @@ _LOGGER = logging.getLogger(__name__)
 PARALLEL_UPDATES = 0
 
 
-# ── Command buttons ───────────────────────────────────────────────────────────
-
 @dataclass(frozen=True, kw_only=True)
 class RoombaButtonDescription(ButtonEntityDescription):
     """Command button: sends a direct command to the robot."""
@@ -90,11 +69,7 @@ COMMAND_BUTTONS: tuple[RoombaButtonDescription, ...] = (
         command="find",
         filter_fn=None,
     ),
-    # ── v1.9.0 — Map Training Run ─────────────────────────────────────────────
-    # Confirmed in dorita980 v2. Triggers a mapping survey without cleaning.
-    # Only meaningful on SMART robots (i/s/j-series) that support persistent
-    # pmaps — 980/EPHEMERAL don't benefit from a training run.
-    # Enabled by default: intentional action, no side effects, clearly labelled.
+    # Maps without cleaning. Only for robots with a Smart Map.
     RoombaButtonDescription(
         key="map_training",
         translation_key="map_training",
@@ -104,10 +79,7 @@ COMMAND_BUTTONS: tuple[RoombaButtonDescription, ...] = (
         filter_fn=lambda s: bool(s.get("pmaps")),
         entity_registry_enabled_default=True,
     ),
-    # ── Experimental — disabled by default ────────────────────────────────────
-    # Confirmed in iRobot firmware protocol (dorita980 issue #39).
-    # Gated on EPHEMERAL (900-series) where behaviour is known.
-    # Enable manually via Settings → Devices & Services → Roomba+ → entity.
+    # In the protocol, and known to work on a 900. Off until the user wants them.
     RoombaButtonDescription(
         key="spot",
         translation_key="spot",
@@ -226,15 +198,11 @@ CLEANING_TASKS: tuple[MaintenanceButtonDescription, ...] = (
 )
 
 
-# ── Setup ─────────────────────────────────────────────────────────────────────
-
-
 def _optional_parts(roomba: Any, config_entry: RoombaConfigEntry) -> set[str]:
     """The keys of the side brush and Clean Base bag resets this robot gets.
 
-    The cloud's part record counts where there is one, else what the robot
-    reports: a Classic account often lists no parts at all, and the counter
-    could then never be reset.
+    By the cloud's parts where it lists any, else by what the robot reports: a Classic account often
+    lists none.
     """
     store = config_entry.runtime_data.maintenance_store
     if store is None:
@@ -250,10 +218,8 @@ def _optional_parts(roomba: Any, config_entry: RoombaConfigEntry) -> set[str]:
     keys: set[str] = set()
     if _has(IROBOT_PART_ROLE_SIDE_BRUSH, capabilities.of_state(state).has_brushes):
         keys.add("reset_side_brush")
-    # THE DOCK DECIDES WHERE IT HAS SPOKEN (#285): the cloud lists a bag
-    # for a robot on a plain dock too, and the button came back for a
-    # base that is not there. Its part counts only while the dock has not
-    # reported yet.
+    # What the dock says counts more: the cloud lists a bag for a robot on a plain dock
+    # too.
     dock = capabilities.of_state(state).dock
     if dock == "clean_base" or (dock == "unknown" and _has(IROBOT_PART_ROLE_CLEAN_BASE_BAG, False)):
         keys.add("reset_clean_base_bag")
@@ -268,9 +234,6 @@ async def async_setup_entry(
     """Set up all button entities for this Roomba."""
     data = config_entry.runtime_data
 
-    # PRIME BRANCH. Everything below is Classic: the buttons act through
-    # roomba.send_command() on a local MQTT connection Prime does not
-    # have, and most have no identified Prime equivalent at all.
     if data.connection_type is ConnectionType.CLOUD_ONLY:
         from .button_prime import async_build_prime_buttons  # noqa: PLC0415
 
@@ -278,17 +241,11 @@ async def async_setup_entry(
         if entities:
             async_add_entities(entities)
 
-        # A DONE BUTTON PER PART, as Classic has its reset buttons (4.8-11).
         from .button_prime import async_add_prime_part_buttons  # noqa: PLC0415
 
         async_add_prime_part_buttons(config_entry, async_add_entities, hass)
 
-        # DOCK BUTTONS SEPARATELY, because they are the ones whose gate
-        # depends on a shadow field that moves. Same rule as before --
-        # `dock.known`, then an explicit `dock.cap` 0 -- but re-read on
-        # every shadow instead of only here, and add-only, so a `known`
-        # that dips false takes no button away and one that returns
-        # needs no reload.
+        # Why: docs/development/prime-robots.md#a-docks-controls-are-added-never-removed
         from .button_prime import build_prime_dock_buttons  # noqa: PLC0415
         from .prime_coordinator import (  # noqa: PLC0415
             add_prime_entities_when_available,
@@ -300,41 +257,12 @@ async def async_setup_entry(
             lambda: build_prime_dock_buttons(config_entry),
         )
 
-        # FAVOURITE BUTTONS FOLLOW THE LIST, and until now they did not.
-        #
-        # Buttons were built exactly once, here. A favourite created in
-        # the iRobot app never got one, and a deleted favourite left its
-        # button behind pointing at an id the server no longer knows.
-        #
-        # This is @DaRealGuGu's schedule-switch problem with a different
-        # entity type -- see switch.py's `_sync_entities`, whose comments
-        # carry the two lessons this reuses: match on the id rather than
-        # the content, and read the REGISTRY rather than a set of what
-        # this session added, or an orphan from before the upgrade can
-        # never be reached.
+        # Why: docs/development/controls.md#schedules-and-favorites-come-and-go
         coordinator = config_entry.runtime_data.prime_schedule_coordinator
         if coordinator is None:
             return
 
-        # THE PREFIX IS `roomba_plus_{blid}_favorite_`, NOT
-        # `{blid}_favorite_`.
-        #
-        # `IRobotEntity.robot_unique_id` returns
-        # `f"roomba_plus_{blid}"`, and the favourite button's unique id
-        # is built from it. The first version of this sync used the bare
-        # blid, so the prefix matched nothing.
-        #
-        # THE TWO HALVES FAILED DIFFERENTLY, which is what made it look
-        # like a timing problem. Adding compares against `wanted` and
-        # never touches the prefix, so a new favourite got its button
-        # immediately. Removing scans the registry BY prefix, so it
-        # matched nothing and no button was ever removed.
-        #
-        # @chairstacker described exactly that asymmetry: "Creating a
-        # favorite in the app makes it show up in HA within a reasonable
-        # amount of time. Deleting it in the app has not yet removed
-        # it." He put it down to the six-hour refresh; it would not have
-        # gone away after any amount of waiting.
+        # `robot_unique_id` begins so. A wrong prefix would remove nothing, without an error.
         favorite_prefix = f"roomba_plus_{config_entry.runtime_data.blid}_favorite_"
 
         known: set[str] = {
@@ -356,13 +284,7 @@ async def async_setup_entry(
                 known.update(str(b.unique_id) for b in new)
                 async_add_entities(new)
 
-            # A favourite deleted in the iRobot app leaves its entity
-            # behind forever -- @ScenicSystemsLLC found five stale ones
-            # on each of three robots, needing manual removal.
-            #
-            # `wanted` is what the cloud just reported. Nothing is
-            # removed when it is empty: a robot with no favourites and
-            # a failed fetch look identical from here.
+            # Nothing goes when the list is empty: that may be a failed reading.
 
             removed = async_remove_stale_entities(
                 hass,
@@ -375,11 +297,7 @@ async def async_setup_entry(
                     uid for uid in list(known) if uid not in wanted
                 )
 
-            # REMOVAL ONLY AFTER A READ THAT SUCCEEDED. A refresh that
-            # failed leaves the previous list standing, so nothing would
-            # vanish in practice -- but tying deletion to a flag that
-            # says "this is current" is the difference between a rule and
-            # a coincidence.
+            # Nothing is removed after a failed reading.
             if not coordinator.last_update_success:
                 return
 
@@ -408,20 +326,17 @@ async def async_setup_entry(
 
     entities = []
 
-    # Command buttons (capability-gated)
     entities.extend(
         RoombaCommandButton(roomba, blid, desc)
         for desc in COMMAND_BUTTONS
         if desc.filter_fn is None or desc.filter_fn(state)
     )
 
-    # Where the dock is, by hand (@jamd-pt): only with a cleaning map.
     if config_entry.runtime_data.renderer is not None:
         entities.append(RecordDockButton(roomba, blid, config_entry))
 
-    # Maintenance reset buttons. The pad's only on a Braava: it uses the slot
-    # of the main brush, which a Combo has too, so a Combo gets none. One
-    # left from an older version goes from the registry.
+    # The pad's only on a Braava: it uses the slot of the main brush, which a Combo has too.
+    # One left from an older version goes from the registry.
     caps = capabilities.of_state(state)
     keys = {
         "reset_filter", "reset_brush", "reset_battery",
@@ -432,8 +347,7 @@ async def async_setup_entry(
         keys.add("reset_pad")
     else:
         _remove_pad_button(hass, config_entry, blid)
-    # The other "cleaned" buttons feed sensor next_care and exist only with
-    # it (care reminders, opt-in). A Braava has no brushes.
+    # For the care reminders, and only with them. A Braava has no brushes.
     if care_reminders_enabled(config_entry.options):
         keys.add("reset_cliff_sensors_cleaning")
         if caps.has_brushes:
@@ -446,53 +360,22 @@ async def async_setup_entry(
         for task in CLEANING_TASKS if task.key in keys
     )
 
-    # v3.2.1 REMOVED — ZoneCleanButton used to be created for EPHEMERAL
-    # (900-series) robots too. On this tier it always sent a plain
-    # "start" command regardless of what was selected (the 900-series
-    # MQTT API has no coordinate/region targeting at all — see
-    # the matching ZoneSelect removal in select.py; both classes were
-    # deleted in 4.6.0, nothing had created them since 3.2.1). A button labelled
-    # "clean this zone" that silently cleans the whole floor instead is
-    # worse than no button — it promises targeted-room cleaning on
-    # hardware that architecturally cannot do it. SMART-tier robots
-    # (i/s/j/m with pmaps) are unaffected — they get a real
-    # region-targeting command path via the cloud-sourced select
-    # entities noted in const.py.
 
-    # Repeat last mission: whenever lastCommand is present in state
     if state.get("lastCommand"):
         entities.append(RepeatLastMissionButton(roomba, blid, config_entry))
 
-    # Skip the current room (4.4.4, #178): where the robot offers it.
     if robot_offers_skip(state):
         entities.append(SkipRoomButton(roomba, blid, config_entry))
 
-    # Smart zone button: for Smart Map robots (i/s/j/m-series)
+    # Why: docs/development/controls.md#the-zone-button-prefers-the-map-in-use-and-does-not-insist
     if capabilities.of_state(state).has_smart_map:
         entities.append(SmartZoneButton(roomba, blid, config_entry))
 
-    # Favorite buttons: one per saved iRobot routine, cloud robots only
     data = config_entry.runtime_data
     if data.has_cloud:
         favorites = data.cloud_coordinator.data.get("favorites", [])  # type: ignore[union-attr]
         for fav in favorites:
-            # PER ROBOT, NOT PER ACCOUNT.
-            #
-            # @scenicsystemsllc (#80) has three Classic robots and saw
-            # the same favourites on all of them -- including "Vacuum
-            # Everywhere" on a mop-only Braava.
-            #
-            # `/user/favorites` is an ACCOUNT endpoint: it returns
-            # every favourite in the household, and this loop built a
-            # button for each one on every robot.
-            #
-            # #80 was fixed once, in the Prime path, and this one was
-            # never touched -- so a fix that looked complete covered
-            # neither of the two paths that create his entities.
-            #
-            # Fails open on a favourite with no attribution at all,
-            # matching the Prime rule: only an explicit non-matching
-            # id excludes.
+            # Why: docs/development/controls.md#a-favorite-belongs-to-the-robot-it-names
             
             if not _raw_favorite_is_for(fav, data.blid):
                 continue
@@ -513,8 +396,6 @@ async def async_setup_entry(
 
     async_add_entities(entities)
 
-
-# ── Command button entity ─────────────────────────────────────────────────────
 
 class RoombaCommandButton(IRobotEntity, ButtonEntity):
     """One-shot button that sends a direct command to the robot."""
@@ -540,15 +421,8 @@ class RoombaCommandButton(IRobotEntity, ButtonEntity):
         await self.vacuum.send_command(self.entity_description.command)
 
 
-# ── Maintenance reset button base ─────────────────────────────────────────────
-
 class _MaintenanceResetButton(IRobotEntity, ButtonEntity):
-    """Base class for maintenance reset buttons.
-
-    On press: reads current bbrun.hr, calls the appropriate reset method
-    on MaintenanceStore, then persists to hass.storage. The sensor entities
-    will update on the next bbrun MQTT message.
-    """
+    """What the maintenance buttons share: the running hours, the store, and telling the sensors."""
 
     entity_description: MaintenanceButtonDescription
 
@@ -564,8 +438,7 @@ class _MaintenanceResetButton(IRobotEntity, ButtonEntity):
         self._attr_unique_id = f"{self.robot_unique_id}_{description.key}"
 
     def _current_hr(self) -> int:
-        """Lifetime runtime hours, on the same meter the sensors read --
-        see `lifetime_hours()`."""
+        """The running hours, on the meter the sensors read."""
         return lifetime_hours(self.vacuum_state)
 
     def _maintenance_store(self) -> Any:
@@ -577,11 +450,7 @@ class _MaintenanceResetButton(IRobotEntity, ButtonEntity):
         store = self._maintenance_store()
         if store:
             await store.async_save(self.hass, self._config_entry.entry_id)
-        # Every entity of the robot re-renders -- the sensors showing
-        # remaining hours and replacement dates among them. This used to
-        # call self.schedule_update_ha_state(), which refreshed only this
-        # button, so the sensors kept their old value until the next
-        # robot message.
+        # All entities of the robot, since the sensors show the hours left.
         async_dispatcher_send(self.hass, maintenance_changed_signal(self._blid))
 
 
@@ -630,14 +499,9 @@ class CleaningTaskButton(_MaintenanceResetButton):
 
 
 class RepeatLastMissionButton(IRobotEntity, ButtonEntity):
-    """Button: repeat the last cleaning mission.
+    """Repeat the last mission: `lastCommand` sent again, with its rooms if it has some.
 
-    Reads lastCommand from the robot state and resends it verbatim.
-    For Smart Map robots (i/s/j): this repeats the exact same zone(s),
-    including pmap_id, regions, and team_id.
-    For 900-series or simple robots: sends a plain start command.
-
-    No cloud access needed — lastCommand is part of the local MQTT state.
+    Why: docs/development/controls.md#repeat-last-mission-asks-two-sources
     """
     _live_state = True   # sends a command to the robot; unavailable when it cannot be reached
 
@@ -647,7 +511,6 @@ class RepeatLastMissionButton(IRobotEntity, ButtonEntity):
     def __init__(self, roomba: Any, blid: str, config_entry: RoombaConfigEntry) -> None:
         super().__init__(roomba, blid)
         self._attr_unique_id = f"{self.robot_unique_id}_repeat_mission"
-        # For the cloud's map version (4.2.13).
         self._config_entry = config_entry
 
     async def async_press(self) -> None:
@@ -661,17 +524,12 @@ class RepeatLastMissionButton(IRobotEntity, ButtonEntity):
 
         command = last.get("command", "start")
 
-        # Build params from lastCommand — include Smart Map fields if present
         params: dict[str, Any] = {}
         for key in ("pmap_id", "user_pmapv_id", "regions", "ordered", "params"):
             if key in last:
                 params[key] = last[key]
 
-        # If a pmap_id is present, resolve user_pmapv_id afresh to avoid
-        # silent failures after a map retrain -- the same way every room
-        # command does since 4.2.13, cloud first (#183). This read the
-        # robot's own `pmaps` once lastCommand no longer matched, and that
-        # is the uncommitted version the robot refuses with error 224.
+        # Why: docs/development/room-commands.md#the-version-must-be-the-one-the-robot-committed-to
         refresh_command_version(
             params, self.vacuum_state, self._config_entry, "RepeatLastMission"
         )
@@ -691,27 +549,15 @@ class RepeatLastMissionButton(IRobotEntity, ButtonEntity):
 
 
 def robot_offers_skip(state: dict[str, Any]) -> bool:
-    """Whether the robot offers skipping a room: `cap.mc` 2 or 3, the
-    check the iRobot app makes (claude/APK_SKIP_RECHERCHE.md, F2)."""
+    """Whether the robot offers skipping a room: `cap.mc` 2 or 3, as the app asks."""
     cap = state.get("cap")
     return isinstance(cap, dict) and cap.get("mc") in (2, 3)
 
 
 class SkipRoomButton(IRobotEntity, ButtonEntity):
-    """Button: skip the room the robot is cleaning (4.4.4, #178).
+    """Skip the room the robot is cleaning. Available while it cleans.
 
-    THE COMMAND'S OWN PATH, NOT A COPY OF IT. Pressing it is
-    `vacuum.send_command` with `command: skip`: the vacuum entity builds
-    what the iRobot app sends, refuses with the reason where the app
-    would not offer it, sends the last room home instead, moves room
-    tracking on and keeps the attempt in the diagnostics. A second
-    implementation here would drift from that one -- the skip took three
-    releases and two robots to get right (4.3.4 to 4.4.1).
-
-    Prime has the same button (button_prime.PrimeSkipRoomButton).
-
-    Available only while the robot cleans (phase `run`), as the app's
-    skip is greyed out otherwise.
+    Goes through `vacuum.send_command`, which knows when to refuse and what the app sends.
     """
     _live_state = True   # sends a command to the robot; unavailable when it cannot be reached
 
@@ -752,17 +598,10 @@ class SkipRoomButton(IRobotEntity, ButtonEntity):
 
 
 class RecordDockButton(IRobotEntity, ButtonEntity):
-    """Button: the dock is where the robot stands now (@jamd-pt).
+    """The dock is where the robot stands now, for a dock that was moved.
 
-    The cleaning map records the dock by itself when the robot drives home
-    and starts charging (4.6.5). That misses a dock that was moved, or a
-    robot carried back to it, and @jamd-pt kept a local patch for it,
-    lost with every update. This is that action, official.
-
-    ONLY ON THE DOCK. The renderer takes the last position it drew, which
-    is the dock only while the robot stands on it; pressed mid-room it
-    would put the dock in the middle of the floor. So it says why and
-    does nothing, rather than being unavailable most of the day.
+    Usually the map learns it when the robot drives home. Only while it stands on the dock; elsewhere the
+    button says why and does nothing.
     """
 
     _attr_translation_key = "record_dock"
@@ -788,17 +627,10 @@ class RecordDockButton(IRobotEntity, ButtonEntity):
 
 
 def pick_zone_selection(candidates: list[Any]) -> Any | None:
-    """Which zone-select entity's selection to act on.
+    """Which select's choice to act on: that of the map in use, else any. A select that does
+    not say whether its map is in use counts as in use.
 
-    MODULE LEVEL SO IT CAN BE TESTED. It lived inside `async_press`,
-    where reaching it needs a Home Assistant instance -- so the first
-    test written for this fix reimplemented the rule instead of calling
-    it, passed against the reverted bug, and proved nothing.
-
-    Prefer the active map, do not require it: with a selection on
-    several maps the active one wins, and with one only on an inactive
-    map it is used rather than discarded. `_is_active_map` is set from
-    v1.5.1 onwards, so its absence means "assume active".
+    Why: docs/development/controls.md#the-zone-button-prefers-the-map-in-use-and-does-not-insist
     """
     return next(
         (e for e in candidates if getattr(e, "_is_active_map", True)),
@@ -807,11 +639,7 @@ def pick_zone_selection(candidates: list[Any]) -> Any | None:
 
 
 class SmartZoneButton(IRobotEntity, ButtonEntity):
-    """Button: clean the zone selected in SmartZoneSelect.
-
-    Builds a start command with pmap_id + region_id from the local state.
-    No cloud access needed — all data comes from cleanSchedule2 / lastCommand.
-    """
+    """Clean the zone chosen in the zone select. Needs no cloud."""
     _live_state = True   # sends a command to the robot; unavailable when it cannot be reached
 
     _attr_translation_key = "clean_smart_zone"
@@ -823,15 +651,9 @@ class SmartZoneButton(IRobotEntity, ButtonEntity):
         self._config_entry = config_entry
 
     async def async_press(self) -> None:
-        """Find SmartZoneSelect state and start targeted clean.
+        """Take the chosen zone and start it, without a map version.
 
-        Uses the HA entity_platform helper to look up the SmartZoneSelect
-        entity object directly — no hass.data hacks. Falls back to reading
-        pmap/region from lastCommand if the select entity is not found.
-
-        The command carries no user_pmapv_id: a stale version is what
-        caused error 224 (1.4.4.8 removed it, matching roomba_rest980's
-        working payload), and a missing one causes nothing.
+        Why: docs/development/controls.md#the-zone-button-prefers-the-map-in-use-and-does-not-insist
         """
         from homeassistant.helpers import entity_platform as ep
 
@@ -839,40 +661,10 @@ class SmartZoneButton(IRobotEntity, ButtonEntity):
         pmap_id: str | None = None
         region_type = "rid"
 
-        # Walk all entity platforms registered under this domain to find
-        # the zone select entity for this specific robot. We check for both:
-        #   - SmartZoneSelect  uid = "{robot_unique_id}_smart_zone_select"
-        #   - CloudSmartZoneSelect uid = "{robot_unique_id}_cloud_zone_{pmap_id}"
-        # Rather than hardcoding uids, we match on robot_unique_id prefix and
-        # presence of selected_region_id — works for both entity types.
+        # Both kinds of zone select have the prefix and a `selected_region_id`.
         prefix = self.robot_unique_id
 
-        # PREFER THE ACTIVE MAP, DO NOT REQUIRE IT.
-        #
-        # This used to read `if is_active and entity.selected_region_id`,
-        # which is the comment's "prefer" written as "require". With one
-        # select entity per map, a household whose chosen room sits on a
-        # map the robot is not currently using had its selection thrown
-        # away here -- the loop fell through to the `lastCommand`
-        # fallback below and cleaned whatever ran last.
-        #
-        # @ScenicSystemsLLC hit exactly that: Hallway selected on the
-        # Second Floor entity, state confirmed updated, button pressed,
-        # and the robot cleaned Bedroom. It did what it was told; it was
-        # told the wrong thing.
-        #
-        # Two passes keep the intent. When several entities hold a
-        # selection the active map still wins, which is what "prefer"
-        # was for; when only an inactive one does, it is used instead of
-        # discarded. Nothing changes for a single-map household.
-        #
-        # NOT SETTLED: whether a robot accepts a region command for a
-        # map it does not have loaded. The gate carried no note of a
-        # hardware reason and the command names its own `pmap_id`, so
-        # this is very likely fine -- but nobody has watched a robot
-        # answer one. If it refuses, the failure is now a robot-side
-        # refusal with a real error rather than a silent clean of the
-        # wrong room, which is the better of the two.
+        # Why: docs/development/controls.md#the-zone-button-prefers-the-map-in-use-and-does-not-insist
         candidates: list[Any] = []
         for platform in ep.async_get_platforms(self.hass, "roomba_plus"):
             for entity in platform.entities.values():
@@ -888,21 +680,15 @@ class SmartZoneButton(IRobotEntity, ButtonEntity):
         if chosen is not None:
             region_id = chosen.selected_region_id
             region_type = getattr(chosen, "selected_region_type", "rid")
-            # Also read pmap_id directly from cloud entity if available
             pmap_info = getattr(chosen, "selected_pmap_info", {})
             if pmap_info.get("pmap_id"):
                 pmap_id = pmap_info["pmap_id"]
 
-        # pmap_id resolution priority:
-        #   1. Read directly from CloudSmartZoneSelect.selected_pmap_info (above)
-        #   2. Stored in smart_zone_data options (MQTT-only path)
-        #   3. lastCommand fallback (least reliable)
+        # The map: from the select, else from the stored zones, else from the last command.
         if region_id and not pmap_id:
             zone_data: dict[str, Any] = self._config_entry.options.get("smart_zone_data", {})
             pmap_id = zone_data.get(str(region_id), {}).get("pmap_id") or None
 
-        # Fallback: extract pmap/region from lastCommand when smart_zone_data
-        # has no pmap_id (e.g. zone entered before fix) or entity lookup failed.
         if not region_id or not pmap_id:
             last = self.vacuum_state.get("lastCommand", {})
             if not pmap_id:
@@ -937,23 +723,7 @@ class SmartZoneButton(IRobotEntity, ButtonEntity):
                 translation_key="map_updating",
             )
 
-        # Only a check that the zone's map still exists on the robot (after
-        # a retrain it does not). The version itself is NOT sent: 1.4.4.8
-        # dropped it after a stale one caused error 224, matching
-        # roomba_rest980's working payload; a missing version is safe, a
-        # wrong one is not.
-        # NO MAP-VERSION GATE. This refused the press when no version could
-        # be resolved -- but the version is not sent (see below), and a
-        # retrained map keeps its pmap_id, so the check protected nothing.
-        # What it did do: refuse on lewis firmware, which reports no `pmaps`
-        # locally, whenever the last command named another map or failed
-        # with 224 -- "the map no longer exists" about a map that does.
 
-        # Read cleaning pass mode from live robot state (same source as CleaningPassesSelect)
-        # THE SAME BUILDER AS EVERY OTHER REGION START, with the select's
-        # mode (ignored here until 4.7.0b4) and, as since 1.4.4.8, no map
-        # version -- see the docstring. A clean zone goes out as a zone
-        # (@Hardy-196).
         params = classic_region_start(
             [(str(region_id), region_type)],
             pmap_id=pmap_id,
@@ -974,26 +744,14 @@ class SmartZoneButton(IRobotEntity, ButtonEntity):
             self.hass, self._config_entry, "zone_button",
             lambda: self.vacuum.send_command("start", params),
         )
-        # ON THE RECORD LIKE EVERY OTHER REGION COMMAND. This one was
-        # not, so a diagnostics download after a button press showed
-        # the service's commands and not the button's (@Hardy-196).
+        # For the diagnostics.
         record_command(self._config_entry, "start (zone button)", params)
 
 
 class FavoriteButton(IRobotEntity, ButtonEntity):
-    """Button that triggers a saved iRobot cleaning favorite.
+    """One favorite of the app, sent as the cloud gave it. Hidden ones are off by default.
 
-    Favorites are multi-step cleaning routines defined in the iRobot app
-    (e.g. "Monday morning: kitchen + hallway"). They are fetched from the
-    cloud coordinator via /user/favorites and each contains a pre-built
-    command payload that can be sent verbatim via send_command("start", ...).
-
-    Inherits IRobotEntity so device_info is provided automatically and the
-    button appears under the correct robot device — not as a phantom unnamed
-    device entry.
-
-    One entity per favorite. Hidden favorites (data["hidden"] == True) are
-    disabled in the entity registry by default but can be enabled manually.
+    Why: docs/development/controls.md#a-favorite-belongs-to-the-robot-it-names
     """
     _live_state = True   # sends a command to the robot; unavailable when it cannot be reached
 
@@ -1017,7 +775,7 @@ class FavoriteButton(IRobotEntity, ButtonEntity):
         self._attr_entity_registry_enabled_default = not favorite.get("hidden", False)
 
     async def async_press(self) -> None:
-        """Send the favorite's command payload to the robot via local MQTT."""
+        """Send the favorite's command to the robot."""
         command_defs = self._favorite.get("commanddefs") or []
         if not command_defs:
             _LOGGER.warning(
@@ -1030,19 +788,7 @@ class FavoriteButton(IRobotEntity, ButtonEntity):
                 translation_placeholders={"name": str(self._attr_name)},
             )
 
-        # commanddefs[0] is the primary command — mirrors roomba_rest980 behaviour.
-        # NOTE (ia74/roomba_rest980 issue #9, resolved v3.5.0): real APK sample
-        # data (favorites_json_data.json, 6 examples incl. multi-region
-        # favorites like "Vacuum Guest House") confirms the official app
-        # expresses multi-region cleaning via a single commanddefs entry's
-        # nested `regions` array, not via multiple commanddefs entries. Since
-        # `params` below already forwards every field of commanddefs[0]
-        # verbatim -- including `regions` -- ordinary multi-region favorites
-        # already work correctly and always have. A Favorite with 2+
-        # commanddefs entries remains unconfirmed territory (neither app's
-        # native execution path was confirmed to iterate over such entries);
-        # that case now raises a Repair Issue (see repairs.py,
-        # async_check_favorite_multi_command) instead of only a debug log.
+        # Several rooms are one command with several regions. A second command is not known yet.
         if len(command_defs) > 1:
             _LOGGER.warning(
                 "FavoriteButton '%s': favorite has %d commanddefs entries — "
@@ -1061,7 +807,7 @@ class FavoriteButton(IRobotEntity, ButtonEntity):
 
 
 def _remove_pad_button(hass: HomeAssistant, config_entry: RoombaConfigEntry, blid: str) -> None:
-    """Drop the "pad replaced" button of a robot without a pad (4.5.0)."""
+    """Drop the "pad replaced" button of a robot without a pad."""
     from homeassistant.helpers import entity_registry as er  # noqa: PLC0415
 
     registry = er.async_get(hass)
