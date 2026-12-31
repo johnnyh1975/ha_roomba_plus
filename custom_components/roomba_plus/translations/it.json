@@ -545,6 +545,7 @@
       "cloud_server_error": "Il cloud iRobot ha un problema proprio. Il problema è di iRobot e di solito è temporaneo; riprova più tardi.",
       "cloud_response_malformed": "Il cloud iRobot ha inviato una risposta illeggibile. Se persiste, segnalalo allegando un download della diagnostica.",
       "cloud_unknown": "Il cloud iRobot ha segnalato un errore di causa sconosciuta.",
+      "cloud_credentials_incomplete": "Inserisci l'indirizzo e-mail e la password. Per rimuovere l'account, svuota entrambi i campi.",
       "maintenance_list_needed": "Serve la lista di manutenzione attiva.",
       "maintenance_done_failed": "Impossibile segnalare come fatto: {error}"
     },
