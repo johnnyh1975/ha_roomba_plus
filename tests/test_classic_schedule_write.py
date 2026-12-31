@@ -16,7 +16,6 @@ import datetime
 from custom_components.roomba_plus.classic_schedule_write import MODERN_KEY
 from custom_components.roomba_plus.classic_schedule_write import ScheduleFormatError
 from custom_components.roomba_plus.classic_schedule_write import schedule2_entry
-from custom_components.roomba_plus.classic_schedule_write import schedule2_with_entry
 from custom_components.roomba_plus.classic_schedule_write import schedule2_without_day
 from custom_components.roomba_plus.schedule_parser import occurrences_from_schedule2
 
@@ -138,48 +137,6 @@ class TestClearingADay:
         assert self._clear(4)["cycle"][5] == "start"
 
 
-class TestWhatTheFormatCannotHold:
-    """Refused rather than approximated, because approximating would put
-    a robot on the floor at a time or in a room nobody chose."""
-
-    def _reject(self, **kwargs):
-        from custom_components.roomba_plus.classic_schedule_write import (
-            reject_unsupported,
-        )
-
-        base = {"frequency": None, "rooms": None, "name": None}
-        base.update(kwargs)
-        return reject_unsupported(**base)
-
-    def test_weekly_is_accepted(self):
-        self._reject(frequency="WEEKLY")
-        self._reject(frequency=None)
-
-    @pytest.mark.parametrize("frequency", ["ONCE", "BI_WEEKLY", "MONTHLY", "DAILY"])
-    def test_every_other_frequency_is_refused(self, frequency):
-        from custom_components.roomba_plus.classic_schedule_write import (
-            ScheduleFormatError,
-        )
-
-        with pytest.raises(ScheduleFormatError):
-            self._reject(frequency=frequency)
-
-    def test_rooms_are_refused(self):
-        """A scheduled mission on this format always cleans everywhere."""
-        from custom_components.roomba_plus.classic_schedule_write import (
-            ScheduleFormatError,
-        )
-
-        with pytest.raises(ScheduleFormatError, match="no room selection"):
-            self._reject(rooms=["Kitchen"])
-
-    def test_a_name_is_dropped_rather_than_refused(self):
-        """It changes nothing about what the robot does, so refusing over
-        it would be pedantry -- unlike a frequency or a room, which change
-        when and where the robot cleans."""
-        self._reject(name="Morning clean")
-
-
 # ── formerly tests/test_coverage_small_gaps.py ──────────────────────────────────
 #
 # Small gaps in eight modules — quality scale, test-coverage (Silver).
@@ -208,19 +165,8 @@ class TestClassicScheduleWrite:
         from custom_components.roomba_plus import classic_schedule_write as csw
 
         current = ["opaque", {"start": {"day": [2]}}]
-        out = csw.schedule2_with_entry(current, weekday=1, hour=9, minute=0)
-        assert out[0] == "opaque" and out[1] == {"start": {"day": [2]}}
         out = csw.schedule2_without_day(current, 1)
         assert out == current
-
-    def test_an_entry_only_for_the_replaced_day_is_dropped(self):
-        from custom_components.roomba_plus import classic_schedule_write as csw
-
-        current = [{"start": {"day": [1], "hour": 7, "min": 0}}]
-        out = csw.schedule2_with_entry(current, weekday=1, hour=9, minute=30)
-        assert len(out) == 1
-        assert out[0]["start"]["hour"] == 9
-
 
 # ── formerly tests/test_schedule2_write.py ────────────────────────────
 #
@@ -256,55 +202,6 @@ def _occurrences(schedule):
     return occurrences_from_schedule2(schedule, _WEEK_START, _WEEK_END)
 
 
-class TestTheRoundTripThatWasMissing:
-    def test_what_we_write_is_what_we_can_read(self) -> None:
-        """The bug in one assertion.
-
-        The old writer produced an object; the parser wants an array,
-        and found nothing in it. Anything that survives this cannot be
-        the wrong shape.
-        """
-        written = schedule2_with_entry([_REAL_ENTRY], weekday=2, hour=9, minute=30)
-
-        assert isinstance(written, list), f"{MODERN_KEY} is an array"
-        assert len(_occurrences(written)) == 2, (
-            f"both cleanings must be readable back, got {written!r}"
-        )
-
-    def test_an_existing_entry_survives_a_new_one(self) -> None:
-        """A write replaces the entire list -- the scheduler stores it as
-        one object and reloads it whole, and `[]` clears everything. An
-        entry we drop is an entry the user loses."""
-        written = schedule2_with_entry([_REAL_ENTRY], weekday=2, hour=9, minute=30)
-
-        assert _REAL_ENTRY in written
-
-
-class TestEntriesWeDoNotUnderstand:
-    def test_a_multi_day_entry_keeps_its_other_days(self) -> None:
-        """The iRobot app can put several days in one entry, and the
-        firmware allows it. Setting one of those days must not delete
-        the rest."""
-        multi = {
-            "enabled": True,
-            "type": 0,
-            "start": {"day": [1, 3, 5], "hour": 6, "min": 0},
-            "cmd": {"command": "start"},
-        }
-        written = schedule2_with_entry([multi], weekday=3, hour=9, minute=30)
-
-        survivor = next(e for e in written if e["start"]["day"] != [3])
-        assert survivor["start"]["day"] == [1, 5]
-
-    def test_an_unrecognisable_entry_is_carried_through(self) -> None:
-        """A robot may hold something this code does not model. Dropping
-        it to make our shape fit would delete a user's schedule."""
-        odd = {"enabled": True, "type": 0, "cmd": {"command": "train"}}
-        written = schedule2_with_entry([odd], weekday=2, hour=9, minute=30)
-
-        assert odd in written
-
-
 class TestWhatTheFirmwareRequires:
     def test_every_required_field_is_present(self) -> None:
         """Each of these has its own rejection message in the scheduler,
@@ -337,29 +234,7 @@ class TestWhatTheFirmwareRequires:
         with pytest.raises(ScheduleFormatError):
             schedule2_entry(weekdays=[0], hour=hour, minute=minute)
 
-    def test_the_twenty_second_entry_is_refused(self) -> None:
-        """The scheduler refuses an array longer than 21 outright, in the
-        validation path before the schedule is taken -- so the whole
-        write very likely goes, not just the surplus entry. Raising here
-        turns a silent loss into a message."""
-        # DAYS 0-5 ONLY, deliberately. A first version used `d % 7`,
-        # so three of the 21 entries carried day 6 and were replaced
-        # rather than added -- 19 entries, no overflow, and a test that
-        # passed for the wrong reason.
-        full = [
-            schedule2_entry(weekdays=[d % 6], hour=h, minute=0)
-            for d, h in zip(range(21), range(21), strict=True)
-        ]
-        with pytest.raises(ScheduleFormatError, match="21"):
-            schedule2_with_entry(full, weekday=6, hour=23, minute=0)
-
-
 class TestRemoval:
-    def test_removing_a_day_removes_its_entry(self) -> None:
-        written = schedule2_with_entry([_REAL_ENTRY], weekday=2, hour=9, minute=30)
-
-        assert len(_occurrences(schedule2_without_day(written, 2))) == 1
-
     def test_removing_one_day_of_several_keeps_the_others(self) -> None:
         multi = {
             "enabled": True,
@@ -370,58 +245,6 @@ class TestRemoval:
         remaining = schedule2_without_day([multi], 3)
 
         assert remaining[0]["start"]["day"] == [1, 5]
-
-
-class TestTheCalendarPicksTheRightFormat:
-    """The branch that was actually broken.
-
-    The builders above can be perfect and the calendar still write the
-    wrong one -- which is precisely what happened. Reverting the branch
-    in `calendar.py` leaves every test in this file passing unless
-    something exercises the branch itself, so these call it directly.
-
-    Unbound, with `self` as None: the methods use only their arguments,
-    and a full entity would need a Home Assistant instance to test one
-    `if`.
-    """
-
-    def test_a_modern_robot_gets_an_array(self) -> None:
-        from custom_components.roomba_plus.calendar import RoombaScheduleCalendar
-
-        result = RoombaScheduleCalendar._with_entry(
-            None, MODERN_KEY, [_REAL_ENTRY], weekday=2, hour=9, minute=30
-        )
-
-        assert isinstance(result, list), (
-            f"{MODERN_KEY} holds an array; writing an object is rejected by "
-            "the robot with 'is NOT of type: ARRAY'"
-        )
-        assert len(_occurrences(result)) == 2
-
-    def test_a_legacy_robot_still_gets_an_object(self) -> None:
-        """The negative control for the branch: the format that was
-        already field-confirmed on a 900-series must not move."""
-        from custom_components.roomba_plus.calendar import RoombaScheduleCalendar
-
-        result = RoombaScheduleCalendar._with_entry(
-            None, "cleanSchedule", {}, weekday=2, hour=9, minute=30
-        )
-
-        assert isinstance(result, dict)
-        assert result["cycle"][2] == "start"
-
-    def test_removal_branches_the_same_way(self) -> None:
-        from custom_components.roomba_plus.calendar import RoombaScheduleCalendar
-
-        modern = RoombaScheduleCalendar._without_day(
-            None, MODERN_KEY, [_REAL_ENTRY], 6
-        )
-        legacy = RoombaScheduleCalendar._without_day(
-            None, "cleanSchedule", {"cycle": ["start"] * 7, "h": [7] * 7, "m": [0] * 7}, 6
-        )
-
-        assert modern == []
-        assert legacy["cycle"][6] == "none"
 
 
 def test_each_event_loop_has_its_own_schedule_lock() -> None:

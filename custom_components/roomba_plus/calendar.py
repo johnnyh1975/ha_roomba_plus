@@ -59,18 +59,8 @@ from .const import (
     DOMAIN,
 )
 from .structural_failures import record_failure, record_success
-from .classic_schedule_actions import write_schedule
-from .classic_schedule_write import (
-    MODERN_KEY,
-    ScheduleFormatError,
-    legacy_with_entry,
-    legacy_without_day,
-    reject_unsupported,
-    schedule2_with_entry,
-    schedule_lock,
-    schedule2_without_day,
-    schedule_key,
-)
+from . import classic_calendar_events
+from .classic_schedule_write import schedule_key
 from .entity import IRobotEntity
 from .todo import MaintenanceWording
 from .models import ConnectionType, RoombaConfigEntry, prime_names_by_map
@@ -254,20 +244,17 @@ def _uid_of(occurrence: tuple[Any, ...]) -> str | None:
     return occurrence[4] if len(occurrence) > 4 else None
 
 
-def _classic_uid(weekday: int) -> str:
-    """A Classic occurrence's identity: its weekday, Sunday first."""
-    return f"weekday-{weekday}"
+def _classic_uid(start: dt_stdlib.datetime, region_ids: list[str]) -> str:
+    """A Classic occurrence's identity, see `classic_calendar_events`."""
+    local = dt_util.as_local(start)
+    return classic_calendar_events.event_uid(
+        (local.weekday() + 1) % 7, local.hour, local.minute, region_ids
+    )
 
 
-def _weekday_from_uid(uid: str | None) -> int | None:
-    """The weekday back out of a Classic uid, or None if it is not one."""
-    if not uid or not str(uid).startswith("weekday-"):
-        return None
-    try:
-        weekday = int(str(uid).split("-", 1)[1])
-    except (ValueError, IndexError):
-        return None
-    return weekday if 0 <= weekday < 7 else None
+def _robot_days(rrule: Any) -> list[int]:
+    """The rule's days as the robot counts them, Sunday first."""
+    return sorted({(d + 1) % 7 for d in _weekdays_from_rrule(rrule) or []})
 
 
 def _frequency_word(rrule: str | None) -> str | None:
@@ -308,33 +295,6 @@ class RoombaScheduleCalendar(IRobotEntity, CalendarEntity):
         super().__init__(roomba, blid, config_entry)
         self._attr_unique_id = f"{self.robot_unique_id}_schedule"
 
-    def _schedule_state(self) -> tuple[str | None, dict[str, Any] | list[Any]]:
-        """The robot's schedule and the key it lives under.
-
-        THE TYPE FOLLOWS THE KEY, and getting that wrong made this
-        calendar silently unwritable on every i/s/j robot. `cleanSchedule`
-        is an object; `cleanSchedule2` is an ARRAY. This used to coerce
-        anything that was not a dict to `{}`, so a modern robot's entries
-        were discarded on read and a legacy-shaped object was written back
-        under the modern key.
-
-        Nothing reported it because both outcomes look the same to a
-        user: the robot rejects the type outright (`'cleanSchedule2' is
-        NOT of type: ARRAY`), or it accepts it and our own reader then
-        finds no entries. Either way the schedule does not change and
-        there is no error.
-
-        Provable without a robot, which is how it was found: feed a real
-        `cleanSchedule2` through the writer and back through the parser
-        and the entry count goes from one to zero.
-        """
-        reported = self.vacuum_state or {}
-        key = schedule_key(reported)
-        current = reported.get(key) if key else None
-        if key == MODERN_KEY:
-            return key, current if isinstance(current, list) else []
-        return key, current if isinstance(current, dict) else {}
-
     def _weekday_of(self, event: dict[str, Any]) -> tuple[int, int, int]:
         """A calendar event as (robot weekday, hour, minute).
 
@@ -351,83 +311,38 @@ class RoombaScheduleCalendar(IRobotEntity, CalendarEntity):
         local = dt_util.as_local(start)
         return (local.weekday() + 1) % 7, local.hour, local.minute
 
-    async def _async_write(self, schedule: dict[str, Any], key: str) -> None:
-        """Sends the schedule and lets a refusal surface.
+    def _check_robot_and_frequency(self, rrule: Any) -> None:
+        """Before anything is resolved: a schedule to write to, and weekly."""
+        if schedule_key(self.vacuum_state or {}) is None:
+            raise ServiceValidationError(
+                "This robot does not report a schedule, so there is nothing "
+                "to write to.", translation_domain=DOMAIN, translation_key="no_robot_schedule"
+            )
+        if _frequency_word(rrule) not in (None, "WEEKLY"):
+            raise ServiceValidationError(
+                "This robot's schedule only repeats weekly.",
+                translation_domain=DOMAIN, translation_key="schedule_only_weekly",
+            )
 
-        `set_preference()` publishes to the robot over local MQTT with
-        nothing in between to validate it, so the shape has to be right
-        before it is sent rather than corrected afterwards.
-        """
-        # AND WAITS FOR THE ROBOT TO REPORT IT (4.9.0, review K2), under
-        # the schedule lock: a write that follows reads the stored schedule,
-        # not the one before this write.
-        if not await write_schedule(self._config_entry, key, schedule):
-            # Sent, not reported back in time (review V9): the calendar
-            # shows what the robot reports, so say why it may lag.
+    def _say_if_unconfirmed(self, confirmed: bool) -> None:
+        if not confirmed:
             _LOGGER.info(
                 "roomba_plus: the robot has not reported the schedule the "
                 "calendar sent yet; the calendar shows it once it does"
             )
 
-    def _with_entry(
-        self, key: str, current: Any, *, weekday: int, hour: int, minute: int
-    ) -> Any:
-        """The schedule with one weekday set, in this robot's own format.
-
-        ONE BRANCH, USED BY ALL THREE WRITE PATHS. Creating, moving and
-        re-enabling a cleaning are the same operation on the stored
-        schedule, and letting each pick a format independently is how
-        one of them came to pick the wrong one for years.
-        """
-        if key == MODERN_KEY:
-            return schedule2_with_entry(
-                current if isinstance(current, list) else [],
-                weekday=weekday, hour=hour, minute=minute,
-            )
-        return legacy_with_entry(
-            current if isinstance(current, dict) else {},
-            weekday=weekday, hour=hour, minute=minute,
-        )
-
-    def _without_day(self, key: str, current: Any, weekday: int) -> Any:
-        """The schedule with one weekday removed, in this robot's format."""
-        if key == MODERN_KEY:
-            return schedule2_without_day(
-                current if isinstance(current, list) else [], weekday
-            )
-        return legacy_without_day(
-            current if isinstance(current, dict) else {}, weekday
-        )
-
-
     async def async_create_event(self, **kwargs: Any) -> None:
-        """Adds a weekly cleaning on one weekday.
-
-        REPLACES THAT DAY IF IT ALREADY HAS ONE. The format holds a
-        single entry per weekday and has nowhere to put a second, so
-        this is the only thing "create" can mean here. Refusing instead
-        would leave no way to change a day's time at all.
-        """
-        async with schedule_lock(self._config_entry.entry_id):
-            key, current = self._schedule_state()
-            if key is None:
-                raise ServiceValidationError(
-                    "This robot does not report a schedule, so there is nothing "
-                    "to write to.", translation_domain=DOMAIN, translation_key="no_robot_schedule"
-                )
-            try:
-                reject_unsupported(
-                    frequency=_frequency_word(kwargs.get("rrule")),
-                    rooms=None,
-                    name=kwargs.get("summary"),
-                )
-                weekday, hour, minute = self._weekday_of(kwargs)
-                schedule = self._with_entry(
-                    key, current, weekday=weekday, hour=hour, minute=minute
-                )
-            except ScheduleFormatError as err:
-                raise ServiceValidationError(str(err), translation_domain=DOMAIN, translation_key="schedule_change_rejected", translation_placeholders={"reason": str(err)}) from err
-            await self._async_write(schedule, key)
+        """Adds a weekly cleaning, of the rooms the event names."""
+        self._check_robot_and_frequency(kwargs.get("rrule"))
+        weekday, hour, minute = self._weekday_of(kwargs)
+        text = " ".join(str(kwargs.get(k) or "") for k in ("summary", "description", "location"))
+        rooms = await classic_calendar_events.rooms_in(
+            self.hass, self._config_entry, str(kwargs.get("summary") or ""), text
+        )
+        self._say_if_unconfirmed(await classic_calendar_events.async_create(
+            self.hass, self._config_entry, hour=hour, minute=minute, rooms=rooms,
+            days=_robot_days(kwargs.get("rrule")) or [weekday],
+        ))
 
     async def async_update_event(
         self,
@@ -436,64 +351,34 @@ class RoombaScheduleCalendar(IRobotEntity, CalendarEntity):
         recurrence_id: str | None = None,
         recurrence_range: str | None = None,
     ) -> None:
-        """Moves a weekly cleaning.
+        """Changes the day, time or rooms of one event.
 
-        MOVING ACROSS WEEKDAYS CLEARS THE OLD ONE. The uid carries the
-        weekday the occurrence came from, so an edit that lands on a
-        different day switches the original off rather than leaving two
-        cleanings where the user asked for one.
+        BYDAY WINS WHEN PRESENT: "repeat on" can be changed without the
+        start date, and the start date alone would put the day back.
         """
-        async with schedule_lock(self._config_entry.entry_id):
-            if recurrence_range == "THISEVENT":
-                raise ServiceValidationError(
-                    "A robot schedule has no single occurrence to change -- every "
-                    "run comes from the same weekly entry.", translation_domain=DOMAIN, translation_key="schedule_occurrence_not_editable"
-                )
-            key, current = self._schedule_state()
-            if key is None:
-                raise ServiceValidationError(
-                    "This robot does not report a schedule, so there is nothing "
-                    "to write to.", translation_domain=DOMAIN, translation_key="no_robot_schedule"
-                )
-            try:
-                reject_unsupported(
-                    frequency=_frequency_word(event.get("rrule")),
-                    rooms=None,
-                    name=event.get("summary"),
-                )
-                weekday, hour, minute = self._weekday_of(event)
+        if recurrence_range == "THISEVENT":
+            raise ServiceValidationError(
+                "A robot schedule has no single occurrence to change -- every "
+                "run comes from the same weekly entry.", translation_domain=DOMAIN, translation_key="schedule_occurrence_not_editable"
+            )
+        self._check_robot_and_frequency(event.get("rrule"))
+        weekday, hour, minute = self._weekday_of(event)
+        self._say_if_unconfirmed(await classic_calendar_events.async_move(
+            self.hass, self._config_entry, uid, hour=hour, minute=minute,
+            days=_robot_days(event.get("rrule")) or [weekday],
+            rooms=await self._rooms_changed_to(uid, event),
+        ))
 
-                # BYDAY OVERRIDES dtstart, THE SAME WAY IT DOES FOR PRIME.
-                #
-                # Events now carry `FREQ=WEEKLY;BYDAY=xx`, so Home Assistant
-                # offers a "repeat on" control. Changing it sends a new
-                # BYDAY while `dtstart` stays where it was -- and this path
-                # read only `dtstart`, so a day changed through that control
-                # would have been silently ignored on Classic while working
-                # on Prime.
-                #
-                # Only when BYDAY names exactly one day. The Classic format
-                # holds one entry per weekday, so a multi-day rule is a
-                # real thing to support, but not one anybody has asked for
-                # or that this call site can express -- `legacy_with_entry`
-                # sets a single day. Several days fall through to `dtstart`
-                # rather than picking one of them arbitrarily.
-                explicit = _weekdays_from_rrule(event.get("rrule"))
-                if explicit and len(explicit) == 1:
-                    # `_weekdays_from_rrule` returns Python weekdays
-                    # (Mon=0..Sun=6); the robot counts from Sunday. Same
-                    # conversion `_weekday_of` applies to `dtstart`.
-                    weekday = (explicit[0] + 1) % 7
-
-                previous = _weekday_from_uid(uid)
-                if previous is not None and previous != weekday:
-                    current = self._without_day(key, current, previous)
-                schedule = self._with_entry(
-                    key, current, weekday=weekday, hour=hour, minute=minute
-                )
-            except ScheduleFormatError as err:
-                raise ServiceValidationError(str(err), translation_domain=DOMAIN, translation_key="schedule_change_rejected", translation_placeholders={"reason": str(err)}) from err
-            await self._async_write(schedule, key)
+    async def _rooms_changed_to(self, uid: str, event: dict[str, Any]) -> list[str] | None:
+        """The rooms a new title names: None keeps the stored ones, as any
+        other title does; the bare "Cleaning" is the whole home."""
+        summary = str(event.get("summary") or "").strip()
+        stored = [rid for rid in uid.partition("-")[2].partition("-")[2].partition("-")[2].split(",") if rid]
+        if not summary or summary == _event_summary(self._zone_labels(stored)):
+            return None
+        if summary == _EVENT_SUMMARY:
+            return []
+        return await classic_calendar_events.rooms_in(self.hass, self._config_entry, summary, summary)
 
     async def async_delete_event(
         self,
@@ -501,19 +386,10 @@ class RoombaScheduleCalendar(IRobotEntity, CalendarEntity):
         recurrence_id: str | None = None,
         recurrence_range: str | None = None,
     ) -> None:
-        """Switches a weekday off, keeping its time for later."""
-        async with schedule_lock(self._config_entry.entry_id):
-            key, current = self._schedule_state()
-            weekday = _weekday_from_uid(uid)
-            if key is None or weekday is None:
-                raise ServiceValidationError(
-                    "That schedule entry cannot be identified on the robot.", translation_domain=DOMAIN, translation_key="schedule_entry_unknown"
-                )
-            try:
-                schedule = self._without_day(key, current, weekday)
-            except ScheduleFormatError as err:
-                raise ServiceValidationError(str(err), translation_domain=DOMAIN, translation_key="schedule_change_rejected", translation_placeholders={"reason": str(err)}) from err
-            await self._async_write(schedule, key)
+        """Takes the event's day out of its schedule."""
+        self._say_if_unconfirmed(
+            await classic_calendar_events.async_remove(self._config_entry, uid)
+        )
 
     def _zone_labels(self, region_ids: list[str]) -> list[str]:
         """The rooms of a schedule entry, named as GET /schedules names
@@ -560,7 +436,7 @@ class RoombaScheduleCalendar(IRobotEntity, CalendarEntity):
             start, end, region_ids = min(ongoing, key=lambda o: o[0])
             return _to_calendar_event(
                 start, end, self._zone_labels(region_ids),
-                uid=_classic_uid((start.weekday() + 1) % 7),
+                uid=_classic_uid(start, region_ids),
             )
         future = [(s, e, r) for s, e, r in occurrences if s > now]
         if not future:
@@ -568,7 +444,7 @@ class RoombaScheduleCalendar(IRobotEntity, CalendarEntity):
         start, end, region_ids = min(future, key=lambda o: o[0])
         return _to_calendar_event(
             start, end, self._zone_labels(region_ids),
-            uid=_classic_uid((start.weekday() + 1) % 7),
+            uid=_classic_uid(start, region_ids),
         )
 
     async def async_get_events(
@@ -588,7 +464,7 @@ class RoombaScheduleCalendar(IRobotEntity, CalendarEntity):
                 # per day there is nothing else to identify, and Home
                 # Assistant needs something to pass back when the user
                 # deletes or edits.
-                uid=_classic_uid((s.weekday() + 1) % 7),
+                uid=_classic_uid(s, region_ids),
             )
             for s, e, region_ids in occurrences
         ]

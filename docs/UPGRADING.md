@@ -62,6 +62,10 @@ What you may notice:
   was at its dock, it could start the second one at once.
 - **"Repeat last mission" also repeats a clean of the whole home**, and works after
   the robot was sent to its dock.
+- **On a Classic robot the calendar changes only the event you change.** Moving a
+  cleaning keeps its rooms, and another cleaning on the same day stays. A new event on
+  a day that is taken no longer replaces what was there: i-, s- and j-series keep both,
+  a 900-series refuses it. "Cleaning: Kitchen" cleans the kitchen, not the whole home.
 - **On Prime, `vacuum.start` resumes a paused mission** instead of ending it
   and starting over, as on Classic. For a new clean, call `vacuum.stop` first.
 - **The last error in "Event counts (30 days)"** is the newest one with an

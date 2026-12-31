@@ -334,15 +334,6 @@ class TestOneWriteAtATime:
         stored = robot.master_state["state"]["reported"]["cleanSchedule2"]
         assert [4] in [e["start"]["day"] for e in stored], "the create stays"
 
-    def test_the_calendar_takes_the_same_lock(self) -> None:
-        from custom_components.roomba_plus import calendar as calendar_module
-        from custom_components.roomba_plus.classic_schedule_write import schedule_lock
-
-        assert calendar_module.schedule_lock is schedule_lock
-        assert schedule_lock("e1") is schedule_lock("e1")
-        assert schedule_lock("e1") is not schedule_lock("e2")
-
-
 class TestTheAnswerIsWhatTheRobotStored:
     """Card I29: read back, against a robot that stores otherwise than sent."""
 

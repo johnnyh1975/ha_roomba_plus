@@ -576,6 +576,18 @@ async def _room_cmd(
     return cmd
 
 
+def _set_command(entry: dict[str, Any], cmd: dict[str, Any] | None, *, cleared: bool) -> None:
+    """New rooms, or back to the whole home (`cleared`), into a stored entry.
+
+    An entry needs `cmd` or `cmdStr`, so a cleared one gets a plain start.
+    A stored `cmdStr` goes: it would sit beside the new command.
+    """
+    if cmd is None and not cleared:
+        return
+    entry["cmd"] = {"command": "start", **(cmd or {})}
+    entry.pop("cmdStr", None)
+
+
 # ── The three actions ────────────────────────────────────────────────────
 
 
@@ -704,20 +716,7 @@ async def _update(hass: HomeAssistant, config_entry: Any, call: dict[str, Any]) 
             start = entry.get("start") if isinstance(entry.get("start"), dict) else {}
             entry["start"] = {**start, "day": days, "hour": hour, "min": minute}
             entry["enabled"] = enabled
-            if cmd is not None:
-                # The call named rooms: replace the entry's command with the
-                # new region clean, "command": start kept in front. Any old
-                # `cmdStr` text goes, so the new rooms do not sit beside a
-                # stale command (review U2.3).
-                entry["cmd"] = {"command": "start", **cmd}
-                entry.pop("cmdStr", None)
-            elif rooms_cleared:
-                # `rooms: []` -- back to a whole-home clean. The firmware
-                # refuses an entry with neither `cmd` nor `cmdStr`
-                # (schedule2_entry), so write a plain start rather than drop
-                # the command, and clear any `cmdStr` form too (review U2.1).
-                entry["cmd"] = {"command": "start"}
-                entry.pop("cmdStr", None)
+            _set_command(entry, cmd, cleared=rooms_cleared)
             # A shared day (with allow_same_day, or one already shared) keeps
             # the other entries; the default and `replace_day` take the gained
             # days out of them.
