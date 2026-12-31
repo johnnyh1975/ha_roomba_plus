@@ -1010,7 +1010,7 @@ class TestTheSupersededPadDryButtons:
 BLID = "PRIMEBTN01"
 
 
-def _dock_button(monkeypatch, state=None, *, ready_states=(1,), state_attr="evac_state", base_ok=True):
+def _dock_button(monkeypatch, state=None, *, ready_states=(301,), state_attr="state", base_ok=True):
     from custom_components.roomba_plus import button_prime as bp
     from custom_components.roomba_plus.entity import IRobotEntity
 
@@ -1026,8 +1026,12 @@ def _dock_button(monkeypatch, state=None, *, ready_states=(1,), state_attr="evac
 
 
 def _state(*, error=None, cycle=None, evac=None):
-    return SimpleNamespace(dock=SimpleNamespace(error=error, evac_state=evac),
-                           mission=SimpleNamespace(cycle=cycle))
+    """The library's own type: a stand-in had a field the robot does not send."""
+    from roombapy_prime.models import CurrentStateShadow
+
+    return CurrentStateShadow.from_json({
+        "dock": {"error": error, "state": evac}, "cleanMissionStatus": {"cycle": cycle},
+    })
 
 
 class TestDockButtonAvailability:
@@ -1049,7 +1053,7 @@ class TestDockButtonAvailability:
     def test_a_non_numeric_dock_state_does_not_hide_it(self, monkeypatch):
         assert _dock_button(monkeypatch, _state(evac="busy")).available is True
 
-    @pytest.mark.parametrize("evac,erwartet", [(1, True), (4, False)])
+    @pytest.mark.parametrize("evac,erwartet", [(301, True), (302, False)])
     def test_the_ready_states_decide(self, monkeypatch, evac, erwartet):
         assert _dock_button(monkeypatch, _state(evac=evac)).available is erwartet
 

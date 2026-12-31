@@ -358,7 +358,7 @@ class PrimeDockButton(IRobotEntity, ButtonEntity):
 
         # And so does a mission: the dock will not wash, dry or empty
         # while the robot is out working.
-        mission = getattr(state, "mission", None)
+        mission = getattr(state, "clean_mission_status", None)
         cycle = getattr(mission, "cycle", None) if mission is not None else None
         if cycle in ("clean", "spot", "dock"):
             return False
