@@ -1185,7 +1185,7 @@ class TestScheduleContainers:
             SimpleNamespace(household_schedule_id=None, schedules=[{"x": 1}]),
             SimpleNamespace(household_schedule_id="c1", schedules=[{"y": 2}]),
         ]))
-        entry = SimpleNamespace(runtime_data=runtime_data(prime_robot=robot, prime_rest=robot, prime_household_id="h1"))
+        entry = make_entry(runtime_data=runtime_data(prime_robot=robot, prime_rest=robot, prime_household_id="h1"))
         containers = await pss.async_read_schedule_containers(entry)
         assert [cid for cid, _ in containers] == ["c1"]
 

@@ -1155,7 +1155,7 @@ class TestTheCloudMergeIsShownAtOnce:
 
         store = MagicMock()
         store.learn_room_times.return_value = (1, 1)
-        entry = SimpleNamespace(runtime_data=runtime_data(
+        entry = make_entry(runtime_data=runtime_data(
             robot_profile_store=SimpleNamespace(
                 room_estimate_cache={}, room_times_learned=[], room_runs=[], room_runs_seeded=True,
             ),
@@ -1348,7 +1348,7 @@ class TestTheTravelSignalIsCheckedAgainstTheCloud:
 
     def test_the_cloud_refresh_checks_and_asks_for_a_save(self):
         profile = SimpleNamespace(travel_checks=[])
-        entry = SimpleNamespace(runtime_data=runtime_data(robot_profile_store=profile))
+        entry = make_entry(runtime_data=runtime_data(robot_profile_store=profile))
         timeline = {"finEvents": [
             {"type": "room", "ts": 1, "room": {"rid": "2"}},
             {"type": "room", "ts": 2, "room": {"rid": "1"}},
@@ -1364,7 +1364,7 @@ class TestTheTravelSignalIsCheckedAgainstTheCloud:
         assert cloud_refresh.check_travel_rooms(entry, store) is False
 
     def test_no_profile_no_check(self):
-        entry = SimpleNamespace(runtime_data=runtime_data(robot_profile_store=None))
+        entry = make_entry(runtime_data=runtime_data(robot_profile_store=None))
         assert cloud_refresh.check_travel_rooms(entry, SimpleNamespace(records=records_of([]))) is False
 
 

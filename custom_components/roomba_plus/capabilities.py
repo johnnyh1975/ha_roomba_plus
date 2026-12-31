@@ -290,7 +290,7 @@ def of(entry: RoombaConfigEntry, reported: Mapping[str, Any] | None = None) -> R
     if not isinstance(transport, ConnectionType):
         transport = ConnectionType.LOCAL_PUSH
     sku = getattr(data.prime_serial_info if data is not None else None, "sku", None)
-    cloud = bool(getattr(entry, "data", None) and entry.data.get("irobot_username"))
+    cloud = bool(entry.data and entry.data.get("irobot_username"))
     return compute(transport, reported, cloud=cloud, sku=sku if isinstance(sku, str) else None)
 
 
@@ -302,7 +302,7 @@ def make_classic_listener(
     Registered before the platforms, so that they read the new answer.
     Why: docs/development/capabilities.md#what-setup-decided-stays-until-a-reload
     """
-    cloud = bool(getattr(entry, "data", {}).get("irobot_username"))
+    cloud = bool(entry.data.get("irobot_username"))
     reload_waiting: str | None = None
     cancel_reload: Callable[[], None] | None = None
 
@@ -323,7 +323,7 @@ def make_classic_listener(
             hass.data.setdefault(_RELOADED_FOR_MAP, set()).add(entry.entry_id)
         _LOGGER.info(
             "%s: %s; reloading to add its entities",
-            getattr(entry, "title", "Roomba+"), reason,
+            entry.title, reason,
         )
         hass.config_entries.async_schedule_reload(entry.entry_id)
 

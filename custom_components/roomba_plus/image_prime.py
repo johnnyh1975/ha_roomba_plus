@@ -611,11 +611,10 @@ async def _async_prime_floor_plans(
             ))
     if not maps:
         return []
-    with contextlib.suppress(Exception):
-        data.prime_map_versions = {
-            **(data.prime_map_versions or {}),
-            **{map_id: version for map_id, _name, version in maps if version},
-        }
+    data.prime_map_versions = {
+        **(data.prime_map_versions or {}),
+        **{map_id: version for map_id, _name, version in maps if version},
+    }
     async_remove_deleted_floor_plans(
         hass, config_entry, data.blid, {map_id for map_id, _n, _v in maps}
     )
@@ -971,12 +970,11 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
             versions = await rest.get_active_map_versions() if rest else []
             record_success("map version read")
             # For the diagnostics.
-            with contextlib.suppress(Exception):
-                self._config_entry.runtime_data.prime_map_versions = {
-                    str(v.get("p2map_id")): str(v.get("active_p2mapv_id") or "")
-                    for v in (versions or [])
-                    if isinstance(v, dict) and v.get("p2map_id")
-                }
+            self._config_entry.runtime_data.prime_map_versions = {
+                str(v.get("p2map_id")): str(v.get("active_p2mapv_id") or "")
+                for v in (versions or [])
+                if isinstance(v, dict) and v.get("p2map_id")
+            }
             for entry in versions:
                 if entry.get("p2map_id") == p2map_id:
                     version = entry.get("active_p2mapv_id") or ""
@@ -1263,7 +1261,7 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
         # too.
         if self._polygons:
             wall_mm, door_mm = _wall_and_door_mm(
-                getattr(self._config_entry, "options", None)
+                self._config_entry.options
             )
             found = polygon_walls(self._polygons, wall_mm, door_mm)
             if getattr(self._floor_plan, "floor_plan", ()):

@@ -7,7 +7,6 @@ Why: docs/development/missions.md#prime
 from __future__ import annotations
 
 import asyncio
-import contextlib
 import logging
 
 from homeassistant.helpers.dispatcher import async_dispatcher_send
@@ -419,8 +418,7 @@ async def _async_sync_locked(
             _LOGGER.debug("roomba_plus: could not update the mission archive", exc_info=True)
     if added:
         # Before the entities read again below.
-        with contextlib.suppress(Exception):
-            note_last_error(loaded_data(config_entry))
+        note_last_error(loaded_data(config_entry))
     if added or backfilled:
         # Every entity reads its stores again on this signal (entity.py). Filling
         # in an old record comes without a status change that would do it.
@@ -489,10 +487,7 @@ def _mission_completed_payload(
     record = newest if newest is not None else MissionRecord(id="")
     explanation: dict[str, Any] = {}
     if record.id:
-        try:
-            explanation = store.explain_mission(record.id) or {}
-        except Exception:  # noqa: BLE001 -- the event matters more
-            _LOGGER.debug("roomba_plus: explain_mission failed", exc_info=True)
+        explanation = store.explain_mission(record.id) or {}
     rooms = record.rooms_cleaned
     if rooms is None:
         rooms = list(record.room_durations_sec or {})
@@ -573,14 +568,7 @@ def estimate_room_seconds(
     if store is None or not room_ids:
         return [None] * len(room_ids)
 
-    try:
-        records = store.query(days=3650)
-        record_success("room time estimates")
-    except Exception:  # noqa: BLE001
-        # Counted, so that a call that fails every time is reported.
-        record_failure("room time estimates", "reading estimates")
-        _LOGGER.debug("roomba_plus: could not read mission history", exc_info=True)
-        return [None] * len(room_ids)
+    records = store.query(days=3650)
 
     samples: dict[str, list[float]] = {}
     # Newest first: the last missions with this room, not the last of all.

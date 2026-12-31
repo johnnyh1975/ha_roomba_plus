@@ -6,6 +6,7 @@
 """
 from __future__ import annotations
 
+from tests.config_entries import make_entry
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
@@ -40,7 +41,7 @@ def _sensor(store):
     s = PrimeRegionLastCleanedSensor.__new__(PrimeRegionLastCleanedSensor)
     s._region_id = "11"
     s._pmap_id = None
-    s._config_entry = SimpleNamespace(runtime_data=runtime_data(mission_store=store))
+    s._config_entry = make_entry(runtime_data=runtime_data(mission_store=store))
     return s
 
 
@@ -136,7 +137,7 @@ class TestRoomNamesSurviveARestart:
         robot = prime_client()
         robot.get_map_geojson_link = AsyncMock(return_value={"map_url": "https://x"})
         robot.download_map_bundle = AsyncMock(return_value=b"tgz")
-        return SimpleNamespace(
+        return make_entry(
             entry_id="E1",
             runtime_data=runtime_data(
                 prime_robot=robot, prime_rest=robot,

@@ -85,7 +85,7 @@ class TestPrimeFavorites:
     async def test_running_a_favorite_without_a_robot_reports_failure(self):
         from custom_components.roomba_plus.favorites import async_run_favorite
 
-        entry = SimpleNamespace(runtime_data=runtime_data(prime_robot=None, prime_rest=None))
+        entry = make_entry(runtime_data=runtime_data(prime_robot=None, prime_rest=None))
         assert await async_run_favorite(entry, "Kitchen") is False
 
     @pytest.mark.asyncio
@@ -94,7 +94,7 @@ class TestPrimeFavorites:
 
         robot = prime_client()
         robot.get_favorites = AsyncMock(side_effect=RuntimeError("cloud down"))
-        entry = SimpleNamespace(runtime_data=runtime_data(prime_robot=robot, prime_rest=robot))
+        entry = make_entry(runtime_data=runtime_data(prime_robot=robot, prime_rest=robot))
         assert await async_run_favorite(entry, "Kitchen") is False
 
 
@@ -111,7 +111,7 @@ class TestClassicFavorites:
 
         monkeypatch.setattr(rc, "resolve_user_pmapv_id", lambda state, cloud, pmap: "current")
         roomba = _make_roomba()
-        entry = SimpleNamespace(runtime_data=runtime_data(
+        entry = make_entry(runtime_data=runtime_data(
             roomba=roomba, blid="test_blid",
             cloud_coordinator=SimpleNamespace(data={"favorites": [_CLASSIC_FAV]}),
         ))
@@ -122,7 +122,7 @@ class TestClassicFavorites:
 
     @staticmethod
     def _entry(roomba, favorites):
-        return SimpleNamespace(runtime_data=runtime_data(
+        return make_entry(runtime_data=runtime_data(
             roomba=roomba, blid="test_blid",
             cloud_coordinator=SimpleNamespace(
                 data=None if favorites is None else {"favorites": favorites}),

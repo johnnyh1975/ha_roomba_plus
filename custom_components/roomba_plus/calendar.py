@@ -4,7 +4,6 @@ Why: docs/development/schedules.md#the-calendar
 """
 from __future__ import annotations
 
-import contextlib
 import logging
 from typing import Any
 
@@ -508,17 +507,15 @@ class PrimeScheduleCalendar(IRobotEntity, CalendarEntity):
             async_get_room_cleaning_backend,
         )
 
-        try:
-            backend = async_get_room_cleaning_backend(
-                self._config_entry, self.hass
-            )
-        except Exception:  # noqa: BLE001
-            return {}
+        backend = async_get_room_cleaning_backend(
+            self._config_entry, self.hass
+        )
         if backend is None:
             return {}
         try:
             map_ids = await backend._all_map_ids()  # noqa: SLF001
-        except Exception:  # noqa: BLE001
+        except Exception:  # noqa: BLE001 -- the rooms stay numbers
+            _LOGGER.debug("roomba_plus: could not list the maps for room names", exc_info=True)
             return {}
         found: dict[str, str] = {}
         for map_id in map_ids or []:
@@ -526,7 +523,8 @@ class PrimeScheduleCalendar(IRobotEntity, CalendarEntity):
                 _polys, names, _prefs = await async_build_prime_room_polygons(
                     self._config_entry, map_id
                 )
-            except Exception:  # noqa: BLE001
+            except Exception:  # noqa: BLE001 -- the other maps still name theirs
+                _LOGGER.debug("roomba_plus: could not read the rooms of map %s", map_id, exc_info=True)
                 continue
             for rid, name in (names or {}).items():
                 if name:
@@ -808,13 +806,12 @@ class PrimeScheduleCalendar(IRobotEntity, CalendarEntity):
             merged = {**both, **merged}
 
         # The names above come with a drawn map. These are there without one.
-        with contextlib.suppress(Exception):
-            merged = {
-                **prime_region_names_from_command(
-                    self._config_entry.runtime_data
-                ),
-                **merged,
-            }
+        merged = {
+            **prime_region_names_from_command(
+                self._config_entry.runtime_data
+            ),
+            **merged,
+        }
 
         # A number that is two rooms goes by its map, and a zone as a zone.
         # Why: docs/development/schedules.md#what-a-room-in-a-schedule-can-be-called

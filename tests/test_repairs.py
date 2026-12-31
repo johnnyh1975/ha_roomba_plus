@@ -3336,7 +3336,7 @@ class TestObservedZones:
         data = runtime_data(
             cloud_coordinator=SimpleNamespace(observed_zone_centroids=centroids) if cloud else None,
             grid_store=SimpleNamespace(stuck_event_count=stuck) if grid else None)
-        return SimpleNamespace(runtime_data=data, entry_id=entry_id, title=title)
+        return make_entry(runtime_data=data, entry_id=entry_id, title=title)
 
     @pytest.mark.asyncio
     async def test_zones_the_robot_avoids_are_suggested_until_it_gets_stuck_there(self, hass):

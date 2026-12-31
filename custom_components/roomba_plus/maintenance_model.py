@@ -819,11 +819,8 @@ class MaintenanceTracker:
         if status is not None and self._prime:
             self._unsubs.append(status.async_add_listener(self._on_status))
         roomba = data.roomba
-        register = getattr(roomba, "register_on_message_callback", None)
-        if register is not None and not self._prime:
-            unsub = register(self._on_robot_message)
-            if callable(unsub):
-                self._unsubs.append(unsub)
+        if roomba is not None:
+            self._unsubs.append(roomba.register_on_message_callback(self._on_robot_message))
         self._seen_error = self.current_cause()
         self._schedule()
 

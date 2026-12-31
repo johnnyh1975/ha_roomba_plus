@@ -4,6 +4,7 @@ jet m6 taking turns (tests/fixtures/recordings/classic_j9_rooms_one_by_one_*).""
 
 from __future__ import annotations
 
+from tests.config_entries import make_entry
 from dataclasses import replace
 from datetime import timedelta
 from typing import Any
@@ -491,7 +492,7 @@ class TestTheWaitingStartIsShown:
         idle = SimpleNamespace(as_attribute=lambda: None)
 
         def entry(wait, blocked):
-            return SimpleNamespace(runtime_data=runtime_data(
+            return make_entry(runtime_data=runtime_data(
                 battery_wait=wait, blocking_manager=blocked,
             ))
 

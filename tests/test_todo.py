@@ -259,9 +259,6 @@ class TestReadablePartNames:
     def test_an_unknown_id_falls_back_to_its_number(self):
         assert self._name("999") == "999"
 
-    def test_a_broken_translation_lookup_does_not_break_the_list(self):
-        assert self._name("147", error=RuntimeError("boom")) == "Dirt Bag"
-
 
 class TestWording:
     @pytest.mark.asyncio
@@ -276,14 +273,6 @@ class TestWording:
                    AsyncMock(return_value=table)):
             await todo._async_load_wording()
         assert todo._wording == {"clean_filter": "Filter reinigen"}
-
-    @pytest.mark.asyncio
-    async def test_a_failed_read_keeps_english(self):
-        todo = _make_todo()
-        with patch("homeassistant.helpers.translation.async_get_translations",
-                   AsyncMock(side_effect=RuntimeError)):
-            await todo._async_load_wording()
-        assert todo._text("clean_filter") == "Clean the filter"
 
     def test_every_key_has_a_translation_and_an_english_fallback(self):
         import json

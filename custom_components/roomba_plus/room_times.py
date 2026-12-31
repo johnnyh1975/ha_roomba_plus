@@ -6,6 +6,7 @@ Why: docs/development/rooms.md#how-long-a-room-takes
 
 from __future__ import annotations
 
+import logging
 from typing import TYPE_CHECKING, Any
 
 from .mission_status import MissionStatus
@@ -16,6 +17,8 @@ from .robot_command import RobotCommand
 
 if TYPE_CHECKING:
     from .robot_profile_store import RobotProfileStore
+
+_LOGGER = logging.getLogger(__name__)
 
 #: Less is a doorway or a skipped room, more a stuck robot or a lost event.
 MIN_ROOM_SECONDS: float = 30.0
@@ -430,6 +433,7 @@ def learn_via(store: Any, *args: Any, **kwargs: Any) -> tuple[int, int]:
     try:
         result = store.learn_room_times(*args, **kwargs)
     except Exception:  # noqa: BLE001 -- learning is a bonus; the refresh is not
+        _LOGGER.debug("roomba_plus: room times not learned", exc_info=True)
         return 0, 0
     if (
         isinstance(result, tuple) and len(result) == 2
@@ -612,6 +616,7 @@ def learn_into(
         try:
             found = store.seed_room_runs(cache, learned_keys, names, by_pmap, default_mode)
         except Exception:  # noqa: BLE001 -- runs only make missions removable
+            _LOGGER.debug("roomba_plus: runs of the rooms not read", exc_info=True)
             found = None
         if isinstance(found, list):
             runs[:0] = found

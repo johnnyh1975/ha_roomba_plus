@@ -620,7 +620,7 @@ class SmartZoneSelect(IRobotEntity, SelectEntity):
                 "zone_ids": ", ".join(unlabelled),
                 # With two robots the notices would look the same.
                 "robot": (
-                    getattr(self._config_entry, "title", None)
+                    self._config_entry.title
                     or "this robot"
                 ),
             },
@@ -777,54 +777,44 @@ class CloudSmartZoneSelect(IRobotEntity, SelectEntity):
                 region_icons[name] = icon
 
         learning_pct = None
-        try:
-            cc = self._config_entry.runtime_data.cloud_coordinator
-            if cc and cc.data:
-                cloud_map = cc.map_with_id(self._pmap_id)
-                learning_pct = cloud_map.learned_percent if cloud_map is not None else None
-        except Exception:  # noqa: BLE001
-            pass
+        cc = self._config_entry.runtime_data.cloud_coordinator
+        if cc and cc.data:
+            cloud_map = cc.map_with_id(self._pmap_id)
+            learning_pct = cloud_map.learned_percent if cloud_map is not None else None
 
         # Only for the map the UmfAligner was made for, the active one.
         region_areas_m2: dict[str, float] = {}
-        try:
-            aligner = self._config_entry.runtime_data.umf_aligner
-            if aligner is not None:
-                areas_by_rid = aligner.room_areas_m2
-                for r in self._regions:
-                    if r.id not in areas_by_rid:
-                        continue
-                    name = next((i["name"] for i in items if i["id"] == r.id), r.name)
-                    if name:
-                        region_areas_m2[name] = areas_by_rid[r.id]
-        except Exception:  # noqa: BLE001
-            pass
+        aligner = self._config_entry.runtime_data.umf_aligner
+        if aligner is not None:
+            areas_by_rid = aligner.room_areas_m2
+            for r in self._regions:
+                if r.id not in areas_by_rid:
+                    continue
+                name = next((i["name"] for i in items if i["id"] == r.id), r.name)
+                if name:
+                    region_areas_m2[name] = areas_by_rid[r.id]
 
         # Zones that lie in a room. Only for the same map.
         segment_type = {
             i["name"]: "zone" if i.get("type") == "zid" else "room" for i in items
         }
         zone_room: dict[str, str] = {}
-        try:
-            aligner = self._config_entry.runtime_data.umf_aligner
-            if aligner is not None and aligner.pmap_id in (
-                "", self._pmap_id,
-            ):
-                room_name_by_id = {
-                    str(i["id"]): i["name"] for i in items if i.get("type") == "rid"
-                }
-                zone_rid = aligner.zone_region_ids()
-                for i in items:
-                    if i.get("type") != "zid":
-                        continue
-                    rid = zone_rid.get(str(i["id"])) or zone_rid.get(
-                        f"name:{str(i['name']).casefold()}", ""
-                    )
-                    room = room_name_by_id.get(rid)
-                    if room:
-                        zone_room[i["name"]] = room
-        except Exception:  # noqa: BLE001
-            pass
+        if aligner is not None and aligner.pmap_id in (
+            "", self._pmap_id,
+        ):
+            room_name_by_id = {
+                str(i["id"]): i["name"] for i in items if i.get("type") == "rid"
+            }
+            zone_rid = aligner.zone_region_ids()
+            for i in items:
+                if i.get("type") != "zid":
+                    continue
+                rid = zone_rid.get(str(i["id"])) or zone_rid.get(
+                    f"name:{str(i['name']).casefold()}", ""
+                )
+                room = room_name_by_id.get(rid)
+                if room:
+                    zone_room[i["name"]] = room
 
         attrs = {
             "map_name": self._map_name,
@@ -844,16 +834,12 @@ class CloudSmartZoneSelect(IRobotEntity, SelectEntity):
         if region_areas_m2:
             attrs["region_areas_m2"] = region_areas_m2
 
-        try:
-            cc = self._config_entry.runtime_data.cloud_coordinator
-            if cc:
-                keepout = cc.keepout_zones
-                attrs["keepout_zone_count"] = len(keepout)
-                names = [z.get("name") for z in keepout if z.get("name")]
-                if names:
-                    attrs["keepout_zone_names"] = names
-        except Exception:  # noqa: BLE001
-            pass
+        if cc:
+            keepout = cc.keepout_zones
+            attrs["keepout_zone_count"] = len(keepout)
+            names = [z.get("name") for z in keepout if z.get("name")]
+            if names:
+                attrs["keepout_zone_names"] = names
 
         return attrs
 

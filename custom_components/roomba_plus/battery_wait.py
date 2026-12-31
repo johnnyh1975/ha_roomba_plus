@@ -292,7 +292,7 @@ class BatteryWait:
             )
         self._hass.bus.async_fire(EVENT_START_WAITING, {
             "entry_id": self._entry.entry_id,
-            "name": getattr(self._entry, "title", None),
+            "name": self._entry.title,
             "needed_battery": needed,
             "battery": self.battery(),
             "rooms": list(rooms or []),
@@ -341,7 +341,7 @@ class BatteryWait:
         """On the bus, as the blocking sensors' waiting start says it."""
         self._hass.bus.async_fire(EVENT_START_TIMEOUT, {
             "entry_id": self._entry.entry_id,
-            "name": getattr(self._entry, "title", None),
+            "name": self._entry.title,
             "blocking_entities": [],
             "unreadable_entities": [],
             "waited_sec": int((dt_util.utcnow() - since).total_seconds()) if since else None,

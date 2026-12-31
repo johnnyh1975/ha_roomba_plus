@@ -100,7 +100,7 @@ def _requested(entry: Any, data: RoombaData | None, live: LivePositionStream) ->
             frame = FRAME_POSE
     return RobotOnMap(
         x, y, None if heading is None else _full_circle(math.degrees(heading)), frame,
-        requested=True, pmap_id=getattr(position, "pmap_id", None),
+        requested=True, pmap_id=position.pmap_id,
     )
 
 

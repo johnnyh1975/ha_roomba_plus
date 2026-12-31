@@ -349,11 +349,11 @@ class SmartZoneNamingRepairFlow(_FixFlow):
                 "zone_count": str(len(unlabelled)),
                 "zone_ids": ", ".join(unlabelled),
                 "robot": (
-                    getattr(self._config_entry, "title", None) or "this robot"
+                    self._config_entry.title or "this robot"
                 ),
                 # The map picture shows where the numbers are: for its entity id.
                 "robot_slug": slugify(
-                    getattr(self._config_entry, "title", None) or "roomba"
+                    self._config_entry.title or "roomba"
                 ),
             },
         )
@@ -593,7 +593,7 @@ async def async_check_furniture_change(
             },
         )
 
-    issues = getattr(reg, "issues", None)
+    issues = reg.issues
     if isinstance(issues, dict):
         for domain, issue_id in list(issues):
             if domain != DOMAIN or issue_id in current:
@@ -850,7 +850,7 @@ async def async_check_error_recurrence(
         prime=prime,
         sku=model_number(state),
         clean_base=capabilities.of_state(state).has_clean_base,
-        robot_name=getattr(entry, "title", None),
+        robot_name=entry.title,
     )
     label  = catalogue_entry.get("label",  f"Error {worst_code}")
     action = catalogue_entry.get("action", "")

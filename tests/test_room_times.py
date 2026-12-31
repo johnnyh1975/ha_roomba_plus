@@ -4,6 +4,7 @@ only times there are for it."""
 
 from __future__ import annotations
 
+from tests.config_entries import make_entry
 from types import SimpleNamespace
 
 import pytest
@@ -265,7 +266,7 @@ class TestTheEstimatesUseThem:
             reported=state,
             prime_status_coordinator=None,
         )
-        return SimpleNamespace(runtime_data=runtime)
+        return make_entry(runtime_data=runtime)
 
     def test_a_braava_gets_its_mop_times_and_a_typical_room(self):
         from custom_components.roomba_plus.sensor_rooms import _compute_room_time_estimates

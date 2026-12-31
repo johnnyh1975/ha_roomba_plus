@@ -882,7 +882,7 @@ class TestLiveBundleUpdatesTheRoomsMap:
                 }]
             },
         }
-        entity._config_entry = SimpleNamespace(
+        entity._config_entry = make_entry(
             runtime_data=runtime_data(prime_positions=[]), options={}
         )
 
@@ -1029,7 +1029,7 @@ class TestTheRobotMarkerIsActuallyVisible:
             dock=(*positions[-1][:2], 0.0) if dock_at_end else None,
             room_names={}, room_polygons={},
         )
-        entity._config_entry = SimpleNamespace(
+        entity._config_entry = make_entry(
             runtime_data=runtime_data(prime_positions=positions), options={}
         )
         image = Image.open(io.BytesIO(entity._render_png())).convert("RGB")
@@ -1650,7 +1650,7 @@ class TestStaticPrimeRoomsMap:
                 [[0.5, 0.5], [1.5, 0.5], [1.5, 1.5], [0.5, 1.5]]
             ]}}]}
         }
-        entity._config_entry = SimpleNamespace(
+        entity._config_entry = make_entry(
             runtime_data=runtime_data(prime_positions=[]), options={}
         )
 
@@ -1815,7 +1815,7 @@ class TestZoneNamesReachTheRenderedMap:
 class TestWhatTheFloorPlanKeepsOfTheBundle:
     @staticmethod
     async def _read(parsed):
-        entry = SimpleNamespace(entry_id="E", title="P", options={}, data={}, runtime_data=runtime_data())
+        entry = make_entry(entry_id="E", title="P", options={}, data={}, runtime_data=runtime_data())
         rest = prime_client(
             get_map_geojson_link=AsyncMock(return_value={"map_url": "https://x"}),
             download_map_bundle=AsyncMock(return_value=b"tgz"),
@@ -2052,7 +2052,7 @@ class TestFloorPlanBuild:
     async def test_no_robot_gives_an_empty_plan(self):
         from custom_components.roomba_plus.prime_room_map import async_build_prime_floor_plan
 
-        entry = SimpleNamespace(runtime_data=runtime_data(prime_robot=None, prime_rest=None))
+        entry = make_entry(runtime_data=runtime_data(prime_robot=None, prime_rest=None))
         plan = await async_build_prime_floor_plan(entry, "m", "v")
         assert plan.room_names == {} and plan.floor_plan == []
 
@@ -2062,7 +2062,7 @@ class TestFloorPlanBuild:
 
         robot = prime_client()
         robot.get_map_geojson_link = AsyncMock(return_value={"expires": 3600})
-        entry = SimpleNamespace(runtime_data=runtime_data(prime_robot=robot, prime_rest=robot))
+        entry = make_entry(runtime_data=runtime_data(prime_robot=robot, prime_rest=robot))
         plan = await async_build_prime_floor_plan(entry, "m", "v")
         assert plan.room_polygons == {}
         robot.download_map_bundle.assert_not_called()
@@ -2186,7 +2186,7 @@ class TestARoomTheMapHasLost:
 
         rest = PrimeRest(Cloud(), "BLID1")
         rest.download_map_bundle = AsyncMock(return_value=b"tgz")
-        return SimpleNamespace(entry_id="E300", runtime_data=runtime_data(
+        return make_entry(entry_id="E300", runtime_data=runtime_data(
             prime_robot=prime_client(), prime_rest=rest, hass_ref=hass,
             prime_room_names=dict(names or {}), prime_room_map_ids=dict(map_ids or {}),
             prime_former_room_names=dict(former or {}),
@@ -2342,7 +2342,7 @@ class TestTwoMapsWithTheSameNumbers:
             connection_type=ConnectionType.CLOUD_ONLY,
         )
         data.hass_ref = hass
-        return SimpleNamespace(
+        return make_entry(
             entry_id="E321", title="Prime", runtime_data=data, options={}, data={}), cloud
 
     async def _build(self, entry, map_id, rooms, version="V1"):
@@ -2568,7 +2568,7 @@ async def test_a_flat_name_is_always_the_one_its_map_gives(reads):
     from custom_components.roomba_plus.prime_room_map import _async_note_map_names
 
     data = RoombaData(blid="0123456789ABCDEF")
-    entry = SimpleNamespace(entry_id="E", runtime_data=data)
+    entry = make_entry(entry_id="E", runtime_data=data)
     last = {}
     for map_id, names in reads:
         await _async_note_map_names(entry, {map_id: names}, {map_id: {*names, "99"}})
@@ -2590,7 +2590,7 @@ async def test_no_name_of_a_map_that_is_not_listed_stays(reads, listed):
     from custom_components.roomba_plus.prime_room_map import _async_note_map_names
 
     data = RoombaData(blid="0123456789ABCDEF")
-    entry = SimpleNamespace(entry_id="E", runtime_data=data)
+    entry = make_entry(entry_id="E", runtime_data=data)
     for map_id, names in reads:
         await _async_note_map_names(entry, {map_id: names}, {map_id: {*names, "99"}})
     kept = {m: n for m, n in data.prime_room_names_by_map.items() if m in listed}

@@ -3,6 +3,7 @@ iRobot's own samples and the hand-built ones, `compute` gives the expected answe
 
 from __future__ import annotations
 
+from tests.config_entries import make_entry
 import json
 import logging
 from pathlib import Path
@@ -278,7 +279,7 @@ class TestSmartScrub:
         from custom_components.roomba_plus.models import ConnectionType
 
         shadows = {"classic": {"cap": cap}} if cap is not None else {}
-        return SimpleNamespace(runtime_data=runtime_data(
+        return make_entry(runtime_data=runtime_data(
             connection_type=ConnectionType.CLOUD_ONLY,
             prime_status_coordinator=SimpleNamespace(data=shadows),
         ))
@@ -313,7 +314,7 @@ class TestSmartScrub:
 
         def entry(reported):
             roomba = SimpleNamespace(master_state={"state": {"reported": reported}})
-            return SimpleNamespace(runtime_data=runtime_data(
+            return make_entry(runtime_data=runtime_data(
                 connection_type=ConnectionType.LOCAL_PUSH, roomba=roomba,
             ))
 

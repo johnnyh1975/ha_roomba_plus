@@ -413,7 +413,7 @@ class _Stream:
 #: What FakePrimeRobot answers itself; each must exist on the real robot.
 _OWN_PRIME_NAMES = (
     "connect", "disconnect", "get_named_shadow", "get_state", "get_household_id",
-    "get_serial_number_data", "get_mission_history", "topic_prefix_changed",
+    "get_serial_number_data", "get_mission_history", "topic_prefix_changed", "reconnect_log",
     "set_topic_prefix_changed_callback", "watch_named_shadows_updates",
     "watch_mission_timeline", "watch_rejected_commands", "watch_dock_reports",
     "watch_live_map",
@@ -455,6 +455,8 @@ class FakePrimeRobot:
 
     #: The broker never moves this robot's topics in a replay.
     topic_prefix_changed = False
+    #: Nor does it reconnect.
+    reconnect_log: tuple[dict[str, Any], ...] = ()
 
     def set_topic_prefix_changed_callback(self, _callback: Any) -> None:
         return None

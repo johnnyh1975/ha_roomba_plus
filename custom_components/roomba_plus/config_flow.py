@@ -288,9 +288,9 @@ async def _async_why_no_robots(account: CloudAccount | None) -> str:
     if account is None:
         return "no_robots_on_account"
     result = account.login_result
-    conflicted = getattr(result, "conflicted_robots", ())
+    conflicted = result.conflicted_robots
     conflicted_count = len(conflicted) if isinstance(conflicted, tuple) else 0
-    users = getattr(result, "conflicted_user_count", None)
+    users = result.conflicted_user_count
     users_count = users if isinstance(users, int) and not isinstance(users, bool) else 0
     associated: int | None = None
     if not (conflicted_count or users_count > 0):
@@ -448,7 +448,7 @@ def _discover_rest980_rooms(
             room_data = state.attributes.get("room_data")
             if not isinstance(room_data, dict):
                 continue
-            uid = getattr(entity, "unique_id", None)
+            uid = entity.unique_id
             match = _REST980_UID_RE.match(uid) if isinstance(uid, str) else None
             # A zone can have the number of a room.
             if _rest980_is_zone(match, state.attributes, room_data):
@@ -481,10 +481,7 @@ async def _maintenance_levels(hass: HomeAssistant) -> dict[str, str]:
     """The maintenance levels in Home Assistant's language; empty when unreadable."""
     from homeassistant.helpers.translation import async_get_translations  # noqa: PLC0415
 
-    try:
-        table = await async_get_translations(hass, hass.config.language, "entity", {DOMAIN})
-    except Exception:  # noqa: BLE001 -- the raw level then
-        return {}
+    table = await async_get_translations(hass, hass.config.language, "entity", {DOMAIN})
     prefix = f"component.{DOMAIN}.entity.sensor.maintenance_status.state."
     return {
         key[len(prefix):]: text for key, text in table.items()
@@ -2346,12 +2343,9 @@ class RoombaPlusOptionsFlow(OptionsFlow):
         from homeassistant.helpers.translation import async_get_translations
 
         key = f"component.{DOMAIN}.common.save_and_close"
-        try:
-            table = await async_get_translations(
-                self.hass, self.hass.config.language, "common", {DOMAIN}
-            )
-        except Exception:  # noqa: BLE001
-            table = {}
+        table = await async_get_translations(
+            self.hass, self.hass.config.language, "common", {DOMAIN}
+        )
         return table.get(key) or "Save and close"
 
     async def async_step_map_management_edit(

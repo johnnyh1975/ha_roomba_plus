@@ -413,11 +413,7 @@ async def async_read_prime_clean_scores(
     if backend is None:
         _LOGGER.debug("DirtThresholdManager (Prime): no room cleaning backend")
         return None
-    p2map_id = None
-    try:
-        p2map_id, _live = await backend.where_the_robot_is()
-    except Exception:  # noqa: BLE001
-        p2map_id = None
+    p2map_id, _live = await backend.where_the_robot_is()
     if not p2map_id and not unattended:
         p2map_id = data.prime_selected_map_id
     if not p2map_id:

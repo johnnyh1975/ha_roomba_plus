@@ -5,6 +5,7 @@ from collections import Counter
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any, cast
 import datetime
+import logging
 import time as _time_mod
 
 from homeassistant.helpers import issue_registry as ir
@@ -41,6 +42,8 @@ from .robot_settings import RobotSettings
 if TYPE_CHECKING:
     from .mission_store import MissionStore
     from .models import RoombaConfigEntry, RoombaData
+
+_LOGGER = logging.getLogger(__name__)
 
 
 def _not_ready_value(entity: "IRobotEntity") -> str:
@@ -112,7 +115,7 @@ def _error_help_attributes(entity: "IRobotEntity") -> dict[str, Any]:
     if code is None or code <= 0:
         return {}
     url = help_url_for(
-        loaded_data(getattr(entity, "_config_entry", None)),
+        loaded_data(entity._config_entry),
         code,
         prime=False,
     )
@@ -124,11 +127,11 @@ def _readiness_attributes(entity: "IRobotEntity") -> dict[str, Any]:
     raw = entity.mission_status.not_ready
     if raw is None or raw <= 0:
         return {}
-    entry = getattr(entity, "_config_entry", None)
-    hass = getattr(entity, "hass", None)
+    entry = entity._config_entry
+    hass = entity.hass
     text = not_ready_entry(
         raw,
-        getattr(getattr(hass, "config", None), "language", None),
+        hass.config.language if hass is not None else None,
         sku=model_number(getattr(entity, "vacuum_state", None)),
         robot_name=getattr(entry, "title", None),
     )
@@ -166,7 +169,7 @@ def gone_silent(data: "RoombaData", phase: str) -> bool:
 
 def _phase_value(entity: "IRobotEntity") -> str:
     """What the robot does, also idle, stopped and silent."""
-    data = loaded_data(getattr(entity, "_config_entry", None))
+    data = loaded_data(entity._config_entry)
     status = entity.mission_status
     phase, cycle = status.phase, status.cycle
     battery = entity.vacuum_state.get("batPct")
@@ -329,7 +332,8 @@ def _mission_store_value(
         return None
     try:
         return cast('str | int | float | None', fn(store))
-    except Exception:  # noqa: BLE001
+    except Exception:  # noqa: BLE001 -- raised here, it would stop the entities after this one
+        _LOGGER.debug("roomba_plus: no figure from the mission store", exc_info=True)
         return None
 
 
@@ -1023,7 +1027,7 @@ def _total_energy_consumed_kwh(entity: "IRobotEntity") -> StateType:
         return stored_floor
     # It also changes while it charges, not only at the end of a mission.
     rps.update_energy_high_water(raw_kwh)
-    hass = getattr(entity, "hass", None)
+    hass = entity.hass
     if hass is not None:
         entity._config_entry.async_create_task(
             hass,

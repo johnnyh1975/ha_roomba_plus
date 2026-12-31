@@ -10,7 +10,6 @@ from datetime import timedelta
 import time as _time
 
 import asyncio
-import contextlib
 import logging
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any, Final
@@ -570,8 +569,7 @@ class PrimeStatusCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
         self._note_phase_for_timer(updated)
         self._note_stuck(updated)
         self._note_mission_start(updated)
-        with contextlib.suppress(Exception):
-            note_prime_shadows(self.hass, self.entry, updated)
+        note_prime_shadows(self.hass, self.entry, updated)
         self.async_set_updated_data(updated)
 
     async def _async_read_shadow(self, name: str) -> dict[str, Any] | None:
@@ -756,7 +754,7 @@ class PrimeStatusCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
         self.hass.bus.async_fire(EVENT_STUCK, {
             "entry_id": self.entry.entry_id,
             "name": self.entry.title,
-            "last_room": (timer.current_room if timer is not None else None),
+            "last_room": timer.current_room if timer is not None else None,
             "phase": phase,
             "error": status.error or None,
             "stuck_count": None,
@@ -1050,18 +1048,9 @@ class PrimeScheduleCoordinator(DataUpdateCoordinator[list[tuple[str, list[Any]]]
             async_get_translations,
         )
 
-        try:
-            table = await async_get_translations(
-                self.hass, self.hass.config.language, "common", {DOMAIN}
-            )
-            record_success("weekday names")
-        except Exception:  # noqa: BLE001
-            record_failure("weekday names")
-            _LOGGER.debug(
-                "roomba_plus: could not load weekday names -- schedule labels "
-                "will fall back to rooms and time", exc_info=True,
-            )
-            return
+        table = await async_get_translations(
+            self.hass, self.hass.config.language, "common", {DOMAIN}
+        )
         resolved = {
             index: table[key]
             for index in range(7)

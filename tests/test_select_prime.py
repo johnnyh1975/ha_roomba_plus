@@ -13,6 +13,7 @@ from homeassistant.exceptions import ServiceValidationError
 import inspect
 from homeassistant.components.select import SelectEntity
 from tests.clients import prime_client
+from tests.conftest import hass_mock
 from tests.entities import built
 from tests.runtime_data import prime_data, runtime_data
 
@@ -113,7 +114,7 @@ class TestControlsFollowTheKeySetNotTheHardware:
 
         from custom_components.roomba_plus.select_prime import _settings_keys
 
-        entry = SimpleNamespace(
+        entry = make_entry(
             runtime_data=runtime_data(
                 prime_status_coordinator=SimpleNamespace(
                     data={"rw-settings": {"padDryDur": 3, "pwReturn": 2}}
@@ -131,7 +132,7 @@ class TestControlsFollowTheKeySetNotTheHardware:
 
         from custom_components.roomba_plus.select_prime import _settings_keys
 
-        entry = SimpleNamespace(
+        entry = make_entry(
             runtime_data=runtime_data(
                 prime_status_coordinator=SimpleNamespace(data={})
             )
@@ -144,7 +145,7 @@ class TestControlsFollowTheKeySetNotTheHardware:
 
         from custom_components.roomba_plus.select_prime import _settings_keys
 
-        entry = SimpleNamespace(
+        entry = make_entry(
             runtime_data=runtime_data(
                 prime_status_coordinator=SimpleNamespace(
                     data={"rw-settings": {"state": {"reported": {"pwHeat": 1}}}}
@@ -869,6 +870,7 @@ def _map_select(*, versions=None, selected=None, restore=None):
         prime_robot=robot, prime_rest=robot, prime_selected_map_id=selected
     )
     entity._config_entry = entry
+    entity.hass = hass_mock()
     entity.async_write_ha_state = MagicMock()
     if restore is not None:
         entity._restore = restore
@@ -1134,7 +1136,7 @@ class TestChoosingAMapRefreshesWhatDependsOnIt:
     def _select(hass):
         from types import SimpleNamespace
 
-        entry = SimpleNamespace(
+        entry = make_entry(
             entry_id="E", title="P", options={}, data={},
             runtime_data=runtime_data(prime_selected_map_id=None))
         entity = sp.PrimeMapSelect("0123456789ABCDEF", entry)
@@ -1174,14 +1176,6 @@ class TestChoosingAMapRefreshesWhatDependsOnIt:
         await hass.async_block_till_done()
 
         z._schedule_segment_reload.assert_called_once()
-
-    async def test_a_failed_dispatch_does_not_break_the_selection(self, hass) -> None:
-        """Choosing a map must succeed even if nothing is listening --
-        the refresh is a courtesy, not the point of the call."""
-        entity = self._select(hass)
-        with patch.object(sp, "async_dispatcher_send", side_effect=RuntimeError):
-            await entity.async_select_option("Upstairs")
-        assert entity._config_entry.runtime_data.prime_selected_map_id == "MAP-2"
 
 
 # ── The Prime room picker ── An error while the rooms load leaves those already known,
@@ -1413,7 +1407,7 @@ class TestThePadWetnessIsAStartPick:
         data = RoombaData(blid="0123456789ABCDEF", prime_robot=prime_client())
         data.prime_status_coordinator = SimpleNamespace(
             data={"rw-software": {"lastCommand": last_command}} if last_command else {})
-        entry = SimpleNamespace(runtime_data=data, entry_id="e", title="Robot")
+        entry = make_entry(runtime_data=data, entry_id="e", title="Robot")
         description = next(d for d in sp.PRIME_SELECTS if d.key == "prime_pad_wetness")
         select = sp.PrimePadWetnessSelect("0123456789ABCDEF", entry, description, values)
         select.async_write_ha_state = MagicMock()
@@ -1691,7 +1685,7 @@ class TestSmallSelectAccessors:
         ({"state": "odd"}, None, None),                                           # no document with one
     ])
     def test_robot_sku(self, shadow, profile, sku):
-        entry = SimpleNamespace(runtime_data=runtime_data(
+        entry = make_entry(runtime_data=runtime_data(
             prime_status_coordinator=None if shadow is None else _status(shadow), robot_profile=profile))
         assert sp._robot_sku(entry) == sku
 

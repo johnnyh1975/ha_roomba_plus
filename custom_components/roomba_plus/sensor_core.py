@@ -251,7 +251,7 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
                         prime=False,
                         sku=model_number(e.vacuum_state),
                         clean_base=capabilities.of_state(e.vacuum_state).has_clean_base,
-                        robot_name=getattr(e._config_entry, "title", None),
+                        robot_name=e._config_entry.title,
                     )
                     or max(set(_pauses), key=_pauses.count)
                 ),

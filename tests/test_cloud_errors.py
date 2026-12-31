@@ -173,11 +173,11 @@ class TestTheReasonAsASentence:
         assert text.startswith(expected)
 
     @pytest.mark.asyncio
-    async def test_without_texts_it_is_the_reasons_name_not_an_error(self, hass):
+    async def test_without_a_text_it_is_the_reasons_name(self, hass):
         from unittest.mock import patch
 
         from custom_components.roomba_plus import cloud_errors
 
-        with patch.object(cloud_errors, "async_get_translations", side_effect=RuntimeError("x")):
+        with patch.object(cloud_errors, "async_get_translations", return_value={}):
             text = await cloud_errors.async_reason_text(hass, RestServerError("x", 503))
         assert text == "server_error"

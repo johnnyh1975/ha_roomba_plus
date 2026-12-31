@@ -85,7 +85,7 @@ async def _async_realign(
         coordinator.umf_data,
         coordinator.regions,
         data.geometry_store,
-        door_mm=door_width_mm(getattr(entry, "options", None)),
+        door_mm=door_width_mm(entry.options),
     )
     if aligner is None:
         return
@@ -191,7 +191,7 @@ async def _async_bootstrap_umf_aligner(
             coordinator.umf_data,
             coordinator.regions,
             gs,
-            door_mm=door_width_mm(getattr(entry, "options", None)),
+            door_mm=door_width_mm(entry.options),
         )
         if built is None:
             _LOGGER.debug(

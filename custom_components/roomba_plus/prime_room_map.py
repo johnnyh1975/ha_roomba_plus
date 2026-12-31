@@ -6,7 +6,6 @@ Why: docs/development/map-pictures.md#what-a-prime-map-is-made-of
 
 from __future__ import annotations
 
-import contextlib
 import dataclasses
 
 import logging
@@ -190,21 +189,20 @@ async def _async_note_map_names(
     # Names from the last command fill gaps: some zones have their name only there. The
     # map's own names count more, since the user typed them.
     from_command: dict[str, str] = {}
-    with contextlib.suppress(Exception):
-        from_command = prime_region_names_from_command(runtime)
-        on_map = RobotCommand.last(runtime).map_id
-        here = known or (versioned | set(updated) if versioned else None)
-        if on_map and here is not None and on_map not in here:
-            from_command = {}
-        for map_id, rid, _name in lost:
-            if on_map in (None, map_id):
-                from_command.pop(rid, None)
-        from_command = {
-            rid: name for rid, name in from_command.items()
-            if f"{on_map}/{rid}" not in _former_before
-        }
-        if several and on_map in updated:
-            updated[on_map] = {**from_command, **updated[on_map]}
+    from_command = prime_region_names_from_command(runtime)
+    on_map = RobotCommand.last(runtime).map_id
+    here = known or (versioned | set(updated) if versioned else None)
+    if on_map and here is not None and on_map not in here:
+        from_command = {}
+    for map_id, rid, _name in lost:
+        if on_map in (None, map_id):
+            from_command.pop(rid, None)
+    from_command = {
+        rid: name for rid, name in from_command.items()
+        if f"{on_map}/{rid}" not in _former_before
+    }
+    if several and on_map in updated:
+        updated[on_map] = {**from_command, **updated[on_map]}
 
     # One name per id, with its map. An id keeps its map as long as that has it.
     _map_ids = {

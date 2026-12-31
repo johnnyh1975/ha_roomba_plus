@@ -30,7 +30,7 @@ def topic_prefix_changed(entry: RoombaConfigEntry) -> bool:
     """Whether the robot has moved to another part of iRobot's cloud."""
     data = loaded_data(entry)
     robot = data.prime_robot if data is not None else None
-    return getattr(robot, "topic_prefix_changed", False) is True
+    return robot is not None and robot.topic_prefix_changed is True
 
 
 def mission_status(entry: RoombaConfigEntry) -> MissionStatus | None:
@@ -149,12 +149,12 @@ def note_state(hass: Any, entry: RoombaConfigEntry, status: MissionStatus) -> No
         "battery charged from %s %% to %s %%. A robot cannot do both: the "
         "state has stopped following the robot, and commands are likely to "
         "be ignored until it is restarted (power off and on).",
-        getattr(entry, "title", "robot"),
+        entry.title,
         found["minutes_in_run"], found["battery_from"], found["battery_to"],
     )
     hass.bus.async_fire(EVENT_STATE_FROZEN, {
         "entry_id": entry.entry_id,
-        "name": getattr(entry, "title", None),
+        "name": entry.title,
         "phase": status.phase or None,
         "error": status.error,
         **found,

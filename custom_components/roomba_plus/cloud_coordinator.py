@@ -500,7 +500,7 @@ class IrobotCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     def _note_room_outlines(self, loaded: bool) -> None:
         """Ask again soon while the outlines are missing, and say so once in the log."""
-        name = getattr(self.config_entry, "title", None) or "the robot"
+        name = (self.config_entry.title if self.config_entry is not None else None) or "the robot"
         if loaded:
             if self._umf_retries:
                 _LOGGER.info(

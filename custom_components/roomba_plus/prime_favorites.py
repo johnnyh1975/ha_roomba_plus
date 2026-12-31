@@ -98,7 +98,7 @@ async def async_favorites_attribute(
             "Roomba+ Prime: favourites not offered here, as intended: %s",
             ", ".join(f"{count} {why}" for why, count in sorted(expected.items())),
         )
-    entry_id = getattr(config_entry, "entry_id", "")
+    entry_id = config_entry.entry_id
     if unusable and _UNUSABLE_WARNED.get(entry_id) != (unusable, total):
         robot_logger(_LOGGER, config_entry).warning(
             "Roomba+ Prime: %d of %d favourite(s) carry no usable id and were "

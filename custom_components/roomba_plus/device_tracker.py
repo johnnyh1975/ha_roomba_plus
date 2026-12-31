@@ -288,7 +288,7 @@ class RoombaDeviceTracker(IRobotEntity, TrackerEntity):
 
         # `room` and `travel` have a `region_id`, `zone` has a `zone_id`.
         region_id: str | None = None
-        for entry in getattr(report, "event", None) or []:
+        for entry in report.event or []:
             room_event = getattr(entry, "room", None)
             if room_event is not None and getattr(room_event, "region_id", None):
                 region_id = str(room_event.region_id)

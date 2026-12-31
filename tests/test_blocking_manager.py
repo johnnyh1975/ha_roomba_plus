@@ -5,6 +5,7 @@ Async paths (queue, timeout) are tested with AsyncMock where needed.
 """
 from tests.builders import watch_sends
 from tests.config_entries import make_entry
+from tests.runtime_data import runtime_data
 import asyncio
 
 import pytest
@@ -93,20 +94,11 @@ def _make_entry(sensors: list[str], behavior: str = "abort", timeout: int = 30):
             CONF_BLOCKING_TIMEOUT_MIN: timeout,
         }
         entry_id = "test_entry"
+        title = "Roomba"
 
-        class runtime_data:
-            # As in the real RoombaData; _do_start() branches on it.
-            connection_type = ConnectionType.LOCAL_PUSH
-
-            # None is what makes a Classic entry: `_do_start` branches on `prime_robot`.
-            prime_robot = None
-
-            class roomba:
-                @staticmethod
-                def start():
-                    pass
-            blid = "TEST1234"
-    return _Entry()
+    entry = _Entry()
+    entry.runtime_data = runtime_data(roomba=classic_client(), blid="TEST1234")
+    return entry
 
 
 def _make_prime_entry(sensors: list[str], behavior: str = "abort", timeout: int = 30):
@@ -122,12 +114,12 @@ def _make_prime_entry(sensors: list[str], behavior: str = "abort", timeout: int 
             CONF_BLOCKING_TIMEOUT_MIN: timeout,
         }
         entry_id = "test_entry"
+        title = "Roomba"
 
-        class runtime_data:
-            connection_type = ConnectionType.CLOUD_ONLY
-            prime_robot = prime_client()
-            blid = "TEST1234"
-    return _Entry()
+    entry = _Entry()
+    entry.runtime_data = runtime_data(
+        connection_type=ConnectionType.CLOUD_ONLY, prime_robot=prime_client(), blid="TEST1234")
+    return entry
 
 
 # ── Tests: blocking_entities property ────────────────────────────────────────

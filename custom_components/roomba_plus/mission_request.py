@@ -120,12 +120,7 @@ def note_start_command(
 def cached_last_command(entry: RoombaConfigEntry) -> RobotCommand:
     """The last command in the robot's merged state."""
     data = loaded_data(entry)
-    roomba = data.roomba if data is not None else None
-    master = getattr(roomba, "master_state", None)
-    if not isinstance(master, dict):
-        return RobotCommand()
-    reported = (master.get("state") or {}).get("reported") or {}
-    return RobotCommand.of(reported)
+    return RobotCommand.of(data.roomba_reported_state() if data is not None else None)
 
 
 def hold_command(entry: RoombaConfigEntry, command: RobotCommand) -> None:

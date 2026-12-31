@@ -816,7 +816,7 @@ class TestDirtThresholdPrime:
         robot = prime_client()
         robot.get_clean_score_raw = AsyncMock()
         backend = MagicMock()
-        backend._current_map_id = AsyncMock(side_effect=RuntimeError("no map"))
+        backend.where_the_robot_is = AsyncMock(return_value=(None, False))
         m = _dtm(hass, _enabled(), presence_manager=None, blocking_manager=None,
                  prime_robot=robot, prime_selected_map_id=None)
         monkeypatch.setattr(dtm, "async_get_room_cleaning_backend", lambda *_a: backend)

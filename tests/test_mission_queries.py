@@ -1,6 +1,7 @@
 """Answers for scripts and Assist (4.6.0, B6, B8)."""
 from __future__ import annotations
 
+from tests.config_entries import make_entry
 import datetime
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
@@ -40,7 +41,7 @@ def _data(prime=False, records=(), **extra):
 
 
 def _entry(data):
-    return SimpleNamespace(entry_id="e1", runtime_data=data)
+    return make_entry(entry_id="e1", runtime_data=data)
 
 
 @pytest.fixture(autouse=True)
@@ -144,15 +145,6 @@ class TestRooms:
             ("7", "Flur", "M1", None, None),
         ]
         assert rooms[0]["estimate_quality"]["rating"] == "none"
-
-    def test_an_estimate_that_fails_is_none(self):
-        cloud = SimpleNamespace(regions=rooms_of([{"id": "1", "name": "Kitchen", "pmap_id": "P1"}]))
-        with patch(
-            "custom_components.roomba_plus.sensor_rooms._compute_room_time_estimates",
-            side_effect=RuntimeError,
-        ):
-            rooms = mq.rooms_of(MagicMock(), _entry(_data(cloud_coordinator=cloud)))
-        assert rooms[0]["estimate_sec"] is None
 
 
 _CLASSIC = record_of({

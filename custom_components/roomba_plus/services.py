@@ -5,7 +5,6 @@ Why: docs/development/actions.md
 from __future__ import annotations
 
 import json
-import contextlib
 import functools
 import logging
 import zipfile
@@ -343,13 +342,12 @@ async def _async_warn_if_swallowed(
 
     # In words, as the sensors show them.
     _detail = ""
-    with contextlib.suppress(Exception):
-        label = error_label(err, prime=prime) if err else None
-        if label:
-            _detail += f" Error {err} is {label!r}."
-        refusal = not_ready_entry(not_ready, "en").get("label") if not_ready else None
-        if refusal:
-            _detail += f" notReady {not_ready} is {refusal!r}."
+    label = error_label(err, prime=prime) if err else None
+    if label:
+        _detail += f" Error {err} is {label!r}."
+    refusal = not_ready_entry(not_ready, "en").get("label") if not_ready else None
+    if refusal:
+        _detail += f" notReady {not_ready} is {refusal!r}."
 
     # No reason is said as such, not as a diagnosis.
     if not_ready or err:
@@ -550,13 +548,7 @@ def _battery_needed(
     from .sensor_rooms import _compute_room_time_estimates  # noqa: PLC0415
 
     def _minutes(room: Room) -> float | None:
-        try:
-            values = _compute_room_time_estimates(config_entry, [room.name])
-        except Exception:  # noqa: BLE001 -- no estimate, no rate
-            robot_logger(_LOGGER, config_entry).debug(
-                "min_battery auto: no estimate for %s", room.name, exc_info=True,
-            )
-            return None
+        values = _compute_room_time_estimates(config_entry, [room.name])
         sec = values[0] if values else None
         return sec / 60 if isinstance(sec, (int, float)) and sec else None
 
@@ -862,10 +854,9 @@ async def async_handle_clean_zone(call: ServiceCall) -> None:
         else:
             # The map's names win. The last command fills gaps: it knows only what was cleaned.
             names_by_id: dict[str, str] = {}
-            with contextlib.suppress(Exception):
-                names_by_id.update(
-                    prime_region_names_from_command(config_entry.runtime_data)
-                )
+            names_by_id.update(
+                prime_region_names_from_command(config_entry.runtime_data)
+            )
             names_by_id.update(config_entry.runtime_data.prime_room_names or {})
             # A number is something else on another map. The map the robot is on comes last and wins.
             by_map = prime_names_by_map(config_entry.runtime_data)
@@ -885,7 +876,7 @@ async def async_handle_clean_zone(call: ServiceCall) -> None:
             # all names are taken.
             _zone_only = {
                 str(z)
-                for z in (getattr(config_entry, "options", None) or {}).get(
+                for z in config_entry.options.get(
                     "discovered_zone_ids", ()
                 )
             }
@@ -1297,11 +1288,8 @@ def _route_optimize_order(
     aligner = data.umf_aligner
     if aligner is None or not aligner.aligned:
         return room_names
-    try:
-        centroids_by_rid = aligner.room_centroids_umf()
-        dock = aligner.pose_to_umf(0.0, 0.0)
-    except Exception:  # noqa: BLE001 — routing is a bonus, never a blocker
-        return room_names
+    centroids_by_rid = aligner.room_centroids_umf()
+    dock = aligner.pose_to_umf(0.0, 0.0)
     if not centroids_by_rid or dock is None:
         return room_names
 

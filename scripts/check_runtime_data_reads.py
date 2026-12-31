@@ -73,16 +73,12 @@ _CLASSES = {
 #: Reads of a name one of `_CLASSES` has, per module: of other objects
 #: with the same name, and of `object` parameters.
 KNOWN_FIELDS: dict[str, int] = {
-    "capabilities.py": 2,
     "care_guides.py": 2,
     "entity_cleanup.py": 1,
     "image_prime.py": 7,
-    "mission_end.py": 2,
-    "position_room.py": 1,
     "prime_coordinator.py": 2,
     "prime_finished_rooms.py": 1,
     "prime_mission_sync.py": 3,
-    "robot_on_map.py": 1,
     "room_layout.py": 2,
 }
 

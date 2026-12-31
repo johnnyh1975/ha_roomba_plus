@@ -445,7 +445,7 @@ def _hold(hass: HomeAssistant, data: RoombaData, reported: dict[str, Any], *, pr
 
 def classic_room_name(entry: RoombaConfigEntry) -> Any:
     """Region id → name, as the schedule calendar names them."""
-    options = getattr(entry, "options", None) or {}
+    options = entry.options
     aliases = options.get("smart_zone_aliases", {}) or {}
     zone_data = options.get("smart_zone_data", {}) or {}
     labels = options.get("smart_zone_labels", {}) or {}

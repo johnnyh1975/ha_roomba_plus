@@ -137,10 +137,7 @@ class PrimeMissionEventSensor(IRobotEntity, SensorEntity):
         scores = data.prime_clean_scores
         if not scores:
             return {}
-        try:
-            found = unfinished_missions(scores)
-        except Exception:  # noqa: BLE001
-            return {}
+        found = unfinished_missions(scores)
         names = prime_names_for_history(data)
         return {
             names.get(rid, rid): info.get("mission_number")
@@ -884,11 +881,8 @@ class PrimeErrorSensor(_PrimeCurrentStateSensorBase):
 
         # iRobot's own words. English before the entity is in Home Assistant. The language is
         # needed below too, where `error` is 0.
-        language = (
-            getattr(self.hass, "config", None)
-            and self.hass.config.language
-        ) or "en"
-        robot_name = getattr(self._config_entry, "title", None)
+        language = self.hass.config.language if self.hass is not None else "en"
+        robot_name = self._config_entry.title
         if status.error:
             entry = get_localized_error_entry(
                 int(status.error), language, prime=True, robot_name=robot_name

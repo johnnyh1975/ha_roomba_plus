@@ -501,7 +501,7 @@ class TestTheResetActionsAreMaintenanceDone:
         tracker = MagicMock()
         tracker.item.return_value = SimpleNamespace(id="replace.filter")
         tracker.async_done = AsyncMock()
-        entry = SimpleNamespace(domain=DOMAIN, runtime_data=runtime_data(maintenance=tracker))
+        entry = make_entry(domain=DOMAIN, runtime_data=runtime_data(maintenance=tracker))
         call = SimpleNamespace(hass=MagicMock(), service="reset_filter",
                                data={"entity_id": ["vacuum.robo"]})
         with patch.object(svc, "_resolve_config_entry_from_entity", return_value=entry):
@@ -3269,8 +3269,8 @@ class TestRouteOrder:
         out = svc._route_optimize_order(data, ["Far", "Near", "Mid"], {"1": "Far", "2": "Near", "3": "Mid"})
         assert out == ["Near", "Mid", "Far"]
 
-    @pytest.mark.parametrize("kw", [{"error": RuntimeError("map")}, {"centroids": {}}, {"dock": None}],
-                             ids=["failing_aligner", "no_centroids", "no_dock"])
+    @pytest.mark.parametrize("kw", [{"centroids": {}}, {"dock": None}],
+                             ids=["no_centroids", "no_dock"])
     def test_anything_missing_keeps_the_users_order(self, kw):
         order = ["Far", "Near"]
         assert svc._route_optimize_order(self._data(**kw), order, {"1": "Far", "2": "Near"}) == order
@@ -3384,7 +3384,7 @@ class TestMaintenanceActions:
         )
 
     def _entry(self, tracker, domain=DOMAIN):
-        return SimpleNamespace(domain=domain, runtime_data=runtime_data(maintenance=tracker))
+        return make_entry(domain=domain, runtime_data=runtime_data(maintenance=tracker))
 
     @pytest.mark.asyncio
     async def test_done_and_snooze_reach_the_tracker_once_per_robot(self):
@@ -3405,8 +3405,8 @@ class TestMaintenanceActions:
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize("entry", [
-        SimpleNamespace(domain="other", runtime_data=runtime_data(maintenance=object())),
-        SimpleNamespace(domain=DOMAIN, runtime_data=runtime_data(maintenance=None)),
+        make_entry(domain="other", runtime_data=runtime_data(maintenance=object())),
+        make_entry(domain=DOMAIN, runtime_data=runtime_data(maintenance=None)),
     ])
     async def test_an_entity_without_maintenance_is_refused(self, entry):
         with patch.object(svc, "_resolve_config_entry_from_entity", return_value=entry):
@@ -3423,7 +3423,7 @@ class TestForgetLearnedAction:
     async def test_it_reaches_the_tracker(self):
         tracker = MagicMock()
         tracker.async_forget_learned = AsyncMock(return_value=[])
-        entry = SimpleNamespace(domain=DOMAIN, runtime_data=runtime_data(maintenance=tracker))
+        entry = make_entry(domain=DOMAIN, runtime_data=runtime_data(maintenance=tracker))
         with patch.object(svc, "_resolve_config_entry_from_entity", return_value=entry):
             await svc.async_handle_maintenance_forget_learned(SimpleNamespace(
                 hass=MagicMock(), service="maintenance_forget_learned",
@@ -3909,7 +3909,7 @@ class TestCleanRoomTakesPrimeZones:
         # Known only by name, as on @chairstacker's robot.
         data.prime_room_names = {"12": "Kitchen", "100": "Foyer Zone"}
         data.prime_room_map_ids = {"100": "MAP-1"}
-        backend = PrimeRoomCleaning(data, SimpleNamespace(runtime_data=data, options={}))
+        backend = PrimeRoomCleaning(data, make_entry(runtime_data=data, options={}))
         backend.clean_rooms = AsyncMock()
         return backend
 
@@ -4487,7 +4487,7 @@ class TestAZoneTakesNothingSetForARoom:
 
         coordinator = SimpleNamespace(
             data={}, regions=rooms_of([{"id": "4", "name": "Kuchnia"}]), zones=zones_of([{"id": "4", "name": "Rug"}]))
-        return SimpleNamespace(
+        return make_entry(
             runtime_data=runtime_data(cloud_coordinator=coordinator), options=options)
 
     def test_the_zone_goes_by_its_own_name(self):

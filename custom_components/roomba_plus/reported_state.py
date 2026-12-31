@@ -40,6 +40,4 @@ def merged_top_level(
     value = reported.get(key)
     if value:
         return dict(value)
-    roomba = entry.runtime_data.roomba
-    master = getattr(roomba, "master_state", None) or {}
-    return ((master.get("state") or {}).get("reported") or {}).get(key) or {}
+    return roomba_reported_state(entry.runtime_data.roomba).get(key) or {}

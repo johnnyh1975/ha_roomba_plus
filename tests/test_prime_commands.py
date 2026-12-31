@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from tests.config_entries import make_entry
 from types import SimpleNamespace
 
 import pytest
@@ -13,7 +14,7 @@ from tests.runtime_data import runtime_data
 
 def _entry(status, connection_type=ConnectionType.CLOUD_ONLY):
     shadows = {} if status is None else {"ro-currentstate": {"cleanMissionStatus": status}}
-    return SimpleNamespace(runtime_data=runtime_data(
+    return make_entry(runtime_data=runtime_data(
         connection_type=connection_type, roomba=None, prime_robot=None,
         prime_status_coordinator=SimpleNamespace(data=shadows),
         prime_stopped_mission=None,

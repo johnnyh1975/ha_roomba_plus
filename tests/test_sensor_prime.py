@@ -1559,7 +1559,7 @@ class TestPrimeReadinessSensor:
 
         sensor = PrimeReadinessSensor.__new__(PrimeReadinessSensor)
         log: deque = deque(maxlen=20)
-        sensor._config_entry = SimpleNamespace(
+        sensor._config_entry = make_entry(
             runtime_data=runtime_data(readiness_observations=log)
         )
 

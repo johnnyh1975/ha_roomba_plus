@@ -1311,7 +1311,7 @@ class TestTheRobotLearnsItsOwnRoomTimes:
         )
 
         profile = SimpleNamespace(room_estimate_cache={})
-        entry = SimpleNamespace(
+        entry = make_entry(
             runtime_data=runtime_data(robot_profile_store=profile)
         )
 
@@ -1331,7 +1331,7 @@ class TestTheRobotLearnsItsOwnRoomTimes:
         from custom_components.roomba_plus.room_times import mission_keys
 
         profile = SimpleNamespace(room_estimate_cache={}, room_runs=[])
-        entry = SimpleNamespace(runtime_data=runtime_data(robot_profile_store=profile))
+        entry = make_entry(runtime_data=runtime_data(robot_profile_store=profile))
 
         _remember_measured_room_time(entry, "Hallway", 989.8, mode=2, mission_start_ts=1_795_000_000)
 
@@ -1349,7 +1349,7 @@ class TestTheRobotLearnsItsOwnRoomTimes:
         )
 
         profile = SimpleNamespace(room_estimate_cache={})
-        entry = SimpleNamespace(
+        entry = make_entry(
             runtime_data=runtime_data(robot_profile_store=profile)
         )
 
@@ -1372,7 +1372,7 @@ class TestLastCleanedRoomsReportsWhatWasCleaned:
         from custom_components.roomba_plus.callbacks import _observed_rooms
 
         return _observed_rooms(
-            SimpleNamespace(
+            make_entry(
                 runtime_data=runtime_data(
                     mission_timer_store=SimpleNamespace(
                         planned_rooms=planned, current_room_idx=index
@@ -1419,7 +1419,7 @@ class TestMeasuredRoomTimesAverage:
         from custom_components.roomba_plus.robot_profile_store import RobotProfileStore
 
         profile = RobotProfileStore()
-        return profile, SimpleNamespace(
+        return profile, make_entry(
             runtime_data=runtime_data(robot_profile_store=profile)
         )
 
@@ -2138,21 +2138,14 @@ class TestCloudConfirmationEdges:
 class TestSmallHelpers:
 
     def test_observed_rooms_are_the_planned_ones_up_to_the_current(self):
-        entry = SimpleNamespace(runtime_data=runtime_data(
+        entry = make_entry(runtime_data=runtime_data(
             mission_timer_store=SimpleNamespace(planned_rooms=["A", "B", "C"], current_room_idx=1)))
         assert cb._observed_rooms(entry) == ["A", "B"]
-
-    def test_observed_rooms_survive_a_broken_store(self):
-        """A broken store is "nothing tracked" -- None, so the record
-        falls back to the requested rooms -- not "nothing cleaned"."""
-        entry = SimpleNamespace(runtime_data=runtime_data(
-            mission_timer_store=SimpleNamespace(planned_rooms=["A"], current_room_idx="x")))
-        assert cb._observed_rooms(entry) is None
 
     @pytest.mark.parametrize("room,seconds", [(None, 60), ("Kitchen", 0), ("Kitchen", -5)])
     def test_no_room_or_no_time_is_not_remembered(self, room, seconds):
         profile = MagicMock()
-        entry = SimpleNamespace(runtime_data=runtime_data(robot_profile_store=profile))
+        entry = make_entry(runtime_data=runtime_data(robot_profile_store=profile))
         cb._remember_measured_room_time(entry, room, seconds)
         profile.room_estimate_cache.__setitem__.assert_not_called()
 
@@ -2161,7 +2154,7 @@ class TestSmallHelpers:
             def get(self, *_a):
                 raise RuntimeError("corrupt")
 
-        entry = SimpleNamespace(runtime_data=runtime_data(
+        entry = make_entry(runtime_data=runtime_data(
             robot_profile_store=SimpleNamespace(room_estimate_cache=_Bad())))
         cb._remember_measured_room_time(entry, "Kitchen", 120)   # must not raise
 
@@ -2176,7 +2169,7 @@ class TestAReachedRoomIsNotACleanedRoom:
 
     @staticmethod
     def _entry(planned, index):
-        return SimpleNamespace(runtime_data=runtime_data(
+        return make_entry(runtime_data=runtime_data(
             mission_timer_store=SimpleNamespace(planned_rooms=planned, current_room_idx=index)))
 
     def test_the_last_room_needs_work_to_count(self):
@@ -2250,7 +2243,7 @@ class TestAReachedRoomIsNotACleanedRoom:
         mts.mission_id = "B_7"
         mts.planned_rooms = ["Kitchen", "Office", "Hall"]
         mts.current_room_idx = 1
-        entry = SimpleNamespace(entry_id="e", runtime_data=runtime_data(mission_timer_store=mts))
+        entry = make_entry(entry_id="e", runtime_data=runtime_data(mission_timer_store=mts))
         with patch.object(MissionTimerStore, "_schedule_save"):
             cb_mod._leave_room_sent_home(MagicMock(), entry)
             cb_mod._leave_room_sent_home(MagicMock(), entry)   # the last room's pause + dock
@@ -2266,11 +2259,11 @@ class TestAReachedRoomIsNotACleanedRoom:
         no_mission = MissionTimerStore()
         no_mission.planned_rooms = ["Kitchen"]
         for mts in (whole_home, no_mission):
-            entry = SimpleNamespace(entry_id="e", runtime_data=runtime_data(mission_timer_store=mts))
+            entry = make_entry(entry_id="e", runtime_data=runtime_data(mission_timer_store=mts))
             cb_mod._leave_room_sent_home(MagicMock(), entry)
             assert mts.skipped_rooms == []
         cb_mod._leave_room_sent_home(
-            MagicMock(), SimpleNamespace(entry_id="e", runtime_data=runtime_data())
+            MagicMock(), make_entry(entry_id="e", runtime_data=runtime_data())
         )
 
     def test_the_phase_sends_it_once_and_only_mid_mission(self):
@@ -2372,7 +2365,7 @@ class TestRoomsThatAreGuesses:
     def _entry(planned, cloud=True):
         from types import SimpleNamespace
 
-        return SimpleNamespace(runtime_data=runtime_data(
+        return make_entry(runtime_data=runtime_data(
             cloud_coordinator=object() if cloud else None,
             mission_timer_store=SimpleNamespace(planned_rooms=planned),
         ))
@@ -2865,17 +2858,7 @@ class TestSilentFailuresSayWhichRobot:
     def _entry(**runtime):
         from types import SimpleNamespace
 
-        return SimpleNamespace(title="Upstairs", entry_id="e1", runtime_data=runtime_data(**runtime))
-
-    def test_unreadable_room_tracking_falls_back_and_says_so(self, caplog):
-        from types import SimpleNamespace
-
-        from custom_components.roomba_plus.callbacks import _observed_rooms
-
-        store = SimpleNamespace(planned_rooms=["Hall", "Kitchen"], current_room_idx="x")
-        caplog.set_level(logging.DEBUG, logger="custom_components.roomba_plus.callbacks")
-        assert _observed_rooms(self._entry(mission_timer_store=store)) is None
-        assert "Upstairs: Rooms worked: room tracking unreadable" in caplog.text
+        return make_entry(title="Upstairs", entry_id="e1", runtime_data=runtime_data(**runtime))
 
     def test_a_room_time_that_cannot_be_kept_says_so(self, caplog):
         from types import SimpleNamespace
@@ -3052,7 +3035,7 @@ class TestTheLastRoomCompletes:
             mts.mark_skipped(1, hass, "entry-1")
         ms = MissionState()
         ms.ran_in_room = ran
-        entry = SimpleNamespace(
+        entry = make_entry(
             entry_id="entry-1", title="Robbie", options={},
             runtime_data=runtime_data(
                 mission_timer_store=mts, cloud_coordinator=cloud,

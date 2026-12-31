@@ -242,9 +242,9 @@ def _maintenance_report(data: RoombaData) -> dict[str, Any]:
     return {
         **(tracker.diagnostics() if tracker is not None else {"items": None}),
         "parts": parts,
-        "cloud_parts_hydrated_hr": (store.cloud_parts_hydrated_hr if store is not None else None),
+        "cloud_parts_hydrated_hr": store.cloud_parts_hydrated_hr if store is not None else None,
         # Used until the robot has sent its own.
-        "last_known_hr": (store.last_known_hr if store is not None else None),
+        "last_known_hr": store.last_known_hr if store is not None else None,
         "catalogue": {
             str(part_id): {
                 "part_name": entry.get("part_name"),
@@ -260,10 +260,7 @@ def _maintenance_report(data: RoombaData) -> dict[str, Any]:
 
 def _prime_reconnect_log(data: RoombaData) -> list[dict[str, Any]]:
     """The robot's last reconnects: when, why and how long each stage took."""
-    log = getattr(data.prime_robot, "reconnect_log", None)
-    if not isinstance(log, (list, tuple)):
-        return []
-    return [dict(entry) for entry in log if isinstance(entry, dict)]
+    return list(data.prime_robot.reconnect_log) if data.prime_robot is not None else []
 
 
 def _prime_token_expiry(data: RoombaData) -> dict[str, Any]:
@@ -632,7 +629,7 @@ def _position_chain(data: RoombaData, options: Any = None) -> dict[str, Any]:
     renderer = data.renderer
     live = data.live_position
     return {
-        "position_points_collected": (renderer.point_count if renderer is not None else None),
+        "position_points_collected": renderer.point_count if renderer is not None else None,
         # Drawn, not learned from: they began away from the dock.
         "missions_kept_out_of_grid": data.missions_kept_out_of_grid,
         "live_position": (
@@ -671,7 +668,7 @@ def _position_chain(data: RoombaData, options: Any = None) -> dict[str, Any]:
             else None
         ),
         "aligner_present": aligner is not None,
-        "aligner_aligned": (aligner.aligned if aligner is not None else None),
+        "aligner_aligned": aligner.aligned if aligner is not None else None,
         # Below 0.70 it is not aligned.
         "aligner_confidence": (
             round(confidence, 2)
@@ -857,8 +854,8 @@ def _mission_estimates_summary(data: RoombaData) -> dict[str, Any]:
     """The learned time outside the rooms and of a whole home, None until learned."""
     store = data.robot_profile_store
     return {
-        "mission_overhead_sec": (store.mission_overhead_sec if store is not None else None),
-        "whole_home_mean_sec": (store.whole_home_mean_sec if store is not None else None),
+        "mission_overhead_sec": store.mission_overhead_sec if store is not None else None,
+        "whole_home_mean_sec": store.whole_home_mean_sec if store is not None else None,
     }
 
 
@@ -1378,7 +1375,7 @@ def _prime_rooms(data: RoombaData, config_entry: RoombaConfigEntry) -> dict[str,
         "zones_per_map_metadata": "not stored on runtime data",
         "discovered_zone_ids": sorted(
             str(z) for z in (
-                (getattr(config_entry, "options", None) or {}).get(
+                config_entry.options.get(
                     "discovered_zone_ids", ()
                 )
             )
@@ -1391,7 +1388,7 @@ def _prime_status_coordinator(data: RoombaData) -> dict[str, Any]:
     status_coordinator = data.prime_status_coordinator
     return {
         "started": status_coordinator is not None,
-        "last_update_success": (status_coordinator.last_update_success if status_coordinator is not None else None),
+        "last_update_success": status_coordinator.last_update_success if status_coordinator is not None else None,
         "named_shadows_seeded": (
             sorted((status_coordinator.data or {}).keys())
             if status_coordinator is not None and status_coordinator.data is not None
@@ -1417,7 +1414,7 @@ def _prime_mission_coordinator(data: RoombaData) -> dict[str, Any]:
     mission_coordinator = data.prime_coordinator
     return {
         "started": mission_coordinator is not None,
-        "last_update_success": (mission_coordinator.last_update_success if mission_coordinator is not None else None),
+        "last_update_success": mission_coordinator.last_update_success if mission_coordinator is not None else None,
         "has_mission_data": (
             mission_coordinator is not None and mission_coordinator.data is not None
         ),
@@ -1577,8 +1574,8 @@ async def _prime_diagnostics(
             "token_expiry": _prime_token_expiry(data),
             "mqtt_reconnects": _prime_reconnect_log(data),
             "serial_info_resolved": data.prime_serial_info is not None,
-            "model_sku": getattr(data.prime_serial_info, "sku", None),
-            "family": getattr(data.prime_serial_info, "family", None),
+            "model_sku": data.prime_serial_info.sku if data.prime_serial_info is not None else None,
+            "family": data.prime_serial_info.family if data.prime_serial_info is not None else None,
             # The serial number is left out: it identifies the device.
         },
         "sent_commands": _sent_commands(data),
@@ -1781,8 +1778,8 @@ async def _build_diagnostics(
     if data is None:
         return {
             "setup": "not set up",
-            "state": str(getattr(config_entry, "state", "")),
-            "reason": getattr(config_entry, "reason", None),
+            "state": str(config_entry.state),
+            "reason": config_entry.reason,
             "entry": {
                 "version": config_entry.version,
                 "minor_version": config_entry.minor_version,

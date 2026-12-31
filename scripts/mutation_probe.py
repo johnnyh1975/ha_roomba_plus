@@ -117,7 +117,7 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         "M8", "presence events without the robot again (4.6.13)",
         "presence_manager.py",
-        '        return {"entry_id": self._entry.entry_id, "name": getattr(self._entry, "title", None)}',
+        '        return {"entry_id": self._entry.entry_id, "name": self._entry.title}',
         "        return {}",
         ("tests/test_presence_manager.py",),
     ),
@@ -2787,8 +2787,8 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X348', 'Classic offers Clean Area segments of a map the robot is not on (mutmut, room_cleaning)',
         'room_cleaning.py',
-        '            _offerable_maps = await _maps_to_offer(self, list(by_map))\n',
-        '            _offerable_maps = await _maps_to_offer(None, list(by_map))\n',
+        '        _offerable_maps = await _maps_to_offer(self, list(by_map))\n',
+        '        _offerable_maps = await _maps_to_offer(None, list(by_map))\n',
         ('tests/test_room_cleaning.py',),
     ),
     Mutation(
@@ -2801,8 +2801,8 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X350', 'Prime offers zones of a map the robot is not on as segments (mutmut, room_cleaning)',
         'room_cleaning.py',
-        '            _offerable_maps = await _maps_to_offer(\n                self, await self._all_map_ids()\n            )\n',
-        '            _offerable_maps = await _maps_to_offer(\n                None, await self._all_map_ids()\n            )\n',
+        '        _offerable_maps = await _maps_to_offer(\n            self, await self._all_map_ids()\n        )\n',
+        '        _offerable_maps = await _maps_to_offer(\n            None, await self._all_map_ids()\n        )\n',
         ('tests/test_room_cleaning.py',),
     ),
     Mutation(

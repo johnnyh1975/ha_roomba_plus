@@ -203,9 +203,10 @@ class PresenceManager:
         # A Classic robot says when it is back.
         data = loaded_data(self._entry)
         roomba = data.roomba if data is not None else None
-        register = getattr(roomba, "register_on_connection_state_callback", None)
-        if callable(register):
-            self._cancel_listeners.append(register(self._on_connection_state))
+        if roomba is not None:
+            self._cancel_listeners.append(
+                roomba.register_on_connection_state_callback(self._on_connection_state)
+            )
 
         self._entry.async_create_task(self._hass, self._evaluate_presence())
         _LOGGER.debug(
@@ -348,7 +349,7 @@ class PresenceManager:
 
     def _robot(self) -> dict[str, Any]:
         """Which robot an event is about: each has its own manager."""
-        return {"entry_id": self._entry.entry_id, "name": getattr(self._entry, "title", None)}
+        return {"entry_id": self._entry.entry_id, "name": self._entry.title}
 
 
     def _robot_unreachable(self, what: str, err: BaseException) -> None:
@@ -688,8 +689,8 @@ class PresenceManager:
         for unsub in self._cancel_listeners:
             try:
                 unsub()
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception:  # noqa: BLE001 -- the others are to go too
+                _LOGGER.debug("Presence: a listener could not be cancelled", exc_info=True)
         self._cancel_listeners.clear()
 
         if self._away_task and not self._away_task.done():

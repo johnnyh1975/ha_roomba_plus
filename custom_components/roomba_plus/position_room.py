@@ -399,9 +399,9 @@ def _seg_room_at(store: RoomSegStore | None, x_mm: float, y_mm: float) -> str | 
     for dx, dy in ((0, 0), (1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)):
         cell = (gx + dx, gy + dy)
         for room in rooms.values():
-            if getattr(room, "hidden", False):
+            if room.hidden:
                 continue
-            if cell in getattr(room, "cells", ()):
+            if cell in room.cells:
                 return _seg_room_name(room)
     return None
 

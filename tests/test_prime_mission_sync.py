@@ -698,7 +698,7 @@ class TestConcurrentSyncsCannotDuplicate:
             running -= 1
             return []
 
-        entry = SimpleNamespace(entry_id="one_at_a_time", title="P", options={}, data={}, runtime_data=runtime_data(
+        entry = make_entry(entry_id="one_at_a_time", title="P", options={}, data={}, runtime_data=runtime_data(
             mission_store=MissionStore(),
             prime_rest=SimpleNamespace(blid="0123456789ABCDEF", get_mission_history=_history),
         ))
@@ -1249,19 +1249,6 @@ class TestRoomEstimates:
 
     def test_an_empty_store_yields_all_none(self):
         assert self._estimate([], ["13", "15"]) == [None, None]
-
-    def test_a_failing_store_does_not_raise(self):
-        """Estimates are enrichment; cleaning must still start."""
-        from unittest.mock import MagicMock
-
-        from custom_components.roomba_plus.prime_mission_sync import (
-            estimate_room_seconds,
-        )
-
-        store = MagicMock()
-        store.query = MagicMock(side_effect=RuntimeError("corrupt"))
-
-        assert estimate_room_seconds(store, ["13"]) == [None]
 
     def test_a_total_is_only_given_when_every_room_is_known(self):
         """A partial sum reads as the whole mission and is short by

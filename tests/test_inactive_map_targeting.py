@@ -2,6 +2,7 @@
 `clean_room`."""
 from __future__ import annotations
 
+from tests.config_entries import make_entry
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
@@ -119,7 +120,7 @@ class TestFavouritesReachAnyMap:
     def _entry(favorites):
         coordinator = MagicMock()
         coordinator.data = {"favorites": favorites}
-        return SimpleNamespace(
+        return make_entry(
             runtime_data=runtime_data(
                 roomba=classic_client(),
                 cloud_coordinator=coordinator,

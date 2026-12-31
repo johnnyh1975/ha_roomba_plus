@@ -59,10 +59,7 @@ class RawStateSensor(IRobotEntity, SensorEntity):
         result: dict[str, Any] = {}
         for key, value in self.vacuum_state.items():
             if isinstance(value, (dict, list)):
-                try:
-                    result[key] = _json.dumps(value, default=str)
-                except Exception:  # noqa: BLE001
-                    result[key] = str(value)
+                result[key] = _json.dumps(value, default=str)
             else:
                 result[key] = value
         return result

@@ -25,7 +25,6 @@ from .const import (
 )
 from .models import ConnectionType
 from .entity import IRobotEntity
-import contextlib
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from .prime_room_map import SIGNAL_PRIME_MAP_CHOSEN, SIGNAL_PRIME_ROOM_NAMES
 from .commands import ZID_PREFIX
@@ -468,16 +467,15 @@ class PrimeMapSelect(IRobotEntity, RestoreEntity, SelectEntity):
 
     def _tell_the_choice_changed(self) -> None:
         # The list of rooms depends on the map.
-        with contextlib.suppress(Exception):
-            async_dispatcher_send(
-                self.hass,
-                SIGNAL_PRIME_ROOM_NAMES.format(self._config_entry.entry_id),
-            )
-            # The image is fetched again only when its state changes.
-            async_dispatcher_send(
-                self.hass,
-                SIGNAL_PRIME_MAP_CHOSEN.format(self._config_entry.entry_id),
-            )
+        async_dispatcher_send(
+            self.hass,
+            SIGNAL_PRIME_ROOM_NAMES.format(self._config_entry.entry_id),
+        )
+        # The image is fetched again only when its state changes.
+        async_dispatcher_send(
+            self.hass,
+            SIGNAL_PRIME_MAP_CHOSEN.format(self._config_entry.entry_id),
+        )
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()

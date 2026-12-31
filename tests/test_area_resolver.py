@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from tests.config_entries import make_entry
 from unittest.mock import MagicMock, patch
 from types import SimpleNamespace
 import pytest
@@ -142,7 +143,7 @@ class TestAreaForRoom:
             connection_type=ConnectionType.CLOUD_ONLY if prime else ConnectionType.LOCAL_PUSH,
             **data,
         )
-        return SimpleNamespace(entry_id="e1", runtime_data=runtime)
+        return make_entry(entry_id="e1", runtime_data=runtime)
 
     def _mapped(self, monkeypatch, mapping, seen=None):
         from custom_components.roomba_plus import area_resolver as ar
@@ -297,6 +298,6 @@ def test_a_region_on_two_maps_has_the_area_of_the_map_the_robot_is_on(
     monkeypatch.setattr(ar.er, "async_get", lambda _h: MagicMock())
     monkeypatch.setattr(ar.er, "async_entries_for_config_entry", lambda _r, _e: [vacuum])
     monkeypatch.setattr(ar, "async_area_name", lambda _h, area_id: area_id)
-    entry = SimpleNamespace(runtime_data=data, entry_id="E")
+    entry = make_entry(runtime_data=data, entry_id="E")
     assert ar.async_room_area_fields(
         MagicMock(), entry, None, "7", map_id=given)["area_id"] == area

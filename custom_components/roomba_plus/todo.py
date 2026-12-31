@@ -88,15 +88,12 @@ def _readable_part_name(hass: Any, part_id: str) -> str:
     key = _KNOWN_PARTS.get(part_id)
     if not isinstance(key, str):
         return part_id
-    try:
-        from homeassistant.helpers.translation import (  # noqa: PLC0415
-            async_get_cached_translations,
-        )
+    from homeassistant.helpers.translation import (  # noqa: PLC0415
+        async_get_cached_translations,
+    )
 
-        cached = async_get_cached_translations(hass, hass.config.language, "entity")
-        name = cached.get(f"component.{DOMAIN}.entity.sensor.{key}.name")
-    except Exception:  # noqa: BLE001
-        name = None
+    cached = async_get_cached_translations(hass, hass.config.language, "entity")
+    name = cached.get(f"component.{DOMAIN}.entity.sensor.{key}.name")
     if isinstance(name, str) and name:
         return name.split(" – ", 1)[-1]
     return key.replace("prime_part_", "").replace("_", " ").title()
@@ -116,17 +113,13 @@ class MaintenanceWording:
 
     async def _async_load_wording(self) -> None:
         """The item texts in Home Assistant's language, once."""
-        try:
-            from homeassistant.helpers.translation import (  # noqa: PLC0415
-                async_get_translations,
-            )
+        from homeassistant.helpers.translation import (  # noqa: PLC0415
+            async_get_translations,
+        )
 
-            table = await async_get_translations(
-                self.hass, self.hass.config.language, "selector", {DOMAIN}
-            )
-        except Exception:  # noqa: BLE001
-            _LOGGER.debug("Maintenance list: no translation table", exc_info=True)
-            return
+        table = await async_get_translations(
+            self.hass, self.hass.config.language, "selector", {DOMAIN}
+        )
         prefix = f"component.{DOMAIN}.selector.maintenance_item.options."
         self._wording = {
             key[len(prefix):]: text

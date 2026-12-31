@@ -426,10 +426,9 @@ class TestPrimeConnectionDiagnostics:
                  "rebuilt_by": "this_watcher", "total_s": 40.6, "waiting_s": 31.2,
                  "login_s": 0.0, "connecting_s": 8.1, "failed_attempts": 0,
                  "backoff_s": 0.0, "subscriptions_s": 1.3}
-        data = runtime_data(prime_robot=SimpleNamespace(reconnect_log=(entry, "odd")))
+        data = runtime_data(prime_robot=SimpleNamespace(reconnect_log=(entry,)))
         assert _prime_reconnect_log(data) == [entry]
-        assert _prime_reconnect_log(SimpleNamespace(prime_robot=None, prime_rest=None)) == []
-        assert _prime_reconnect_log(SimpleNamespace(prime_robot=SimpleNamespace())) == []
+        assert _prime_reconnect_log(runtime_data()) == []
 
     def test_no_robot_at_all_does_not_raise(self):
         """Classic entries, and Prime entries where setup failed part
@@ -1253,7 +1252,7 @@ class TestWeRecordWhatWeSent:
             record_command,
         )
 
-        entry = SimpleNamespace(
+        entry = make_entry(
             runtime_data=runtime_data(sent_commands=[])
         )
         for i in range(MAX_ENTRIES + 10):
@@ -2436,7 +2435,7 @@ class TestCapabilitiesInTheDiagnostics:
         early = {"cap": {"pose": 1, "pmaps": 4}, "sku": "i755840"}
         at_setup = compute(ConnectionType.LOCAL_PUSH, early, cloud=False)
         now = compute(ConnectionType.LOCAL_PUSH, {**early, "pmaps": [{"m": "v"}]}, cloud=False)
-        entry = SimpleNamespace(runtime_data=runtime_data(
+        entry = make_entry(runtime_data=runtime_data(
             capabilities=now, capabilities_at_setup=at_setup,
         ))
         got = _capabilities(entry)
@@ -2450,7 +2449,7 @@ class TestCapabilitiesInTheDiagnostics:
 
         from custom_components.roomba_plus.diagnostics import _capabilities
 
-        assert _capabilities(SimpleNamespace(runtime_data=runtime_data())) is None
+        assert _capabilities(make_entry(runtime_data=runtime_data())) is None
 
 
 class TestTheTravelRouteDecision:

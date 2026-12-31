@@ -163,13 +163,6 @@ class TestPrimeRoomCleaning:
         assert ("cleaning a room on map MAP-1 while BLID123 reports being on map MAP-2" in caplog.text) is warned
 
     @pytest.mark.asyncio
-    async def test_not_knowing_the_floor_does_not_stop_the_clean(self):
-        backend, robot = self._backend()
-        backend.where_the_robot_is = AsyncMock(side_effect=OSError("down"))
-        await backend.clean_rooms(["MAP-1/12"], ordered=False)
-        robot.send_routine_command_via_cmd_topic.assert_awaited_once()
-
-    @pytest.mark.asyncio
     @pytest.mark.parametrize("published", [False, True])
     async def test_region_publish_failure_reaches_the_caller(self, monkeypatch, published):
         """A missing PUBACK fails the action and leaves its mission plan alone."""
@@ -182,7 +175,7 @@ class TestPrimeRoomCleaning:
             blid="0123456789ABCDEF", prime_robot=robot, prime_rest=robot,
             connection_type=ConnectionType.CLOUD_ONLY,
         )
-        entry = SimpleNamespace(runtime_data=data, options={})
+        entry = make_entry(runtime_data=data, options={})
         backend = PrimeRoomCleaning(data, entry)
         plan = MagicMock()
         monkeypatch.setattr(backend, "_note_mission_plan", plan)
@@ -236,7 +229,7 @@ class TestPrimeRoomCleaning:
                 data={"classic": {"cap": {"ppWetLvl": 3}}},
             ),
         )
-        backend = PrimeRoomCleaning(data, SimpleNamespace(runtime_data=data, options={}))
+        backend = PrimeRoomCleaning(data, make_entry(runtime_data=data, options={}))
 
         await backend.clean_rooms(rooms, **options)
 
@@ -262,7 +255,7 @@ class TestPrimeRoomCleaning:
             blid="0123456789ABCDEF", prime_robot=robot, prime_rest=robot,
             connection_type=ConnectionType.CLOUD_ONLY,
         )
-        backend = PrimeRoomCleaning(data, SimpleNamespace(runtime_data=data, options={}))
+        backend = PrimeRoomCleaning(data, make_entry(runtime_data=data, options={}))
         plan = MagicMock()
         monkeypatch.setattr(backend, "_note_mission_plan", plan)
 
@@ -289,7 +282,7 @@ class TestPrimeRoomCleaning:
             prime_status_coordinator=SimpleNamespace(data={"ro-currentstate": {
                 "cleanMissionStatus": {"notReady": NOT_READY_MAP_LOADING}}}),
         )
-        backend = PrimeRoomCleaning(data, SimpleNamespace(runtime_data=data, options={}))
+        backend = PrimeRoomCleaning(data, make_entry(runtime_data=data, options={}))
 
         with pytest.raises(ServiceValidationError) as err:
             await backend.clean_rooms(["MAP-1/12"])
@@ -343,7 +336,7 @@ class TestPrimeRoomCleaning:
             prime_status_coordinator=SimpleNamespace(data={"ro-currentstate": {
                 "cleanMissionStatus": {"p2mapId": on_map}}} if on_map else {}),
         )
-        backend = PrimeRoomCleaning(data, SimpleNamespace(runtime_data=data, options={}))
+        backend = PrimeRoomCleaning(data, make_entry(runtime_data=data, options={}))
 
         assert await backend.available_rooms() == offered
         assert {s.name: s.id for s in await backend.get_segments()} == {
@@ -366,7 +359,7 @@ class TestPrimeRoomCleaning:
             }),
             prime_suction_pick=(2, 5),
         )
-        backend = PrimeRoomCleaning(data, SimpleNamespace(runtime_data=data, options={}))
+        backend = PrimeRoomCleaning(data, make_entry(runtime_data=data, options={}))
 
         await backend.clean_rooms(
             ["MAP-1/12", "MAP-1/13", "MAP-1/14"], ordered=False,
@@ -397,7 +390,7 @@ class TestPrimeRoomCleaning:
             }),
             prime_suction_pick=(2, 5),
         )
-        backend = PrimeRoomCleaning(data, SimpleNamespace(runtime_data=data, options={}))
+        backend = PrimeRoomCleaning(data, make_entry(runtime_data=data, options={}))
 
         await backend.clean_rooms(["MAP-1/12", "MAP-1/13"], operating_mode=[4, 4])
 
@@ -422,7 +415,7 @@ class TestPrimeRoomCleaning:
             }),
             prime_suction_pick=(2, 5),
         )
-        backend = PrimeRoomCleaning(data, SimpleNamespace(runtime_data=data, options={}))
+        backend = PrimeRoomCleaning(data, make_entry(runtime_data=data, options={}))
 
         await backend.clean_rooms(
             ["MAP-1/12", "MAP-1/13"], ordered=False, operating_mode=[2, 2], suction_level=[4, 4],
@@ -447,7 +440,7 @@ class TestPrimeRoomCleaning:
             prime_status_coordinator=SimpleNamespace(data={"rw-software": {"lastCommand": {
                 "command": "start", "time": 5, "regions": [{"params": {"suctionLevel": 4}}]}}}),
         )
-        backend = PrimeRoomCleaning(data, SimpleNamespace(runtime_data=data, options={}))
+        backend = PrimeRoomCleaning(data, make_entry(runtime_data=data, options={}))
 
         await backend.clean_rooms(["MAP-1/12"], ordered=False, operating_mode=[2])
 
@@ -3539,7 +3532,7 @@ class TestSelectedCleaningMode:
     def test_without_hass_there_is_no_mode(self):
         assert rc._selected_cleaning_mode(SimpleNamespace(runtime_data=None)) is None
         assert rc._selected_cleaning_mode(
-            SimpleNamespace(runtime_data=runtime_data(hass_ref=None, blid="B1"))
+            make_entry(runtime_data=runtime_data(hass_ref=None, blid="B1"))
         ) is None
 
     def test_the_selects_state_gives_the_mode(self, hass, monkeypatch):
@@ -3597,10 +3590,6 @@ class TestSelectedCleaningMode:
     def test_a_missing_select_or_state_gives_no_mode(self, hass, monkeypatch, entity_id):
         monkeypatch.setattr(__import__("homeassistant.helpers.entity_registry", fromlist=["x"]), "async_get",
                             lambda _h: MagicMock(async_get_entity_id=lambda *a: entity_id))
-        assert rc._selected_cleaning_mode(self._entry(hass)) is None
-
-    def test_a_failing_registry_gives_no_mode(self, hass, monkeypatch):
-        monkeypatch.setattr(__import__("homeassistant.helpers.entity_registry", fromlist=["x"]), "async_get", MagicMock(side_effect=RuntimeError("gone")))
         assert rc._selected_cleaning_mode(self._entry(hass)) is None
 
 
@@ -4259,7 +4248,7 @@ async def test_prime_select_mode_reaches_every_room(monkeypatch):
         blid="0123456789ABCDEF", prime_robot=robot, prime_rest=robot,
         connection_type=ConnectionType.CLOUD_ONLY,
     )
-    entry = SimpleNamespace(runtime_data=data, options={})
+    entry = make_entry(runtime_data=data, options={})
     backend = rc.PrimeRoomCleaning(data, entry)
     monkeypatch.setattr(backend, "_note_mission_plan", MagicMock())
     # This robot's own select: another entry's would be another robot's.
@@ -4451,7 +4440,7 @@ async def test_prime_zones_by_name_needs_no_segment_type(monkeypatch):
     )
     data.prime_room_names = {"12": "Kitchen", "100": "Foyer Zone"}
     data.prime_room_map_ids = {"100": "MAP-1"}
-    backend = rc.PrimeRoomCleaning(data, SimpleNamespace(runtime_data=data, options={}))
+    backend = rc.PrimeRoomCleaning(data, make_entry(runtime_data=data, options={}))
 
     assert await backend.zones_by_name() == {"Foyer Zone": "MAP-1/zid_100"}
 
@@ -5075,7 +5064,7 @@ class TestTwoFloorsAndTwinRooms:
         if learned:
             data.prime_room_names_by_map = maps
             data.prime_room_names = {**self.SECOND, **self.FIRST}
-        entry = SimpleNamespace(runtime_data=data, options={}, entry_id="E", title="R")
+        entry = make_entry(runtime_data=data, options={}, entry_id="E", title="R")
         return rc.PrimeRoomCleaning(data, entry), robot
 
     async def test_a_room_the_metadata_does_not_name_takes_its_own_maps_name(self, monkeypatch):

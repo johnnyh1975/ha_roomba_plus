@@ -182,6 +182,8 @@ class FakeEntity:
     def __init__(self, state: dict, vacuum_state: dict | None = None):
         self._state = state
         self.vacuum_state = vacuum_state or state
+        # Not in Home Assistant yet, and its entry not set up.
+        self.hass = self._config_entry = None
         self._vac = type("V", (), {"error_message": None, "error_code": 0})()
 
     @property

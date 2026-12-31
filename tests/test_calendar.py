@@ -344,7 +344,7 @@ class TestRoomNamesFromTheAccount:
         robot = SimpleNamespace(master_state={"state": {"reported": reported}})
         account = SimpleNamespace(regions=rooms_of([{"id": "23", "name": "Kitchen"}]), zones=[],
                                   regions_by_pmap={})
-        entry = SimpleNamespace(entry_id="e1", options={}, title="Robbie", runtime_data=runtime_data(
+        entry = make_entry(entry_id="e1", options={}, title="Robbie", runtime_data=runtime_data(
             roomba=robot, prime_robot=None, cloud_coordinator=account))
         calendar = cal.RoombaScheduleCalendar(robot, "0123456789ABCDEF", entry)
         start = datetime.datetime(2026, 7, 20, tzinfo=datetime.timezone.utc)  # a Monday
@@ -920,7 +920,7 @@ class TestTheCalendarFollowsTheRobotNotOnlyTheSchedule:
             )
             return coordinator
 
-        cal._config_entry = SimpleNamespace(
+        cal._config_entry = make_entry(
             runtime_data=runtime_data(
                 prime_schedule_coordinator=_coordinator("schedule") if schedule else None,
                 prime_status_coordinator=_coordinator("status") if status else None,
@@ -1788,7 +1788,7 @@ class TestTheCalendarWritesInTurnWithTheActions:
              "cmd": {"command": "start"}},
         ]}
         robot = self._robot(reported)
-        entry = SimpleNamespace(entry_id="e1", options={}, title="Robbie",
+        entry = make_entry(entry_id="e1", options={}, title="Robbie",
                                 runtime_data=runtime_data(roomba=robot, prime_robot=None))
         # Through its constructor (review R5): it reads the robot's state.
         c = cal.RoombaScheduleCalendar(robot, "BLID", entry)

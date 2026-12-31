@@ -2700,6 +2700,7 @@ class TestPeriodicStuckMissionRecheck:
         hass = MagicMock()
 
         cb = make_mission_callback(hass, entry)
+        entry.runtime_data.roomba_reported_state.reset_mock()
         cb.recheck_stuck_end_state()
 
         entry.runtime_data.roomba_reported_state.assert_not_called()
@@ -2845,6 +2846,7 @@ class TestPeriodicStuckMissionRecheck:
         hass = MagicMock()
 
         cb = make_mission_callback(hass, entry)
+        entry.runtime_data.roomba_reported_state.reset_mock()
         # No mission ever started — had_cleaning_phase is False from init.
         cb.recheck_stuck_end_state()
         cb.recheck_stuck_end_state()  # call twice — still a no-op, no crash

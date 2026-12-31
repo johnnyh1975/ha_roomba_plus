@@ -13,7 +13,6 @@ import inspect
 import re
 from enum import Enum
 from pathlib import Path
-from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, NonCallableMock
 
@@ -28,7 +27,7 @@ def runtime_data(*, reported: dict[str, Any] | None = None, **fields: Any) -> Ro
     """`RoombaData` with these fields. `reported` is what a Classic robot
     reports, for a test that needs no more of the client than that."""
     if reported is not None:
-        fields["roomba"] = SimpleNamespace(master_state={"state": {"reported": reported}})
+        fields["roomba"] = classic_client(master_state={"state": {"reported": reported}})
     return RoombaData(**{"blid": BLID, **fields})
 
 

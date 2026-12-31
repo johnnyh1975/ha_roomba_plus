@@ -690,21 +690,6 @@ class TestCloudSmartZoneSelectAttributes:
         attrs = sel.extra_state_attributes
         assert "region_areas_m2" not in attrs
 
-    def test_region_areas_m2_survives_aligner_exception(self):
-        """A misbehaving mock/aligner must not break the rest of the attrs."""
-        entry = make_config_entry()
-        roomba = _make_roomba()
-        aligner = MagicMock()
-        type(aligner).room_areas_m2 = property(lambda self: (_ for _ in ()).throw(RuntimeError))
-        entry.runtime_data.umf_aligner = aligner
-        sel = CloudSmartZoneSelect(
-            roomba, "test_blid", entry,
-            map_of("map1", "Ground floor", regions=[{"id": "3", "name": "Kitchen"}]),
-        )
-        attrs = sel.extra_state_attributes
-        assert "region_areas_m2" not in attrs
-        assert attrs["pmap_id"] == "map1"  # rest of the attrs still intact
-
 
 class TestCloudSmartZoneSelectActiveInactive:
     """Tests for active vs inactive map distinction."""

@@ -2836,7 +2836,7 @@ class TestHouseholdSummary:
         from custom_components.roomba_plus.api_views import HouseholdSummaryView
 
         starting = SimpleNamespace(runtime_data=None)
-        no_store = SimpleNamespace(runtime_data=runtime_data(mission_store=None))
+        no_store = make_entry(runtime_data=runtime_data(mission_store=None))
         hass = MagicMock()
         hass.config_entries.async_entries.return_value = [starting, no_store]
         req = MagicMock()
@@ -2919,7 +2919,7 @@ class TestMaintenanceView:
 
         item = MaintenanceItem("replace.filter", "replace", "filter", level="soon", used=0.84)
         tracker = SimpleNamespace(level="soon", items=[item])
-        entry = SimpleNamespace(domain="roomba_plus", runtime_data=runtime_data(maintenance=tracker))
+        entry = make_entry(domain="roomba_plus", runtime_data=runtime_data(maintenance=tracker))
         body = _json.loads((await MaintenanceView().get(self._hass(entry), "e1")).body)
         assert body["level"] == "soon"
         assert body["items"] == [item.as_dict()]
@@ -2959,7 +2959,7 @@ class TestSchedulesView:
         from custom_components.roomba_plus.api_views import SchedulesView
 
         monkeypatch.setattr(api_views, "schedules_payload", lambda _h, _e: {"format": "none", "schedules": []})
-        entry = SimpleNamespace(domain="roomba_plus", runtime_data=runtime_data())
+        entry = make_entry(domain="roomba_plus", runtime_data=runtime_data())
         response = await SchedulesView().get(self._request(entry), "e1")
         assert _json.loads(response.body) == {"format": "none", "schedules": []}
         assert response.headers["X-Roomba-Plus-Api-Version"] == "2"
@@ -2985,5 +2985,5 @@ class TestSchedulesView:
             raise SchedulesNotLoaded
 
         monkeypatch.setattr(api_views, "schedules_payload", _not_read)
-        prime = SimpleNamespace(domain="roomba_plus", runtime_data=runtime_data())
+        prime = make_entry(domain="roomba_plus", runtime_data=runtime_data())
         assert (await view.get(self._request(prime), "x")).status == 503

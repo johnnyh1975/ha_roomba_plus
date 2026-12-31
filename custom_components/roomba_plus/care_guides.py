@@ -640,12 +640,9 @@ ENGLISH_WORDING: dict[str, str] = {
 
 async def async_wording(hass: HomeAssistant, language: str | None = None) -> dict[str, str]:
     """The words for tasks in this language, gaps in English."""
-    try:
-        table = await async_get_translations(
-            hass, language or hass.config.language, "selector", {DOMAIN},
-        )
-    except Exception:  # noqa: BLE001 -- English then
-        table = {}
+    table = await async_get_translations(
+        hass, language or hass.config.language, "selector", {DOMAIN},
+    )
     prefix = f"component.{DOMAIN}.selector.maintenance_item.options."
     return {
         **ENGLISH_WORDING,

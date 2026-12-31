@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from tests.config_entries import make_entry
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -21,7 +22,7 @@ def _entry(last_command=None, pick=None, shadows=True):
         if last_command is not None:
             body["rw-software"] = {"lastCommand": last_command}
         data.prime_status_coordinator = SimpleNamespace(data=body)
-    return SimpleNamespace(runtime_data=data)
+    return make_entry(runtime_data=data)
 
 
 class TestTheLastStart:

@@ -6,7 +6,6 @@ Why: docs/development/room-commands.md#how-it-works
 
 from __future__ import annotations
 
-import contextlib
 from types import SimpleNamespace
 
 
@@ -224,10 +223,9 @@ async def _maps_to_offer(backend: Any, all_map_ids: list[str]) -> list[str]:
     if chosen_id and chosen_id in all_map_ids:
         return [chosen_id]
 
-    with contextlib.suppress(Exception):
-        on_map, _is_live = await backend.where_the_robot_is()
-        if on_map and on_map in all_map_ids:
-            return [on_map]
+    on_map, _is_live = await backend.where_the_robot_is()
+    if on_map and on_map in all_map_ids:
+        return [on_map]
 
     return all_map_ids
 
@@ -358,22 +356,18 @@ def _selected_cleaning_mode(config_entry: RoombaConfigEntry | None) -> int | Non
     hass = data.hass_ref if data is not None else None
     if hass is None or data is None:
         return None
-    try:
-        registry = er.async_get(hass)
-        unique = cleaning_mode_select_unique_id(data.blid)
-        entity_id = registry.async_get_entity_id("select", DOMAIN, unique)
-        if entity_id is None:
-            return None
-        state = hass.states.get(entity_id)
-        if state is None:
-            return None
-        # The table of this generation: "vacuum and mop" is another number on each.
-        return cleaning_modes_for(
-            data.connection_type is ConnectionType.CLOUD_ONLY
-        ).get(state.state)
-    except Exception:  # noqa: BLE001
-        _LOGGER.debug("roomba_plus: could not read the cleaning mode", exc_info=True)
+    registry = er.async_get(hass)
+    unique = cleaning_mode_select_unique_id(data.blid)
+    entity_id = registry.async_get_entity_id("select", DOMAIN, unique)
+    if entity_id is None:
         return None
+    state = hass.states.get(entity_id)
+    if state is None:
+        return None
+    # The table of this generation: "vacuum and mop" is another number on each.
+    return cleaning_modes_for(
+        data.connection_type is ConnectionType.CLOUD_ONLY
+    ).get(state.state)
 
 
 class PrimeRoomCleaning(RoomCleaningBackend):
@@ -629,7 +623,7 @@ class PrimeRoomCleaning(RoomCleaningBackend):
                 _known_zones = {
                     str(z)
                     for z in (
-                        getattr(self._config_entry, "options", None) or {}
+                        self._config_entry.options if self._config_entry is not None else {}
                     ).get("discovered_zone_ids", ())
                 } | {str(z) for z in zone_ids}
 
@@ -851,10 +845,9 @@ class PrimeRoomCleaning(RoomCleaningBackend):
 
         # Where the maps cannot be read, every zone is offered.
         _offerable_maps: list[str] | None = None
-        with contextlib.suppress(Exception):
-            _offerable_maps = await _maps_to_offer(
-                self, await self._all_map_ids()
-            )
+        _offerable_maps = await _maps_to_offer(
+            self, await self._all_map_ids()
+        )
         for (_zone_map, region_id), region_name in sorted(
             regions.items(), key=lambda item: str(item[1]).casefold()
         ):
@@ -956,10 +949,7 @@ class PrimeRoomCleaning(RoomCleaningBackend):
             p2map_id: str | None = maps.pop()
 
             # Why: docs/development/room-commands.md#the-wrong-floor-is-a-warning-not-a-refusal
-            try:
-                _on_map, _is_live = await self.where_the_robot_is()
-            except Exception:  # noqa: BLE001
-                _on_map, _is_live = None, False
+            _on_map, _is_live = await self.where_the_robot_is()
             if _on_map and p2map_id and _on_map != p2map_id:
                 _LOGGER.warning(
                     "roomba_plus: cleaning a room on map %s while %s %s map "
@@ -1097,7 +1087,7 @@ class PrimeRoomCleaning(RoomCleaningBackend):
         )
         raise_if_prime_start_blocked(
             self._data, list(modes),
-            robot_name=getattr(self._config_entry, "title", None),
+            robot_name=self._config_entry.title if self._config_entry is not None else None,
         )
         pick = prime_suction_pick_level(self._config_entry)
         # One level for every room is the start's own too, as the select's is.
@@ -1169,7 +1159,7 @@ class PrimeRoomCleaning(RoomCleaningBackend):
         try:
             store = self._data.mission_timer_store
             hass = self._data.hass_ref or self._hass
-            entry_id = getattr(self._config_entry, "entry_id", None)
+            entry_id = self._config_entry.entry_id if self._config_entry is not None else None
             if store is None or hass is None or not entry_id:
                 return
             from .prime_mission_sync import prime_mission_plan  # noqa: PLC0415
@@ -1246,11 +1236,10 @@ class ClassicRoomCleaning(RoomCleaningBackend):
 
         Why: docs/development/room-commands.md#only-the-map-the-robot-is-on-is-offered
         """
-        with contextlib.suppress(Exception):
-            state = self._data.roomba_reported_state() or {}
-            pmap_id = RobotCommand.of(state).map_id
-            if pmap_id:
-                return pmap_id, False
+        state = self._data.roomba_reported_state() or {}
+        pmap_id = RobotCommand.of(state).map_id
+        if pmap_id:
+            return pmap_id, False
         return None, False
 
     async def map_names(self) -> dict[str, str]:
@@ -1474,17 +1463,16 @@ class ClassicRoomCleaning(RoomCleaningBackend):
                 "or start the robot without naming rooms.", translation_domain=DOMAIN, translation_key="room_map_unknown"
             )
         # Why: docs/development/room-commands.md#the-wrong-floor-is-a-warning-not-a-refusal
-        with contextlib.suppress(Exception):
-            _on_map, _is_live = await self.where_the_robot_is()
-            if not build_only and _on_map and pmap_id and _on_map != pmap_id:
-                _LOGGER.warning(
-                    "roomba_plus: cleaning map %s, but %s was last sent to "
-                    "map %s and should be standing there. Sending anyway -- "
-                    "if the robot was carried to the other floor this is "
-                    "right, otherwise expect it to refuse with a "
-                    "localisation error and stay on the dock.",
-                    pmap_id, self._data.blid, _on_map,
-                )
+        _on_map, _is_live = await self.where_the_robot_is()
+        if not build_only and _on_map and pmap_id and _on_map != pmap_id:
+            _LOGGER.warning(
+                "roomba_plus: cleaning map %s, but %s was last sent to "
+                "map %s and should be standing there. Sending anyway -- "
+                "if the robot was carried to the other floor this is "
+                "right, otherwise expect it to refuse with a "
+                "localisation error and stay on the dock.",
+                pmap_id, self._data.blid, _on_map,
+            )
 
         # Why: docs/development/room-commands.md#the-version-must-be-the-one-the-robot-committed-to
         user_pmapv_id: str = (
@@ -1596,8 +1584,7 @@ class ClassicRoomCleaning(RoomCleaningBackend):
         by_map: dict[str, Any] = dict(_by_type) if isinstance(_by_type, dict) else {}
         # Where the maps cannot be read, all are offered.
         _offerable_maps: list[str] | None = None
-        with contextlib.suppress(Exception):
-            _offerable_maps = await _maps_to_offer(self, list(by_map))
+        _offerable_maps = await _maps_to_offer(self, list(by_map))
 
         maps = [
             pmap_id
@@ -1663,17 +1650,16 @@ class ClassicRoomCleaning(RoomCleaningBackend):
 
         # Why: docs/development/room-commands.md#the-wrong-floor-is-a-warning-not-a-refusal
         _target_map = next(iter(by_map), "")
-        with contextlib.suppress(Exception):
-            _on_map, _is_live = await self.where_the_robot_is()
-            if _on_map and _target_map and _on_map != _target_map:
-                _LOGGER.warning(
-                    "roomba_plus: cleaning map %s, but %s was last sent to "
-                    "map %s and should be standing there. Sending anyway -- "
-                    "if the robot was carried to the other floor this is "
-                    "right, otherwise expect it to refuse with a "
-                    "localisation error and stay on the dock.",
-                    _target_map, self._data.blid, _on_map,
-                )
+        _on_map, _is_live = await self.where_the_robot_is()
+        if _on_map and _target_map and _on_map != _target_map:
+            _LOGGER.warning(
+                "roomba_plus: cleaning map %s, but %s was last sent to "
+                "map %s and should be standing there. Sending anyway -- "
+                "if the robot was carried to the other floor this is "
+                "right, otherwise expect it to refuse with a "
+                "localisation error and stay on the dock.",
+                _target_map, self._data.blid, _on_map,
+            )
 
         _ZONE_PREFIX = ZID_PREFIX
         raw_zone_ids = [r for r in region_ids if r.startswith(_ZONE_PREFIX)]
@@ -2043,10 +2029,7 @@ def smart_rooms_to_name(runtime_data: RoombaData | None, options: Any) -> list[s
     account = region_names_across_maps(
         (runtime_data.cloud_coordinator if runtime_data is not None else None)
     )
-    try:
-        on_map = aligner.rid_to_name()  # type: ignore[union-attr]
-    except Exception:  # noqa: BLE001 -- a broken aligner names nothing
-        on_map = {}
+    on_map = aligner.rid_to_name()  # type: ignore[union-attr]
     hidden = {str(h) for h in (options.get(CONF_SMART_ZONE_HIDDEN) or [])}
     unnamed: list[str] = []
     for rid in polygons:
