@@ -535,6 +535,27 @@ fired.
 
 **Applies to:** Prime robots.
 
+### Start and end are read from the robot's state
+
+A mission starts when `cycle` leaves `none`, except for `evac`, and ends when it is `none` again. The first message after setup
+is no start: nobody saw one.
+
+A drive home on its own has the cycle `dock`, coming from `none`, with the number of the finished mission. It is no mission, and
+shared entities read `none` for it.
+
+The history is read when the robot charges, and also when `nMssn` has changed. Messages get lost, and a mission whose `charge` was
+missed would otherwise be missing for up to six hours.
+
+With a new number the path on the map is cleared, whatever the phase. A pause keeps the number and so the path.
+
+**Tried before:** clearing the path only in the phase `run`. A robot may send its state only around the edges of a mission,
+and four missions lay on one map.
+
+**Seen on:** Roomba Mini: `clean`, `dock`, `none` at the end of a mission, and `none`, `dock`, `none` when it was sent home three
+minutes later.
+
+**Code:** `_note_mission_start`, `_note_phase_for_timer` in [`prime_coordinator.py`](../../custom_components/roomba_plus/prime_coordinator.py).
+
 ### The history is compared, not appended
 
 Prime has no message with a finished mission. Roomba+ reads the history when a mission ends and every six

@@ -122,7 +122,6 @@ KNOWN: dict[str, Counts] = {
     "position_room.py": Counts(0, 2),
     "presence_manager.py": Counts(11, 6),
     "prime_commands.py": Counts(0, 2),
-    "prime_coordinator.py": Counts(32, 38),
     "prime_dirt.py": Counts(1, 5),
     "prime_favorites.py": Counts(1, 5),
     "prime_finished_rooms.py": Counts(0, 1),
