@@ -1,22 +1,4 @@
-"""Describe Roomba+ logbook events.
-
-v2.9.0 LOGBOOK — turns the existing EVENT-BUS events into rich, searchable
-Logbook entries:
-
-  roomba_plus_mission_completed  — fired by callbacks.py's
-                                    async_record_mission() at every mission end
-  roomba_plus_maintenance_reset  — fired by services.py's shared
-                                    _fire_maintenance_reset_event(), called
-                                    from both the roomba_plus.reset_* services
-                                    AND the Filter/Brush/Battery reset buttons
-                                    (button.py) — one event regardless of
-                                    which path the user took.
-
-Deliberately reuses the EVENT-BUS (v2.8.6) events rather than firing new
-ones — describing an existing event for the Logbook is exactly what this
-platform is for; inventing a parallel event here would be the same kind of
-redundancy already avoided for MAP-RETRAIN-WF (Triggers vs. Repairs).
-"""
+"""What the logbook says about the events of Roomba+."""
 from __future__ import annotations
 
 from collections.abc import Callable
@@ -78,7 +60,7 @@ def async_describe_events(
         result = data.get("result", "completed")
         fragment = _RESULT_MESSAGES.get(result, f"ended (result: {result})")
         if data.get("ended_by") == "low_battery":
-            # Not the user's cancel (review of 4.9.0b5, C2).
+            # Not the user's cancel.
             fragment = "ended the mission on a low battery"
 
         details: list[str] = []
@@ -124,10 +106,7 @@ def async_describe_events(
 
     @callback
     def describe_stuck(event: Event) -> dict[str, str]:
-        """v3.2.0 STUCK-CONTEXT — same underlying data as the
-        mqtt_watchdog Repair Issue, phrased as a logbook sentence so the
-        push notification (built by the user from EVENT_STUCK directly)
-        and the searchable Logbook history share the same wording."""
+        """The robot is stuck: in which room, and for how long."""
         data = event.data
         message = "got stuck"
         room = data.get("last_room")
@@ -142,10 +121,7 @@ def async_describe_events(
             LOGBOOK_ENTRY_MESSAGE: message,
         }
 
-    # v3.5.0 Repairs redesign — describers for signals demoted from
-    # persistent Repair Issues to fire-once events. Each mirrors the wording
-    # its former translation_key used, so anyone who saw the Repair before
-    # sees the same substance in the Logbook now.
+    # What is no notice any more, only an event.
 
     @callback
     def describe_error_recurrence(event: Event) -> dict[str, str]:

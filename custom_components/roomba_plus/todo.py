@@ -1,41 +1,6 @@
-"""The maintenance list, `todo.<robot>_maintenance`, on both generations.
+"""The maintenance list as a to-do list. Its entries come from maintenance_model.py.
 
-ONE ITEM PER MAINTENANCE ENTRY (maintenance_model.py, 4.5.0): every part
-the robot has, every care task with care reminders on, and a "check"
-item while the robot reports an error that points to a care task. The
-list computes nothing itself; it shows the entries every other surface
-shows, and ticking an item off is `roomba_plus.maintenance_done` --
-on Prime the reset goes to iRobot, as the app sends it.
-
-OPEN FROM "DUE", NOT FROM "SOON" (E4). An item that is not due is listed
-as done, with its due date; "soon" shows on the status sensor and the
-part sensors. So the list's count is what needs doing now, and is zero
-while nothing does -- ten items permanently open is a badge nobody
-looks at. A snoozed item stays done until its snooze ends.
-
-THE LIST USED TO CALL A REPLACEMENT A CLEANING. Its brush item read
-"Clean brush roll" and ticking it reset the main-brush replacement
-counter -- so cleaning the brushes weekly, as the item invited, kept the
-replacement reminder from ever coming due. Replacing and cleaning are
-separate entries, with separate effects.
-
-PRIME WAS READ-ONLY until 4.5.0: the reset had never been sent. It is
-sent now, with the body the app sends (roombapy-prime's
-reset_robot_parts), and a reset iRobot does not apply is an error the
-user sees, not a tick that silently comes undone.
-
-THE DESCRIPTION IS MARKDOWN. Home Assistant's list renders it -- bold
-and links, in the browser and the companion app (L6, checked) -- and
-the edit dialog shows it raw. So it carries the remaining count, the
-error that brought the item, and links: our care guide (care_guides.py),
-iRobot's guide and the part.
-
-WORDING COMES FROM THE TRANSLATIONS (selector `maintenance_item`):
-Home Assistant does not translate to-do summaries. English below is the
-fallback if the table cannot be read.
-
-NAME THE ROOMS -- a live status item on a Classic robot, not an
-action. It clears itself once every room on the map has a name.
+Why: docs/development/maintenance.md#the-to-do-list-shows-what-is-due
 """
 from __future__ import annotations
 
@@ -93,8 +58,7 @@ _SUMMARY_KEYS: dict[tuple[str, str], str] = {
     (ACTION_CLEAN, "sensor"): "clean_cliff_sensors",
 }
 
-#: Item uids the list used before 4.5.0, kept so an automation keyed on
-#: one keeps working. Everything else uses the entry's id.
+#: Ids of older versions, for automations that use them.
 _LEGACY_UIDS: dict[str, str] = {
     "replace.filter": "filter_maintenance",
     "replace.main_brush": "brush_maintenance",
@@ -105,7 +69,7 @@ _LEGACY_UIDS: dict[str, str] = {
 
 
 def _uid(item: MaintenanceItem, prime: bool) -> str:
-    """The list's uid for an entry: the one it had before 4.5.0 where
+    """The list's uid for an entry: the one it had in older versions, where
     there was one -- `care_<task>` for a care task, `part_<id>` for a
     Prime part -- and the entry's id otherwise."""
     if prime and item.part_id is not None and item.action != ACTION_CHECK:
@@ -116,13 +80,9 @@ def _uid(item: MaintenanceItem, prime: bool) -> str:
 
 
 def _readable_part_name(hass: Any, part_id: str) -> str:
-    """A Prime part's display name, or its id if we have none.
+    """The name of a Prime part, without the "Maintenance" in front, else its id.
 
-    Reads the same translation the part sensors use, so the list and the
-    sensors agree, without the "Maintenance – " grouping the sensor names
-    carry. Falls back to the bare id rather than to a key -- "Replace:
-    68" is a question somebody can ask; "Replace prime_part_edge_brush"
-    looks like a bug because it is one (@utkjmitch, a30 and a31).
+    Not a key: nobody can ask about "prime_part_edge_brush".
     """
     key = _KNOWN_PARTS.get(part_id)
     if not isinstance(key, str):
@@ -223,7 +183,6 @@ class MaintenanceWording:
             for key, url in (
                 ("link_care_guide", ours),
                 ("link_guide", item.guide_url),
-                # iRobot's article for the error that brought it (4.5.0b4).
                 ("link_help", item.help_url),
                 ("link_buy", item.buy_url),
             )
@@ -232,7 +191,6 @@ class MaintenanceWording:
         if links:
             lines.append(" · ".join(links))
         return "\n\n".join(lines) or None
-
 
 
 class RoombaMaintenanceTodo(MaintenanceWording, IRobotEntity, TodoListEntity):
@@ -263,7 +221,6 @@ class RoombaMaintenanceTodo(MaintenanceWording, IRobotEntity, TodoListEntity):
             is ConnectionType.CLOUD_ONLY
         )
 
-    # ── Items ────────────────────────────────────────────────────────────────
 
     def _entries(self) -> list[MaintenanceItem]:
         tracker = self._config_entry.runtime_data.maintenance
@@ -303,13 +260,7 @@ class RoombaMaintenanceTodo(MaintenanceWording, IRobotEntity, TodoListEntity):
         return items
 
     def _rooms_need_naming(self) -> bool:
-        """The same question the "Rooms & zones" step answers.
-
-        WITH AN IROBOT ACCOUNT, rooms take their names from it, and only
-        a room on the map without a name anywhere needs one. Checked
-        against the robot's own region ids, this item stood open for
-        a tester's i7 while every room on his map had its name.
-        """
+        """Whether a room has no name, as the step "Rooms & zones" asks it: names of the account count."""
         options = self._config_entry.options
         data = loaded_data(self._config_entry)
         coordinator = data.cloud_coordinator if data is not None else None
@@ -317,7 +268,6 @@ class RoombaMaintenanceTodo(MaintenanceWording, IRobotEntity, TodoListEntity):
             return bool(smart_rooms_to_name(data, options))
         return bool(unlabelled_zone_ids(self.vacuum_state, options))
 
-    # ── Ticking off ──────────────────────────────────────────────────────────
 
     async def async_update_todo_item(self, item: TodoItem) -> None:
         """Ticking an item off is `maintenance_done` for its entry.
@@ -338,7 +288,6 @@ class RoombaMaintenanceTodo(MaintenanceWording, IRobotEntity, TodoListEntity):
             await tracker.async_done(entry.id, via="todo")
         self.async_write_ha_state()
 
-    # ── Push update wiring ────────────────────────────────────────────────────
 
     def new_state_filter(self, new_state: dict[str, Any]) -> bool:
         """The entries arrive through the maintenance recompute; the

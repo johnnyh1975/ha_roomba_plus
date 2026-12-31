@@ -1,9 +1,6 @@
-"""The picture of the map in the forms that ask for room names: without it nobody can
-tell which room a number is.
+"""The picture of the map in the forms that ask for names of rooms.
 
-An `<img>` in a form sends no login, so the form holds a signed path to a view
-that needs one. The view draws the rooms map of a Smart Map robot, or the
-numbered areas of a 900-series.
+A picture in a form sends no login, so its address is signed.
 """
 from __future__ import annotations
 

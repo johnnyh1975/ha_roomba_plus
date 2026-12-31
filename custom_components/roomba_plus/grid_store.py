@@ -334,13 +334,10 @@ class GridStore:
         whole_home: bool = True,
         stuck_day: int | None = None,
     ) -> None:
-        """Let the old cells fade and add this mission.
+        """Let the old cells fade and add this mission. Points are (x_mm, y_mm).
 
-        Points are (x_mm, y_mm). `stuck_wh` is the local (weekday, hour) and
-        `stuck_day` the date of the mission. `whole_home=False`, for one sent to rooms,
-        leaves the search for moved furniture out. Without `robot_radius_mm` only the
-        cells of the points are marked.
-
+        `stuck_wh` is the (weekday, hour), `stuck_day` the date. `whole_home=False` does not look for moved furniture.
+        Without `robot_radius_mm` only the cells of the points count.
         Why: docs/development/maps.md#old-coverage-fades
         """
         self._edge_ratio_cache.clear()
@@ -558,11 +555,9 @@ class GridStore:
         window_days: int = STUCK_PATTERN_WINDOW_DAYS,
         today: int | None = None,
     ) -> dict[tuple[int, int], dict[str, Any]]:
-        """Cells with a stuck pattern: {cell: {slot, count, last_day}}.
+        """Cells with a pattern: {cell: {slot, count, last_day}}.
 
-        Of the events of the last `window_days`, at least `threshold`, and at least
-        `dominant_pct` of them in one (weekday, hour). Without a time they do not count.
-
+        At least `threshold` events in `window_days`, `dominant_pct` of them in one (weekday, hour).
         Why: docs/development/maps.md#a-stuck-pattern-ages
         """
         from collections import Counter

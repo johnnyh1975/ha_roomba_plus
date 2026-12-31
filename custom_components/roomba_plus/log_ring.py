@@ -1,25 +1,7 @@
-"""The last log lines, in the diagnostics download (4.9.2).
+"""The last log lines, for the diagnostics. Cleaned when they are read.
 
-A REPORT COMES WITH ONE FILE, NOT TWO. The diagnostics download says how
-things stand; what went wrong before is in Home Assistant's log, and
-asking for that costs a round and brings lines nobody had checked for
-addresses. So the last lines of Roomba+ and its two libraries are kept
-in memory and put into the download, redacted like a debug capture.
-
-ONLY WHAT IS LOGGED ANYWAY. The log level stays as the user set it: with
-Home Assistant's default that is warnings and errors, with debug logging
-on for Roomba+ everything. The level is in the download, so that few
-lines are not read as "nothing happened". For more there is
-`roomba_plus.debug_capture_start` (debug_capture.py).
-
-WARNINGS AND ERRORS SEPARATELY, each once with how often it came: a
-message that repeats every minute would push the first error out. Errors
-Home Assistant logs itself count when they come from here, such as an
-entity whose update raised: those are the ones that matter most, and
-they appear under Home Assistant's loggers.
-
-REDACTED WHEN READ, not when kept: most lines are never read, and by
-then every entry's robot id, address and account are known.
+The level stays as the user has it, and is in the file.
+Why: docs/development/diagnostics.md#what-it-knows-from-before
 """
 from __future__ import annotations
 

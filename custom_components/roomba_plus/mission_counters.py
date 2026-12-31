@@ -1,17 +1,7 @@
-"""What the robot itself counted its last mission as (#339).
+"""What the robot itself counted its last mission as (`bbmssn`): done, cancelled or failed.
 
-A robot that is stopped where it stands ends its mission without an
-error: @BookCatKid's j7, paused after ten seconds and given up after 90
-minutes, said `phase: stop`, `cycle: none`, and Roomba+ recorded a
-completed mission. The robot knew better. Its lifetime counters
-(`bbmssn`) move by one per mission -- `nMssnOk`, `nMssnC` (cancelled) or
-`nMssnF` (failed) -- and `nMssnOk` had not moved.
-
-They come in a message of their own, 0.1 to 0.4 s after the end on every
-i, j, s and Braava recording (`tests/fixtures/recordings`); a 600-series
-sends them minutes later, and a Combo Essential has no `nMssnOk`. So the
-counters are only asked where the mission number says they are this
-mission's, and are waited for only briefly.
+Only when the mission number fits, and not waited for long: a 600 sends it minutes later.
+Why: docs/development/missions.md#the-robots-own-count-decides-a-quiet-stop
 """
 
 from __future__ import annotations

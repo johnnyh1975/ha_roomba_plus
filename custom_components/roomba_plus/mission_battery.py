@@ -1,10 +1,6 @@
-"""How much battery a mission used, in percentage points: `battery_start_pct`,
-`battery_end_pct`, `battery_used_pct`, `battery_recharged` and
-`battery_used_pct_per_m2` of the record. No robot reports energy.
+"""How much battery a mission used, in percentage points. No robot reports energy.
 
-Unknown for a mission that began while Home Assistant was not running, and
-on Prime also after a restart during it.
-
+Unknown for a mission that began while Home Assistant was off, on Prime also after a restart in it.
 Why: docs/development/waiting-starts.md#a-mission-with-a-recharge-is-added-up-in-parts
 """
 from __future__ import annotations

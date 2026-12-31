@@ -1,19 +1,7 @@
-"""Repair notices for a setup that works, but not the way it was meant (4.9.2).
+"""Notices for a setup that works, but not as it was meant.
 
-The setups that most often ended in an issue on GitHub:
-
-- the robot refuses every room clean with error 224 ("Smart Map
-  localization failed"): the log says why, and nobody looks there;
-- an iRobot account is linked, and the rooms still have no names: the
-  naming form is not offered to a robot with an account (4.3.3), so
-  nothing said where a name can be given;
-- a robot that can keep a Smart Map has none saved: there is no map
-  entity, and nothing said why (#332).
-
-A Classic robot set up over the cloud, has had its notice
-since 4.6.8 (repairs.async_note_classic_on_cloud).
-
-Nothing here changes what the robot does.
+The robot refuses every room (error 224), an account whose rooms have no names, a robot without a saved map.
+Why: docs/development/notices.md#a-notice-asks-for-something
 """
 from __future__ import annotations
 
@@ -77,10 +65,9 @@ def no_map_issue_id(entry_id: str) -> str:
 def async_watch_for_a_map(
     hass: HomeAssistant, entry: RoombaConfigEntry, roomba: RoombaClient
 ) -> None:
-    """Say why a robot that can keep a Smart Map shows none (#332).
+    """Say why a robot that can keep a Smart Map shows none.
 
-    An i3 without a saved map got no map entity, no account menu and no
-    word about it. A robot with a live path of its own has a map without
+    A robot with a live path of its own has a map without
     a saved one, and is not asked. The notice goes when the map arrives;
     capabilities.make_classic_listener reloads the entry then."""
     data = entry.runtime_data
@@ -121,7 +108,7 @@ def make_refused_room_clean_callback(
 ) -> Callable[[Any], None]:
     """A message callback that counts room cleans refused with 224.
 
-    COUNTED BY COMMAND, not by message: the robot repeats the error in
+    Counted by command, not by message: the robot repeats the error in
     every status until the next start. In memory only: a restart starts
     from the last command again, and the notice is gone with it.
     """

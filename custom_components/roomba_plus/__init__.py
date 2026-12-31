@@ -125,7 +125,7 @@ from .mission_result import async_setup_mission_result, note_last_error
 from .pause_timeout import async_setup_pause_timeout
 from .blueprint_install import async_install_blueprints
 from .prime_mission_archive import PrimeMissionArchive
-from .mission_archive import MissionArchive  # v2.8.0 ARC1
+from .mission_archive import MissionArchive
 from .presence_manager import PresenceManager
 from .cloud_coordinator import IrobotCloudCoordinator
 from .blocking_manager import BlockingManager
@@ -138,8 +138,8 @@ from .freeze_snapshot_store import FreezeSnapshotStore
 from .care_guides import async_setup_care_guides
 from .maintenance_model import MaintenanceTracker
 from .maintenance_store import MaintenanceStore
-from .robot_profile_store import RobotProfileStore  # v2.6 L4
-from .mission_timer_store import MissionTimerStore  # v2.6 MP1
+from .robot_profile_store import RobotProfileStore
+from .mission_timer_store import MissionTimerStore
 from .map_renderer import (
     MapRenderer,
     RendererConfig,
@@ -259,10 +259,10 @@ class _SetupContext:
 
     hass: HomeAssistant
     config_entry: RoombaConfigEntry
-    # ── Phase 1: connection ───────────────────────────────────────────────────
+    # Phase 1: connection
     roomba: Any = None
     state: dict[str, Any] = dataclasses.field(default_factory=dict)
-    # ── Phase 2: spatial stores ───────────────────────────────────────────────
+    # Phase 2: spatial stores
     map_capability: MapCapability = dataclasses.field(
         default_factory=lambda: MapCapability.NONE
     )
@@ -271,7 +271,7 @@ class _SetupContext:
     geometry_store: GeometryStore | None = None
     grid_store: GridStore | None = None
     room_seg_store: RoomSegStore | None = None
-    # ── Phase 3: data stores ──────────────────────────────────────────────────
+    # Phase 3: data stores
     maintenance_store: MaintenanceStore | None = None
     mission_store: MissionStore | None = None
     mission_archive: MissionArchive | None = None
@@ -280,7 +280,7 @@ class _SetupContext:
     last_error_zone: str | None = None
     blocking_manager: BlockingManager | None = None
     presence_manager: PresenceManager | None = None
-    # ── Phase 4: cloud + dependent stores ────────────────────────────────────
+    # Phase 4: cloud + dependent stores
     cloud_coordinator: IrobotCloudCoordinator | None = None
     umf_aligner: Any = None
     outline_store: OutlineStore | None = None
@@ -1575,18 +1575,18 @@ class _PrimeSetupContext:
 
     hass: HomeAssistant
     config_entry: RoombaConfigEntry
-    # ── Phase 1: connection ───────────────────────────────────────────────────
+    # Phase 1: connection
     blid: str = ""
     prime_robot: Any = None
     prime_rest: Any = None
     coordinator: PrimeCoordinator = dataclasses.field(init=False)
     status_coordinator: PrimeStatusCoordinator = dataclasses.field(init=False)
-    # ── Phase 2: cloud ────────────────────────────────────────────────────────
+    # Phase 2: cloud
     schedule_coordinator: PrimeScheduleCoordinator = dataclasses.field(init=False)
     parts_coordinator: PrimePartsCoordinator = dataclasses.field(init=False)
     household_id: str | None = None
     serial_info: Any = None
-    # ── Phase 3: data ─────────────────────────────────────────────────────────
+    # Phase 3: data
     blocking_manager: BlockingManager | None = None
     maintenance_store: MaintenanceStore = dataclasses.field(init=False)
     favorites: list[dict[str, Any]] = dataclasses.field(default_factory=list)

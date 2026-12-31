@@ -1,10 +1,6 @@
-"""Cleaning rooms, for Classic and Prime robots: which there are, and clean
-these.
+"""Which rooms there are, and clean these, for both kinds of robot.
 
-Services and entities ask the backend async_get_room_cleaning_backend() gives
-them and need not know the generation. No backend means that the robot cannot
-clean a named room.
-
+`async_get_room_cleaning_backend()` gives the right one. None: the robot cannot clean a room by name.
 Why: docs/development/room-commands.md#how-it-works
 """
 
@@ -133,8 +129,6 @@ def match_room_names(
     return matched, unmatched
 
 
-
-
 def classic_room_segments(
     cloud: IrobotCloudCoordinator, maps: list[str], floor_label: str | None, segment: Any
 ) -> list[Any]:
@@ -240,8 +234,6 @@ async def _maps_to_offer(backend: Any, all_map_ids: list[str]) -> list[str]:
     return all_map_ids
 
 
-
-
 def _is_zone_entry(entry: Any) -> bool:
     """Whether the robot says that this region is a zone."""
     region_type = getattr(entry, "region_type", None)
@@ -312,12 +304,9 @@ class RoomCleaningBackend(ABC):
         #: other returns None and sends nothing.
         build_only: bool = False,
     ) -> dict[str, Any] | None:
-        """Send the robot to these rooms, in this order.
+        """Send the robot to these rooms. `ordered`: in this order.
 
-        `ordered` asks the robot to keep the order. The lists hold one value per room;
-        None leaves the setting to the select or the robot. A backend without a field
-        for a setting leaves it out.
-
+        The lists have a value per room; None leaves it to the select or the robot. What a robot has no field for is left out.
         Why: docs/development/room-commands.md#the-callers-choice-wins-then-the-select-then-the-robots-own
         """
 
@@ -653,7 +642,7 @@ class PrimeRoomCleaning(RoomCleaningBackend):
                     if not (region_id and name):
                         continue
                     label = str(name)
-                    if label in rooms:  # two rooms of one name (#321)
+                    if label in rooms:  # two rooms of one name
                         label = f"{label} ({region_id})"
                     rooms[label] = (
                         f"{only_map}/{ZID_PREFIX}{region_id}"
@@ -1563,7 +1552,6 @@ class ClassicRoomCleaning(RoomCleaningBackend):
         return None
 
 
-
     def _maps_of_saved_zone_data(self) -> list[str]:
         """The maps the names stored in Roomba+ belong to."""
         saved = self._config_entry.options.get(CONF_SMART_ZONE_DATA) or {}
@@ -1845,8 +1833,6 @@ def async_get_room_cleaning_backend(
     return None
 
 
-# ── Map versions and names ───────────────────────────────────────────
-
 #: "Smart Map localization failed": the robot noted the command and did not
 #: carry it out.
 _ERROR_LOCALIZATION_FAILED: int = 224
@@ -1928,7 +1914,6 @@ def region_maps_for(runtime_data: RoombaData) -> tuple[dict[str, str], dict[str,
     if not region_map and runtime_data.umf_aligner and runtime_data.umf_aligner.aligned:
         umf_regions = runtime_data.umf_aligner.rid_to_name()
     return region_map, umf_regions
-
 
 
 def refresh_command_version(
@@ -2014,7 +1999,6 @@ def _resolve_pmapv_id(
     return None
 
 
-
 def region_names_across_maps(
     cloud_coordinator: IrobotCloudCoordinator | None, prefer_pmap_id: str | None = None
 ) -> dict[str, str]:
@@ -2045,12 +2029,9 @@ def region_names_across_maps(
     return names
 
 class CommandRegionNames:
-    """Names for the regions of a command, each from its own map and by its own
-    type.
+    """Names for the regions of a command. One per command.
 
-    Looked up on the command's map, then the active one, then the others; a region
-    without a type first as a room, then as a zone; last in
-    region_names_across_maps(). Build one per command.
+    On its own map first, then the active one, then the others. Without a type, first as a room, then as a zone.
     """
 
     def __init__(self, cloud_coordinator: IrobotCloudCoordinator | None, pmap_id: str | None = None) -> None:

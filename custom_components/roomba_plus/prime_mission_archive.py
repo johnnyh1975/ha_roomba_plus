@@ -1,20 +1,6 @@
-"""The mission archive of a Prime robot (4.6.0, A4).
+"""The missions of a Prime robot beyond those in the mission store, up to `MAX_RECORDS`.
 
-WHY NOT `MissionArchive`. The Classic archive keeps iRobot's raw Classic
-`/missionhistory` records and derives 26 signals from their fields
-(`wlBars`, `chrgM`, finEvents …). A Prime history entry has another
-shape, and most of those signals do not exist for it. What Prime lacked
-was not the derivation but the length: the mission store keeps the last
-`MissionStore.MAX_RECORDS` missions, and a backup carried no more.
-
-So this keeps the records `prime_mission_sync.prime_entry_to_record()`
-already builds -- the same shape the mission store holds, room visits
-included -- for up to `MAX_RECORDS` missions, oldest dropped first. The
-mission path (`GET /mission/{n_mssn}/path`) reads it, and the backup
-includes it.
-
-Nothing is invented: a record is stored as the history gave it, and a
-mission read again replaces its earlier copy only where it adds fields.
+The same records. One that is read again only adds what was missing. For the path of a mission and the backup.
 """
 
 from __future__ import annotations
@@ -70,7 +56,7 @@ class PrimeMissionArchive:
         """Add records not yet kept and complete kept ones; how many changed.
 
         A record already kept takes the fields it lacked (a mission read
-        again after 4.6.0 has its command fields); its own fields are not
+        again can have more); its own fields are not
         overwritten. Ordered by end time, trimmed to `MAX_RECORDS`.
         """
         by_id = {r.id: r for r in self._records}

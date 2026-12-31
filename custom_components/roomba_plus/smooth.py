@@ -1,11 +1,4 @@
-"""Dependency-free separable Gaussian blur for a dense 2D float array.
-
-Same role as scipy.ndimage.gaussian_filter(sigma=...): without this,
-single-cell jaggedness in the raw visited-cell footprint creates many
-spurious small-radius local maxima in the distance transform, causing
-severe over-segmentation (verified: ~19 regions instead of ~5 on real
-data without smoothing, see room_segmentation dev notes).
-"""
+"""A Gaussian blur of a field, in two passes. Without it, each jag of the edge would make an area."""
 from __future__ import annotations
 import math
 

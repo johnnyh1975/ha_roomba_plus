@@ -1,9 +1,6 @@
-"""Start only when the battery covers the rooms: `min_battery`, a percentage
-or `auto`.
+"""A start that waits until the battery is enough for the rooms: `min_battery`, a percentage or `auto`.
 
-One waiting start per robot; a newer one replaces it. Not kept across a
-restart of Home Assistant.
-
+One per robot, the newest. A restart of Home Assistant ends it.
 Why: docs/development/waiting-starts.md#how-much-battery-a-start-needs
 """
 

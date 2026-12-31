@@ -1,11 +1,7 @@
-"""How dirty each room gets, learned from its cleans, for each map.
+"""How fast each room gets dirty, learned from its cleans.
 
-iRobot's cloud reports no dirt for a room. What stands in for it is how
-often the robot went over the room, per square metre: with automatic
-passes, a dirty room gets more. The time since the clean before turns
-that into how fast the room gets dirty again.
-
-Room ids are per map, so every figure is kept under its map.
+The cloud has no dirt per room. How often the robot went over a m² stands for it: with automatic passes a dirty
+room gets more. Kept by map.
 """
 
 from __future__ import annotations

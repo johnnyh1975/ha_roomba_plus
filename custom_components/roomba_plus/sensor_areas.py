@@ -1,25 +1,8 @@
-"""When each Home Assistant area was last vacuumed and mopped (4.6.0, B14).
+"""When each area was last vacuumed and mopped, by whichever robot. Off by default.
 
-ACROSS EVERY ROBOT. A household with a Roomba and a Braava has one
-kitchen: "last mopped" is the Braava's mission, "last vacuumed" the
-Roomba's, and an automation asking about the kitchen should not have to
-know which robot does what. The value of each sensor is the newest
-mission of its kind among all loaded Roomba+ robots whose rooms map to
-the area; `robot` and `room` say which.
-
-ONE PAIR PER ROBOT AND AREA. An entity belongs to one config entry, and
-an area two robots clean appears under both -- with the same value, the
-household's. Off by default: a twelve-room home is twenty-four sensors,
-and most people want two or three of them.
-
-THE AREA OF A ROOM is area_resolver.async_area_for_room: the segment
-mapping first, the name second. A room without an area gets no sensor.
-WHAT COUNTS AS VACUUM OR MOP is the mission's cleaning mode
-(MissionStore.room_cleaning_history_by_mode); a vacuum-and-mop mission
-counts for both.
-
-Areas found later -- a Prime map whose names arrive after setup, a room
-mapped since -- get their pair at the next mission end (add-only).
+A pair per robot and area, all with the value of the household. `robot` and `room` say who. A mission that did
+both counts for both. New areas come at the end of a mission.
+Why: docs/development/tracker.md#from-a-room-to-an-area
 """
 from __future__ import annotations
 

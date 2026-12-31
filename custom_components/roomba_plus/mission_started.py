@@ -1,11 +1,6 @@
-"""A mission began, as the event `roomba_plus_mission_started`: once per
-mission, unlike the vacuum's `cleaning`, which also comes after a recharge.
+"""A mission began, as the event `roomba_plus_mission_started`. Once, not again after a recharge.
 
-`initiator` is who started it, `scope` is `rooms` or `whole_home`, `rooms`
-are names with their Home Assistant `areas` in the same order, and
-`mission_number` is the robot's counter. What is not known is None.
-
-Not for the first update after setup: that mission began earlier.
+Not for a mission that runs at the setup: that one began before.
 """
 from __future__ import annotations
 

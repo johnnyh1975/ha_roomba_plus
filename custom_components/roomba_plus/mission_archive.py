@@ -1,11 +1,6 @@
-"""The missions of a Classic robot as the iRobot cloud keeps them, up to
-`MAX_RECORDS`, with their timeline as it came.
+"""The missions of a Classic robot as the cloud has them, newest first, up to `MAX_RECORDS`.
 
-Filled by `async_initial_load()`, once in the background, and by
-`async_delta_update()` with each cloud refresh. Stored in
-`roomba_plus_mission_archive_{entry_id}`, the newest mission first, with the
-keys it always had, so that an older version can read it.
-
+The stored keys stay as they are: an older version can read them.
 Why: docs/development/missions.md#the-archive-holds-the-clouds-missions-with-their-timeline
 """
 from __future__ import annotations
@@ -43,7 +38,6 @@ _RATE_LIMIT_SLEEP = 2.0    # seconds between pagination requests
 _MEASURED_PAGE_SIZE = 10
 #: Only a safeguard: each page stores a mission or ends the run.
 _MAX_PAGE_BACK_PAGES = 100
-
 
 
 def _ts_to_iso(unix_ts: Any) -> str | None:
@@ -199,7 +193,6 @@ def mission_from_history(raw: dict[str, Any]) -> MissionRecord:
         ),
         command=_of_type(entry.raw.get("cmd"), dict),
     )
-
 
 
 class MissionArchive:

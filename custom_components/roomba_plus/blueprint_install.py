@@ -1,22 +1,6 @@
-"""Put the shipped blueprints where Home Assistant finds them (4.6.0, B18).
+"""Copies the blueprints of the integration to where Home Assistant looks for them.
 
-The blueprints in the repository were reachable only through an import
-link per blueprint, from the docs -- and HACS installs the integration
-folder, not the repository, so nothing of them arrived with the update.
-They now ship inside the integration (`blueprints/`, kept identical to
-the repository's by scripts/check_blueprint_copies.py) and are copied to
-`<config>/blueprints/automation/roomba_plus/` when Home Assistant starts.
-
-NEVER OVERWRITTEN, NEVER BROUGHT BACK. A file that exists is left alone:
-someone may have edited it. A blueprint Roomba+ copied once is not copied
-again, so one the user deleted stays deleted (the names are kept in a
-Store). And a blueprint imported through its link before -- Home
-Assistant files those under the author's name -- is not copied a second
-time beside it: same file name anywhere under blueprints/automation.
-
-A NEW VERSION OF A SHIPPED BLUEPRINT therefore does not replace the
-copy. The release notes say when one changed; re-importing it from its
-link updates it, as before.
+Why: docs/development/home-assistant.md#a-blueprint-is-copied-once
 """
 from __future__ import annotations
 
@@ -39,9 +23,7 @@ def _copy(source: Path, root: Path, done: set[str]) -> tuple[list[str], set[str]
     """Copy each blueprint not copied before and not present anywhere
     under `root`; return the names copied and the names shipped.
 
-    Runs in the executor: listing a folder is file I/O, and Home
-    Assistant reports any of it on the event loop (4.6.0b1 listed the
-    shipped folder there, found by the documentation demo)."""
+    Runs in the executor, since it lists folders."""
     target_dir = root / FOLDER
     present = {p.name for p in root.rglob("*.yaml")} if root.exists() else set()
     shipped = sorted(source.glob("*.yaml"))

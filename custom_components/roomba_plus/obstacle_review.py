@@ -1,12 +1,7 @@
-"""The review of the obstacle photos of a Classic robot's last mission, which the
-iRobot app offers for seven days. Behind the option `obstacle_review`, off at first.
+"""Whether the app has photos of obstacles to review from the last mission. An option, off by default.
 
-Fetched 2, 15 and 60 minutes after a mission's end, since nobody knows when the
-robot has uploaded its photos; a review with photos ends the tries. The sensor
-shows its state and counts, never an id, a position, a time or a phone.
-
-The photos are encrypted for each phone. They are not read, and nothing is approved,
-sorted or discarded: approving a photo sends iRobot its key.
+Asked 2, 15 and 60 minutes after the end, until there are some. Only state and counts are shown. The photos are
+encrypted for the phones; nothing is read, approved or deleted, since approving sends iRobot the key.
 """
 
 from __future__ import annotations

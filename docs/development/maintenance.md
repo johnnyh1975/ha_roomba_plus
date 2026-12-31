@@ -161,6 +161,30 @@ the overview instead of the page.
 
 **Code:** `CareGuides`, `expiry_day`, `page_anchor` in [`care_guides.py`](../../custom_components/roomba_plus/care_guides.py).
 
+## The to-do list shows what is due
+
+An entry is open from "due" on, not from "soon". So the number beside the list is what there is to do now, and mostly none. The others
+are listed as done, with their date. Ticking one off is the same as `maintenance_done`.
+
+Replacing and cleaning are two entries. Whoever cleans the brush each week must not set its replacement back each time.
+
+The description is Markdown, which the list shows and the edit dialog does not. A Classic robot has one more entry while a room has no name.
+
+**Code:** `RoombaMaintenanceTodo` in [`todo.py`](../../custom_components/roomba_plus/todo.py).
+
+## iRobot's links come from its catalogue
+
+iRobot has two lists per model and language, which need no login: one of parts, with a guide and a shop link, and one of articles by
+error. The part number is the one the robot counts under. Nothing of it is shown here, only linked. They are read once after the setup, and
+without them only the links are missing.
+
+The articles are called `Error 2`, `Charging Error 9` or `Start-Refuse 3`, not always written the same way (`Charging Error19`), so names are
+compared without case and spaces.
+
+**Seen on:** the lists for R980020 (100 articles) and G185020 (87).
+
+**Code:** `parse_catalogue` in [`parts_catalog.py`](../../custom_components/roomba_plus/parts_catalog.py).
+
 ## The cloud's parts have numbers only
 
 **Applies to:** Classic.

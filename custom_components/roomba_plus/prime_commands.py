@@ -17,16 +17,10 @@ from .const import DOMAIN, PHASE_TO_ACTIVITY
 
 
 def paused_mission(entry: Any) -> dict[str, Any] | None:
-    """The mission status of a Prime robot that stands still inside an open
-    mission, or None (#379).
+    """The status of a Prime robot that stands in an open mission, else None. It needs `resume`: `start` ends the
+    mission and begins another.
 
-    A plain `start` ends such a mission and begins a new one; `resume`
-    carries it on, which the iRobot app also sends to a robot charging
-    mid-mission (tests/fixtures/recordings: prime_combo_ha_padwash_evac,
-    prime_mini_ha_room_stopped_sent_home). Read from the robot's own
-    cycle and phase, not from the timeline: its `pause` event also
-    follows a stop, after which nothing is left to resume. A mission that
-    was just stopped from here counts as ended before the robot says so.
+    By cycle and phase, not by the timeline, whose `pause` also follows a stop. One stopped from here has ended.
     """
     status = command_watch.mission_status(entry)
     if status is None or status.get("cycle") not in ("clean", "spot"):
@@ -56,21 +50,10 @@ def note_verb(entry: Any, verb: str) -> None:
 
 
 async def _send_confirmed(robot: Any, command: str) -> None:
-    """Sends a command and refuses to pretend it worked.
+    """Send, and raise when nobody confirmed it: otherwise it looks as if the robot ignored it.
 
-    `send_simple_command()` returns whether the broker acknowledged the
-    publish, and every call site in this integration threw that away. A
-    command that never reached iRobot therefore looked exactly like a
-    command the robot chose to ignore: the button press succeeded, the
-    service returned, and nothing happened.
-
-    A field report described it as "no reaction from the logo" for start,
-    locate and dry pad alike -- three controls, one silent transport, and
-    four days spent looking at the controls.
-
-    False means publication was not confirmed. It can also mean a lost
-    PUBACK after delivery, so it does not prove the robot never received
-    the command and must not cause an automatic retry.
+    It may have arrived all the same, so it is not sent again.
+    Why: docs/development/diagnostics.md#what-it-knows-from-before
     """
     raise_if_not_delivered(await robot.send_simple_command(command), command)
 

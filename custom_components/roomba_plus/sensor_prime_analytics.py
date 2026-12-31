@@ -1,21 +1,7 @@
-"""Mission analytics on Prime, from the mission store (4.8-7).
+"""Four sensors a Classic robot fills from the cloud, for Prime from the stored missions.
 
-Classic computes these four sensors from the records of its cloud
-mission history. A Prime robot has no such history, but every mission
-it ran is in the mission store. `window_records` works out the figures
-Prime does not report by itself, so the functions of mission_statistics are
-the ones both generations use, and the entities keep Classic's keys, names
-and attributes.
-
-What Prime does not report is left out instead of guessed:
-
-- the number of recharges during a mission: Prime gives the minutes, so
-  a mission with recharge minutes counts as one recharge in *Missions –
-  Per charge*, and *Event counts* has no `recharges`;
-- a Clean Base's evacuations are reported, a mission's dirt events too.
-
-All four re-read the store on its change signal (entity.py), like the
-other mission sensors.
+Prime gives the minutes of recharging, not how often: a mission with some counts as one, and "Event counts" has no
+`recharges`.
 """
 from __future__ import annotations
 
@@ -108,7 +94,7 @@ class PrimeCleaningPerformanceSensor(_PrimeAnalyticsSensor):
         records = self._records
         attrs = performance_attributes(records, self._store)
         if records:
-            # The robot health score reads it (4.8-8), as on Classic.
+            # For the health score.
             self._config_entry.runtime_data.cleaning_speed_trend_value = attrs["trend"]
         return attrs
 

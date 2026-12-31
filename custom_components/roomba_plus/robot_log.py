@@ -1,14 +1,6 @@
-"""Log lines that say which robot they are about (4.6.13).
+"""A logger that puts the name of the robot before each line: `robot_logger(_LOGGER, entry)`.
 
-With several robots, a warning such as "Map: failed to load stored
-state" names none of them, and the user has to guess which one to look
-at (@lloydbayley). `robot_logger(_LOGGER, entry)` returns the module's
-logger with the robot's name in front of every message, so a call site
-changes from `_LOGGER.warning(...)` to
-`robot_logger(_LOGGER, entry).warning(...)` and nothing else.
-
-A leaf module: it imports nothing from the package, so any module can
-use it without adding to an import cycle.
+Imports nothing of the integration.
 """
 
 from __future__ import annotations

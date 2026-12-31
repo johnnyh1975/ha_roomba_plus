@@ -1,24 +1,7 @@
-"""Why a capability is not being offered.
+"""Why something is not offered, for the diagnostics.
 
-@connormxy's `vacuum.clean_area` did not appear. Home Assistant filtered
-his robot out of its own service picker, because our `supported_features`
-did not include the flag -- **no error, no log line, nothing to search
-for**. He uninstalled three integrations and reconfigured from scratch
-to find out that one word in our code was wrong.
-
-The decision to withhold a capability is usually right: a Braava has no
-region segments to clean, an older Home Assistant has no `CLEAN_AREA` to
-advertise. What is wrong is that a correct decision and a bug look
-identical from outside -- both are simply an absent button.
-
-SO THIS EXPLAINS RATHER THAN WARNS. It goes in the diagnostics download,
-which comes with every report anyway and bothers nobody who never wanted
-the capability. A repair issue would be louder and worse: a Braava owner
-would carry a permanent notice about a feature their robot cannot have.
-
-Each entry says what is missing and which condition withheld it. A
-reader who disagrees with the reason has found either a bug in the
-condition or a robot we misjudged, and both are worth a report.
+An absent button looks the same whether the robot cannot do it or the code is wrong. Not a notice: a Braava would
+carry one for good.
 """
 
 from __future__ import annotations
@@ -71,14 +54,9 @@ _DETAIL: dict[str, str] = {
 
 
 def clean_area_status(config_entry: Any, state: dict[str, Any]) -> dict[str, Any]:
-    """Whether `vacuum.clean_area` is offered, and if not, why.
+    """Whether `vacuum.clean_area` is offered, else the first reason. The same answer as the vacuum gives.
 
-    THE SAME ANSWER THE VACUUM GIVES (4.7-4). Until 4.7 this module
-    repeated the vacuum's conditions in its own order; now both read
-    `capabilities.clean_area_offer`, so the explanation cannot disagree
-    with the offer. Only the FIRST failing condition is reported -- a
-    robot that is both a Braava and short of room data is a Braava, and
-    saying so twice would suggest two problems.
+    Why: docs/development/capabilities.md#one-answer-for-the-entity-and-the-diagnostics
     """
     try:
         backend = async_get_room_cleaning_backend(config_entry)

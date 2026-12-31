@@ -1,23 +1,6 @@
-"""FreezeSnapshotStore — periodic, immutable backup of the best-known
-RoomSeg + Outline state (v3.2.1).
+"""A copy of the areas and outlines of a 900, taken now and then and never changed.
 
-Motivated by the firmware-3.20.7 pose-cutoff risk (RoomSeg v2 design
-doc, Abschnitt 0): iRobot can silently stop delivering the `pose` field
-via a future OTA update — confirmed independently by multiple sources
-(dorita980 issue #148, Roomba980-Python changelog: "Robots are no
-longer reporting tracking information, therefore realtime maps will not
-work"). At that point whatever RoomSegStore/OutlineStore state exists
-is ALL there will ever be: no further recomputes, no further healing of
-transient bugs like the room_7 phantom-room case this project already
-hit once.
-
-This store snapshots the current RoomSeg + Outline state periodically
-(every INTERVAL_RECOMPUTES successful recomputes, not every one — cheap
-but not free) into an entirely separate, immutable payload. It is never
-itself decayed, pruned, or overwritten by the normal recompute cycle —
-only replaced by a NEWER snapshot when one is taken.
-
-Storage key: roomba_plus_freeze_{entry_id}
+A firmware update can end the positions, as others have seen. After that nothing is learned again.
 """
 from __future__ import annotations
 
@@ -50,7 +33,6 @@ class FreezeSnapshotStore:
         from homeassistant.helpers.storage import Store
         return Store(hass, _HA_STORE_VERSION, f"{STORAGE_KEY_PREFIX}_{entry_id}", private=True)
 
-    # ── Persistence ────────────────────────────────────────────────────────────
 
     async def async_load(self, hass: Any, entry_id: str) -> None:
         store = self._get_store(hass, entry_id)
@@ -87,7 +69,6 @@ class FreezeSnapshotStore:
             "snapshotted_at": self._snapshotted_at,
         })
 
-    # ── Update ─────────────────────────────────────────────────────────────────
 
     def note_recompute(self) -> None:
         """Call once per successful RoomSegStore recompute — advances the
@@ -117,7 +98,6 @@ class FreezeSnapshotStore:
         self._snapshotted_at = snapshotted_at
         self._recomputes_since_snapshot = 0
 
-    # ── Public API ─────────────────────────────────────────────────────────────
 
     @property
     def rooms(self) -> list[dict[str, Any]]:

@@ -1,10 +1,6 @@
-"""The rooms and maps of a Classic robot's iRobot account, kept locally, so that a
-restart while the cloud cannot be reached still has rooms.
+"""What the cloud last said of a Classic robot's rooms and maps, for a start without the cloud.
 
-Holds what the cloud said last, with the time: maps, rooms, versions, favourites
-and the floor plan. Not the history (the mission store has it), part counters or
-automations: old ones would pass for current ones. Removed with the entry, or when
-it has no account any more.
+Not the history, the counters or the automations: old ones would pass for new. Goes with the entry or its account.
 """
 from __future__ import annotations
 

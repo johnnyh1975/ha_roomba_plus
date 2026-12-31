@@ -1,8 +1,5 @@
-"""The rooms a Classic mission is planned to clean, and how long they should
-take.
+"""The rooms a Classic mission is to clean, and how long they should take. Asked with every message.
 
-Called with every mission message (callbacks.make_mission_callback); the plan
-itself is kept in mission_timer_store.py.
 Why: docs/development/rooms.md#the-plan
 """
 from __future__ import annotations

@@ -1,9 +1,6 @@
-"""Every start and region command is built here, for both generations, so that
-each path has every rule (`scripts/check_command_path_parity.py`).
+"""Every start and every command with rooms is built here, for both kinds of robot.
 
-Without Home Assistant or a robot: the caller resolves the map version and the
-select's choice, and sends. A pure zone command has no map version.
-
+The caller finds the version of the map and what is selected, and sends it.
 Why: docs/development/room-commands.md#before-you-change-something
 """
 
@@ -81,8 +78,6 @@ def region_modes(
     return modes
 
 
-
-
 #: Gentle mode in one room: 1 on, 0 off, from a j7+'s schedule. The setting for
 #: the whole robot is GentleModeSwitch.
 GENTLE_PARAM_KEY = "gentleMode"
@@ -104,12 +99,10 @@ def classic_region_start(
     gentle: Sequence[bool | None] | None = None,
     send_version: bool = True,
 ) -> dict[str, Any]:
-    """The Classic `start` payload for `regions`, each `(id, "rid"|"zid")`.
+    """The Classic `start` for `regions`, each (id, "rid" or "zid"). Optional fields only when given.
 
-    `send_version=False` is for zones: a stale version is refused with error 224, and
-    none is needed. Optional fields go only when given:
-    `operatingMode`, `swScrub` (1 for the strongest level with smart scrub),
-    `padWetness` (`{"disposable", "reusable"}`, 1 to 3) and `gentleMode`.
+    `send_version=False` for zones, which need none. `swScrub` 1 is the strongest level with smart scrub, `padWetness`
+    is `{"disposable", "reusable"}`, 1 to 3.
     """
     modes = region_modes(len(regions), operating_mode, selected_mode)
     payload: dict[str, Any] = {
@@ -150,11 +143,9 @@ def classic_mode_start(mode: int | None) -> dict[str, Any] | None:
 
 
 def with_fresh_version(params: dict[str, Any], fresh: str | None) -> bool:
-    """Give a saved command the version its map has now; the rest stays as saved.
+    """A stored command with the version its map has now. The rest stays.
 
-    Without a fresh one the saved version stays, and an empty one goes. False when
-    an unconfirmed version stays, for the caller to warn about.
-
+    False when an old version stays, for the caller to warn.
     Why: docs/development/room-commands.md#the-map-and-its-version
     """
     if fresh:
@@ -164,8 +155,6 @@ def with_fresh_version(params: dict[str, Any], fresh: str | None) -> bool:
         params.pop("user_pmapv_id", None)
         return True
     return not params.get("pmap_id")
-
-
 
 
 #: The mode that only vacuums; the app sends `padWetness` with all others.

@@ -1,10 +1,6 @@
-"""What a mission was asked to clean, and by which command.
+"""What a mission was asked to clean, read at its start from `lastCommand`: rooms, map, scope.
 
-A Classic robot reports a start command (`lastCommand`) and the mission
-it runs separately. Read here, at the mission's start: the rooms or zones
-by name, the map they are on, and whether the whole home was meant. And
-kept: the last start command, which a pause or a skip would replace, and
-which command each start found.
+Keeps the last start command too, which a pause or a skip would replace.
 """
 from __future__ import annotations
 

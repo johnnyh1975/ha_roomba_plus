@@ -1,10 +1,7 @@
-"""What the messages of a Classic robot mean: missions, rooms, trouble, maps.
+"""What the messages of a Classic robot mean. roombapy calls the functions made here.
 
-roombapy calls the functions made here for every message. The mission's
-state between messages is in mission_flow.py, its record in mission_end.py.
-
-Why the rules are as they are: docs/development/missions.md#start-and-end
-and docs/development/rooms.md#the-next-room
+The state between messages is in mission_flow.py, the record in mission_end.py.
+Why: docs/development/missions.md#start-and-end and docs/development/rooms.md#the-next-room
 """
 from __future__ import annotations
 
@@ -98,12 +95,9 @@ _DRIVE_HOME_PHASES: frozenset[str] = DRIVE_HOME_PHASES
 
 
 def _observed_rooms(entry: RoombaConfigEntry, last_room_worked: bool = True) -> list[str] | None:
-    """The planned rooms the robot worked in: every one before the current, and
-    the current one when `last_room_worked`.
+    """The planned rooms it worked in: all before the current one, and that one with `last_room_worked`.
 
-    None when nothing was tracked; the caller then uses the rooms asked for. An
-    empty list when no room was worked in.
-
+    None when nothing was seen; then the rooms asked for count. Empty when it worked in none.
     Why: docs/development/rooms.md#a-room-reached-is-not-a-room-cleaned
     """
     try:
@@ -170,11 +164,9 @@ def _the_last_room(entry: RoombaConfigEntry, ms: _MissionState) -> tuple[str, in
 
 
 def _learn_the_last_room(entry: RoombaConfigEntry, ms: _MissionState, mission: dict[str, Any] | None = None) -> None:
-    """Learn the time of the last room, which no next room ends.
+    """Learn the time of the last room, which no next one ends. Before the record is written.
 
-    Called before the record is written, so that it is in there. The mode is the
-    last one that cleaned: the end message says 0.
-
+    The mode is the last one that cleaned: the end message says 0.
     Why: docs/development/rooms.md#a-room-teaches-its-own-time
     """
     if entry.runtime_data.cloud_coordinator is not None:
@@ -371,7 +363,6 @@ def _room_transition_confidence_ok(
     return bool(_ok)
 
 
-
 def _mission_recovered_after_stuck(
     entry: RoombaConfigEntry, mission: dict[str, Any], stuck_at: float
 ) -> bool | None:
@@ -397,7 +388,6 @@ def _mission_recovered_after_stuck(
         return recovered_after_stuck(record.events, stuck_at)
 
     return None
-
 
 
 def _mission_already_terminal(entry: RoombaConfigEntry, mssn_strt_tm: int) -> bool:
@@ -430,18 +420,10 @@ def _mission_already_terminal(entry: RoombaConfigEntry, mssn_strt_tm: int) -> bo
     return False
 
 
-# ── Callback factories ────────────────────────────────────────────────────────
-
 def make_mqtt_stamp_callback(entry: RoombaConfigEntry) -> Any:
-    """Note when the robot was last heard, before any entity reads the message.
+    """Note when the robot was last heard. Registered first, so that every entity reads the new time.
 
-    roombapy calls the callbacks in the order they were registered, so this one
-    goes first: otherwise the message that ends a silence is compared with the
-    old time and shows a problem for a moment.
-
-    `last_mqtt_message_ts` at every message, whatever is in it. When the phase
-    becomes `run`, `last_run_transition_ts`: a robot that sets off again gets the
-    same grace as one that starts, and `mssnStrtTm` does not say that.
+    Also when it begins to run, also after a recharge, which `mssnStrtTm` does not say.
     """
     last_seen_phase: str = ""
 
@@ -544,11 +526,6 @@ def _seed_maintenance_baselines(
         )
 
 
-
-
-
-
-
 def _is_drive_off_the_dock(ms: _MissionState, now: float | None = None) -> bool:
     """Whether a drive that starts now leads from the dock to the first room."""
     start = ms.mission_start_ts
@@ -583,8 +560,6 @@ def _evaluate_travel_edge(ms: _MissionState, travelling: bool | None) -> bool:
     elif travelling is True and not ms.was_travelling:
         ms.travel_started_at = monotonic()
     return returned
-
-
 
 
 def _handle_mission_start(
@@ -813,8 +788,6 @@ def _resume_kept_mission(
         mission_number=mission.get("nMssn"),
         phase=phase,
     ))
-
-
 
 
 def _confirm_mission_end(
@@ -1144,8 +1117,6 @@ def _advance_room_on_drive_end(
                 )
 
 
-# ── The end gate's room check ─────────────────────────────────────────
-
 def _cloud_confirms_all_rooms_done(
     ms: _MissionState, entry: "RoombaConfigEntry", planned_rids: list[str]
 ) -> bool:
@@ -1420,7 +1391,6 @@ def _read_end_signal(
     _ambiguous_end_phase = phase in _ROOM_TRANSITION_CANDIDATE_PHASES
 
 
-
     if ms.had_cleaning_phase:
         if not _looks_like_end:
             ms.end_signal_streak = 0
@@ -1631,11 +1601,9 @@ def make_mission_callback(
 
     @callback
     def _async_recheck_stuck_end_state(_now: Any = None) -> None:
-        """Read the last known state again, every 30 seconds, while a mission is open.
+        """Read the last state again, every 30 seconds in a mission.
 
-        On the event loop (`@callback`): a plain function would run in a thread, and
-        the record could not be written from there.
-
+        A callback: from a thread it could not write the record.
         Why: docs/development/missions.md#the-end-is-checked-every-30-seconds-as-well
         """
         if not ms.had_cleaning_phase:

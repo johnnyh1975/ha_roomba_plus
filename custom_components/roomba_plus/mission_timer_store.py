@@ -88,7 +88,6 @@ class MissionTimerStore:
         self.paused_sec: float = 0.0
         self.paused_since: float = 0.0
 
-    # ── Persistence ───────────────────────────────────────────────────────────
 
     async def async_load(self, hass: HomeAssistant, entry_id: str) -> None:
         """Load persisted timer from hass.storage."""
@@ -202,7 +201,6 @@ class MissionTimerStore:
     # The name used within this module and by tests.
     _schedule_save = schedule_save
 
-    # ── Public API ────────────────────────────────────────────────────────────
 
     @property
     def last_phase_ts(self) -> float:
@@ -445,14 +443,10 @@ class MissionTimerStore:
     def enter_room(
         self, name: str, hass: HomeAssistant, entry_id: str
     ) -> tuple[str | None, float] | None:
-        """A position put the robot in `name`.
+        """The position is in the room `name`. (room left, seconds in it), None when nothing moved.
 
-        A planned room is shown, in whatever order the robot takes. On a whole-home
-        run the room is added. A room outside the plan changes nothing: the robot
-        passes through.
-
-        Returns (room left, seconds in it) when the room moved, with None for the room
-        at the first one; None when nothing moved.
+        A planned room is shown whatever the order. In a clean of the whole home the room is added, else one outside the
+        plan is only passed through.
         """
         if self.mission_id is None:
             return None
@@ -508,7 +502,6 @@ class MissionTimerStore:
         self._last_phase_ts      = 0.0
         self._schedule_save(hass, entry_id)
 
-    # ── Derived properties (for sensor.py) ────────────────────────────────────
 
     @property
     def elapsed_run_min(self) -> float | None:

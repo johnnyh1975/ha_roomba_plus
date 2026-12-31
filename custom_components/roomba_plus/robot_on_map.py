@@ -1,17 +1,7 @@
-"""Where the robot is on the rooms map (4.9.2, L15).
+"""Where the robot is on the map of its rooms, for the tracker and the map alike.
 
-ONE PLACE FOR THE TWO THAT SAY IT: the device tracker (`map_x_mm`,
-`map_y_mm`, `frame`) and the rooms map (`vacuum_position`), which cards
-such as Better Xiaomi Vacuum Map Card read to draw the robot and the way
-it drove over a map or a floor plan of the user's own.
-
-Two sources, two frames:
-
-- A robot that publishes its position: its own frame, axes swapped as
-  every map draws it (geometry_utils.raw_pose_mm_to_map).
-- A position requested from a Smart Map robot: the cloud map's frame,
-  turned as the iRobot app turned the map. Then into the rooms map's
-  frame, the aligner's once it has aligned.
+From its own position, with the axes swapped, or from one it was asked for, which is in the frame of the cloud.
+Why: docs/development/positions.md#three-sources
 """
 from __future__ import annotations
 
@@ -73,7 +63,7 @@ def _published(pose: Any) -> RobotOnMap | None:
 
 
 def _requested(entry: Any, data: RoombaData | None, live: LivePositionStream) -> RobotOnMap | None:
-    """The last requested position (card #38, @ojschumann's i8+).
+    """The last requested position.
 
     The turn is the one the cleaning map applies to this mission; with
     that map off, the one "Align the path with the rooms" gives.
@@ -126,12 +116,9 @@ def robot_on_map(entry: RoombaConfigEntry, state: dict[str, Any]) -> RobotOnMap 
 
 
 def vacuum_position(entry: RoombaConfigEntry, state: dict[str, Any], frame: Any) -> dict[str, float] | None:
-    """The rooms map's `vacuum_position`: `{x, y, a}` in the coordinates
-    of its `calibration_points`, `a` the heading.
+    """`{x, y, a}` in the coordinates of the map's `calibration_points`.
 
-    NONE RATHER THAN A WRONG PLACE. A position in the robot's own frame
-    says nothing on a map drawn in the cloud map's, before the two are
-    aligned; nor does one on another saved map than the one shown.
+    None rather than a wrong place: before both frames are aligned, or on another map than the one shown.
     """
     robot = robot_on_map(entry, state)
     if robot is None or robot.frame != frame:

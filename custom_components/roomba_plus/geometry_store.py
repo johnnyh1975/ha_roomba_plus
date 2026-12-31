@@ -1,9 +1,6 @@
-"""Doors found from the robot's paths, and walls, doors and obstacles the user drew.
+"""Doors found from paths, and walls, doors and obstacles the user drew, which nothing found changes.
 
-What the user drew is never changed by what was found. Also keeps how far the
-position was off at the dock in the last missions, for the repair about it.
-
-Stored in `roomba_plus_geometry_{entry_id}`.
+Also how far the position was off at the dock, for the notice about it.
 """
 from __future__ import annotations
 

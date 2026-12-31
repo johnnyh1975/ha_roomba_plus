@@ -1,14 +1,8 @@
-"""`roomba_plus_stuck`, one payload for all who fire it.
+"""`roomba_plus_stuck`, with one content for all who fire it.
 
-A Classic robot is stuck in two ways. It says so (`phase: stuck`, with an
-error), or it goes silent in the middle of cleaning, which only the
-watchdog notices (binary_sensor.RoombaMqttStale). Until 4.9.1 only the
-silence fired the event, so a robot that reported being stuck -- the
-common case -- reached neither the event entity nor the "Robot stuck"
-notification (discussion #307, @anshukapoor's Combo j9+).
-
-A Prime robot reports the phase, too, and none of the rest
-(prime_coordinator._note_stuck).
+A Classic robot says that it is stuck, or goes silent while cleaning (binary_sensor.RoombaMqttStale). A Prime robot
+says so.
+Why: docs/development/classic-robots.md#a-silent-robot-in-the-middle-of-a-run
 """
 from __future__ import annotations
 
@@ -25,12 +19,9 @@ if TYPE_CHECKING:
 
 
 def _last_known_position(reported: Mapping[str, Any]) -> dict[str, Any] | None:
-    """The robot's own position, where it reports one.
+    """The position of the robot, if it sends one.
 
-    `x`/`y` stay the firmware's raw values (centimetres, firmware axis
-    order) for whoever built on them; the millimetre pairs are what every
-    other position in Roomba+ carries -- the tracker's `x_mm`/`y_mm` and,
-    in the maps' frame, `map_x_mm`/`map_y_mm` (4.2.20).
+    `x` and `y` as the firmware has them, in cm; the pairs in mm are those of the tracker.
     """
     pose = reported.get("pose")
     point = pose.get("point") if isinstance(pose, dict) else None

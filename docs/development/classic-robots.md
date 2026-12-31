@@ -86,6 +86,22 @@ robot raised the alarm.
 
 **Code:** `RoombaMqttStale` in [`binary_sensor.py`](../../custom_components/roomba_plus/binary_sensor.py), `MQTT_WATCHDOG_SECONDS` in [`const.py`](../../custom_components/roomba_plus/const.py).
 
+## Two repairs to roombapy
+
+roombapy 2.0.2 needs two corrections, which `mqtt_session.py` adds for as long as the installed version lacks them:
+
+1. **A failed connection is closed.** A robot takes one local connection at a time. An attempt that was given up stayed open and kept the place the next
+   one needed.
+2. **A missing answer to the subscription is no failure.** Firmware 3.5 (671, 675, 694) never answers it and sends its state all the same.
+   Otherwise the connection would end after ten seconds, each time.
+
+They hold for the whole process, also for Home Assistant's own Roomba integration: Python loads roombapy once. When the oldest supported Home
+Assistant brings a roombapy with both, the module can go.
+
+**Seen on:** #230, #265.
+
+**Code:** `ensure_installed`, `ClosingClient` in [`mqtt_session.py`](../../custom_components/roomba_plus/mqtt_session.py).
+
 ## Numbers
 
 ### Readiness is looked up, never calculated

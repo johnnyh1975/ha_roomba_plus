@@ -173,6 +173,14 @@ connection, a Classic one no `prime_` fields.
 
 **Code:** `RoombaData` in [`models.py`](../../custom_components/roomba_plus/models.py).
 
+### A blueprint is copied once
+
+HACS installs the folder of the integration only, so the blueprints are in it and are copied into Home Assistant's own folder. A file that is
+there already is left alone, since somebody may have changed it. One that was copied and then deleted does not come back. So a new version of a
+blueprint replaces nothing: the release notes say so, and the user imports it again.
+
+**Code:** [`blueprint_install.py`](../../custom_components/roomba_plus/blueprint_install.py).
+
 ### The robot's own device stays
 
 With `async_remove_config_entry_device`, Home Assistant offers "Delete" on every device of the entry, also on one with

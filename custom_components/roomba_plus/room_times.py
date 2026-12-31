@@ -1,9 +1,6 @@
-"""How long each room takes, learned per cleaning mode.
+"""How long each room takes, by cleaning mode, from the cloud or from what was tracked.
 
-With an account from the cloud's timeline after each mission, without one from
-what room tracking measured. Each run is logged beside the mean, so that one
-mission can be taken out again.
-
+Each run is kept beside the mean, so that one mission can be taken out.
 Why: docs/development/rooms.md#how-long-a-room-takes
 """
 
@@ -350,13 +347,9 @@ MAX_REGION_VISIT_SECONDS: float = 4 * 3600.0
 def region_visits(
     events: tuple[TimelineEvent, ...], mission_end: float | None, *kinds: str
 ) -> dict[str, dict[str, Any]]:
-    """Per room or zone of a mission, in the order first entered:
-    `{region id: {"seconds": float, "cleaned": bool, "ended_at": float | None}}`.
+    """{region id: seconds, cleaned, ended_at} of a mission, in the order it entered them.
 
-    - **seconds**: every visit added up, cleaned or not. A robot that leaves to
-      empty its bin and comes back spent both visits there.
-    - **cleaned**: by the rule of the room history (RegionReport.cleaned).
-    - **ended_at**: the end of the last cleaned visit as Unix time, else None.
+    All visits added up: a robot that emptied its bin comes back. `ended_at` is the end of the last cleaned one.
     """
     result: dict[str, dict[str, Any]] = {}
     for visit in visits(events, mission_end, *kinds):

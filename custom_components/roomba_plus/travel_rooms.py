@@ -1,8 +1,6 @@
-"""Whether the drives of a robot count as room changes.
+"""Whether the drives of a robot count as changes of room: compared with the rooms of the cloud.
 
-`travel_room_changes` of each mission, counted while they are switched off too,
-is compared with the rooms in the cloud's timeline.
-
+Counted while they are switched off too, so that they can come back.
 Why: docs/development/rooms.md#a-robot-whose-drives-do-not-match-the-cloud-loses-them
 """
 

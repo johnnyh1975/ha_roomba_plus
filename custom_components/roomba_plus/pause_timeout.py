@@ -1,20 +1,6 @@
-"""Send a robot home that was left paused (4.6.0, B15).
+"""Sends a robot home that was left paused, after the minutes in the options. Off by default.
 
-A paused robot stays where it stopped, its battery running down, until
-someone resumes or docks it -- the app's own pause has no end. With the
-option set, Roomba+ sends it home after that many minutes of standing
-paused. Off by default (0): a pause in the hallway while someone carries
-a chair is not abandoned.
-
-BY THE VACUUM ENTITY'S STATE, so both generations behave the same: the
-state `paused` is what the vacuum platform derives from each robot's own
-report. The timer restarts whenever the state changes, and at the end
-the state is read again -- a robot resumed and paused again a minute ago
-gets its full time.
-
-HOME THROUGH `vacuum.return_to_base`, the action a person would call,
-so whatever that does on the robot (and the logbook entry it leaves) is
-the same.
+By the state of the vacuum, for both kinds of robot. A new pause starts the time again.
 """
 from __future__ import annotations
 

@@ -58,6 +58,34 @@ only, since a room event holds the corners of an area.
 
 **Code:** `_shape_of` in [`diagnostics.py`](../../custom_components/roomba_plus/diagnostics.py).
 
+## What it knows from before
+
+Three things are kept in memory while Home Assistant runs, because one file has to answer what otherwise takes a second question:
+
+| Kept | Why |
+|---|---|
+| the last 12 commands Roomba+ sent | the robot's `lastCommand` has only what reached it. If a command did nothing, the question is whether it was sent at all |
+| the last 300 log lines, and up to 50 warnings and errors, each once with its count | what went wrong before. One line repeated every minute does not push the first error out |
+| code that has never worked | see below |
+
+`ok` on a command means that the cloud or the robot has taken it, not that it was carried out. False means that nobody confirmed it. It
+may have arrived all the same, so nothing is sent again because of it.
+
+The log lines are those Home Assistant writes anyway. For more there is the action `debug_capture_start`, which turns debug logging on for a
+while. Lines are cleaned like the rest of the file: by key, and by value for ids, addresses, mail addresses and long codes.
+
+**Code:** [`command_record.py`](../../custom_components/roomba_plus/command_record.py), [`log_ring.py`](../../custom_components/roomba_plus/log_ring.py), [`debug_capture.py`](../../custom_components/roomba_plus/debug_capture.py).
+
+### What has never worked is a fault
+
+A cloud that does not answer once is no reason for a warning, so such failures go to the debug log. That also hides a wrong name in our own
+code: it fails every time and looks like "there is nothing here". So places that catch everything count their failures. One that has failed
+twice and never worked writes a warning, once, and is in the diagnostics.
+
+**Seen on:** six faults in four days, each found by a user who missed something: empty sensors, no buttons for favorites, an empty calendar.
+
+**Code:** `record_failure`, `record_success` in [`structural_failures.py`](../../custom_components/roomba_plus/structural_failures.py).
+
 ## A section says why it is empty
 
 An empty list has many causes: nothing there, not read, not asked, looked for in the wrong place. The section says which, and

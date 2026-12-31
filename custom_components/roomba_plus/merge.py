@@ -9,12 +9,9 @@ def merge_regions(
     dist: dict[tuple[int, int], float],
     merge_ratio: float = 0.55,
 ) -> tuple[dict[tuple[int, int], int], list[tuple[int, int, float]]]:
-    """Merge adjacent regions whose boundary saddle depth is not
-    sufficiently low relative to the smaller region's own peak distance.
+    """Join areas without a real ridge between them, seen from the depth of the smaller one.
 
-    Returns (merged_labels, saddle_log) where saddle_log is a list of
-    (region_a, region_b, saddle_value) for every adjacent pair checked
-    BEFORE merging (region ids refer to the ORIGINAL label ids).
+    Returns (labels, [(a, b, ridge)]) for every pair that touches, by the ids before.
     """
     region_ids = sorted(set(labels.values()))
     region_cells: dict[int, list[tuple[int, int]]] = {r: [] for r in region_ids}

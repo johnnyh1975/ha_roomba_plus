@@ -1,11 +1,6 @@
-"""A Classic mission is over: its record, and who hears of it.
+"""A Classic mission is over: its record is made and stored, and who listens is told.
 
-`async_record_mission` turns what the mission callback collected into a
-`MissionRecord` -- how it ended, how long it took, what it cleaned and what
-it used -- and stores it. Storing it also feeds what is learned from
-missions (robot_profile_store.py) and fires `roomba_plus_mission_completed`.
-
-How a result is found and what a record says: docs/development/missions.md.
+Why: docs/development/missions.md
 """
 from __future__ import annotations
 
@@ -63,22 +58,11 @@ async def async_record_mission(
     map_id: str | None = None,
     counters: MissionCounters | None = None,
 ) -> None:
-    """Build and append a mission record to MissionStore.
+    """Make the record of a mission and store it.
 
-    mission, reported: `cleanMissionStatus` and the whole state of the last message.
-    zones, start_ts, scope, map_id: what the mission was asked to clean, kept
-        from its start (docs/development/missions.md#what-the-end-needs-is-noted-at-the-start).
-    nstuck_delta, npicks_delta: how much `bbrun.nStuck` and `nPicks` rose in it.
-    observed_rooms: the rooms the robot was seen to work in; None when nothing
-        observed them.
-    rooms_are_guesses: the cloud's rooms will replace the observed ones.
-    skipped: names and region ids of the rooms skipped by command.
-    mission_error_code: the last error of the mission, also one that cleared.
-    recharge_min: minutes it recharged on the way.
-    result_override: the result, where the caller knows it.
-    ended_by: why it ended early without an error (`low_battery`).
-    ended_at_ts: set when it ended while Home Assistant was away.
-    counters: the robot's own, to wait for; None when it drove home itself.
+    What was asked for comes from the start of the mission, `mission` and `reported` from the last message.
+    `rooms_are_guesses`: the cloud will replace them. `ended_at_ts`: it ended while Home Assistant was away.
+    Why: docs/development/missions.md#what-the-end-needs-is-noted-at-the-start
     """
     data: RoombaData = entry.runtime_data
     if data.mission_store is None:

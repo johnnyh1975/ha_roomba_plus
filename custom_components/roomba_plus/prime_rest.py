@@ -1,14 +1,6 @@
-"""prime_rest.py -- one Prime robot's REST calls (4.8-12).
+"""The calls of one Prime robot to the account, under the names the robot had for them.
 
-roombapy-prime 1.0 moved the REST calls from `PrimeRobot` to the REST
-client, `account.prime_rest()`, and left the robot's own methods as
-deprecated passthroughs. This class is those passthroughs on our side:
-the same names and arguments, bound to the robot's BLID, calling the
-REST client. Call sites read it from `RoombaData.prime_rest`, which the
-setup builds beside the robot, and no longer call the robot for REST.
-
-Keeping the robot's names makes the move one line per call site, and
-lets a test hand the same stand-in for both.
+From `RoombaData.prime_rest`.
 """
 from __future__ import annotations
 
@@ -41,13 +33,9 @@ class PrimeRest:
         return await self._client.get_map_metadata(p2map_id)
 
     async def get_map_version(self, map_id: str, map_version: str) -> dict[str, Any]:
-        """One map version's document, KEPT PER (MAP, VERSION).
+        """A version of a map, read once: it never changes, an edit makes a new one.
 
-        A version never changes once written; an edit in the app makes a
-        new one. So the document is read once for as long as the
-        integration runs, and the region names and ids below are two
-        views of the one request (review 4.8.0b4, F2/F3: they were two
-        requests for it, on every listing). A failed request is not kept.
+        A request that failed is not kept.
         """
         key = (map_id, map_version)
         if key not in self._versions:

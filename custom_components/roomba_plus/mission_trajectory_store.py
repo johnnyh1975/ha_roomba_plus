@@ -111,12 +111,10 @@ class MissionTrajectoryStore:
         thetas_deg: list[float] | None = None,
         learned_runs: list[list[float]] | None = None,
     ) -> bool:
-        """Store one mission's path and return whether it was; a key already held is
-        not stored again.
+        """Keep the path of a mission. Whether it was new.
 
-        `thetas_deg` are the headings, one per point, if known. `learned_runs` are
-        the stretches the coverage grid learned from, `[start, end, dx_mm, dy_mm]`
-        and `turn_deg` if turned: only there is the position known to have held.
+        `learned_runs` are the parts the grid learned from, `[start, end, dx_mm, dy_mm]`, with `turn_deg` if turned: only
+        there the position is known to be right.
         """
         if not points_mm:
             return False
