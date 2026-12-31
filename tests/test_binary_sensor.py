@@ -2027,9 +2027,9 @@ class TestTheTankFieldIsKnownUnreliable:
         the sensor never sees."""
         import pathlib
 
-        features = pathlib.Path("docs/FEATURES.md").read_text()
+        robots = pathlib.Path("docs/reference/robots.md").read_text(encoding="utf-8")
 
-        assert "mop tank sensor is unreliable" in features.lower()
+        assert "mop tank sensor is unreliable" in robots.lower()
 
 
 class TestAPlainDockHasNoBag:
