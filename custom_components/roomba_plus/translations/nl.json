@@ -545,6 +545,7 @@
       "cloud_server_error": "De iRobot-cloud heeft zelf een probleem. Dit ligt aan iRobot en is meestal tijdelijk; probeer het later opnieuw.",
       "cloud_response_malformed": "De iRobot-cloud stuurde een antwoord dat niet kon worden gelezen. Als dit blijft, meld het dan met een diagnostische download.",
       "cloud_unknown": "De iRobot-cloud meldde een fout zonder bekende oorzaak.",
+      "cloud_credentials_incomplete": "Vul het e-mailadres en het wachtwoord in. Maak beide velden leeg om het account te verwijderen.",
       "maintenance_list_needed": "Hiervoor moet de onderhoudslijst aan staan.",
       "maintenance_done_failed": "Kon niet als gedaan worden gemeld: {error}"
     },

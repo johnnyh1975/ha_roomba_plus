@@ -545,6 +545,7 @@
       "cloud_server_error": "Die iRobot-Cloud hat ein eigenes Problem. Das liegt bei iRobot und ist meist vorübergehend; versuchen Sie es später erneut.",
       "cloud_response_malformed": "Die iRobot-Cloud hat eine Antwort gesendet, die nicht gelesen werden konnte. Wenn das anhält, melden Sie es bitte mit einem Diagnose-Download.",
       "cloud_unknown": "Die iRobot-Cloud hat einen Fehler ohne bekannte Ursache gemeldet.",
+      "cloud_credentials_incomplete": "Gib E-Mail-Adresse und Passwort ein. Um das Konto zu entfernen, leere beide Felder.",
       "maintenance_list_needed": "Dafür muss die Wartungsliste eingeschaltet sein.",
       "maintenance_done_failed": "Konnte nicht als erledigt gemeldet werden: {error}"
     },

@@ -1426,8 +1426,18 @@ class TestMaintenancePage:
         }
 
     @pytest.mark.asyncio
-    async def test_the_guide_in_the_list_needs_the_list(self):
+    async def test_the_defaults_can_be_saved(self):
+        """The list is off by default, and the guide is set to it."""
         flow = self._flow()
+        fields = self._fields(await flow.async_step_maintenance_settings())
+        defaults = {k: f.default() for k, f in fields.items() if callable(getattr(f, "default", None))}
+        result = await flow.async_step_maintenance_settings({**defaults, "filter_threshold_hours": 60})
+        assert "errors" not in result
+        assert result["data"]["filter_threshold_hours"] == 60
+
+    @pytest.mark.asyncio
+    async def test_choosing_the_guide_in_the_list_needs_the_list(self):
+        flow = self._flow(options={"care_guide_on_error": "off"})
         result = await flow.async_step_maintenance_settings({
             "enable_maintenance_list": False, "care_guide_on_error": "list",
         })
@@ -3271,6 +3281,19 @@ class TestCloudCredentialsOptions:
         await flow.async_step_cloud_credentials(
             {CONF_IROBOT_USERNAME: " new@example.com ", CONF_IROBOT_PASSWORD: " pw "})
         assert flow._pending_cloud_creds == {"username": "new@example.com", "password": "pw"}
+
+    @pytest.mark.parametrize("given", [
+        {CONF_IROBOT_USERNAME: "u@example.com", CONF_IROBOT_PASSWORD: ""},
+        {CONF_IROBOT_USERNAME: "", CONF_IROBOT_PASSWORD: "pw"},
+    ])
+    @pytest.mark.asyncio
+    async def test_one_empty_field_does_not_remove_the_account(self, given):
+        """The form opens with the address and an empty password."""
+        flow = self._flow()
+        flow.hass.config_entries.async_update_entry = MagicMock()
+        result = await flow.async_step_cloud_credentials(given)
+        assert result["errors"] == {"base": "cloud_credentials_incomplete"}
+        flow.hass.config_entries.async_update_entry.assert_not_called()
 
     @pytest.mark.parametrize("fehler,schluessel", [
         (AuthSSLError("x"), "cloud_ssl_unverified"),
