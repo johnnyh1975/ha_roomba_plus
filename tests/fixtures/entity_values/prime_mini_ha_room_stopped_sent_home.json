@@ -42,7 +42,6 @@
     "sensor.completion_rate_30d": {"state": "25.0"},
     "sensor.consecutive_mission_anomalies": {"last_mission_id": "p_01M00000000000000000000103", "state": "0"},
     "sensor.current_room": {"area_id": null, "area_name": null, "current_room_source": null, "next_room": null, "room_progress_observed": null, "room_states": [], "state": "unknown"},
-    "sensor.dock_firmware_version": {"state": ""},
     "sensor.estimated_end_time": {"state": "unknown"},
     "sensor.event_counts_30d": {"evacuations": 0, "state": "unknown"},
     "sensor.filter_last_replaced": {"state": "unknown"},
