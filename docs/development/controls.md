@@ -277,7 +277,8 @@ On a 900 there is no such button: it takes no rooms and would clean everything.
 
 ### "Repeat last mission" asks two sources
 
-A Classic robot reports its last command with the rooms. It is sent again, with a fresh map version. A Prime robot reports it without them. So the
+A Classic robot reports its last command with the rooms. It is sent again, with a fresh map version. After a stop or a dock that is
+the command of the mission before, or what the newest mission in the store says of itself. A Prime robot reports it without them. So the
 rooms come from the newest mission in the history that says what it was asked to clean. If it cannot be told whether a number was a zone or a room, the button
 says so and does nothing.
 

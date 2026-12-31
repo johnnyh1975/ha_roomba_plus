@@ -482,6 +482,18 @@ async def _room_cmd(
     return cmd
 
 
+def _set_command(entry: dict[str, Any], cmd: dict[str, Any] | None, *, cleared: bool) -> None:
+    """New rooms, or back to the whole home (`cleared`), into a stored entry.
+
+    An entry needs `cmd` or `cmdStr`, so a cleared one gets a plain start.
+    A stored `cmdStr` goes: it would sit beside the new command.
+    """
+    if cmd is None and not cleared:
+        return
+    entry["cmd"] = {"command": "start", **(cmd or {})}
+    entry.pop("cmdStr", None)
+
+
 async def _create(hass: HomeAssistant, config_entry: Any, call: dict[str, Any]) -> dict[str, Any]:
     """A new schedule on these days at this time."""
     key, current = _state(config_entry)
@@ -592,14 +604,7 @@ async def _update(hass: HomeAssistant, config_entry: Any, call: dict[str, Any]) 
             start = entry.get("start") if isinstance(entry.get("start"), dict) else {}
             entry["start"] = {**start, "day": days, "hour": hour, "min": minute}
             entry["enabled"] = enabled
-            if cmd is not None:
-                # A stale `cmdStr` must not stand beside the new rooms.
-                entry["cmd"] = {"command": "start", **cmd}
-                entry.pop("cmdStr", None)
-            elif rooms_cleared:
-                # The firmware refuses an entry without a command.
-                entry["cmd"] = {"command": "start"}
-                entry.pop("cmdStr", None)
+            _set_command(entry, cmd, cleared=rooms_cleared)
             # A shared day keeps the other entries.
             strip = set() if same_day else gained
             schedule = [

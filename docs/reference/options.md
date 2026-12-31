@@ -249,12 +249,11 @@ Select a zone to rename or hide. Submit with no zone selected to save changes.
 
 *Configure → Rooms & zones → Manually enter Smart Map zones*
 
-Enter your room region IDs as a comma-separated list (e.g. 5, 12, 7). Find them in the HA diagnostics download under options → discovered_zone_ids, or start a room-specific clean from the iRobot app while HA is connected and check the diagnostics afterwards.
+Enter the region IDs of your rooms, separated by commas (e.g. 5, 12, 7). To find one, clean that room from the iRobot app while Home Assistant is connected, then download the diagnostics: it is under last_command_summary → region_ids.
 
 | Option | What it does |
 |---|---|
 | **Region IDs (comma-separated)** | Example: 5, 12, 7 |
-| **Zone name assignments** | One entry per line: 21=Corridor, 22=Kitchen, etc. |
 
 ---
 

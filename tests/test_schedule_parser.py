@@ -495,7 +495,7 @@ class TestTheCommandAsText:
 from hypothesis import given, strategies as st  # noqa: E402
 
 from custom_components.roomba_plus.schedule_parser import (  # noqa: E402
-    _region_ids_from_schedule2_entry,
+    region_ids_of_entry,
 )
 
 _REGION = st.fixed_dictionaries({
@@ -512,5 +512,5 @@ def test_both_forms_of_a_command_name_the_same_rooms(regions, pmap):
     cmd = {"command": "start", "pmap_id": pmap, "regions": regions}
     as_text = json.dumps(cmd).replace('"', "'")
 
-    assert _region_ids_from_schedule2_entry({"cmdStr": as_text}) == \
-        _region_ids_from_schedule2_entry({"cmd": cmd}) == [r["region_id"] for r in regions]
+    assert region_ids_of_entry({"cmdStr": as_text}) == \
+        region_ids_of_entry({"cmd": cmd}) == [r["region_id"] for r in regions]

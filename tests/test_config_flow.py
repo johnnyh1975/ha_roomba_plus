@@ -1837,82 +1837,74 @@ class TestSmartZonesNamingStep:
         }
 
 
+@pytest.mark.usefixtures("enable_custom_integrations")
 class TestSmartZonesManualStep:
-    """Names for zones the automatic step cannot find: first a list of region ids,
-    then lines of `id=Name`. A malformed line is skipped."""
+    """Rooms by hand: the region ids first, then one `id=Name` line for each."""
 
-    def _flow(self, options=None):
-        # A Smart Map robot: the step is for robots with persistent maps.
-        flow = _smart(_make_options_flow(), state={"pmaps": [{"p1": "v"}], "cap": {"pmaps": 1}})
-        flow._config_entry.options = dict(options or {})
-        return flow
+    async def _names_form(self, hass, monkeypatch, ids="3, 7 12", state=None):
+        from tests.fake_classic_robot import FakeClassicRobot
+        from tests.replay import Replay
 
-    @pytest.mark.asyncio
-    async def test_phase_one_shows_a_form(self):
-        flow = self._flow()
-        result = await flow.async_step_smart_zones_manual()
-        assert result["type"] == "form"
-
-    @pytest.mark.asyncio
-    async def test_ids_may_be_separated_by_commas_or_spaces(self):
-        """Both are what people actually type."""
-        for eingabe in ("3, 7, 12", "3 7 12", "3,7 12"):
-            flow = self._flow()
-            result = await flow.async_step_smart_zones_manual(
-                {"region_ids": eingabe}
-            )
-            assert result["type"] == "form", eingabe
-            assert flow._pending_zone_ids == ["3", "7", "12"], eingabe
-
-    @pytest.mark.asyncio
-    async def test_an_empty_id_list_is_an_error_not_an_empty_form(self):
-        flow = self._flow()
-        result = await flow.async_step_smart_zones_manual({"region_ids": "   "})
-        assert result["type"] == "form"
-        assert result["errors"]["region_ids"] == "no_valid_ids"
-
-    @pytest.mark.asyncio
-    async def test_phase_two_parses_id_equals_name_lines(self):
-        flow = self._flow()
-        flow._pending_zone_ids = ["3", "7"]
-
-        result = await flow.async_step_smart_zones_manual(
-            {"zone_names": "3=Kitchen\n7=Hallway"}
+        self.replay = replay = Replay(hass, monkeypatch)
+        await replay.setup(
+            {"name": "R", "sku": "i755840", "batPct": 100, "cap": {"pose": 1, "pmaps": 4},
+             "pmaps": [{"p1": "v"}],
+             "cleanMissionStatus": {"cycle": "none", "phase": "charge", "error": 0, "notReady": 0},
+             **(state or {})},
+            robot=FakeClassicRobot(replay.blid),
+            options={"smart_zone_labels": {"3": "Kitchen"}},
         )
+        flow = hass.config_entries.options
+        menu = await flow.async_init(replay.entry.entry_id)
+        for step in ("rooms_menu", "smart_zones_manual"):
+            menu = await flow.async_configure(menu["flow_id"], {"next_step_id": step})
+        result = await flow.async_configure(menu["flow_id"], {"region_ids": ids})
+        return result, lambda names: flow.async_configure(menu["flow_id"], {"zone_names": names})
 
+    async def test_without_a_smart_map_it_just_closes(self):
+        flow = _make_options_flow()
+        flow._config_entry.runtime_data.roomba = classic_client()
+        flow._config_entry.runtime_data.roomba.master_state = {"state": {"reported": {"cap": {}}}}
+        assert (await flow.async_step_smart_zones_manual())["type"] == "create_entry"
+
+    async def test_each_id_gets_a_line_of_its_own(self, hass, monkeypatch):
+        result, _save = await self._names_form(hass, monkeypatch)
+        assert result["step_id"] == "smart_zones_manual_names"
+        ((key, field),) = result["data_schema"].schema.items()
+        assert key.default() == "3=Kitchen\n7=\n12="
+        assert field.config["multiline"] is True, "one line would join them all"
+
+    async def test_no_id_is_an_error(self, hass, monkeypatch):
+        result, _save = await self._names_form(hass, monkeypatch, ids=" , ")
+        assert result["step_id"] == "smart_zones_manual"
+        assert result["errors"] == {"region_ids": "no_region_ids"}
+
+    @pytest.mark.parametrize(("state", "pmap_id"), [
+        ({}, "p1"),
+        ({"lastCommand": {"command": "start", "pmap_id": "p2"}}, "p2"),
+        ({"cleanSchedule2": [{"cmd": {"pmap_id": "p3"}}]}, "p3"),
+    ])
+    async def test_the_names_are_saved(self, hass, monkeypatch, state, pmap_id):
+        _form, save = await self._names_form(hass, monkeypatch, state=state)
+        result = await save("3=Kitchen\n7 = Hall = way\n12=")
         assert result["type"] == "create_entry"
-        labels = result["data"]["smart_zone_labels"]
-        assert labels["3"] == "Kitchen"
-        assert labels["7"] == "Hallway"
+        saved = result["data"]
+        assert saved["smart_zone_labels"] == {"3": "Kitchen", "7": "Hall = way"}
+        assert saved["smart_zone_data"]["7"] == {"name": "Hall = way", "pmap_id": pmap_id}
+        assert saved["discovered_zone_ids"] == ["3", "7"]
 
-    @pytest.mark.asyncio
-    async def test_a_malformed_line_is_skipped_and_the_rest_still_saves(self):
-        """Documented behaviour, pinned because it is also the failure
-        mode: a line without `=` vanishes without a word. If this ever
-        gains an error message, this test should change with it."""
-        flow = self._flow()
-        flow._pending_zone_ids = ["3", "7"]
+    @pytest.mark.parametrize("typed", ["3=Kitchen\n7: Hallway", "3=\n7=", "=Kitchen"])
+    async def test_a_line_that_cannot_be_read_is_said(self, hass, monkeypatch, typed):
+        _form, save = await self._names_form(hass, monkeypatch)
+        result = await save(typed)
+        assert result["errors"] == {"zone_names": "no_valid_ids"}
+        assert next(iter(result["data_schema"].schema)).default() == typed, "nothing typed is lost"
 
-        result = await flow.async_step_smart_zones_manual(
-            {"zone_names": "3=Kitchen\n7:Hallway"}
-        )
-
-        labels = result["data"]["smart_zone_labels"]
-        assert labels["3"] == "Kitchen"
-        assert "7" not in labels
-
-    @pytest.mark.asyncio
-    async def test_a_name_may_contain_an_equals_sign(self):
-        """`partition`, not `split` — "3=A=B" is the name "A=B", not a
-        parse failure."""
-        flow = self._flow()
-        flow._pending_zone_ids = ["3"]
-
-        result = await flow.async_step_smart_zones_manual(
-            {"zone_names": "3=Kitchen = Dining"}
-        )
-
-        assert result["data"]["smart_zone_labels"]["3"] == "Kitchen = Dining"
+    async def test_without_a_map_nothing_is_saved(self, hass, monkeypatch):
+        _form, save = await self._names_form(hass, monkeypatch)
+        self.replay.send({"pmaps": []})
+        result = await save("3=Kitchen")
+        assert result["errors"] == {"zone_names": "pmap_not_resolved"}
 
 
 class TestSaveZoneEditsAtomic:
@@ -2929,63 +2921,6 @@ class TestZoneEditing:
                                     "4": {"display_name": "", "hidden": False}}
         result = flow._save_zone_edits_atomic()
         assert result["data"][CONF_SMART_ZONE_HIDDEN] == ["3"]
-
-
-class TestManualZoneNaming:
-
-    @pytest.mark.asyncio
-    async def test_without_a_smart_map_it_just_closes(self):
-        flow = _make_options_flow()
-        flow._config_entry.runtime_data.roomba = classic_client()
-        flow._config_entry.runtime_data.roomba.master_state = {"state": {"reported": {"cap": {}}}}
-        result = await flow.async_step_smart_zones_manual()
-        assert result["type"] == "create_entry"
-
-    def _flow(self, state):
-        flow = _smart(_make_options_flow(), state=state)
-        flow._pending_zone_ids = ["3"]
-        return flow
-
-    @pytest.mark.asyncio
-    async def test_map_id_via_schedule(self):
-        state = {"pmaps": [{"p1": "v"}], "cap": {"pmaps": 1},
-                 "cleanSchedule2": [{"cmd": {"pmap_id": "p1"}}]}
-        result = await self._flow(state).async_step_smart_zones_manual({"zone_names": "3=Kitchen"})
-        assert result["data"]["smart_zone_data"]["3"]["pmap_id"] == "p1"
-
-    @pytest.mark.asyncio
-    async def test_map_id_falls_back_to_the_first_map(self):
-        state = {"pmaps": [{"p9": "v"}], "cap": {"pmaps": 1}}
-        result = await self._flow(state).async_step_smart_zones_manual({"zone_names": "3=Kitchen"})
-        assert result["data"]["smart_zone_data"]["3"]["pmap_id"] == "p9"
-
-    @pytest.mark.asyncio
-    async def test_no_valid_line_is_an_error_on_the_form(self):
-        state = {"pmaps": [{"p9": "v"}], "cap": {"pmaps": 1}}
-        result = await self._flow(state).async_step_smart_zones_manual({"zone_names": "nonsense"})
-        assert result["type"] == "form"
-        assert result["errors"] == {"zone_names": "no_valid_ids"}
-
-    @pytest.mark.asyncio
-    async def test_an_unresolvable_map_is_an_error_on_the_form(self):
-        """A smart-map robot that reports no map id anywhere: the user is
-        told, and can retry once the map exists."""
-        import dataclasses
-
-        from custom_components.roomba_plus import capabilities
-        from custom_components.roomba_plus.models import MapCapability
-
-        state = {"pmaps": [], "cap": {"pmaps": 1}}
-        flow = self._flow(state)
-        real = capabilities.of_state
-        # The robot counts as a Smart Map robot (it says it keeps maps)
-        # while its map list is still empty.
-        with patch.object(capabilities, "of_state", lambda s: dataclasses.replace(
-            real(s), map_tier=MapCapability.SMART,
-        )):
-            result = await flow.async_step_smart_zones_manual({"zone_names": "3=Kitchen"})
-        assert result["type"] == "form"
-        assert result["errors"] == {"zone_names": "pmap_not_resolved"}
 
 
 class TestCloudCredentialsOptions:

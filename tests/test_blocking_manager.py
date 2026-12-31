@@ -5,6 +5,8 @@ Async paths (queue, timeout) are tested with AsyncMock where needed.
 """
 from tests.builders import watch_sends
 from tests.config_entries import make_entry
+import asyncio
+
 import pytest
 
 from tests.clients import classic_client, prime_client
@@ -28,6 +30,13 @@ from custom_components.roomba_plus.models import ConnectionType
 from unittest.mock import AsyncMock
 from unittest.mock import MagicMock
 from homeassistant.core import callback
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+from homeassistant.util import dt as dt_util
+from pytest_homeassistant_custom_component.common import async_capture_events
+from roombapy import RoombaConnectionError
+
+from tests.fake_classic_robot import FakeClassicRobot
+from tests.replay import Replay, smart_map
 
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
@@ -294,59 +303,69 @@ class TestOverride:
 
 # ── Tests: queue behavior ─────────────────────────────────────────────────────
 
-class TestQueueBehavior:
-    def test_queue_sets_is_queued(self):
-        hass = _FakeHass({"binary_sensor.door": "on"})
-        entry = _make_entry(["binary_sensor.door"], behavior="queue")
-        bm = BlockingManager(hass, entry)
-        bm._queue_start(rooms=None)
-        assert bm.is_queued is True
+DOOR = "binary_sensor.door"
+IDLE = {
+    "name": "Robbie", "sku": "i755840", "batPct": 100, "cap": {"pose": 1, "pmaps": 4},
+    "pmaps": [{"map-1": "260918T160000"}],
+    "cleanMissionStatus": {"cycle": "none", "phase": "charge", "error": 0, "notReady": 0},
+}
 
-    def test_queue_sets_queued_since(self):
-        hass = _FakeHass({"binary_sensor.door": "on"})
-        entry = _make_entry(["binary_sensor.door"], behavior="queue")
-        bm = BlockingManager(hass, entry)
-        bm._queue_start(rooms=None)
-        assert bm.queued_since is not None
-        import datetime
-        datetime.datetime.fromisoformat(bm.queued_since)
 
-    def test_queue_sets_timeout_at(self):
-        hass = _FakeHass({"binary_sensor.door": "on"})
-        entry = _make_entry(["binary_sensor.door"], behavior="queue", timeout=15)
-        bm = BlockingManager(hass, entry)
-        bm._queue_start(rooms=None)
-        assert bm.timeout_at is not None
-        import datetime
-        t_since = datetime.datetime.fromisoformat(bm.queued_since)
-        t_timeout = datetime.datetime.fromisoformat(bm.timeout_at)
-        delta = t_timeout - t_since
-        # Should be ~15 minutes (within 1 second tolerance)
-        assert abs(delta.total_seconds() - 15 * 60) < 2
+@pytest.mark.usefixtures("enable_custom_integrations")
+class TestAStartWaitsForTheSensors:
+    """Through Home Assistant's own bus: a fake one took a listener the real one refuses."""
 
-    @pytest.mark.asyncio
-    async def test_duplicate_queue_request_ignored(self):
-        """Second check_and_start while already queued must be a no-op."""
-        hass = _FakeHass({"binary_sensor.door": "on"})
-        entry = _make_entry(["binary_sensor.door"], behavior="queue")
-        bm = BlockingManager(hass, entry)
-        # First call — queues the start
-        await bm.check_and_start(rooms=None, override=False)
-        assert bm.is_queued is True
-        count_after_first = len(bm._cancel_listeners)
-        # Second call — must be a no-op (is_queued guard in check_and_start)
-        await bm.check_and_start(rooms=None, override=False)
-        assert bm.is_queued is True
-        count_after_second = len(bm._cancel_listeners)
-        # No new listeners registered on second call
-        assert count_after_first == count_after_second
+    async def _robot(self, hass, monkeypatch):
+        replay = Replay(hass, monkeypatch)
+        robot = FakeClassicRobot(replay.blid)
+        hass.states.async_set(DOOR, "on")
+        await replay.setup(
+            IDLE, robot=robot, cloud_pmaps=smart_map("map-1", [("1", "Kitchen", 300)]),
+            options={CONF_BLOCKING_SENSORS: [DOOR]},   # to wait is the default
+            platforms=("vacuum",),
+        )
+        return replay, robot
 
-    def test_queue_rooms_stored(self):
-        hass = _FakeHass({"binary_sensor.door": "on"})
-        entry = _make_entry(["binary_sensor.door"], behavior="queue")
-        bm = BlockingManager(hass, entry)
-        bm._queue_start(rooms=["Kitchen", "Hallway"])
-        assert bm._queued_rooms == ["Kitchen", "Hallway"]
+    async def _smart_start(self, hass, replay, **data):
+        await hass.services.async_call(
+            "roomba_plus", "smart_start", {"entity_id": replay.vacuum_entity_id, **data}, blocking=True)
+
+    @pytest.mark.parametrize("rooms", [None, ["Kitchen"]])
+    async def test_and_goes_once_they_are_clear(self, hass, monkeypatch, rooms):
+        replay, robot = await self._robot(hass, monkeypatch)
+        await self._smart_start(hass, replay, **({"rooms": rooms} if rooms else {}))
+        manager = replay.entry.runtime_data.blocking_manager
+        assert manager.is_queued and manager.queued_rooms == rooms and not robot.commands
+        waits = dt_util.parse_datetime(manager.timeout_at) - dt_util.parse_datetime(manager.queued_since)
+        assert waits.total_seconds() == 30 * 60
+        await self._smart_start(hass, replay)          # a second one changes nothing
+        assert manager.queued_rooms == rooms
+
+        hass.states.async_set(DOOR, "off")
+        await hass.async_block_till_done()
+        for _ in range(50):
+            await asyncio.sleep(0)
+        assert not manager.is_queued
+        assert [c["command"] for c in robot.commands] == ["start"]
+        assert [r["region_id"] for r in robot.commands[0].get("regions", [])] == (["1"] if rooms else [])
+
+    async def test_an_unknown_room_is_refused_before_the_wait(self, hass, monkeypatch):
+        replay, _robot = await self._robot(hass, monkeypatch)
+        with pytest.raises(ServiceValidationError):
+            await self._smart_start(hass, replay, rooms=["Kitchn"])
+        assert not replay.entry.runtime_data.blocking_manager.is_queued
+
+    async def test_a_start_that_fails_then_is_said(self, hass, monkeypatch):
+        replay, _robot = await self._robot(hass, monkeypatch)
+        said = async_capture_events(hass, EVENT_START_TIMEOUT)
+        await self._smart_start(hass, replay)
+        monkeypatch.setattr(
+            replay.client, "send_command", AsyncMock(side_effect=RoombaConnectionError("gone")))
+        hass.states.async_set(DOOR, "off")
+        await hass.async_block_till_done()
+        for _ in range(50):
+            await asyncio.sleep(0)
+        assert [e.data["reason"] for e in said] == ["start_failed"]
 
 
 # ── Tests: _ACTIVE_STATES / _UNUSABLE_STATES constants ───────────────────────
@@ -403,22 +422,6 @@ class TestDoStartConnectionTypeBranching:
         await bm._do_start(None)
 
         entry.runtime_data.prime_robot.send_simple_command.assert_awaited_once_with("start")
-
-    @pytest.mark.asyncio
-    async def test_prime_room_targeted_sends_nothing_and_does_not_crash(self):
-        """Prime has no start of single rooms here: nothing is sent, and data.roomba
-        being None does not raise. The action above it, async_handle_smart_start(),
-        refuses with a message."""
-        hass = _FakeHass({})
-        entry = _make_prime_entry([])
-        bm = BlockingManager(hass, entry)
-
-        await bm._do_start(["Kitchen"])
-
-        entry.runtime_data.prime_robot.send_simple_command.assert_not_awaited()
-        assert not any(
-            call for call in hass._fired_events
-        )  # nothing fired; no exception raised is the main assertion here
 
 
 class TestNonBinarySensorBlockers:
@@ -586,21 +589,13 @@ class TestBlockingQueue:
 class TestBlockingStart:
 
     @pytest.mark.asyncio
-    async def test_rooms_on_a_prime_robot_are_refused(self, hass):
-        from custom_components.roomba_plus.models import ConnectionType
-
-        m = _bm(hass, connection_type=ConnectionType.CLOUD_ONLY, blid="B1")
-        hass.services = MagicMock()
-        await m._do_start(["Kitchen"])
-        hass.services.async_call.assert_not_called()
-
-    @pytest.mark.asyncio
-    async def test_rooms_on_a_classic_robot_go_through_clean_room(self, hass, monkeypatch):
+    @pytest.mark.parametrize("connection", ["LOCAL_PUSH", "CLOUD_ONLY"])
+    async def test_rooms_go_through_clean_room(self, hass, monkeypatch, connection):
         from homeassistant.helpers import entity_registry as er
 
         from custom_components.roomba_plus.models import ConnectionType
 
-        m = _bm(hass, connection_type=ConnectionType.LOCAL_PUSH, blid="B1")
+        m = _bm(hass, connection_type=ConnectionType[connection], blid="B1")
         reg = MagicMock()
         reg.async_get_entity_id.return_value = "vacuum.robbie"
         monkeypatch.setattr(er, "async_get", lambda _h: reg)
@@ -750,8 +745,9 @@ class TestAQueuedStartCanBeCancelled:
     (`waiting_start` on the vacuum) and offers to cancel it."""
 
     @pytest.mark.asyncio
-    async def test_cancel_drops_it_and_says_so(self):
-        hass = _FakeHass({"binary_sensor.door": "on"})
+    async def test_cancel_drops_it_and_says_so(self, hass):
+        hass.states.async_set("binary_sensor.door", "on")
+        said = async_capture_events(hass, EVENT_START_TIMEOUT)
         entry = _make_entry(["binary_sensor.door"], behavior="queue")
         bm = BlockingManager(hass, entry)
         await bm.check_and_start(rooms=["Kitchen"], override=False)
@@ -760,8 +756,8 @@ class TestAQueuedStartCanBeCancelled:
         assert bm.cancel_by_request() is True
 
         assert bm.is_queued is False and bm.queued_since is None
-        event_type, data = hass._fired_events[-1]
-        assert event_type == EVENT_START_TIMEOUT
+        await hass.async_block_till_done()
+        data = said[-1].data
         assert data["reason"] == "cancelled"
         assert data["blocking_entities"] == ["binary_sensor.door"]
         assert isinstance(data["waited_sec"], int)

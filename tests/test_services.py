@@ -1788,6 +1788,67 @@ class TestRestoreBackup:
                 await async_handle_restore_backup(call)
 
 
+@pytest.mark.usefixtures("enable_custom_integrations")
+class TestABackupBelongsToItsRobotAndToAdministrators:
+
+    async def _robots(self, hass, monkeypatch, tmp_path):
+        from tests.replay import Replay
+
+        monkeypatch.setattr(hass.config, "path", lambda *parts: str(tmp_path.joinpath(*parts)))
+        found = []
+        for title, kwargs in (("A", {}), ("B", {"blid": "FEDCBA9876543210", "host": "192.0.2.11"})):
+            replay = Replay(hass, monkeypatch, **kwargs)
+            await replay.setup(
+                {"name": title, "sku": "R980040", "batPct": 100, "cleanMissionStatus": {
+                    "cycle": "none", "phase": "charge", "error": 0, "notReady": 0}}, title=title)
+            found.append(replay)
+        await found[0].entry.runtime_data.mission_store.async_save(hass, found[0].entry.entry_id)
+        return found
+
+    @staticmethod
+    async def _call(hass, action, robot, context=None, **data):
+        return await hass.services.async_call(
+            "roomba_plus", action, {"entity_id": robot.vacuum_entity_id, **data},
+            blocking=True, return_response=True, context=context)
+
+    async def test_it_goes_back_into_its_own_robot_only(self, hass, monkeypatch, tmp_path):
+        from homeassistant.exceptions import ServiceValidationError
+
+        a, b = await self._robots(hass, monkeypatch, tmp_path)
+        path = (await self._call(hass, "create_backup", a))["path"]
+        assert "mission_store" in (await self._call(hass, "restore_backup", a, path=path))["restored_stores"]
+        with pytest.raises(ServiceValidationError) as refused:
+            await self._call(hass, "restore_backup", b, path=path)
+        assert refused.value.translation_key == "backup_other_robot"
+
+    @pytest.mark.parametrize("content", ["[1, 2]", "{broken"])
+    async def test_a_damaged_part_restores_nothing(self, hass, monkeypatch, tmp_path, content):
+        import zipfile
+
+        from homeassistant.exceptions import HomeAssistantError
+
+        a, _b = await self._robots(hass, monkeypatch, tmp_path)
+        path = tmp_path / "damaged.zip"
+        with zipfile.ZipFile(path, "w") as file:
+            file.writestr("manifest.json", "{}")
+            file.writestr("roomba_plus_missions.json", content)
+        with pytest.raises(HomeAssistantError) as refused:
+            await self._call(hass, "restore_backup", a, path=str(path))
+        assert refused.value.translation_key == "backup_corrupt"
+
+    @pytest.mark.parametrize("action", ["create_backup", "restore_backup"])
+    async def test_a_user_who_is_no_administrator_is_refused(self, hass, monkeypatch, tmp_path, action):
+        from homeassistant.core import Context
+        from homeassistant.exceptions import Unauthorized
+
+        a, _b = await self._robots(hass, monkeypatch, tmp_path)
+        await hass.auth.async_create_user("owner", group_ids=["system-admin"])
+        guest = await hass.auth.async_create_user("guest", group_ids=["system-users"])
+        with pytest.raises(Unauthorized):
+            await self._call(hass, action, a, Context(user_id=guest.id),
+                             **({"path": "x.zip"} if action == "restore_backup" else {}))
+
+
 class TestEveryStoreIsDecidedForTheBackup:
     """4.5.2: create_backup left the mission archive and the learned path
     turn out. Every store the entry persists (the list removed with the
@@ -4661,3 +4722,115 @@ class TestRetryOnTheMissionsMap:
             assert [r["region_id"] for r in sent["regions"]] == ["4"]
         finally:
             await replay.unload()
+
+
+@pytest.mark.usefixtures("enable_custom_integrations")
+class TestStartsReachTheRightRobotAtTheRightTime:
+    """The robots answer through roombapy; a deaf one takes a start and does nothing."""
+
+    IDLE = {
+        "name": "R", "sku": "i755840", "batPct": 100, "cap": {"pose": 1, "pmaps": 4, "maps": 3},
+        "pmaps": [{"map-1": "260918T160000"}],
+        "cleanMissionStatus": {
+            "cycle": "none", "phase": "charge", "error": 0, "notReady": 0, "nMssn": 5},
+    }
+    ROOMS = [("1", "Kitchen", 300), ("2", "Hall", 300)]
+
+    @staticmethod
+    async def _drain(rounds=300):
+        import asyncio
+
+        for _ in range(rounds):
+            await asyncio.sleep(0)
+
+    async def _two(self, hass, monkeypatch, robot_class, **setup):
+        from tests.replay import Replay, smart_map
+
+        found = []
+        for title, kwargs in (("A", {}), ("B", {"blid": "FEDCBA9876543210", "host": "192.0.2.11"})):
+            replay = Replay(hass, monkeypatch, **kwargs)
+            robot = robot_class(replay.blid)
+            await replay.setup(
+                self.IDLE, robot=robot, cloud_pmaps=smart_map("map-1", self.ROOMS),
+                title=title, **setup)
+            robot.commands.clear()
+            found += [replay, robot]
+        return found
+
+    @staticmethod
+    def _deaf():
+        from tests.fake_classic_robot import FakeClassicRobot
+
+        class _Deaf(FakeClassicRobot):
+            def _docked(self):
+                return False
+
+        return _Deaf
+
+    @pytest.mark.parametrize("halt", ["stop", "return_to_base"])
+    async def test_a_halt_ends_the_wait_for_a_start(self, hass, monkeypatch, halt):
+        import asyncio
+
+        from custom_components.roomba_plus import command_watch
+        from tests.replay import Replay
+
+        waiting = asyncio.Event()
+        rounds = []
+
+        async def _sleep(_seconds):
+            rounds.append(1)
+            if len(rounds) == 3:
+                await waiting.wait()
+            await asyncio.sleep(0)
+
+        monkeypatch.setattr(command_watch, "sleep", _sleep)
+        replay = Replay(hass, monkeypatch)
+        robot = self._deaf()(replay.blid)
+        await replay.setup(self.IDLE, robot=robot, platforms=("vacuum",))
+        target = {"entity_id": hass.states.async_entity_ids("vacuum")[0]}
+        await hass.services.async_call("vacuum", "start", target, blocking=True)
+        await self._drain()
+        await hass.services.async_call("vacuum", halt, target, blocking=True)
+        sent = [c["command"] for c in robot.commands]
+        waiting.set()
+        await self._drain()
+        assert sent[0] == "start" and [c["command"] for c in robot.commands] == sent
+        assert replay.entry.runtime_data.command_watches[-1]["outcome"] == "halted"
+
+    async def test_each_robot_gets_its_own_start_again(self, hass, monkeypatch):
+        import asyncio
+
+        from custom_components.roomba_plus import command_watch
+
+        real_sleep = asyncio.sleep
+        monkeypatch.setattr(command_watch, "sleep", lambda _seconds: real_sleep(0))
+        a, robot_a, b, robot_b = await self._two(hass, monkeypatch, self._deaf())
+        await hass.services.async_call(
+            "roomba_plus", "auto_clean_dirty_rooms",
+            {"entity_id": [a.vacuum_entity_id, b.vacuum_entity_id]}, blocking=True)
+        await self._drain()
+        assert (len(robot_a.commands), len(robot_b.commands)) == (2, 2)
+
+    async def test_the_second_waits_until_the_first_has_been_out(self, hass, monkeypatch):
+        from homeassistant.helpers import entity_registry as er
+
+        from tests.fake_classic_robot import FakeClassicRobot
+
+        a, _robot_a, b, robot_b = await self._two(
+            hass, monkeypatch, FakeClassicRobot, platforms=("vacuum",),
+            options={"resend_swallowed_command": False})
+        ids = [er.async_get(hass).async_get_entity_id("vacuum", "roomba_plus", f"roomba_plus_{r.blid}")
+               for r in (a, b)]
+        await hass.services.async_call(
+            "roomba_plus", "clean_sequence",
+            {"entity_id": ids[0], "target_entity_id": ids[1]}, blocking=True)
+
+        async def _reports(**status):
+            a.send({"batPct": 98, "cleanMissionStatus": {**self.IDLE["cleanMissionStatus"], **status}})
+            await hass.async_block_till_done()
+            await self._drain()
+            return [c["command"] for c in robot_b.commands]
+
+        assert await _reports(mssnM=3) == []            # still on the dock, only an attribute moved
+        assert await _reports(cycle="clean", phase="run") == []
+        assert await _reports() == ["start"]

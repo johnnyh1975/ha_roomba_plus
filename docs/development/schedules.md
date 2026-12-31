@@ -26,7 +26,7 @@ What a robot can store, whose a schedule is, and how the calendar, the switches,
 | the actions on Prime | `_reshaped_options`, `_resolve_rooms` in [`prime_schedule_services.py`](../../custom_components/roomba_plus/prime_schedule_services.py) | `TestReshapedOptions`, `TestResolveRooms` in [`test_prime_schedule_services.py`](../../tests/test_prime_schedule_services.py) |
 | the switches | `build_prime_schedule_switches`, `_schedule_label` in [`prime_schedule_switch.py`](../../custom_components/roomba_plus/prime_schedule_switch.py) | `TestTogglingASchedule`, `TestSwitchLabelsTellSchedulesApart` in [`test_prime_schedule_switch.py`](../../tests/test_prime_schedule_switch.py) |
 | when a cleaning is shown | `parse_schedule_occurrences`, `parse_prime_schedule_occurrences` in [`schedule_parser.py`](../../custom_components/roomba_plus/schedule_parser.py) | [`test_schedule_parser.py`](../../tests/test_schedule_parser.py) |
-| what an edit in the calendar does | `async_update_event` in [`calendar.py`](../../custom_components/roomba_plus/calendar.py), `_days_for_update` | `TestCalendarEventsCanBeEdited`, `TestBydayIsReadOnAnEdit` in [`test_calendar.py`](../../tests/test_calendar.py) |
+| what an edit in the calendar does | `async_update_event` in [`calendar.py`](../../custom_components/roomba_plus/calendar.py), `_days_for_update` | `TestCalendarEventsCanBeEdited`, `TestBydayIsReadOnAnEdit` in [`test_calendar.py`](../../tests/test_calendar.py); Classic: [`test_classic_calendar_events.py`](../../tests/test_classic_calendar_events.py) |
 | presence | `_set_schedules_paused` in [`presence_manager.py`](../../custom_components/roomba_plus/presence_manager.py) | `TestPrimePausesSchedulesInsteadOfHolding`, `TestRobotUnreachable` in [`test_presence_manager.py`](../../tests/test_presence_manager.py) |
 
 ## Three formats
@@ -63,7 +63,7 @@ with a message of its own. The same goes for recurrences: "every third Tuesday" 
 
 `LIMITS` tells a dashboard beforehand what the robot can store.
 
-**Code:** `reject_unsupported` in [`classic_schedule_write.py`](../../custom_components/roomba_plus/classic_schedule_write.py), `_refuse_what_it_cannot_hold` in [`classic_schedule_actions.py`](../../custom_components/roomba_plus/classic_schedule_actions.py), `_frequency_from_rrule` in [`calendar.py`](../../custom_components/roomba_plus/calendar.py).
+**Code:** `_check_robot_and_frequency` in [`calendar.py`](../../custom_components/roomba_plus/calendar.py), `_refuse_what_it_cannot_hold` in [`classic_schedule_actions.py`](../../custom_components/roomba_plus/classic_schedule_actions.py), `_frequency_from_rrule` in [`calendar.py`](../../custom_components/roomba_plus/calendar.py).
 
 ### What `cleanSchedule2` demands
 
@@ -102,7 +102,7 @@ left out is deleted. So every write reads, changes one thing and sends all of it
 
 **Seen on:** two switches turned off at once, of which one came back on.
 
-**Code:** `schedule_lock`, `schedule2_with_entry` in [`classic_schedule_write.py`](../../custom_components/roomba_plus/classic_schedule_write.py), `_container_lock` in [`prime_schedule_switch.py`](../../custom_components/roomba_plus/prime_schedule_switch.py).
+**Code:** `schedule_lock`, `schedule2_without_day` in [`classic_schedule_write.py`](../../custom_components/roomba_plus/classic_schedule_write.py), `_container_lock` in [`prime_schedule_switch.py`](../../custom_components/roomba_plus/prime_schedule_switch.py).
 
 ### The answer is what the robot stored
 
@@ -122,7 +122,18 @@ beside it, three hours apart at least, as the app and the firmware have it. If b
 Only what the call brings together is checked: all shared days when the time changes, else the days gained. Two cleanings the app
 put close together can still be switched off.
 
-The calendar has no place to ask. There, a new cleaning on a taken day replaces the old one.
+The calendar has no place to ask. There, a second cleaning is put beside the first, if they are three hours apart. A robot with one
+cleaning a day refuses it.
+
+### An event is one day of one entry
+
+**Applies to:** the calendar on Classic.
+
+An entry for three weekdays shows as three events. `event_uid` names an event by its day, time and rooms, not by its place in the
+list, which may change in between. An edit takes that day out of the entry and writes a copy of it with the new day and time, so
+that rooms and settings stay, and other entries of the day too.
+
+**Code:** `async_move`, `async_remove` in [`classic_calendar_events.py`](../../custom_components/roomba_plus/classic_calendar_events.py).
 
 **Code:** `_too_close`, `_update` in [`classic_schedule_actions.py`](../../custom_components/roomba_plus/classic_schedule_actions.py), `legacy_with_entry` in [`classic_schedule_write.py`](../../custom_components/roomba_plus/classic_schedule_write.py).
 

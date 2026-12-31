@@ -94,7 +94,7 @@ def schedule2_command(entry: Any) -> dict[str, Any] | None:
     return parsed if isinstance(parsed, dict) else None
 
 
-def _region_ids_from_schedule2_entry(entry: dict[str, Any]) -> list[str]:
+def region_ids_of_entry(entry: dict[str, Any]) -> list[str]:
     """The rooms and zones an entry names. Empty means the whole home."""
     return [r.id for r in RobotCommand.read(schedule2_command(entry)).regions if r.id]
 
@@ -110,7 +110,7 @@ def occurrences_from_schedule2_with_regions(
         entry_start = entry.get("start") or {}
         hour = entry_start.get("hour", 0)
         minute = entry_start.get("min", 0)
-        region_ids = _region_ids_from_schedule2_entry(entry)
+        region_ids = region_ids_of_entry(entry)
         for roomba_day in entry_start.get("day") or []:
             for occurrence in _weekly_occurrences(roomba_day, hour, minute, start, end):
                 occurrences.append((occurrence, region_ids))

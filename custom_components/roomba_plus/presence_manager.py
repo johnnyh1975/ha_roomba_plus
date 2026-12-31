@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING, Any, Final
 
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers.event import async_call_later
+from homeassistant.helpers.event import async_call_later, async_track_state_change_event
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
@@ -93,6 +93,8 @@ class PresenceManager:
         self._away_task: asyncio.Task[None] | None = None
         self._managed_hold: bool = False
         self._did_unfreeze: bool = False  # True only when PM actually performed the unfreeze
+        #: This absence was acted on; the next one begins once someone was home.
+        self._absence_done: bool = False
         #: Until the first of them is home again.
         self._everyone_was_away: bool = False
         #: The Prime schedules this manager switched off.
@@ -125,7 +127,7 @@ class PresenceManager:
         ids = stored.get("paused_schedule_ids")
         if isinstance(ids, list):
             self._paused_schedule_ids = {str(i) for i in ids}
-        self._did_unfreeze = stored.get("did_unfreeze") is True
+        self._did_unfreeze = self._absence_done = stored.get("did_unfreeze") is True
         self._managed_hold = stored.get("managed_hold") is True
 
     async def _async_save(self) -> None:
@@ -184,15 +186,18 @@ class PresenceManager:
 
         @callback
         def _on_state_changed(event: Any) -> None:
-            if event.data.get("entity_id") in person_ids:
-                self._entry.async_create_task(
-                    self._hass,
-                    self._evaluate_presence(),
-                    name="roomba_plus_presence_eval",
-                )
+            old, new = event.data.get("old_state"), event.data.get("new_state")
+            if old is not None and new is not None and old.state == new.state:
+                return   # only an attribute, such as a new GPS position
+            self._entry.async_create_task(
+                self._hass,
+                self._evaluate_presence(),
+                name="roomba_plus_presence_eval",
+            )
 
-        unsub = self._hass.bus.async_listen("state_changed", _on_state_changed)
-        self._cancel_listeners.append(unsub)
+        self._cancel_listeners.append(
+            async_track_state_change_event(self._hass, person_ids, _on_state_changed)
+        )
 
         # A Classic robot says when it is back.
         data = loaded_data(self._entry)
@@ -251,6 +256,10 @@ class PresenceManager:
             return  # safety guard: no entities configured
         self._note_arrival(all_away)
         self._cancel_retry()
+        if not all_away:
+            self._absence_done = False
+        elif self._absence_done:
+            return
         # In a task of its own: an error not caught here would surface nowhere.
         try:
             if all_away:
@@ -314,6 +323,7 @@ class PresenceManager:
         else:
             # always_ask: the user's automation decides.
             self._hass.bus.async_fire(EVENT_ALL_AWAY, self._robot())
+            self._absence_done = True
 
     async def _resume(self) -> None:
         """Resume, note it, and pause again if someone came home meanwhile.
@@ -327,6 +337,7 @@ class PresenceManager:
             return
         self._managed_hold = False
         self._did_unfreeze = True  # remember we performed the unfreeze
+        self._absence_done = True
         await self._async_save()
         if self._all_away() is False:
             try:

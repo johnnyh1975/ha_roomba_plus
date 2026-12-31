@@ -30,7 +30,7 @@ from .mission_record import MissionRecord
 from .command_record import record_command
 from .favorites import async_run_classic_favorite, async_run_favorite
 from .prime_commands import raise_if_not_delivered, start_verb
-from .service_guard import ONE_ROBOT, register as register_guarded
+from .service_guard import ONE_ROBOT, for_admins, register as register_guarded
 from .dirt_threshold_manager import async_read_prime_clean_scores, qualified_room_id
 from .prime_dirt import dirty_rooms
 from .battery_wait import AFTER_START, BatteryWait, Room, needed_battery
@@ -268,6 +268,8 @@ async def _async_warn_if_swallowed(
     grace = _PRIME_SWALLOWED_COMMAND_GRACE_SEC if prime else _SWALLOWED_COMMAND_GRACE_SEC
 
     waited = 0.0
+    halts = data.halts if data is not None else 0
+    last_command = command_watch.last_command(entry)
     status: MissionStatus | None = None
     log = data.command_watches if data is not None else None
 
@@ -299,6 +301,10 @@ async def _async_warn_if_swallowed(
                     "was watched; not sending it again. Whether it arrived is "
                     "unknown; the entry reloads.", what,
                 )
+            return
+        if (data is not None and data.halts != halts) or command_watch.halted_since(entry, last_command):
+            # Stopped or sent home since: sending the start again would undo that.
+            _record("halted")
             return
         if status.is_open or waited >= grace:
             break
@@ -943,8 +949,8 @@ async def async_handle_clean_zone(call: ServiceCall) -> None:
 
         _two_pass_raw = call.data.get(ATTR_TWO_PASS)
         # One value for each zone: lists go by position.
-        def _each(value: Any) -> list[Any] | None:
-            return [value] * len(prefixed) if value is not None else None
+        def _each(value: Any, count: int = len(prefixed)) -> list[Any] | None:
+            return [value] * count if value is not None else None
 
         # Why: docs/development/actions.md#what-can-be-refused-is-refused-at-once
         _send_zones = functools.partial(
@@ -1172,6 +1178,11 @@ async def _async_smart_start_now(
     """The start itself: through the blocking sensors where there are some."""
     data: RoombaData = config_entry.runtime_data
     if data.blocking_manager is not None:
+        if rooms and not override and data.blocking_manager.blocking_entities:
+            # Checked now: a start that waits must not fail on a name later.
+            await _matched_rooms(
+                async_get_room_cleaning_backend(config_entry), eid, rooms,
+            )
         await data.blocking_manager.check_and_start(rooms, override)
     elif rooms:
         await hass.services.async_call(
@@ -1324,6 +1335,10 @@ def _route_optimize_order(
 _SMART_ORDER_MIN_MISSIONS = 10
 
 
+async def _send_simple(robot: Any, verb: str) -> Any:
+    return await robot.send_simple_command(verb)
+
+
 async def async_handle_auto_clean_dirty_rooms(call: ServiceCall) -> None:
     """Clean the dirty rooms, the dirtiest first. None known to be dirty: the whole home.
 
@@ -1375,10 +1390,9 @@ async def async_handle_auto_clean_dirty_rooms(call: ServiceCall) -> None:
                     "auto_clean_dirty_rooms: starting rooms %s for %s "
                     "(the robot's own scores)", room_ids, eid,
                 )
-                _backend, _ids = backend, room_ids
                 await async_send_watched(
                     hass, config_entry, "auto_clean_dirty_rooms",
-                    lambda: _backend.clean_rooms(_ids),
+                    functools.partial(backend.clean_rooms, room_ids),
                 )
                 continue
 
@@ -1418,19 +1432,17 @@ async def async_handle_auto_clean_dirty_rooms(call: ServiceCall) -> None:
                 "trust gate for %s — whole-house fallback", eid,
             )
             if data.prime_robot is not None:
-                _prime = data.prime_robot
                 verb = start_verb(config_entry)
                 _ok = await async_send_watched(
                     hass, config_entry, "auto_clean_dirty_rooms",
-                    lambda: _prime.send_simple_command(verb),
+                    functools.partial(_send_simple, data.prime_robot, verb),
                 )
                 record_command(config_entry, verb, {"command": verb}, ok=bool(_ok))
                 raise_if_not_delivered(_ok, verb)
             elif data.roomba is not None:
-                _roomba = data.roomba
                 await async_send_watched(
                     hass, config_entry, "auto_clean_dirty_rooms",
-                    lambda: _roomba.send_command("start"),
+                    functools.partial(data.roomba.send_command, "start"),
                 )
             continue
 
@@ -2015,6 +2027,18 @@ def _sequence_ends(entry: Any) -> set[Callable[[], None]]:
     return ends
 
 
+#: States of a vacuum that is not, or not yet, on a mission.
+_NOT_ON_A_MISSION = frozenset({"docked", "idle", "unavailable", "unknown"})
+
+
+def _entries_of(hass: HomeAssistant, entity_ids: tuple[str, ...]) -> list[RoombaConfigEntry]:
+    """The config entries of these entities, without those that have none."""
+    registry = er.async_get(hass)
+    found = (registry.async_get(entity_id) for entity_id in entity_ids)
+    entries = (hass.config_entries.async_get_entry(e.config_entry_id or "") for e in found if e)
+    return [entry for entry in entries if entry is not None]
+
+
 async def async_handle_clean_sequence(
     call: ServiceCall
 ) -> None:
@@ -2047,15 +2071,7 @@ async def async_handle_clean_sequence(
     pending: list[Any] = []
 
     # Unloading either robot ends the sequence and a start that waits.
-    entries = [
-        e for e in (
-            hass.config_entries.async_get_entry(
-                getattr(reg.async_get(eid), "config_entry_id", None) or ""
-            )
-            for eid in (trigger_entity, target_entity)
-        )
-        if e is not None
-    ]
+    entries = _entries_of(hass, (trigger_entity, target_entity))
 
     unique_entries = list({id(e): e for e in entries}.values())
 
@@ -2091,12 +2107,20 @@ async def async_handle_clean_sequence(
         else:
             hass.async_create_task(coro, name=name)
 
+    # A robot still at its dock has not finished anything yet: first it has to leave.
+    current = hass.states.get(trigger_entity)
+    left = current is not None and current.state not in _NOT_ON_A_MISSION
+
     @callback
     def _on_trigger_state_change(event: Any) -> None:
+        nonlocal left
         new_state = event.data.get("new_state")
         if new_state is None:
             return
         state_str = new_state.state
+        if not left:
+            left = state_str not in _NOT_ON_A_MISSION
+            return
         should_fire = (
             state_str == "docked"
             or (state_str in ("idle", "error") and not require_completed)
@@ -2539,7 +2563,7 @@ def async_register_services(hass: HomeAssistant) -> None:
         register_guarded(hass, 
             DOMAIN,
             SERVICE_CREATE_BACKUP,
-            async_handle_create_backup,
+            for_admins(async_handle_create_backup),
             schema=vol.Schema({vol.Required("entity_id"): ONE_ROBOT}),
             supports_response=SupportsResponse.ONLY,
         )
@@ -2549,7 +2573,7 @@ def async_register_services(hass: HomeAssistant) -> None:
         register_guarded(hass, 
             DOMAIN,
             SERVICE_RESTORE_BACKUP,
-            async_handle_restore_backup,
+            for_admins(async_handle_restore_backup),
             schema=vol.Schema({
                 vol.Required("entity_id"): ONE_ROBOT,
                 vol.Required("path"): cv.string,
@@ -2832,7 +2856,9 @@ def _read_backup_zip(zip_path: str) -> tuple[dict[str, Any], dict[str, dict[str,
                 member = f"{prefix}.json"
                 if member in names:
                     payloads[prefix] = json.loads(zf.read(member))
-    except zipfile.BadZipFile as exc:
+        if not all(isinstance(part, dict) for part in (manifest, *payloads.values())):
+            raise ValueError("a part is not an object")
+    except (zipfile.BadZipFile, ValueError) as exc:
         raise HomeAssistantError(
             f"Backup file is corrupt or not a ZIP: {zip_path}", translation_domain=DOMAIN, translation_key="backup_corrupt", translation_placeholders={"path": str(zip_path)}
         ) from exc
@@ -2948,6 +2974,13 @@ async def async_handle_restore_backup(
     entry_id = config_entry.entry_id
 
     manifest, payloads = await hass.async_add_executor_job(_read_backup_zip, path)
+    made_from = (manifest.get("robot") or {}).get("blid")
+    if made_from and made_from != data.blid:
+        raise ServiceValidationError(
+            "This backup is from another robot",
+            translation_domain=DOMAIN, translation_key="backup_other_robot",
+            translation_placeholders={"path": path},
+        )
 
     restored: list[str] = []
     for attr, prefix in _BACKUP_STORES:

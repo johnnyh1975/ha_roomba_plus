@@ -14,6 +14,8 @@ The robot's schedule as a calendar, schedules that wait until everyone is out, c
 
 **You can write to it on every generation**: create, move or delete a cleaning in the calendar and it reaches the robot. A write replaces the robot's whole list, so entries Roomba+ does not understand are carried through untouched, and a 21st entry raises an error rather than losing one. Room names in the events come from every map on the account, not only the one drawn.
 
+**On a Classic robot** an event is one day of one stored cleaning. Moving it keeps its rooms and their settings, and leaves the other days and the other cleanings of that day alone. To choose rooms, name them in a new event or change its title, such as "Cleaning: Kitchen"; the bare title "Cleaning" is the whole home. A second cleaning on a day has to be at least three hours from the first; a 900-series or older has one cleaning a day, so an event on a day that is taken is refused.
+
 ## Changing schedules from a script or a dashboard
 
 **Applies to:** all robots
@@ -107,7 +109,7 @@ Configure → **Presence-aware scheduling**
 | Mode | *Unfreeze when all away*, or *Fire event (manual control)* | Unfreeze when all away |
 | Delay after leaving | Minutes to wait before releasing the hold (0–60) | 5 min |
 
-Roomba+ only puts back a hold it set itself; a hold you set with the *Schedule hold* switch is left alone. While the schedule is on hold, by either, `sensor.{name}_next_clean` is unknown, since the robot will not run it, and its attribute `held` is `true`.
+Roomba+ only puts back a hold it set itself; a hold you set with the *Schedule hold* switch is left alone, also while everyone is away. It acts once per absence; the next one begins when someone has been home. While the schedule is on hold, by either, `sensor.{name}_next_clean` is unknown, since the robot will not run it, and its attribute `held` is `true`.
 
 Two events are there for your own automations, on Classic and Prime alike:
 
