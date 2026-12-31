@@ -102,6 +102,22 @@ is kept, and both ways skip what is not above it.
 
 **Code:** `record_processed_nmssn` in [`grid_store.py`](../../custom_components/roomba_plus/grid_store.py).
 
+### A robot that sends no positions has its grid from the cloud
+
+**Applies to:** Smart Map robots.
+
+After each refresh the missions not taken in yet are read from the cloud, a few at a time, oldest first, and turned into the
+robot's coordinates. This needs the map to be [aligned](positions.md). Doors do that: a robot without positions gets them from
+missions that went from room to room.
+
+The robot was stuck where the cloud says `start_stuck`, `brush_stall_detected`, `wheel_dropped` or `stasis_detected`. `start_evade` is
+not one of them: it only drove around something. All of a mission's events get the weekday and hour of its start, as they have no
+time of their own.
+
+A mission without a coverage layer is marked as done, or it would be asked for every time.
+
+**Code:** `_async_update_gs_smart_coverage`, `async_align` in [`cloud_refresh.py`](../../custom_components/roomba_plus/cloud_refresh.py).
+
 ### The end of a mission has an order
 
 The stores depend on each other, not on values handed on, so the order is the only thing that keeps them right:

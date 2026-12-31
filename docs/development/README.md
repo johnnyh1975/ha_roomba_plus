@@ -14,12 +14,15 @@ here go into detail.
 | [The vacuum](vacuum.md) | which state it shows, what its buttons send, and what every entity gets: availability, id, device |
 | [Switches, selects and buttons](controls.md) | which settings and commands get an entity, what a select offers, when it can be used, how it follows the robot |
 | [Sensors](sensors.md) | when a sensor exists, what it shows without a value, what makes it change |
+| [The tracker](tracker.md) | what the device tracker shows, which area a room gets |
 | [Schedules](schedules.md) | what a robot can store, whose a schedule is, how it is written, what the calendar and presence do with it |
 | [Actions](actions.md) | what an action accepts, how a command the robot ignored is noticed, what a backup holds |
 | [Positions](positions.md) | where the robot is, which positions are trusted, when a robot is asked for one |
 | [Maps](maps.md) | the grid of a robot without a map, its areas, doors and walls |
 | [Map pictures](map-pictures.md) | how maps are drawn, where the parts of a Prime map come from, when a picture is made anew |
 | [Starts that wait](waiting-starts.md) | when a robot is ready for its next mission, how much battery it needs, the battery level between two reports |
+| [Cleaning when it is dirty](demand-cleaning.md) | when a robot is started because of the dirt it found |
+| [What a robot can do](capabilities.md) | who decides it, what happens when it changes |
 | [Classic robots](classic-robots.md) | what their phases, numbers and fields mean, what they can do, whose error texts are shown |
 | [Prime robots](prime-robots.md) | how their state is read and kept, what happens after an outage, what the cloud is asked for |
 | [Maintenance](maintenance.md) | how long a part lasts, when a cleaning task is due, which part an id is |

@@ -1,42 +1,7 @@
-"""The maintenance model: one entry per part and per care task (4.5.0).
+"""The maintenance list: one entry per part and task, for every reader.
 
-ONE CALCULATION, MANY READERS. Until 4.5.0 every surface worked out
-maintenance for itself -- the remaining-hours sensors, the due sensor,
-the to-do list, the household API -- from the same store but not the
-same rules, so a 980 on its series profile showed one interval and was
-due at another, and a reset button left an i3+ due until the next
-restart. This module builds the entries once; the status sensor, the
-part sensors' attributes, the event entity, the actions and the REST
-view read them.
-
-AN ENTRY, for Classic and Prime alike (`MaintenanceItem`):
-
-    id              stable: "replace.filter", "clean.wheel",
-                    "replace.part_202"
-    action          "replace" or "clean"
-    part            the role: filter, main_brush, wheel, bag, ...
-    level           ok, soon, due, overdue
-    used            share of the interval used, 0 ... 1+
-    remaining/unit  what is left, in the counter's unit
-    due             when it is (or was) due, where that can be said
-    interval/...    the interval, its unit and where it comes from
-    last_done       when it was last replaced or cleaned
-    done            what "done" writes: local, cloud, both
-
-THE LEVELS. Replacing: soon from 80 % of the interval (an option: 80,
-60 or never), due at 100 %, overdue seven days after it was first seen
-due. Cleaning: due on its date, overdue after half an interval more --
-a weekly filter after three and a half days. Cleaning has no "soon": at
-intervals of three to thirty days it would be noise.
-
-THE TRACKER (`MaintenanceTracker`) keeps the entries current and is the
-only part that touches Home Assistant: it recomputes on a timer and
-whenever counters or resets change, remembers per entry when it became
-due and what was last announced, and sends one event per level change
--- not one per restart. It also carries out "done" and "snooze".
-
-Plain functions above the tracker, no entity imports: the API views
-read this module, and the package root imports those.
+The tracker at the end keeps it current; all above are plain functions.
+Why: docs/development/maintenance.md#one-list-for-every-reader
 """
 from __future__ import annotations
 
@@ -113,42 +78,11 @@ _RANK = {level: rank for rank, level in enumerate(LEVELS)}
 
 ACTION_REPLACE = "replace"
 ACTION_CLEAN = "clean"
-#: An entry from a robot error that points to a care task (4.5.0, E12):
-#: "check the main brushes". There while the robot reports the error.
+#: Only while the robot reports the error.
 ACTION_CHECK = "check"
 
-#: Robot errors that point to a care task (4.5.0b2: checked against
-#: iRobot's help page for each code, claude/IROBOT_PFLEGE_ONLINEINHALTE.md
-#: §6/§7, and the robot's app text).
-#:
-#: CLASSIC WAS FIRST BUILT FROM OUR OWN ERROR TABLE'S ACTION SENTENCES --
-#: the table 4.5.0b2 replaced with the apps' texts. Checked again, code by
-#: code, against iRobot's pages for the 980:
-#:   kept    2 brushes; 4, 5, 7, 10 wheel (pages 8958/8959/8963/8964: free
-#:           the wheel); 12 cliff sensors; 14, 36, 216 bin; 26, 30 filter;
-#:           104, 105, 119 contacts; 453, 454, 460 wash dock; 502 contacts
-#:   new     1, 3, 13 wheel (8955/8956/532: check the wheels when it
-#:           happens on a flat floor); 6, 25 cliff sensors (8960/8974);
-#:           121 contacts (26166)
-#:   moved   8 to the filter (8961: vacuum motor or clogged filter, not
-#:           the bin)
-#:   gone    11 (8965: replace the bin, no care step), 20, 27, 38 (no
-#:           page; the app says "needs maintenance" or "Robot error"),
-#:           68 (the app says hold CLEAN 10 s -- a reboot, not a clean),
-#:           78, 79 (Terra mower codes), 102, 103 (no contact step)
-#:   not added 17 (4.5.0b4): "Path blocked". The app says clear obstacles
-#:           and check the lighting; page 8969 (980) lists ten steps, eight
-#:           about the room (doors, carpet, light, clutter) and two about
-#:           parts (camera window, floor sensor). A "check the camera"
-#:           entry would be wrong most of the time, and on a robot with no
-#:           camera always; there is no camera check per model. iRobot's
-#:           article for the model is linked from the error (help_url).
-#:
-#: PRIME WAITED FOR A TESTER'S ERROR (L10) beyond 2, 6, 201, 1000, 1001.
-#: Decided 19.10.2026 (D3): iRobot's own Prime help pages are the
-#: evidence -- 4/5 wheels (10512/10510), 14 bin (10514), 26 filter
-#: (10526), 104/105/119/121 contacts (10604/10605/10619/10622), 517 the
-#: wash system (40517/70517).
+#: By iRobot's page for each code.
+#: Why: docs/development/maintenance.md#an-error-can-ask-for-care
 ERROR_CARE_TASKS_CLASSIC: dict[int, str] = {
     2: "brushes",
     **{code: "filter" for code in (8, 26, 30)},
@@ -170,17 +104,9 @@ ERROR_CARE_TASKS_PRIME: dict[int, str] = {
     1000: "side_brush",
     1001: "side_brush",
 }
-#: Classic errors that point to the cliff sensors without saying they
-#: are dirty: 6 and 25 are "stuck near a cliff" -- most often a real edge
-#: or a dark floor (pages 8960/8974). They show the guide and go with the
-#: error; they do not make the cleaning due (E10). Prime 6 does: its app
-#: says "Clean Cliff Sensors".
+#: Why: docs/development/maintenance.md#an-error-can-ask-for-care
 CLASSIC_HINT_ONLY_ERRORS = frozenset({6, 25})
-#: Readiness states (decode_not_ready's index) that point to a care
-#: task, by the name of the reason: the robot will not start because it
-#: sees a drop, a brush is stuck, the bin is missing or full, or its
-#: camera does not answer (4.5.0). Classic only -- a Prime robot's
-#: refusals carry no state that names a part.
+#: What keeps a Classic robot from starting and points to a task.
 NOT_READY_REASONS: dict[int, str] = {
     1: "cliff",
     6: "brush_stall",
@@ -188,7 +114,6 @@ NOT_READY_REASONS: dict[int, str] = {
     13: "bin_full",
     38: "camera",
 }
-#: A reason -- a refusal, or the bin reported full -- and its care task.
 REASON_CARE_TASKS: dict[str, str] = {
     "cliff": "cliff_sensors",
     "brush_stall": "brushes",
@@ -196,33 +121,21 @@ REASON_CARE_TASKS: dict[str, str] = {
     "bin_full": "bin",
     "camera": "camera",
 }
-#: Errors that say the part is dirty: with care reminders on, they make
-#: the task due at once, and it stays due until marked done (E10). A
-#: wheel or contact error is often an obstacle or the dock's position,
-#: so those only point to the guide and go with the error.
+#: Why: docs/development/maintenance.md#an-error-can-ask-for-care
 DIRT_TASKS = frozenset({"filter", "brushes", "side_brush", "cliff_sensors"})
-#: The entries a care task can already have, by its name.
 _TASK_ITEM_PARTS: dict[str, tuple[str, ...]] = {"cliff_sensors": ("cliff_sensors", "sensor")}
 
 
-#: What the event entity can report.
 EVENT_TYPES: tuple[str, ...] = ("due", "overdue", "done", "snoozed")
 
-#: A replacement is overdue a week after it was first seen due.
 OVERDUE_AFTER = timedelta(days=7)
-#: How often the entries are recomputed without anything else asking.
 REFRESH_INTERVAL = timedelta(minutes=15)
-#: A last-done time that moves by less than this is the same act read
-#: back: a reset recorded here, then the cloud's own stamp for it.
+#: Closer together than this is the same change, read back from the cloud.
 _SAME_ACT = timedelta(minutes=10)
-#: How long a "check" entry's announcement is remembered after the
-#: robot stops reporting its error.
 _CHECK_MEMORY = timedelta(hours=12)
-#: The wear-rate estimate needs this many days since the last reset.
 _MIN_RATE_DAYS = 3
 
-#: A replacement and the cleaning it implies: a new filter is a clean
-#: filter. Replacing records both; only the replacement is announced.
+#: A new part is a clean one.
 REPLACE_CLEANS: dict[str, str] = {
     "filter": "filter",
     "main_brush": "brushes",
@@ -230,8 +143,7 @@ REPLACE_CLEANS: dict[str, str] = {
     "sensor": "cliff_sensors",
 }
 
-#: Count types to the unit an entry reports. Minutes are hours, as in
-#: the app and on the part sensors (part_count_in_display_unit).
+#: Minutes are shown as hours, as in the app.
 _COUNT_UNITS: dict[str, str] = {
     "minutes": "hours",
     "hr": "hours",
@@ -247,7 +159,6 @@ _COUNT_UNITS: dict[str, str] = {
     "sqft": "sqft",
 }
 
-#: The legacy reset method and logbook component per Classic role.
 _CLASSIC_RESET: dict[str, str] = {
     IROBOT_PART_ROLE_FILTER: "filter",
     IROBOT_PART_ROLE_MAIN_BRUSH: "brush",
@@ -260,7 +171,10 @@ _CLASSIC_RESET: dict[str, str] = {
 
 @dataclass(frozen=True)
 class MaintenanceItem:
-    """One part or care task -- see the module docstring."""
+    """One entry of the list.
+
+    Why: docs/development/maintenance.md#one-list-for-every-reader
+    """
 
     id: str
     action: str
@@ -281,25 +195,19 @@ class MaintenanceItem:
     hint: str | None = None
     done: str = "local"
     snoozed_until: str | None = None
-    #: The robot error that points to this entry, while it is reported.
     error: int | None = None
-    #: Or the other reason that does: "bin_full", "no_bin", "cliff",
-    #: "brush_stall", "camera" (NOT_READY_REASONS).
+    #: "bin_full", "no_bin", "cliff", "brush_stall" or "camera".
     reason: str | None = None
-    #: Our care guide for this entry (care_guides.py), if there is one.
     guide_id: str | None = None
-    #: iRobot's article for `error` on this model (4.5.0b4): the list's
-    #: link beside ours, and in the event for a notification.
+    #: iRobot's article for `error`.
     help_url: str | None = None
 
     def as_dict(self) -> dict[str, Any]:
         return asdict(self)
 
 
-# ── Levels ──────────────────────────────────────────────────────────────────
-
 def soon_share(options: Mapping[str, Any]) -> float | None:
-    """The share of an interval from which a part is "soon", or None."""
+    """From which share of an interval a part is "soon", or None."""
     value = str(options.get(CONF_MAINTENANCE_SOON, DEFAULT_MAINTENANCE_SOON))
     return MAINTENANCE_SOON_SHARES.get(value, MAINTENANCE_SOON_SHARES[DEFAULT_MAINTENANCE_SOON])
 
@@ -310,7 +218,10 @@ def replace_level(
     now: datetime,
     soon: float | None,
 ) -> str:
-    """ok / soon / due / overdue for a part to replace."""
+    """The level of a part to replace.
+
+    Why: docs/development/maintenance.md#one-list-for-every-reader
+    """
     if used is None:
         return LEVEL_OK
     if used >= 1.0:
@@ -323,8 +234,10 @@ def replace_level(
 
 
 def clean_level(due: datetime, interval_days: float, now: datetime) -> str:
-    """ok / due / overdue for a care task: due on its date, overdue
-    after half an interval more."""
+    """The level of a cleaning task.
+
+    Why: docs/development/maintenance.md#one-list-for-every-reader
+    """
     if now < due:
         return LEVEL_OK
     if now >= due + timedelta(days=interval_days / 2):
@@ -333,7 +246,7 @@ def clean_level(due: datetime, interval_days: float, now: datetime) -> str:
 
 
 def overall_level(items: Iterable[MaintenanceItem], now: datetime | None = None) -> str:
-    """The worst level of the entries that are not snoozed."""
+    """The worst level, without those put off."""
     now = now or dt_util.now()
     worst = LEVEL_OK
     for item in items:
@@ -354,13 +267,10 @@ def _snoozed(state: Mapping[str, Mapping[str, Any]], item_id: str) -> str | None
     return value if isinstance(value, str) and value else None
 
 
-# ── Classic ─────────────────────────────────────────────────────────────────
-
 def _catalogue_for_role(
     catalogue: Mapping[str, Mapping[str, str]], role: str, part_id: str | None,
 ) -> Mapping[str, str]:
-    """The catalogue entry for a role: by the counter's part id where
-    there is one, else the part whose name names the role."""
+    """The part in the catalogue, by its id, else by its name."""
     if part_id is not None and part_id in catalogue:
         return catalogue[part_id]
     wanted = "bag" if role == IROBOT_PART_ROLE_CLEAN_BASE_BAG else role
@@ -371,12 +281,7 @@ def _catalogue_for_role(
 
 
 def active_error(status: Any) -> int | None:
-    """The error a robot reports now, from its `cleanMissionStatus`.
-
-    The same rule as the error sensors: the firmware keeps the last
-    error after the robot docks, so an error with no mission running and
-    the robot at rest is over.
-    """
+    """The error now. A robot at rest still sends the last one: that is over."""
     if not isinstance(status, Mapping):
         return None
     if status.get("cycle", "") == "none" and status.get("phase", "") in (
@@ -391,10 +296,10 @@ def active_error(status: Any) -> int | None:
 
 
 def care_cause(state: Mapping[str, Any]) -> int | str | None:
-    """What a Classic robot reports now that points to a care task: an
-    error from the tables (int), else a refusal to start or a full bin
-    (the reason's name). A full bin counts only without a Clean Base --
-    with one, the base empties it."""
+    """What points to a task now: an error, a refusal to start, a full bin.
+
+    Why: docs/development/maintenance.md#an-error-can-ask-for-care
+    """
     error = active_error(state.get("cleanMissionStatus"))
     if error is not None and error in ERROR_CARE_TASKS_CLASSIC:
         return error
@@ -413,7 +318,7 @@ def care_cause(state: Mapping[str, Any]) -> int | str | None:
 
 
 def cause_task(cause: int | str | None, *, prime: bool) -> str | None:
-    """The care task a cause points to."""
+    """The task for it."""
     if isinstance(cause, str):
         return REASON_CARE_TASKS.get(cause)
     if cause is None:
@@ -430,12 +335,9 @@ def apply_error(
     *,
     prime: bool,
 ) -> list[MaintenanceItem]:
-    """The entries with the robot's current error applied (E10, E12).
+    """The entries with the error that is reported now.
 
-    At most one entry per care task: the task's own entry carries the
-    error and is due while it lasts; without one, a "check" entry
-    stands for it. An error marked done stays out until the robot stops
-    reporting it.
+    Why: docs/development/maintenance.md#an-error-can-ask-for-care
     """
     task = cause_task(error, prime=prime)
     if task is None:
@@ -457,7 +359,7 @@ def apply_error(
     state = store.maintenance_state.get(item_id) or {}
     if state.get("error_dismissed") == error:
         return out
-    # SNOOZED FOR THIS ERROR ONLY (4.8, card): another error is news.
+    # Put off for this error only.
     snoozed = (
         _snoozed(store.maintenance_state, item_id)
         if state.get("snoozed_error") == error else None
@@ -487,12 +389,7 @@ def classic_items(
     has_cloud_parts: bool = False,
     now: datetime | None = None,
 ) -> list[MaintenanceItem]:
-    """Every entry of a Classic robot.
-
-    `wear_rate(reset_hr, reset_at, current_hr)` gives runtime hours per
-    day since a reset (MissionStore.wear_rate_since_reset); without it
-    there is no due date for the parts.
-    """
+    """The entries of a Classic robot. `wear_rate` gives hours a day; without it parts have no date."""
     now = now or dt_util.now()
     catalogue = catalogue or {}
     current_hr = lifetime_hours(state)
@@ -543,8 +440,7 @@ def classic_items(
             snoozed_until=_snoozed(mstate, item_id),
         ))
 
-    # The battery has no interval: its entry is there so a new pack can
-    # be recorded, and it is never due.
+    # Never due: it is there to record a change.
     items.append(MaintenanceItem(
         id=f"{ACTION_REPLACE}.battery",
         action=ACTION_REPLACE,
@@ -575,18 +471,9 @@ def _cloud_counted_pad(
     soon: float | None,
     now: datetime,
 ) -> MaintenanceItem | None:
-    """The washable mop pad of a Classic Combo, as iRobot's cloud counts it.
+    """The washable pad of a Classic Combo, which the cloud counts in missions.
 
-    @jamd-pt's Combo j9+ (c975840, local): part 135
-    `care_cleaning_pad_dmc`, counted in missions, was in the cloud parts
-    and in the diagnostics, but no entry showed it. A Classic entry names
-    a pad only on a Braava (its main brush slot), and the cloud's counted
-    parts became entries only on a Prime robot.
-
-    The pad keeps the cloud's own count, like a Prime part, rather than a
-    role slot: those are runtime minutes on the local hour baseline, and
-    a count of missions read as minutes would be wrong there. Marked done,
-    it resets that counter in the cloud (`_async_cloud_reset`).
+    Not in a place of our own: those are hours. Marked as done, the cloud's counter goes to 0.
     """
     for pid, record in store.cloud_parts.items():
         entry = catalogue.get(str(pid), {})
@@ -602,7 +489,7 @@ def _cloud_counted_pad(
 
 
 def _forced(store: MaintenanceStore, item_id: str, level: str) -> str:
-    """A care task a dirt error made due stays due until it is done."""
+    """A task made due by an error stays due until it is done."""
     st = store.maintenance_state.get(item_id) or {}
     if st.get("forced_due") and _RANK[level] < _RANK[LEVEL_DUE]:
         return LEVEL_DUE
@@ -618,8 +505,7 @@ def care_items(
     skip: Iterable[str] = (),
     now: datetime | None = None,
 ) -> list[MaintenanceItem]:
-    """The calendar care tasks, for either generation. `skip` names
-    tasks the robot counts itself (a Prime robot's cliff sensors)."""
+    """The cleaning tasks. `skip`: those the robot counts itself."""
     now = now or dt_util.now()
     pets = bool(options.get(CONF_PETS, DEFAULT_PETS))
     skipped = set(skip)
@@ -652,8 +538,6 @@ def care_items(
     return out
 
 
-# ── Prime ───────────────────────────────────────────────────────────────────
-
 def _epoch_iso(ts: Any) -> str | None:
     try:
         epoch = int(ts)
@@ -682,12 +566,7 @@ def _counted_part_item(
     soon: float | None,
     now: datetime,
 ) -> MaintenanceItem:
-    """The entry of one part iRobot's cloud counts itself.
-
-    Shared by every Prime part and by the counted parts of a Classic
-    robot iRobot also counts in the cloud (its washable pad, 4.6.12).
-    Marking it done resets that counter in the cloud (`done` "cloud").
-    """
+    """The entry of a part the cloud counts. Marked as done, its counter goes to 0 there."""
     mstate = store.maintenance_state
     count_type = str(getattr(part, "count_type", "") or "").lower()
     used_n = _number(getattr(part, "count_used", None))
@@ -695,10 +574,7 @@ def _counted_part_item(
     counter = _number(getattr(part, "counter", None))
     store.note_lifespan(pid, used_n, left_n)
     if left_n is None and used_n is not None and pid in store.cloud_part_lifespans:
-        # A HALF REPORT RIGHT AFTER A RESET (@jamd-pt, 4.7.0b3): the count
-        # used and nothing remaining until the robot reports again. The
-        # part's life did not change with the reset; the last whole report
-        # still says how long it is.
+        # Why: docs/development/maintenance.md#which-report-of-the-cloud-counts
         left_n = max(0.0, store.cloud_part_lifespans[pid] - used_n)
     total = (used_n + left_n) if used_n is not None and left_n is not None else None
     if counter is not None:
@@ -760,16 +636,10 @@ def prime_items(
     error: int | None = None,
     now: datetime | None = None,
 ) -> list[MaintenanceItem]:
-    """Every entry of a Prime robot: one per part it reports, plus the
-    calendar care tasks with care reminders on.
+    """The entries of a Prime robot: its parts, and the cleaning tasks.
 
-    THE ROBOT'S COUNTERS ARE THE INTERVAL. `counter` is percent used;
-    a part that reports none is measured by used / (used + remaining).
-
-    A "maintenance" part is never due here. Its counter resets when
-    the job is done, so zero means just done, and whether it ever
-    climbs to say a job IS due is unknown (prime_parts.needs_attention).
-    It is listed, so it can be marked done, and stays "ok".
+    A part without a percentage goes by used and remaining.
+    Why: docs/development/maintenance.md#one-list-for-every-reader
     """
     now = now or dt_util.now()
     catalogue = catalogue or {}
@@ -789,8 +659,7 @@ def prime_items(
         action = ACTION_CLEAN if category == "maintenance" else ACTION_REPLACE
         rows.append((pid, role, action, part, entry))
 
-    # Named by role where the role is unique for its action, by number
-    # otherwise -- two parts sharing a name must not share an entry.
+    # By number where two have the same name.
     taken: dict[tuple[str, str], int] = {}
     for _pid, role, action, _part, _entry in rows:
         if role is not None:
@@ -804,35 +673,25 @@ def prime_items(
         ))
 
     if care_reminders_enabled(options):
-        # A robot that counts its cliff sensors itself gets no calendar
-        # reminder for them beside its own counter.
         own = {"cliff_sensors"} if any(i.part == "sensor" for i in items) else set()
         items.extend(care_items(store, options, braava=False, prime=True, skip=own, now=now))
     return apply_error(items, store, error, options, prime=True)
 
 
-# ── The tracker ─────────────────────────────────────────────────────────────
-
 class MaintenanceTracker:
-    """Keeps a robot's maintenance entries current -- see the module
-    docstring. One per config entry, on `runtime_data.maintenance`."""
+    """Keeps the list of one robot current, and tells of changes."""
 
     def __init__(self, hass: HomeAssistant, config_entry: RoombaConfigEntry) -> None:
         self.hass = hass
         self.config_entry = config_entry
         self._items: list[MaintenanceItem] = []
         self._via: dict[str, str] = {}
-        #: The store changed outside maintenance_state (a cloud poll's
-        #: counters) and is saved with the next recompute.
         self._dirty = False
         self._unsubs: list[CALLBACK_TYPE] = []
-        #: The cause last seen, to recompute when it changes.
         self._seen_error: int | str | None = None
-        #: The error issue closed from its fix flow, as (task, cause):
-        #: not raised again until the robot reports something else.
+        #: (task, cause) of a notice the user closed: not again until the robot reports something else.
         self._closed_error: tuple[str, int | str] | None = None
 
-    # ── reading ──
 
     @property
     def _data(self) -> RoombaData:
@@ -854,8 +713,7 @@ class MaintenanceTracker:
         return next((i for i in self._items if i.id == item_id), None)
 
     def item_for_part(self, part: str) -> MaintenanceItem | None:
-        """The replacement entry of a role or Prime part id, for the
-        part sensors."""
+        """The entry of a part to replace, by role or id."""
         for item in self._items:
             if item.action == ACTION_REPLACE and part in (item.part, item.part_id):
                 return item
@@ -869,13 +727,11 @@ class MaintenanceTracker:
         return overall_level(self._items)
 
     def prime_items_now(self) -> None:
-        """Fill the entries without announcing or saving anything -- for
-        the entities created before the first refresh."""
+        """Fill the list before the first refresh, without telling anybody."""
         self._items = self.compute()
 
     def compute(self, now: datetime | None = None) -> list[MaintenanceItem]:
-        """The entries from the robot's current data, without side
-        effects, each with its care guide."""
+        """The entries now. Changes nothing."""
         return [
             replace(
                 item,
@@ -920,7 +776,7 @@ class MaintenanceTracker:
         )
 
     def current_error(self) -> int | None:
-        """The error the robot reports now, on either generation."""
+        """The error the robot reports now."""
         if self._prime:
             coordinator = self._data.prime_status_coordinator
             shadows = coordinator.data if coordinator is not None else None
@@ -930,21 +786,20 @@ class MaintenanceTracker:
         return active_error(self._data.roomba_reported_state().get("cleanMissionStatus"))
 
     def current_cause(self) -> int | str | None:
-        """What the robot reports now that may point to a care task: its
-        error, or on Classic a refusal to start or a full bin."""
+        """What may point to a task now."""
         if self._prime:
             return self.current_error()
         return care_cause(self._data.roomba_reported_state())
 
     def care_cause_task(self) -> str | None:
-        """The care task the robot's current error or state points to, if
-        any -- for the vacuum's `care_task` attribute (H)."""
+        """The task it points to, or None."""
         return cause_task(self.current_cause(), prime=self._prime)
 
     def _note_error(self, store: MaintenanceStore, now: datetime) -> None:
-        """What the current error leaves behind (E10): a dirt error makes
-        its care task due until it is done, with care reminders on; an
-        error marked done stays out only while it lasts."""
+        """Keep what the error leaves behind.
+
+        Why: docs/development/maintenance.md#an-error-can-ask-for-care
+        """
         error = self.current_cause()
         task = cause_task(error, prime=self._prime)
         for st in store.maintenance_state.values():
@@ -961,12 +816,10 @@ class MaintenanceTracker:
             if st.get("error_dismissed") != error:
                 st.setdefault("forced_due", now.isoformat())
 
-    # ── keeping current ──
 
     @callback
     def async_start(self) -> None:
-        """Listen for everything that moves an entry. The entry's unload
-        stops it (`async_stop`)."""
+        """Listen for whatever changes an entry, until the unload."""
         data = self._data
         blid = data.blid
         self._unsubs.append(async_track_time_interval(
@@ -981,8 +834,7 @@ class MaintenanceTracker:
         parts = data.prime_parts_coordinator
         if parts is not None and self._prime:
             self._unsubs.append(parts.async_add_listener(self._schedule))
-        # AN ERROR RECOMPUTES AT ONCE: its "check" entry and its repair
-        # issue should not wait for the next quarter hour.
+        # At once with an error.
         status = data.prime_status_coordinator
         if status is not None and self._prime:
             self._unsubs.append(status.async_add_listener(self._on_status))
@@ -1013,8 +865,7 @@ class MaintenanceTracker:
 
     @callback
     def _on_robot_message(self, _message: Any) -> None:
-        """A Classic robot's message. On the event loop since roombapy 2.x,
-        so called directly (4.5.0; it went through call_soon_threadsafe)."""
+        """A message of a Classic robot."""
         self._on_status()
 
     @callback
@@ -1025,10 +876,7 @@ class MaintenanceTracker:
 
     @callback
     def _on_cloud_parts(self) -> None:
-        """A Classic cloud poll: adopt its counters, then recompute.
-
-        Until 4.5.0 the counters were adopted once, at setup, so a part
-        replaced in the iRobot app showed as worn until a restart."""
+        """The cloud was read: take its counters."""
         store = self._store
         cloud = self._data.cloud_coordinator
         parts = cloud.parts if cloud is not None else None
@@ -1046,7 +894,7 @@ class MaintenanceTracker:
             _LOGGER.exception("Roomba+: could not update the maintenance entries")
 
     async def async_refresh(self, now: datetime | None = None) -> None:
-        """Recompute, note what changed, announce it, save if needed."""
+        """Work it out anew, tell what changed, and store it."""
         store = self._store
         if store is None:
             return
@@ -1059,9 +907,7 @@ class MaintenanceTracker:
 
         for item in items:
             st = store.maintenance_state.setdefault(item.id, {})
-            # Done when last_done moved on since the entry was last seen
-            # -- the first replacement ever included. An entry seen for
-            # the first time (an upgrade, a new part) only records it.
+            # Done, when its time has moved on. A new entry is only noted.
             previous = _parse(st.get("last_done"))
             current = _parse(item.last_done)
             if "last_done" in st and current is not None and (
@@ -1073,7 +919,7 @@ class MaintenanceTracker:
             if item.last_done or "last_done" not in st:
                 st["last_done"] = item.last_done
 
-        # A replacement that also counts as a cleaning is announced once.
+        # Told once.
         cleaned_by = {
             f"{ACTION_CLEAN}.{REPLACE_CLEANS[i.part]}"
             for i in items
@@ -1086,7 +932,6 @@ class MaintenanceTracker:
                 events.append(("done", item))
         self._via.pop("*", None)
 
-        # The levels, with the due_since just cleared or set.
         items = self.compute(now)
         for item in items:
             st = store.maintenance_state.setdefault(item.id, {})
@@ -1106,10 +951,7 @@ class MaintenanceTracker:
             ):
                 st["notified"] = item.level
                 events.append((item.level, item))
-        # The state of entries the robot no longer has goes with them --
-        # except a "check" entry's for half a day: an error that goes and
-        # comes back (a robot restarted, set back on its dock) is one
-        # error, announced once.
+        # What is gone is forgotten, an error after half a day only.
         known = {i.id for i in items}
         for item in items:
             if item.action == ACTION_CHECK:
@@ -1139,8 +981,7 @@ class MaintenanceTracker:
     def _sync_issues(
         self, store: MaintenanceStore, items: list[MaintenanceItem], now: datetime,
     ) -> bool:
-        """The repair issues the options ask for (D1, D2); True when the
-        stored state changed."""
+        """The notices the user wants. True when something is to be stored."""
         options = self.config_entry.options
         changed = False
         overdue: list[MaintenanceItem] = []
@@ -1156,8 +997,7 @@ class MaintenanceTracker:
                 ):
                     overdue.append(item)
         else:
-            # Switching the option off and on again asks about every
-            # part again, those answered "never" included.
+            # Off and on again asks for every part anew.
             for st in store.maintenance_state.values():
                 if st.pop("no_repair", None) is not None:
                     changed = True
@@ -1197,16 +1037,12 @@ class MaintenanceTracker:
                 "entry_id": self.config_entry.entry_id,
                 "name": self.config_entry.title,
                 **item.as_dict(),
-                # The signed path of our care guide, for a notification.
                 "guide": guide_link(self.hass, self.config_entry.entry_id, item.guide_id),
-                # Its title in Home Assistant's language, for the message.
                 "guide_title": guide_title(self.hass, item.guide_id),
-                # Whether "only cleaned" can be recorded, for a button.
                 "can_clean": item.action == ACTION_REPLACE and self.can_mark_cleaned(item),
             },
         )
 
-    # ── acting ──
 
     def _require(self, item_id: str) -> MaintenanceItem:
         item = self.item(item_id) or next(
@@ -1227,12 +1063,9 @@ class MaintenanceTracker:
     async def async_done(
         self, item_id: str, action: str | None = None, via: str = "action",
     ) -> None:
-        """Mark an entry done -- replaced or cleaned -- and recompute.
+        """Mark an entry as done.
 
-        `action` may differ from the entry's own: a part to replace can
-        be reported as only cleaned (its counter stays), and a care task
-        as its part replaced. Replacing and cleaning stay apart: a
-        cleaning never moves a replacement counter.
+        `action` can be the other one: a part that was only cleaned keeps its counter.
         """
         item = self._require(item_id)
         action = action or item.action
@@ -1262,8 +1095,7 @@ class MaintenanceTracker:
         assert store is not None
         cause = target.error if target.error is not None else target.reason
         if cause is not None:
-            # Done while the robot still reports it: it stays out until
-            # the robot stops reporting it.
+            # It stays away until the robot reports something else.
             store.maintenance_state.setdefault(target.id, {})["error_dismissed"] = cause
         if target.action == ACTION_CHECK:
             await self._async_check_done(target, via)
@@ -1276,9 +1108,7 @@ class MaintenanceTracker:
         await self.async_refresh()
 
     async def _async_check_done(self, item: MaintenanceItem, via: str) -> None:
-        """A "check" entry marked done: a cleaning where the task has one
-        and care reminders are on (E10), otherwise only noted -- the
-        entry goes either way and comes back with the next error."""
+        """A "check" entry is done: a cleaning where the task has reminders, else only noted."""
         store = self._store
         assert store is not None
         if item.done == "local" and care_reminders_enabled(self.config_entry.options):
@@ -1327,14 +1157,7 @@ class MaintenanceTracker:
         async_dispatcher_send(self.hass, maintenance_changed_signal(self._data.blid))
 
     async def _async_cloud_reset(self, item: MaintenanceItem) -> None:
-        """The app's confirmation, sent the same way: the part's counter
-        set to zero. A Prime robot through roombapy-prime's
-        reset_robot_parts; a Classic robot's cloud-counted part (its
-        washable pad, 4.6.12) through the Classic cloud client, as its
-        other parts are pushed. The cloud answers with what it applied;
-        nothing applied is an error, not a success wearing a 200. On a
-        Classic robot too: this entry has no local counter to fall back
-        on, so a silent failure would leave it due."""
+        """Set the part's counter in the cloud to 0. An answer that nothing was set is an error."""
         rest = prime_rest(self._data)
         cloud = self._data.cloud_coordinator
         if item.part_id is None or (rest is None and cloud is None):
@@ -1370,9 +1193,7 @@ class MaintenanceTracker:
                 translation_key="maintenance_reset_not_applied",
                 translation_placeholders={"item": item.id},
             )
-        # The Logbook event every reset fires (review 4.8, C7), named and
-        # with the hours as before 4.8 and as on Classic: the main brush
-        # is `brush` (review of 1706010, F2).
+        # As for Classic: the main brush is `brush`.
         _fire_maintenance_reset_event(
             self.hass, self.config_entry, _CLASSIC_RESET.get(item.part, item.part),
             reset_hours(self._data),
@@ -1384,11 +1205,7 @@ class MaintenanceTracker:
             await cloud.async_request_refresh()
 
     async def async_forget_learned(self, item_ids: Iterable[str] = ()) -> list[str]:
-        """Forget the learned intervals of the named parts, or of every
-        part of the robot; returns the entries that had one (4.5.0).
-
-        Classic only: a Prime robot's intervals are its own counters and
-        nothing here learns them."""
+        """Forget the learned intervals of these parts, or all. Classic only. Returns the entries."""
         store = self._store
         assert store is not None
         wanted = list(item_ids)
@@ -1418,22 +1235,21 @@ class MaintenanceTracker:
         return forgotten
 
     def can_mark_cleaned(self, item: MaintenanceItem) -> bool:
-        """Whether "only cleaned" is something this entry can record."""
+        """Whether a cleaning can be recorded for it."""
         if item.action != ACTION_REPLACE:
             return item.done != "none"
         twin = REPLACE_CLEANS.get(item.part)
         return twin is not None and self.item(f"{ACTION_CLEAN}.{twin}") is not None
 
     async def async_close_error_issue(self, task: str) -> None:
-        """The error issue closed: not raised again for this error."""
+        """The user closed the notice of this error."""
         error = self.current_cause()
         if error is not None:
             self._closed_error = (task, error)
         await self.async_refresh()
 
     async def async_never_repair(self, item_id: str) -> None:
-        """No overdue issue for this part again -- until the option is
-        switched off and on."""
+        """No notice for this part, until the option is switched off and on."""
         item = self._require(item_id)
         store = self._store
         assert store is not None
@@ -1442,7 +1258,7 @@ class MaintenanceTracker:
         await self.async_refresh()
 
     async def async_snooze(self, item_id: str, days: float) -> None:
-        """No reminder for this entry for `days` days."""
+        """Put this entry off for some days."""
         item = self._require(item_id)
         store = self._store
         assert store is not None
@@ -1450,7 +1266,7 @@ class MaintenanceTracker:
         st = store.maintenance_state.setdefault(item.id, {})
         st["snoozed_until"] = until.isoformat()
         if item.action == ACTION_CHECK:
-            # A check entry stands for one error; the snooze holds for it.
+            # For this error only.
             st["snoozed_error"] = item.error if item.error is not None else item.reason
         st.pop("notified", None)
         await store.async_save(self.hass, self.config_entry.entry_id)
@@ -1459,7 +1275,7 @@ class MaintenanceTracker:
         self._announce("snoozed", self.item(item.id) or item)
 
     def diagnostics(self) -> dict[str, Any]:
-        """The entries, their tracked state and the done log."""
+        """For the diagnostics."""
         store = self._store
         return {
             "level": self.level,

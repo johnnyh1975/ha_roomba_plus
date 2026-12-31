@@ -15,8 +15,6 @@ How Roomba+ knows how long a part lasts, and which part a number of the cloud st
 | know when a cleaning task is due | [Cleaning goes by the calendar](#cleaning-goes-by-the-calendar) |
 | know which part an id is | [The cloud's parts have numbers only](#the-clouds-parts-have-numbers-only) |
 
-More is still in the comments of [`maintenance_model.py`](../../custom_components/roomba_plus/maintenance_model.py).
-
 ## Before you change something
 
 | To change … | Function | Tests |
@@ -114,6 +112,40 @@ A task nobody has marked as done counts from the day the reminders were switched
 Otherwise all of them would be overdue at once. A new part is also a clean one.
 
 **Code:** `care_due`, `seed_care` in [`maintenance_store.py`](../../custom_components/roomba_plus/maintenance_store.py), `CARE_TASKS`, `CareTask` in [`const.py`](../../custom_components/roomba_plus/const.py).
+
+## One list for every reader
+
+The sensors, the to-do list, the actions, the events and the API all read the same entries. Each has a level:
+
+| | Soon | Due | Overdue |
+|---|---|---|---|
+| a part to replace | from 80 % of its interval, or as set | at 100 % | seven days after it was first seen due |
+| a part to clean | never: with intervals of days it would be noise | on its date | after half an interval more |
+
+An event comes when a level changes, not again after a restart. A change of a part that is also a cleaning is announced once. The
+same change read back from the cloud, up to ten minutes apart, is no second one.
+
+A Prime entry of the kind "maintenance" is listed and never due: its counter goes to 0 when the task is done, and whether it ever says that
+one is due is not known.
+
+**Code:** `MaintenanceItem`, `MaintenanceTracker`, `replace_level`, `clean_level` in [`maintenance_model.py`](../../custom_components/roomba_plus/maintenance_model.py).
+
+### An error can ask for care
+
+Some errors point to a part, according to iRobot's help page for the code. The task of that part shows the error while it lasts. Without
+such a task there is an entry of the kind "check".
+
+- An error that says a part is dirty makes its cleaning due until it is marked as done. A wheel or a contact is often an obstacle or
+  the place of the dock, so those go with the error.
+- 6 and 25 on Classic are "stuck near a cliff", mostly a real edge: they only show the guide.
+- 17, "path blocked", is left out: iRobot names ten things to check, eight of them in the room.
+- What is marked as done stays away until the robot reports something else. After half a day without the error it is news again.
+
+A full bin counts only without a Clean Base, which would empty it.
+
+**Seen on:** iRobot's pages for a 980, code by code; its Prime pages for the others.
+
+**Code:** `ERROR_CARE_TASKS_CLASSIC`, `NOT_READY_REASONS`, `apply_error` in [`maintenance_model.py`](../../custom_components/roomba_plus/maintenance_model.py).
 
 ## The cloud's parts have numbers only
 

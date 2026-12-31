@@ -158,6 +158,21 @@ store needs its line in `_STORAGE_KEYS_TO_REMOVE`. Some of them hold the floor p
 
 **Code:** `async_remove_entry` in [`__init__.py`](../../custom_components/roomba_plus/__init__.py).
 
+### An entity goes only when a list arrived without it
+
+Home Assistant keeps every entity it has seen. Those made from a list of the cloud, such as favorites and parts, are removed when
+the list no longer has them. An empty list removes nothing: it looks the same when the request has failed. Each kind is only
+compared with its own list.
+
+**Code:** `async_remove_stale_entities` in [`entity_cleanup.py`](../../custom_components/roomba_plus/entity_cleanup.py).
+
+### What must outlive a restart is in a store
+
+`RoombaData` holds what may start anew with Home Assistant. Not every field is for every robot: a Prime robot has no local
+connection, a Classic one no `prime_` fields.
+
+**Code:** `RoombaData` in [`models.py`](../../custom_components/roomba_plus/models.py).
+
 ### The robot's own device stays
 
 With `async_remove_config_entry_device`, Home Assistant offers "Delete" on every device of the entry, also on one with

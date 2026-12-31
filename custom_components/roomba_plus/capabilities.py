@@ -1,37 +1,7 @@
-"""What a robot can do, decided in one place (4.7-4).
+"""What a robot can do, decided here only.
 
-WHY. The largest class of field fixes since 4.5.1 was one decision made
-at several places, each from a different signal: a Clean Base detected
-at a plain charging dock (4.6.0), the Combo pad shown only on a Braava
-(4.6.12), `is_mop` asked where `is_braava` was meant -- "the fourteenth
-site of the same mistake" -- and the conditions for `vacuum.clean_area`
-written three times, in two orders, in two modules. When the copies
-disagree, the robot is offered one thing and the diagnostics explain
-another.
-
-WHAT. `compute()` reads the raw signals -- the transport, the reported
-state's `cap`, `sku`, `pmaps`, `pose`, `detectedPad`, `dock`, the
-cloud account -- and nothing else does that for a new decision. The
-answer is a frozen `RobotCapabilities`. Questions that combine signals
-(`clean_area_offer`) are answered here too, with their reason, so the
-entity that offers a feature and the diagnostics that explain its
-absence read the same value.
-
-WHEN (decided 28.11., E1). At setup, and again whenever a message
-changes one of the signals (`refresh`). What setup decided from it --
-which platforms, which entities -- stays until the entry is reloaded;
-checks made while running (`supported_features`) read the current
-value. Where the two differ in something setup decided, the
-diagnostics say so (`changed_since_setup`).
-
-ACROSS VERSIONS (E2). A robot whose classification changes between two
-versions of this code -- as the Essential's did -- is a migration, not
-a surprise: `CapabilityStore` keeps the last classification per entry,
-and a difference at setup runs the named migration for it, or is logged
-when there is none.
-
-It imports only `const`, `models` and the library's SKU table, and
-neither of those imports it: reading capabilities cannot close a cycle.
+Imports `const`, `models` and the library, and none of them imports this module.
+Why: docs/development/capabilities.md#one-answer-for-the-entity-and-the-diagnostics
 """
 
 from __future__ import annotations
@@ -69,8 +39,7 @@ Kind = Literal["vacuum", "mop", "combo"]
 Position = Literal["pose", "claimed", "none"]
 Dock = Literal["clean_base", "plain", "unknown"]
 
-#: The reported keys `compute` reads. A message that carries none of them
-#: cannot change the answer, so `refresh` does not recompute for it.
+#: What `compute` reads. A message without any of these changes nothing.
 SIGNAL_KEYS: frozenset[str] = frozenset(
     {"cap", "sku", "pmaps", "pose", "detectedPad", "dock", "carpetBoost", "vacHigh"}
 )
@@ -78,7 +47,7 @@ SIGNAL_KEYS: frozenset[str] = frozenset(
 
 @dataclass(frozen=True)
 class Offer:
-    """Whether a capability is offered, and if not, the first reason."""
+    """Whether something is offered, else the first reason against it."""
 
     offered: bool
     reason: str | None = None
@@ -86,39 +55,27 @@ class Offer:
 
 @dataclass(frozen=True)
 class RobotCapabilities:
-    """One robot's capabilities. Build it with `compute`, nowhere else."""
+    """What one robot can do. Made by `compute` only."""
 
     generation: Generation
     transport: ConnectionType
-    #: What the robot's maps are: SMART keeps them between missions,
-    #: EPHEMERAL draws one per mission from its position, NONE has none.
-    #: A Prime robot is SMART. Not the same as `RoombaData.map_capability`,
-    #: which is the Classic map pipeline's tier and NONE when the map
-    #: option is off: see `local_map_tier`.
+    #: SMART on Prime too. `RoombaData.map_capability` is another thing: see `local_map_tier`.
     map_tier: MapCapability
-    #: "pose": positions are reported; "claimed": `cap.pose` says so but
-    #: none has arrived (lewis i7, soho S9+); "none": no claim either.
+    #: "pose": it sends positions. "claimed": it says so and sent none. "none".
     position: Position
-    #: `cap.pose` says the robot reports positions -- a claim, true on a
-    #: robot that sends none (see `position`). What a 600 lacks.
+    #: It says that it sends positions, true or not. A 600 does not.
     pose_claimed: bool
-    #: "mop" is a Braava (no vacuum hardware); "combo" has a pad AND
-    #: brushes; "vacuum" has no pad.
+    #: "mop": a Braava. "combo": pad and brushes. "vacuum": no pad.
     kind: Kind
-    #: The robot reports a pad (`detectedPad`): pad entities have a value.
     has_pad: bool
     dock: Dock
     carpet_boost: bool
-    #: An iRobot account is connected: always on Prime.
+    #: Always on Prime.
     cloud: bool
-    #: Who counts the maintenance parts: the iRobot cloud (Prime, or a
-    #: Classic robot with an account) or this integration from runtime.
     parts_counter: Literal["cloud", "integration"]
     sku_prefix: str | None
-    #: Reference data (battery, part intervals) for the robot family.
     profile: RobotProfile | None
 
-    # ── answers that combine signals ────────────────────────────────────────
 
     @property
     def is_prime(self) -> bool:
@@ -126,12 +83,12 @@ class RobotCapabilities:
 
     @property
     def is_braava(self) -> bool:
-        """A mop with no vacuum hardware at all."""
+        """A mop without brushes."""
         return self.kind == "mop"
 
     @property
     def has_brushes(self) -> bool:
-        """Vacuum hardware: brushes, bin, filter. A Braava has none."""
+        """Brushes, bin and filter. Not on a Braava."""
         return self.kind != "mop"
 
     @property
@@ -140,11 +97,11 @@ class RobotCapabilities:
 
     @property
     def has_smart_map(self) -> bool:
-        """Persistent maps: a Classic robot reporting `pmaps`, or Prime."""
+        """Maps that last."""
         return self.map_tier is MapCapability.SMART
 
     def setup_view(self) -> dict[str, str]:
-        """What setup decides from: generation, map tier, kind, dock."""
+        """What setup goes by."""
         return {
             "generation": self.generation,
             "map_tier": self.map_tier.value,
@@ -190,8 +147,7 @@ def _dock(reported: Mapping[str, Any]) -> Dock:
 
 
 def _carpet_boost(reported: Mapping[str, Any]) -> bool:
-    # The capability block decides when there is one (4.2.15): robots
-    # without the hardware report the keys too and ignore a write.
+    # Robots without the hardware send the keys too, so the block counts where there is one.
     cap = reported.get("cap")
     if isinstance(cap, dict) and cap:
         return cap.get("carpetBoost") == 1
@@ -205,12 +161,7 @@ def compute(
     cloud: bool,
     sku: str | None = None,
 ) -> RobotCapabilities:
-    """The capabilities from the raw signals.
-
-    `reported` is the robot's reported state (Classic) or its
-    `ro-currentstate` shadow (Prime). `sku` overrides the state's own,
-    for Prime, whose SKU comes from the serial endpoint.
-    """
+    """What the robot can do, from what it reports. `sku` is for Prime, whose state has none."""
     state: Mapping[str, Any] = reported if isinstance(reported, Mapping) else {}
     raw_sku = sku if sku else state.get("sku")
     robot_sku = raw_sku if isinstance(raw_sku, str) and raw_sku else None
@@ -233,18 +184,11 @@ def compute(
     )
 
 
-#: Where a Prime robot keeps its `cap` block: the thing shadow, under
-#: PrimeStatusCoordinator.CLASSIC_SHADOW_KEY.
 _PRIME_THING_SHADOW = "classic"
 
 
 def smart_scrub(entry: RoombaConfigEntry) -> bool | None:
-    """Whether the robot can scrub (4.9.0, Card I23), from `cap.scrub`.
-
-    0 is no, 1 and up yes (ScrubSupport: software only, whole job, per
-    room); None while the robot has not said, as on every Classic robot
-    seen so far. The card offers Smart Scrub on `False` no more.
-    """
+    """Whether it can scrub, from `cap.scrub`. None while it has not said."""
     data = loaded_data(entry)
     if data is not None and data.connection_type is ConnectionType.CLOUD_ONLY:
         shadows = (data.prime_status_coordinator.data if data.prime_status_coordinator is not None else None) or {}
@@ -268,12 +212,7 @@ def _prime_pp_wet_lvl(entry: RoombaConfigEntry) -> int | None:
 
 
 def pad_wetness_levels(entry: Any) -> int | None:
-    """How many pad wetness levels a Prime run can take (Card I32).
-
-    `cap.ppWetLvl` is a count (APK_WISCHNAESSE_RECHERCHE F3): up to 1
-    no choice, 2 two levels, 3 and up three. None on Classic and while
-    a Prime robot has not said.
-    """
+    """How many levels of wetness a Prime start can choose from, None where not known."""
     level = _prime_pp_wet_lvl(entry)
     if level is None:
         return None
@@ -281,31 +220,19 @@ def pad_wetness_levels(entry: Any) -> int | None:
 
 
 def pad_wetness_key(entry: Any) -> str:
-    """The one `padWetness` key a Prime start carries (Card I32):
-    `padPlate` where `cap.ppWetLvl` is 3, else `reusable`, as the app's
-    `resolvePadWetnessKey` decides (APK_WISCHNAESSE_RECHERCHE F1). Never
-    `disposable`, and not by `detectedPad`."""
+    """The key for the wetness: `padPlate` with three levels, else `reusable`, as in the app."""
     return "padPlate" if _prime_pp_wet_lvl(entry) == 3 else "reusable"
 
 
 def local_map_tier(caps: RobotCapabilities, *, map_enabled: bool) -> MapCapability:
-    """The tier the Classic map pipeline runs at: `RoombaData.map_capability`.
-
-    NONE on Prime (its maps come from the cloud, not this pipeline) and
-    whenever the map option is off.
-    """
+    """What the Classic maps work with. NONE on Prime, and with the map switched off."""
     if caps.is_prime or not map_enabled:
         return MapCapability.NONE
     return caps.map_tier
 
 
 def keeps_no_persistent_map(reported: Mapping[str, Any] | None) -> bool:
-    """A robot that says it cannot keep a map between missions (900/600).
-
-    By what its capability block says, not by the map tier: the tier is
-    EPHEMERAL on an i-series whose maps have not arrived yet. Without a
-    capability block nothing is concluded.
-    """
+    """Whether it says that it keeps no map. A new i-series only has none yet."""
     cap = reported.get("cap") if isinstance(reported, Mapping) else None
     if not isinstance(cap, dict) or not cap:
         return False
@@ -313,18 +240,13 @@ def keeps_no_persistent_map(reported: Mapping[str, Any] | None) -> bool:
 
 
 def cap_number(cap: Any, key: str) -> int:
-    """A number from the capability block; 0 for anything else.
-
-    Firmware does not always send numbers: an i1 on 2.6.0 sends `null`
-    for a map capability (@hdrelon), and a comparison with it ended the
-    setup.
-    """
+    """A number of the block, 0 for anything else: some firmware sends null."""
     value = cap.get(key) if isinstance(cap, Mapping) else None
     return value if isinstance(value, int) and not isinstance(value, bool) else 0
 
 
 def keeps_persistent_maps(cap: Any) -> bool:
-    """The capability block says the robot keeps maps (Smart Map)."""
+    """Whether it says that it keeps maps."""
     return cap_number(cap, "pmaps") > 0 or cap_number(cap, "maps") > 1
 
 
@@ -335,16 +257,10 @@ def clean_area_offer(
     room_list: bool,
     home_assistant_has_it: bool,
 ) -> Offer:
-    """`vacuum.clean_area`: offered, or the FIRST reason it is not.
+    """Whether `vacuum.clean_area` is offered, else the first reason.
 
-    The one copy of the conditions. `supported_features` offers the
-    feature exactly when this does, `withheld_features` reports this
-    reason, and the vacuum's one-time log line says the same: before
-    4.7 those were three copies in two orders.
-
-    `room_list` is whether a room cleaning backend exists (rooms the
-    robot can be sent to). A robot that has one is offered the feature,
-    whatever else its capability block says.
+    `room_list`: there are rooms it can be sent to, and then it is offered.
+    Why: docs/development/capabilities.md#one-answer-for-the-entity-and-the-diagnostics
     """
     if not home_assistant_has_it:
         return Offer(False, "home_assistant_too_old")
@@ -360,7 +276,7 @@ def clean_area_offer(
 def changed_since_setup(
     at_setup: RobotCapabilities | None, now: RobotCapabilities | None
 ) -> dict[str, dict[str, str]]:
-    """What setup decided from that has changed since: reload to apply."""
+    """What is different from what setup went by."""
     if at_setup is None or now is None:
         return {}
     before, after = at_setup.setup_view(), now.setup_view()
@@ -378,8 +294,7 @@ def refresh(
     cloud: bool,
     sku: str | None = None,
 ) -> RobotCapabilities | None:
-    """The capabilities after one message: recomputed only if it carries a
-    signal, the same object otherwise."""
+    """The answer after a message. The same object where nothing changed."""
     if caps is None or not isinstance(delta, Mapping) or not (SIGNAL_KEYS & delta.keys()):
         return caps
     fresh = compute(caps.transport, reported, cloud=cloud, sku=sku)
@@ -387,17 +302,12 @@ def refresh(
 
 
 def of_state(reported: Mapping[str, Any] | None) -> RobotCapabilities:
-    """A Classic robot's capabilities from its reported state alone.
-
-    For a platform setup filter that is handed the state: what the robot
-    can do, decided here rather than by a predicate of its own.
-    """
+    """The answer for a Classic robot from its state alone."""
     return compute(ConnectionType.LOCAL_PUSH, reported, cloud=False)
 
 
 def of(entry: RoombaConfigEntry, reported: Mapping[str, Any] | None = None) -> RobotCapabilities:
-    """The capabilities of an entry: the ones setup keeps current, or --
-    for an entry set up without them -- computed from what is there."""
+    """The answer for an entry."""
     data = loaded_data(entry)
     caps = data.capabilities if data is not None else None
     if isinstance(caps, RobotCapabilities):
@@ -413,28 +323,12 @@ def of(entry: RoombaConfigEntry, reported: Mapping[str, Any] | None = None) -> R
 def make_classic_listener(
     entry: RoombaConfigEntry, hass: HomeAssistant | None = None
 ) -> Callable[[Any], None]:
-    """A roombapy message callback that keeps `capabilities` current.
+    """Keeps the answer current, and reloads once when a map or a Clean Base came late.
 
-    Registered before the platforms, so an entity reading the
-    capabilities on the same message reads the new ones.
-
-    A DOCK THAT ANSWERS AS A CLEAN BASE IS REMEMBERED (const.has_clean_base),
-    and when setup decided without one -- started while it was silent,
-    or new -- the entry is reloaded once, since the platforms decide at
-    setup which entities exist.
-
-    THE RELOAD WAITS UNTIL THE ROBOT HAS BEEN ON THE DOCK WITHOUT A
-    MISSION FOR CLEAN_BASE_RELOAD_QUIET_SEC. A Clean Base that was silent at setup
-    answers when the robot docks to empty its bin, before the mission is
-    reported finished (@chebedewel's J7+, #286). A reload then set the
-    entry up again on the running mission, which reported it as started a
-    second time; a reload at the first message without a cycle cut off
-    the mission's end, which takes a second end signal, and the cloud
-    catch-up after it (review of 4.8.7). A timer starts the reload, so
-    the rest of the message is handled by the entry it belongs to.
+    Registered before the platforms, so that they read the new answer.
+    Why: docs/development/capabilities.md#what-setup-decided-stays-until-a-reload
     """
     cloud = bool(getattr(entry, "data", {}).get("irobot_username"))
-    #: What the reload is for, for the log line; None when none waits.
     reload_waiting: str | None = None
     cancel_reload: Callable[[], None] | None = None
 
@@ -446,8 +340,7 @@ def make_classic_listener(
 
     @callback
     def _reload(_now: Any) -> None:
-        # Once: an old connection still delivering until it is closed
-        # would otherwise start a timer that reloads the new entry.
+        # Once only: the old connection may still deliver.
         nonlocal cancel_reload, reload_waiting
         cancel_reload = None
         reason, reload_waiting = reload_waiting, None
@@ -471,11 +364,10 @@ def make_classic_listener(
 
     def _remember(reported: dict[str, Any]) -> None:
         nonlocal reload_waiting
-        # Once per robot connection: the mark stays in its state.
         reported[CLEAN_BASE_SEEN_KEY] = True
         if hass is None:
             return
-        # Awaited by an unload, so the reload below does not cut it off.
+        # An unload waits for this.
         entry.async_create_task(
             hass, _async_note(hass, entry.entry_id), "roomba_plus_clean_base_seen"
         )
@@ -485,12 +377,10 @@ def make_classic_listener(
             entry.async_on_unload(_cancel_reload)
 
     def _note_first_map() -> None:
-        """A Smart Map saved after setup (4.9.2, #332): the map images, the
-        room entities and the account menu were decided without it.
+        """The first map came after setup: reload once per start of Home Assistant.
 
-        ONCE PER START OF HOME ASSISTANT. A robot that reports its map only
-        well after it connects does so after the reload too, and would
-        otherwise be reloaded for as long as it runs."""
+        Why: docs/development/capabilities.md#what-setup-decided-stays-until-a-reload
+        """
         nonlocal reload_waiting
         at_setup = entry.runtime_data.capabilities_at_setup
         now = entry.runtime_data.capabilities
@@ -522,28 +412,16 @@ def make_classic_listener(
     return _on_message
 
 
-#: hass.data key: the entries reloaded for a map that came after setup.
 _RELOADED_FOR_MAP = f"{DOMAIN}_reloaded_for_map"
 _FIRST_MAP = "the robot reported its first saved map"
 
-#: How long a robot whose Clean Base answered after setup must report no
-#: mission before the entry is reloaded: longer than the mission end
-#: (two end signals, seconds apart) and the first two cloud catch-ups after
-#: it (cloud_catch_up.CLOUD_CATCHUP_FIRST_DELAY_SEC + _SECOND_DELAY_SEC, 690 s),
-#: which a reload would cancel. The later asks of C12 (up to 2700 s) are
-#: cancelled by this one reload when the report is that late: once per
-#: installation, and the report then comes with the next mission. The wait starts on the dock: the
-#: catch-up starts at the mission's end phase, at the latest when the
-#: robot docks, so it is never later than the wait, even for a robot
-#: that drops its cycle on the way home.
+#: Longer than the end of a mission and the first two questions to the cloud after it.
+#: Why: docs/development/capabilities.md#what-setup-decided-stays-until-a-reload
 CLEAN_BASE_RELOAD_QUIET_SEC = 900
 
 
 def _idle_on_the_dock(reported: Mapping[str, Any]) -> bool:
-    """Whether the robot stands on its dock without a mission: no cycle
-    (a mission reports one from its start, through recharges and bin
-    evacuations, until `none` at the end) and a docked phase. A robot
-    that ends its mission away from the dock waits until it is back."""
+    """Whether it stands on the dock without a mission."""
     status = reported.get("cleanMissionStatus")
     if not isinstance(status, Mapping):
         return False
@@ -558,7 +436,7 @@ async def _async_note(hass: HomeAssistant, entry_id: str) -> None:
 
 
 def note_prime(data: RoombaData) -> None:
-    """Keep a Prime robot's capabilities current from its status shadow."""
+    """Keep the answer of a Prime robot current."""
     status = data.prime_status_coordinator
     current = ((status.data if status is not None else None) or {}).get("ro-currentstate")
     sku = getattr(data.prime_serial_info if data is not None else None, "sku", None)
@@ -570,7 +448,10 @@ def note_prime(data: RoombaData) -> None:
 
 
 async def async_check_classification(hass: HomeAssistant, entry: RoombaConfigEntry) -> None:
-    """At setup: compare with the last classification (E2). Never fails setup."""
+    """Compare with the last setup. Never raises.
+
+    Why: docs/development/capabilities.md#a-robot-sorted-differently-is-a-migration
+    """
     caps = entry.runtime_data.capabilities
     if caps is None:
         return
@@ -580,20 +461,10 @@ async def async_check_classification(hass: HomeAssistant, entry: RoombaConfigEnt
         _LOGGER.debug("Capabilities: classification check failed", exc_info=True)
 
 
-# ── across versions (E2) ─────────────────────────────────────────────────────
-
 _STORE_VERSION = 1
 
 async def _forget_estcap_on_the_900_scale(hass: HomeAssistant, entry: RoombaConfigEntry) -> None:
-    """An R6 or R11 robot leaves the 900 profile (4.7).
-
-    The 900 profile divides estCap by 3.73 (1.87 for NiMH); the 600
-    profile and no profile read it as mAh. A capacity baseline and the
-    reading-to-reading noise learned on the 900 scale would put capacity
-    retention near 373 % on the new one, so both are learned again from
-    the next reading. The energy floor stays: on the new scale the
-    reading is higher, so the floor never holds it back.
-    """
+    """Forget what was learned of the battery on the scale of a 900."""
     data = loaded_data(entry)
     maintenance = data.maintenance_store if data is not None else None
     if maintenance is not None and maintenance.baseline_estcap is not None:
@@ -608,9 +479,7 @@ async def _forget_estcap_on_the_900_scale(hass: HomeAssistant, entry: RoombaConf
         await learned.async_save(hass, entry.entry_id)
 
 
-#: Migrations for a classification that changed between two versions,
-#: keyed by (field, old value, new value). Each gets hass and the entry
-#: and runs once, at the first setup that sees the change.
+#: (field, old, new): the step to run once.
 MIGRATIONS: dict[tuple[str, str, str], Callable[[HomeAssistant, Any], Any]] = {
     ("profile", "900-series", "600-series"): _forget_estcap_on_the_900_scale,
     ("profile", "900-series", "none"): _forget_estcap_on_the_900_scale,
@@ -618,11 +487,7 @@ MIGRATIONS: dict[tuple[str, str, str], Callable[[HomeAssistant, Any], Any]] = {
 
 
 def _stored_view(caps: RobotCapabilities) -> dict[str, str]:
-    """What the store keeps: what setup decides from, and the profile.
-
-    No profile without an SKU: a robot that has not said what it is yet
-    has not been classified, and the last profile seen stands.
-    """
+    """What is stored. Without a part number no profile: it is not known yet."""
     view = caps.setup_view()
     if caps.sku_prefix is not None:
         view["profile"] = caps.profile.name if caps.profile is not None else "none"
@@ -630,11 +495,7 @@ def _stored_view(caps: RobotCapabilities) -> dict[str, str]:
 
 
 def _before_the_store(caps: RobotCapabilities) -> dict[str, str]:
-    """What a version without this store decided (up to 4.7.0b2), for a
-    field the store has no record of yet.
-
-    Only where it differs from today: every "R" SKU had the 900 profile.
-    """
+    """What a version without this store had decided: every "R" had the profile of a 900."""
     return {"profile": "900-series"} if caps.sku_prefix == "r" else {}
 
 
@@ -643,18 +504,14 @@ def store_key(entry_id: str) -> str:
 
 
 class CapabilityStore:
-    """The last classification of one entry, to notice a change at setup."""
+    """What the last setup decided."""
 
     def __init__(self, hass: HomeAssistant, entry_id: str) -> None:
         self._hass = hass
         self._store: Store[dict[str, str]] = Store(hass, _STORE_VERSION, store_key(entry_id))
 
     async def async_check(self, entry: Any, caps: RobotCapabilities) -> list[tuple[str, str, str]]:
-        """Compare with the last setup, run what changed, keep the new one.
-
-        Returns the changes, (field, old, new). The first setup with this
-        store compares with what the version before it decided.
-        """
+        """[(field, old, new)] since the last setup, after the steps for them have run."""
         known = await self._store.async_load()
         view = _stored_view(caps)
         last = {**_before_the_store(caps), **(known if isinstance(known, dict) else {})}
@@ -682,12 +539,12 @@ class CapabilityStore:
         return changes
 
     async def async_clean_base_seen(self) -> bool:
-        """Whether this entry's dock has answered as a Clean Base before."""
+        """Whether this dock has answered as a Clean Base before."""
         known = await self._store.async_load()
         return isinstance(known, dict) and known.get(_CLEAN_BASE_SEEN) == "1"
 
     async def async_note_clean_base(self) -> None:
-        """Remember that this entry's dock answered as a Clean Base."""
+        """Remember that it has."""
         known = await self._store.async_load()
         keep = dict(known) if isinstance(known, dict) else {}
         if keep.get(_CLEAN_BASE_SEEN) != "1":
@@ -695,18 +552,14 @@ class CapabilityStore:
             await self._store.async_save(keep)
 
 
-#: The stored mark of a Clean Base, beside the classification. A new key
-#: in 4.8.6: 4.8.5 also marked a plain dock that reported a state in the
-#: 300s (#286), and which marks were right cannot be told apart; a Clean
-#: Base marks itself again the next time it answers.
+#: Not the older key, which was also set for plain docks.
 _CLEAN_BASE_SEEN = "clean_base_answered"
 
 
 async def async_recall_clean_base(
     hass: HomeAssistant, entry_id: str, reported: dict[str, Any]
 ) -> None:
-    """At setup, before anything reads the dock: a silent Clean Base is
-    still one (const.has_clean_base). Never fails a setup."""
+    """At setup, first: a silent Clean Base is one. Never raises."""
     try:
         store = CapabilityStore(hass, entry_id)
         if clean_base_answers(reported):
@@ -721,7 +574,7 @@ async def async_recall_clean_base(
 def as_diagnostics(
     at_setup: RobotCapabilities | None, now: RobotCapabilities | None
 ) -> dict[str, Any]:
-    """For the diagnostics download: no SKU beyond its first letter, no profile."""
+    """For the diagnostics, without part number."""
     def _plain(caps: RobotCapabilities | None) -> dict[str, Any] | None:
         if caps is None:
             return None
