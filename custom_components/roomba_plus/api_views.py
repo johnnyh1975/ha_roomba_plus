@@ -7,6 +7,7 @@ from __future__ import annotations
 from dataclasses import replace
 import datetime
 import logging
+import math
 from typing import TYPE_CHECKING, Any
 
 from http import HTTPStatus
@@ -24,7 +25,7 @@ from .mission_rules import mission_counts
 from .mission_result import mission_outcome, named_rooms, rooms_left_out
 from .mission_statistics import usual_daily_dirt
 from .mission_store import room_coverage
-from .models import ConnectionType, prime_names_for_history
+from .models import ConnectionType, MapCapability, prime_names_for_history
 from .room_cleaning import region_names_across_maps
 from .prime_parts import prime_parts_due
 from .reported_state import loaded_data, roomba_reported_state
@@ -32,6 +33,7 @@ from .schedules import SchedulesNotLoaded, schedules_payload
 
 if TYPE_CHECKING:
     from .models import RoombaData
+    from .umf_aligner import UmfAligner
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -259,6 +261,223 @@ def _local_record_has_cloud_merge_signal(record: MissionRecord) -> bool:
     return record.has_cloud_figures
 
 
+def _asked_days(request: web.Request, default: int) -> int:
+    """The number of days asked for, 1 to 90; the default when it is no number."""
+    try:
+        return max(1, min(int(request.query.get("days", default)), 90))
+    except (ValueError, TypeError):
+        return default
+
+
+def _summary_rows(data: RoombaData, days: int) -> list[dict[str, Any]]:
+    """A row for each day with a mission."""
+    store = data.mission_store
+    if store is None:
+        return []
+    by_day = store.query_by_day(days)
+    _p30d_baseline: float | None = None
+    _daily_density: dict[str, float] = {}
+    if data.has_cloud and data.cloud_coordinator is not None:
+        _daily_density = data.cloud_coordinator.daily_dirt_density
+        _p30d_baseline = usual_daily_dirt(_daily_density)
+
+    _room_dirt_relative: dict[str, float] | None = None
+    _rps = data.robot_profile_store
+    if _rps is not None:
+        _room_dirt_relative = _rps.room_dirt.relative(
+            data.cloud_coordinator.active_pmap_id
+            if data.cloud_coordinator is not None else None
+        ) or None
+
+    return [
+        {
+            "date":               summary.date.isoformat(),
+            "total":              summary.total,
+            "completed":          summary.completed,
+            "stuck":              summary.stuck,
+            "area_sqft":          summary.area_sqft,
+            "result":             summary.result,
+            "dirt_density":       _daily_density.get(summary.date.isoformat()),
+            "relative_to_baseline": (
+                round(_daily_density[summary.date.isoformat()] / _p30d_baseline, 3)
+                if summary.date.isoformat() in _daily_density and _p30d_baseline
+                else None
+            ),
+            "room_dirt_index": _room_dirt_relative,
+        }
+        for summary in sorted(by_day.values(), key=lambda s: s.date)
+    ]
+
+
+def _room_coverage_health(data: RoombaData) -> dict[str, Any]:
+    """How well each room is cleaned. Per room, where the summary is a list of days."""
+    if data.mission_store is None:
+        return {}
+    region_map = region_names_across_maps(data.cloud_coordinator)
+    umf_regions = (
+        data.umf_aligner.rid_to_name()
+        if not region_map and data.umf_aligner and data.umf_aligner.aligned
+        else None
+    )
+    return data.mission_store.room_coverage_health(
+        dt_util.now().isoformat(), region_map=region_map, umf_regions=umf_regions,
+    )
+
+
+def _pin_from_map(
+    aligner: UmfAligner | None, x_umf: float, y_umf: float, source: str,
+) -> dict[str, Any]:
+    """A place of the map, in the robot's coordinates where the two are aligned."""
+    pose = aligner.umf_to_pose(x_umf, y_umf) if aligner is not None else None
+    pin: dict[str, Any] = {
+        "gx":          None,
+        "gy":          None,
+        "stuck_count": None,
+        "room_name":   None,
+        "source":      source,
+        "x_umf":       x_umf,
+        "y_umf":       y_umf,
+    }
+    if pose is not None:
+        x, y = pose
+        pin.update(
+            x_mm=x, y_mm=y, space="pose",
+            bearing_deg=int(math.degrees(math.atan2(x, y)) % 360),
+            distance_mm=int(math.sqrt(x ** 2 + y ** 2)),
+        )
+    else:
+        pin.update(
+            x_mm=x_umf, y_mm=y_umf, space="umf",
+            bearing_deg=None, distance_mm=None,
+        )
+    return pin
+
+
+def _pins_from_cloud(data: RoombaData, aligner: UmfAligner | None) -> list[dict[str, Any]]:
+    """Where the robot has learned an obstacle, and the no-go zones."""
+    cloud = data.cloud_coordinator
+    if cloud is None or cloud.data is None:
+        return []
+    pins = [
+        _pin_from_map(
+            aligner, float(centroid.get("x") or 0.0), float(centroid.get("y") or 0.0),
+            "robot_learned",
+        )
+        for centroid in cloud.observed_zone_centroids
+    ]
+    for zone in cloud.keepout_zones:
+        cx = zone.get("cx") or zone.get("centroid_x") or zone.get("x")
+        cy = zone.get("cy") or zone.get("centroid_y") or zone.get("y")
+        if cx is not None and cy is not None:
+            pins.append(_pin_from_map(aligner, float(cx), float(cy), "keepout"))
+    return pins
+
+
+def _hazards(data: RoombaData) -> list[dict[str, Any]]:
+    """Where the robot gets stuck, and what the account knows of such places."""
+    if data.map_capability == MapCapability.NONE or data.grid_store is None:
+        return []
+    hazards = data.grid_store.hotspots()
+    # Why: docs/development/rest-api.md#hazards-are-in-the-robots-coordinates
+    for hazard in hazards:
+        hazard.setdefault("space", "pose")
+    aligner = data.umf_aligner if data.umf_aligner and data.umf_aligner.aligned else None
+    hazards.extend(_pins_from_cloud(data, aligner))
+
+    # The weekday and hour, from eight events on. The pin itself needs three.
+    patterns = data.grid_store.stuck_pattern()
+    for hazard in hazards:
+        dominant_weekday = None
+        dominant_hour = None
+        if hazard.get("source") == "stuck_events" and patterns:
+            slot = patterns.get((hazard["gx"], hazard["gy"]))
+            if slot:
+                dominant_weekday, dominant_hour = slot
+        hazard["dominant_weekday"] = dominant_weekday
+        hazard["dominant_hour"] = dominant_hour
+
+    # In the map's coordinates.
+    if aligner is not None:
+        for hazard in hazards:
+            if "x_umf" in hazard:
+                hazard["room_name"] = aligner.room_name_at(
+                    hazard["x_umf"], hazard["y_umf"]
+                )
+            elif hazard.get("source") == "stuck_events":
+                pt_umf = aligner.pose_to_umf(hazard["x_mm"], hazard["y_mm"])
+                if pt_umf:
+                    hazard["room_name"] = aligner.room_name_at(*pt_umf)
+    return hazards
+
+
+def _export(data: RoombaData, blid: str) -> dict[str, Any]:
+    """Every stored mission, for a backup. A new field is null in an older one."""
+    records = (
+        [] if data.mission_store is None else [r.to_dict() for r in data.mission_store.records]
+    )
+    return {
+        "export_version": 1,
+        "exported_at": dt_util.utcnow().isoformat(),
+        "blid": blid,
+        "record_count": len(records),
+        "records": records,
+    }
+
+
+def _mission_rows(data: RoombaData, days: int) -> list[dict[str, Any]]:
+    """A row for each mission, oldest first, from the cloud and the store.
+
+    Why: docs/development/rest-api.md#the-list-of-missions-has-two-sources
+    """
+    _cc = data.cloud_coordinator
+    local_zones_index: dict[int, list[str]] = {}
+    if data.mission_store is not None:
+        local_zones_index = _build_local_zones_index(list(data.mission_store.records))
+
+    _names = region_names_across_maps(_cc) if _cc is not None else {}
+    # Prime has its names elsewhere.
+    if not _names:
+        _names = prime_names_for_history(data)
+    _by_pmap = (_cc.regions_by_pmap or {}) if _cc is not None else {}
+
+    if _cc is not None and _cc.data is not None and _cc.cloud_missions:
+        unified = [
+            _cloud_record_to_unified(r, _names, _by_pmap)
+            for r in _cc.cloud_missions
+        ]
+        if local_zones_index:
+            unified = [_inject_zones(r, local_zones_index) for r in unified]
+        # Oldest first for the card.
+        records = list(reversed(unified))
+
+        # Why: docs/development/rest-api.md#the-list-of-missions-has-two-sources
+        if data.mission_store is not None:
+            unmatched_local = [
+                _local_record_to_unified(r, _names, _by_pmap)
+                for r in data.mission_store.query(days)
+                if not _local_record_has_cloud_merge_signal(r)
+            ]
+            if unmatched_local:
+                records = sorted(
+                    records + unmatched_local,
+                    key=lambda r: r.get("started_at") or "",
+                )
+    elif data.mission_store is not None:
+        local = data.mission_store.query(days)
+        records = [_local_record_to_unified(r, _names, _by_pmap) for r in local]
+    else:
+        records = []
+    _add_rooms_left_out(data, records)
+
+    aligner = data.umf_aligner
+    if aligner and aligner.aligned:
+        conf = round(aligner.confidence, 2)
+        for r in records:
+            if r.get("source") == "cloud":
+                r["alignment_confidence"] = conf
+    return records
+
+
 class MissionHistoryView(RoombaPlusView):
     """GET /api/roomba_plus/{entry_id}/mission_history"""
 
@@ -287,217 +506,18 @@ class MissionHistoryView(RoombaPlusView):
             )
 
         if fmt == "summary":
-            if data.mission_store is None:
-                return self.json([], status_code=200)
-            try:
-                days = int(request.query.get("days", 28))
-                days = max(1, min(days, 90))
-            except (ValueError, TypeError):
-                days = 28
-
-            by_day = data.mission_store.query_by_day(days)
-            _p30d_baseline: float | None = None
-            _daily_density: dict[str, float] = {}
-            if data.has_cloud and data.cloud_coordinator is not None:
-                _daily_density = data.cloud_coordinator.daily_dirt_density
-                _p30d_baseline = usual_daily_dirt(_daily_density)
-
-            _room_dirt_relative: dict[str, float] | None = None
-            _rps = data.robot_profile_store
-            if _rps is not None:
-                _room_dirt_relative = _rps.room_dirt.relative(
-                    data.cloud_coordinator.active_pmap_id
-                    if data.cloud_coordinator is not None else None
-                ) or None
-
-            result = [
-                {
-                    "date":               summary.date.isoformat(),
-                    "total":              summary.total,
-                    "completed":          summary.completed,
-                    "stuck":              summary.stuck,
-                    "area_sqft":          summary.area_sqft,
-                    "result":             summary.result,
-                    "dirt_density":       _daily_density.get(summary.date.isoformat()),
-                    "relative_to_baseline": (
-                        round(_daily_density[summary.date.isoformat()] / _p30d_baseline, 3)
-                        if summary.date.isoformat() in _daily_density and _p30d_baseline
-                        else None
-                    ),
-                    "room_dirt_index": _room_dirt_relative,
-                }
-                for summary in sorted(by_day.values(), key=lambda s: s.date)
-            ]
-            return self.json(result)
-
-        # A format of its own: it is per room, and the summary is a list of days.
+            return self.json(_summary_rows(data, _asked_days(request, 28)))
         if fmt == "zone_coverage_health":
-            if data.mission_store is None:
-                return self.json({}, status_code=200)
-            _region_map = region_names_across_maps(data.cloud_coordinator)
-            _umf = (
-                data.umf_aligner.rid_to_name()
-                if not _region_map and data.umf_aligner and data.umf_aligner.aligned
-                else None
-            )
-            return self.json(data.mission_store.room_coverage_health(
-                dt_util.now().isoformat(), region_map=_region_map, umf_regions=_umf
-            ))
-
+            return self.json(_room_coverage_health(data))
         if fmt == "hazards":
-            from .models import MapCapability
-            if data.map_capability == MapCapability.NONE or data.grid_store is None:
-                return self.json([])
-            hazards = data.grid_store.hotspots()
-            # Why: docs/development/rest-api.md#hazards-are-in-the-robots-coordinates
-            for hazard in hazards:
-                hazard.setdefault("space", "pose")
-            aligner = data.umf_aligner
-            aligned = bool(aligner is not None and aligner.aligned)
-            import math
-
-            def _from_map(x_umf: float, y_umf: float, source: str) -> dict[str, Any]:
-                pose = aligner.umf_to_pose(x_umf, y_umf) if aligned else None  # type: ignore[union-attr]
-                pin: dict[str, Any] = {
-                    "gx":          None,
-                    "gy":          None,
-                    "stuck_count": None,
-                    "room_name":   None,
-                    "source":      source,
-                    "x_umf":       x_umf,
-                    "y_umf":       y_umf,
-                }
-                if pose is not None:
-                    x, y = pose
-                    pin.update(
-                        x_mm=x, y_mm=y, space="pose",
-                        bearing_deg=int(math.degrees(math.atan2(x, y)) % 360),
-                        distance_mm=int(math.sqrt(x ** 2 + y ** 2)),
-                    )
-                else:
-                    pin.update(
-                        x_mm=x_umf, y_mm=y_umf, space="umf",
-                        bearing_deg=None, distance_mm=None,
-                    )
-                return pin
-
-            cloud = data.cloud_coordinator
-            if cloud is not None and cloud.data is not None:
-                for centroid in cloud.observed_zone_centroids:
-                    hazards.append(_from_map(
-                        float(centroid.get("x") or 0.0),
-                        float(centroid.get("y") or 0.0),
-                        "robot_learned",
-                    ))
-                for zone in cloud.keepout_zones:
-                    cx = zone.get("cx") or zone.get("centroid_x") or zone.get("x")
-                    cy = zone.get("cy") or zone.get("centroid_y") or zone.get("y")
-                    if cx is not None and cy is not None:
-                        hazards.append(_from_map(float(cx), float(cy), "keepout"))
-
-            # The weekday and hour, from eight events on. The pin itself needs three.
-            patterns = data.grid_store.stuck_pattern()
-            for hazard in hazards:
-                dominant_weekday = None
-                dominant_hour = None
-                if hazard.get("source") == "stuck_events" and patterns:
-                    slot = patterns.get((hazard["gx"], hazard["gy"]))
-                    if slot:
-                        dominant_weekday, dominant_hour = slot
-                hazard["dominant_weekday"] = dominant_weekday
-                hazard["dominant_hour"] = dominant_hour
-
-            # In the map's coordinates.
-            if aligned:
-                for hazard in hazards:
-                    if "x_umf" in hazard:
-                        hazard["room_name"] = aligner.room_name_at(  # type: ignore[union-attr]
-                            hazard["x_umf"], hazard["y_umf"]
-                        )
-                    elif hazard.get("source") == "stuck_events":
-                        pt_umf = aligner.pose_to_umf(hazard["x_mm"], hazard["y_mm"])  # type: ignore[union-attr]
-                        if pt_umf:
-                            hazard["room_name"] = aligner.room_name_at(*pt_umf)  # type: ignore[union-attr]
-
-            return self.json(hazards)
-
-        # For a backup. A new field is null in an older one.
+            return self.json(_hazards(data))
         if fmt == "export":
-            records_out: list[dict[str, Any]] = []
-            if data.mission_store is not None:
-                records_out = [r.to_dict() for r in data.mission_store.records]
-            blid = entry.data.get("blid", "")
-            return self.json({
-                "export_version": 1,
-                "exported_at": dt_util.utcnow().isoformat(),
-                "blid": blid,
-                "record_count": len(records_out),
-                "records": records_out,
-            })
+            return self.json(_export(data, entry.data.get("blid", "")))
 
-        _cc = data.cloud_coordinator
-        if _cc is not None and _cc.data is not None and not _cc.last_update_success:
+        cloud = data.cloud_coordinator
+        if cloud is not None and cloud.data is not None and not cloud.last_update_success:
             return self.json_message("Cloud coordinator unavailable", status_code=503)
-
-        local_zones_index: dict[int, list[str]] = {}
-        if data.mission_store is not None:
-            local_zones_index = _build_local_zones_index(
-            list(data.mission_store.records) if data.mission_store else []
-        )
-
-        _names = region_names_across_maps(_cc) if _cc is not None else {}
-        # Prime has its names elsewhere.
-        if not _names:
-            _names = prime_names_for_history(data)
-        _by_pmap = (_cc.regions_by_pmap or {}) if _cc is not None else {}
-
-        if _cc is not None and _cc.data is not None and _cc.cloud_missions:
-            unified = [
-                _cloud_record_to_unified(r, _names, _by_pmap)
-                for r in _cc.cloud_missions
-            ]
-            if local_zones_index:
-                unified = [_inject_zones(r, local_zones_index) for r in unified]
-            # Oldest first for the card.
-            records = list(reversed(unified))
-
-            # Why: docs/development/rest-api.md#the-list-of-missions-has-two-sources
-            if data.mission_store is not None:
-                try:
-                    union_days = int(request.query.get("days", 90))
-                    union_days = max(1, min(union_days, 90))
-                except (ValueError, TypeError):
-                    union_days = 90
-                unmatched_local = [
-                    _local_record_to_unified(r, _names, _by_pmap)
-                    for r in data.mission_store.query(union_days)
-                    if not _local_record_has_cloud_merge_signal(r)
-                ]
-                if unmatched_local:
-                    records = sorted(
-                        records + unmatched_local,
-                        key=lambda r: r.get("started_at") or "",
-                    )
-        elif data.mission_store is not None:
-            try:
-                days = int(request.query.get("days", 90))
-                days = max(1, min(days, 90))
-            except (ValueError, TypeError):
-                days = 90
-            local = data.mission_store.query(days)
-            records = [_local_record_to_unified(r, _names, _by_pmap) for r in local]
-        else:
-            records = []
-        _add_rooms_left_out(data, records)
-
-        aligner = data.umf_aligner
-        if aligner and aligner.aligned:
-            conf = round(aligner.confidence, 2)
-            for r in records:
-                if r.get("source") == "cloud":
-                    r["alignment_confidence"] = conf
-
-        return self.json(records)
+        return self.json(_mission_rows(data, _asked_days(request, 90)))
 
 
 class ExplainMissionView(RoombaPlusView):

@@ -2612,8 +2612,8 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X323', "the setup hands the maintenance store the cloud's raw parts answer instead of the coordinator's part list (rule 11)",
         '__init__.py',
-        '                _parts = cloud_coordinator.parts\n',
-        '                _parts = (cloud_coordinator.data or {}).get("parts")\n',
+        '        _parts = cloud.parts\n',
+        '        _parts = (cloud.data or {}).get("parts")\n',
         ('tests/test_init.py',),
     ),
     Mutation(
@@ -3738,7 +3738,7 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         "AA22", "the cloud's mission rows do not get the rooms left out (4.9.1, I35)",
         "api_views.py",
-        '        _add_rooms_left_out(data, records)\n',
+        '    _add_rooms_left_out(data, records)\n',
         '',
         ("tests/test_api_views.py",),
     ),

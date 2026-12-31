@@ -179,136 +179,172 @@ async def async_setup_entry(
     data = config_entry.runtime_data
 
     # Areas for both kinds, then the ways part.
+    is_prime = data.connection_type is ConnectionType.CLOUD_ONLY
     async_setup_area_sensors(
-        hass, config_entry, async_add_entities,
-        None if data.connection_type is ConnectionType.CLOUD_ONLY else data.roomba,
+        hass, config_entry, async_add_entities, None if is_prime else data.roomba,
     )
-    if data.connection_type is ConnectionType.CLOUD_ONLY:
-        from .prime_coordinator import (  # noqa: PLC0415
-            PRIME_STREAMS,
-            _dock_reports_itself,
-            add_prime_entities_when_available,
-            get_prime_capability_flags,
+    if is_prime:
+        _add_prime_sensors(hass, config_entry, async_add_entities)
+    else:
+        async_add_entities(_classic_sensors(config_entry))
+
+
+def _add_prime_sensors(
+    hass: HomeAssistant,
+    config_entry: RoombaConfigEntry,
+    async_add_entities: AddConfigEntryEntitiesCallback,
+) -> None:
+    """The sensors of a Prime robot: those it has now, and those that come with a value."""
+    from .prime_coordinator import add_prime_entities_when_available  # noqa: PLC0415
+
+    data = config_entry.runtime_data
+    entities = _prime_sensors(config_entry)
+    # Why: docs/development/sensors.md#sensors-per-room-and-part-come-later
+    if config_entry.options.get(CONF_REGION_SENSORS, DEFAULT_REGION_SENSORS):
+        _add_prime_region_sensors(hass, config_entry, async_add_entities)
+    if data.maintenance is not None:
+        entities.append(RoombaMaintenanceStatusSensor(None, data.blid, config_entry))
+    async_add_entities(entities)
+
+    add_prime_entities_when_available(
+        config_entry, async_add_entities, lambda: _prime_dock_sensors(config_entry)
+    )
+
+    # Why: docs/development/sensors.md#sensors-per-room-and-part-come-later
+    _add_discovered_parts(hass, data, config_entry, async_add_entities)
+    _add_prime_mission_sensors(data, config_entry, async_add_entities)
+    _add_prime_shared_sensors(config_entry, async_add_entities)
+    shared: list[SensorEntity] = [PrimeRawStateSensor(data.blid, config_entry)]
+    if data.mission_store is not None:
+        shared.append(RoombaLastMissionSummarySensor(None, data.blid, config_entry))
+    if data.presence_manager is not None:
+        shared.append(RoombaOptimalCleanWindow(None, data.blid, config_entry))
+    async_add_entities(shared)
+
+
+def _prime_sensors(config_entry: RoombaConfigEntry) -> list[SensorEntity]:
+    """What a Prime robot has from the start, by its capabilities."""
+    from .prime_coordinator import (  # noqa: PLC0415
+        PRIME_STREAMS,
+        get_prime_capability_flags,
+    )
+
+    data = config_entry.runtime_data
+    cap, _ = get_prime_capability_flags(config_entry)
+    entities: list[SensorEntity] = [
+        PrimeMissionEventSensor(data.blid, config_entry),
+        PrimeConnectionHealthSensor(data.blid, config_entry),
+        *(PrimeStreamSeenSensor(data.blid, config_entry, s) for s in PRIME_STREAMS),
+        PrimeBatterySensor(data.blid, config_entry),
+        PrimeRuntimeHoursSensor(data.blid, config_entry),
+        PrimeFirmwareVersionSensor(data.blid, config_entry),
+        PrimeDockStatusSensor(data.blid, config_entry),
+        PrimeErrorSensor(data.blid, config_entry),
+        PrimePhaseSensor(data.blid, config_entry),
+        PrimeReadinessSensor(data.blid, config_entry),
+        *(PrimeStatsSensor(data.blid, config_entry, d) for d in STATS_SENSORS),
+        PrimeSerialNumberSensor(data.blid, config_entry),
+    ]
+    # No question about mopping: every robot vacuums.
+    entities.append(PrimeCleaningModeSensor(data.blid, config_entry))
+    if cap is None or cap.scrub != 0:
+        entities.append(PrimeDetectedPadSensor(data.blid, config_entry))
+    if cap is None or cap.suction_lvl != 0:
+        entities.append(PrimeSuctionLevelSensor(data.blid, config_entry))
+    if data.prime_schedule_coordinator is not None:
+        entities.append(PrimeNextCleanSensor(data.blid, config_entry))
+    # Every robot says who started a mission.
+    entities.append(PrimeJobInitiatorSensor(data.blid, config_entry))
+    # By the field: `dock.cap` does not say which docks report it.
+    coordinator = config_entry.runtime_data.prime_status_coordinator
+    shadows = (coordinator.data if coordinator is not None else None) or {}
+    if RobotDock.of(shadows.get("ro-currentstate")).tank_level is not None:
+        entities.append(PrimeDockTankLevelSensor(data.blid, config_entry))
+
+    # By the store and not by `has_cloud`, which is the account of a Classic robot.
+    if data.mission_store is not None:
+        entities.append(PrimeRoomsOverdueSensor(data.blid, config_entry))
+        entities.append(
+            PrimeRoomCleaningHistorySensor(data.blid, config_entry)
         )
+    return entities
 
-        cap, dock_cap = get_prime_capability_flags(config_entry)
 
-        entities: list[SensorEntity] = [
-            PrimeMissionEventSensor(data.blid, config_entry),
-            PrimeConnectionHealthSensor(data.blid, config_entry),
-            *(PrimeStreamSeenSensor(data.blid, config_entry, s) for s in PRIME_STREAMS),
-            PrimeBatterySensor(data.blid, config_entry),
-            PrimeRuntimeHoursSensor(data.blid, config_entry),
-            PrimeFirmwareVersionSensor(data.blid, config_entry),
-            PrimeDockStatusSensor(data.blid, config_entry),
-            PrimeErrorSensor(data.blid, config_entry),
-            PrimePhaseSensor(data.blid, config_entry),
-            PrimeReadinessSensor(data.blid, config_entry),
-            *(PrimeStatsSensor(data.blid, config_entry, d) for d in STATS_SENSORS),
-            PrimeSerialNumberSensor(data.blid, config_entry),
-        ]
-        # No question about mopping: every robot vacuums.
-        entities.append(PrimeCleaningModeSensor(data.blid, config_entry))
-        if cap is None or cap.scrub != 0:
-            entities.append(PrimeDetectedPadSensor(data.blid, config_entry))
-        if cap is None or cap.suction_lvl != 0:
-            entities.append(PrimeSuctionLevelSensor(data.blid, config_entry))
-        if data.prime_schedule_coordinator is not None:
-            entities.append(PrimeNextCleanSensor(data.blid, config_entry))
-        # Every robot says who started a mission.
-        entities.append(PrimeJobInitiatorSensor(data.blid, config_entry))
-        # By the field: `dock.cap` does not say which docks report it.
-        coordinator = config_entry.runtime_data.prime_status_coordinator
-        shadows = (coordinator.data if coordinator is not None else None) or {}
-        if RobotDock.of(shadows.get("ro-currentstate")).tank_level is not None:
-            entities.append(PrimeDockTankLevelSensor(data.blid, config_entry))
+def _add_prime_region_sensors(
+    hass: HomeAssistant,
+    config_entry: RoombaConfigEntry,
+    async_add_entities: AddConfigEntryEntitiesCallback,
+) -> None:
+    """A sensor for each room and zone, now and when a map brings a new one."""
+    data = config_entry.runtime_data
+    known: set[str] = set()
 
-        # By the store and not by `has_cloud`, which is the account of a Classic robot.
-        if data.mission_store is not None:
-            entities.append(PrimeRoomsOverdueSensor(data.blid, config_entry))
-            entities.append(
-                PrimeRoomCleaningHistorySensor(data.blid, config_entry)
-            )
-
-        # Why: docs/development/sensors.md#sensors-per-room-and-part-come-later
-        if config_entry.options.get(
-            CONF_REGION_SENSORS, DEFAULT_REGION_SENSORS
-        ):
-            known: set[str] = set()
-
-            # A callback, or Home Assistant would call it outside the event loop.
-            @callback
-            def _sync_region_sensors() -> None:
-                new: list[SensorEntity] = []
-                # Rooms and zones.
-                names = data.prime_room_names
-                if not names:
-                    return
-                for region_id, region_name in sorted(names.items()):
-                    key = str(region_id)
-                    if key in known:
-                        continue
-                    known.add(key)
-                    new.append(
-                        PrimeRegionLastCleanedSensor(
-                            data.blid, config_entry,
-                            # Without a map: a Prime mission does not say which one, so an id two maps use has one sensor.
-                            None, region_id, region_name,
-                        )
-                    )
-                if new:
-                    async_add_entities(new)
-
-            _sync_region_sensors()
-            # Where the names are written: when a map is read.
-            # Why: docs/development/sensors.md#sensors-per-room-and-part-come-later
-            config_entry.async_on_unload(
-                async_dispatcher_connect(
-                    hass,
-                    SIGNAL_PRIME_ROOM_NAMES.format(config_entry.entry_id),
-                    _sync_region_sensors,
+    # A callback, or Home Assistant would call it outside the event loop.
+    @callback
+    def _sync_region_sensors() -> None:
+        new: list[SensorEntity] = []
+        # Rooms and zones.
+        names = data.prime_room_names
+        if not names:
+            return
+        for region_id, region_name in sorted(names.items()):
+            key = str(region_id)
+            if key in known:
+                continue
+            known.add(key)
+            new.append(
+                PrimeRegionLastCleanedSensor(
+                    data.blid, config_entry,
+                    # Without a map: a Prime mission does not say which one, so an id two maps use has one sensor.
+                    None, region_id, region_name,
                 )
             )
+        if new:
+            async_add_entities(new)
 
-        if data.maintenance is not None:
-            entities.append(RoombaMaintenanceStatusSensor(None, data.blid, config_entry))
-        async_add_entities(entities)
-
-        # Why: docs/development/prime-robots.md#a-docks-controls-are-added-never-removed
-        def _build_dock_sensors() -> list[SensorEntity]:
-            _, live_dock_cap = get_prime_capability_flags(config_entry)
-            if not _dock_reports_itself(config_entry):
-                return []
-            built: list[SensorEntity] = []
-            if live_dock_cap is None or live_dock_cap.pad_wash not in (0, None):
-                built.append(PrimePadWashStatusSensor(data.blid, config_entry))
-            if live_dock_cap is None or live_dock_cap.pad_dry not in (0, None):
-                built.append(PrimePadDryStatusSensor(data.blid, config_entry))
-            return built
-
-        add_prime_entities_when_available(
-            config_entry, async_add_entities, _build_dock_sensors
+    _sync_region_sensors()
+    # Where the names are written: when a map is read.
+    # Why: docs/development/sensors.md#sensors-per-room-and-part-come-later
+    config_entry.async_on_unload(
+        async_dispatcher_connect(
+            hass,
+            SIGNAL_PRIME_ROOM_NAMES.format(config_entry.entry_id),
+            _sync_region_sensors,
         )
+    )
 
-        # Why: docs/development/sensors.md#sensors-per-room-and-part-come-later
-        _add_discovered_parts(hass, data, config_entry, async_add_entities)
-        _add_prime_mission_sensors(data, config_entry, async_add_entities)
-        _add_prime_shared_sensors(config_entry, async_add_entities)
-        shared: list[SensorEntity] = [PrimeRawStateSensor(data.blid, config_entry)]
-        if data.mission_store is not None:
-            shared.append(RoombaLastMissionSummarySensor(None, data.blid, config_entry))
-        if data.presence_manager is not None:
-            shared.append(RoombaOptimalCleanWindow(None, data.blid, config_entry))
-        async_add_entities(shared)
-        return
 
-    roomba = config_entry.runtime_data.roomba
+def _prime_dock_sensors(config_entry: RoombaConfigEntry) -> list[SensorEntity]:
+    """What the dock reports, asked again at each update.
+
+    Why: docs/development/prime-robots.md#a-docks-controls-are-added-never-removed
+    """
+    from .prime_coordinator import (  # noqa: PLC0415
+        _dock_reports_itself,
+        get_prime_capability_flags,
+    )
+
     blid = config_entry.runtime_data.blid
+    _, live_dock_cap = get_prime_capability_flags(config_entry)
+    if not _dock_reports_itself(config_entry):
+        return []
+    built: list[SensorEntity] = []
+    if live_dock_cap is None or live_dock_cap.pad_wash not in (0, None):
+        built.append(PrimePadWashStatusSensor(blid, config_entry))
+    if live_dock_cap is None or live_dock_cap.pad_dry not in (0, None):
+        built.append(PrimePadDryStatusSensor(blid, config_entry))
+    return built
+
+
+def _classic_sensors(config_entry: RoombaConfigEntry) -> list[SensorEntity]:
+    """The sensors of a Classic robot, by its state, map and account."""
+    data = config_entry.runtime_data
+    roomba, blid = data.roomba, data.blid
     state = roomba_reported_state(roomba)
 
     # Only with the option.
     care_off = not care_reminders_enabled(config_entry.options)
-    entities = [
+    entities: list[SensorEntity] = [
         RoombaSensor(roomba, blid, description, config_entry)
         for description in SENSORS
         if description.filter_fn(state)
@@ -321,59 +357,8 @@ async def async_setup_entry(
             CloudHistorySensor(roomba, blid, cc, desc)
             for desc in CLOUD_HISTORY_SENSORS
         ])
-        pass
 
-    if data.grid_store is not None and data.map_capability.value != "none":
-        entities.append(RoombaEdgeCoverageSensor(roomba, blid, config_entry))
-
-    if data.map_capability.value == "smart" and data.cloud_coordinator is not None:
-        entities.append(RoombaLearningPercentageSensor(roomba, blid, config_entry))
-
-    if data.map_capability.value == "smart" and data.cloud_coordinator is not None:
-        entities.append(RoombaZoneSummarySensor(roomba, blid, config_entry))
-
-    if data.map_capability.value == "smart" and data.cloud_coordinator is not None:
-        entities.append(RoombaRoomsOverdueSensor(roomba, blid, config_entry))
-
-    if (
-        config_entry.options.get(CONF_CORRELATION_ENTITIES)
-        and data.cloud_coordinator is not None
-    ):
-        entities.append(RoombaDirtCorrelationSensor(roomba, blid, config_entry))
-
-    if data.presence_manager is not None:
-        entities.append(RoombaOptimalCleanWindow(roomba, blid, config_entry))
-
-    if (
-        data.map_capability.value == "smart"
-        and data.cloud_coordinator is not None
-        and data.mission_timer_store is not None
-    ):
-        entities.append(RoombaMissionProgress(roomba, blid, config_entry))
-        entities.append(RoombaCurrentRoomSensor(roomba, blid, config_entry))
-        entities.append(RoombaEstimatedEndSensor(roomba, blid, config_entry))
-
-    cc = data.cloud_coordinator
-    if cc is not None and cc.data is not None:
-        entities.extend([
-            RoombaCleaningPerformanceSensor(roomba, blid, cc, config_entry),
-            RoombaCleaningAnalytics30dSensor(roomba, blid, cc, config_entry),
-            RoombaWifiHealthSensor(roomba, blid, cc, config_entry),
-            RoombaEventCounts30dSensor(roomba, blid, cc, config_entry),
-        ])
-        entities.extend([
-            RoombaWifiLastChannelSensor(roomba, blid, cc, config_entry),
-            RoombaWifiChannelStabilitySensor(roomba, blid, cc, config_entry),
-            RoombaMissionsPerChargeSensor(roomba, blid, cc, config_entry),
-        ])
-
-    if data.has_cloud and data.cloud_coordinator is not None:
-        entities.append(
-            RoombaRobotHealthSensor(roomba, blid, data.cloud_coordinator, config_entry)
-        )
-        entities.append(
-            RoombaHealthScoreTrendSensor(roomba, blid, data.cloud_coordinator, config_entry)
-        )
+    entities.extend(_classic_mission_sensors(config_entry))
 
     if data.maintenance is not None:
         entities.append(RoombaMaintenanceStatusSensor(roomba, blid, config_entry))
@@ -388,21 +373,9 @@ async def async_setup_entry(
 
     if data.mission_store is not None:
         entities.append(RoombaRoomCleaningHistorySensor(roomba, blid, config_entry))
-
         # The same option as on Prime.
         if config_entry.options.get(CONF_REGION_SENSORS, DEFAULT_REGION_SENSORS):
-            by_pmap = (
-                data.cloud_coordinator.regions_by_pmap
-                if data.has_cloud and data.cloud_coordinator is not None
-                else {}
-            )
-            for pmap_id, names in (by_pmap or {}).items():
-                for region_id, region_name in sorted(names.items()):
-                    entities.append(
-                        PrimeRegionLastCleanedSensor(
-                            blid, config_entry, pmap_id, region_id, region_name,
-                        )
-                    )
+            entities.extend(_classic_region_sensors(config_entry))
 
     if data.obstacle_review is not None:
         entities.append(
@@ -411,8 +384,6 @@ async def async_setup_entry(
 
     if data.umf_aligner is not None:
         entities.append(RoombaRoomAreasSensor(roomba, blid, config_entry))
-
-    if data.umf_aligner is not None:
         entities.append(RoombaRoomAccessibilityScoresSensor(roomba, blid, config_entry))
 
     if "bbrstinfo" in state:
@@ -421,8 +392,66 @@ async def async_setup_entry(
     # Smart Map robots only: a 900 does not send it.
     if data.umf_aligner is not None:
         entities.append(RoombaRelocalisationRateSensor(roomba, blid, config_entry))
+    return entities
 
-    async_add_entities(entities)
+
+def _classic_mission_sensors(config_entry: RoombaConfigEntry) -> list[SensorEntity]:
+    """What the map, the account and the missions of a Classic robot add."""
+    data = config_entry.runtime_data
+    roomba, blid = data.roomba, data.blid
+    cloud = data.cloud_coordinator
+    entities: list[SensorEntity] = []
+
+    if data.grid_store is not None and data.map_capability.value != "none":
+        entities.append(RoombaEdgeCoverageSensor(roomba, blid, config_entry))
+
+    if data.map_capability.value == "smart" and cloud is not None:
+        entities.append(RoombaLearningPercentageSensor(roomba, blid, config_entry))
+        entities.append(RoombaZoneSummarySensor(roomba, blid, config_entry))
+        entities.append(RoombaRoomsOverdueSensor(roomba, blid, config_entry))
+
+    if config_entry.options.get(CONF_CORRELATION_ENTITIES) and cloud is not None:
+        entities.append(RoombaDirtCorrelationSensor(roomba, blid, config_entry))
+
+    if data.presence_manager is not None:
+        entities.append(RoombaOptimalCleanWindow(roomba, blid, config_entry))
+
+    if (
+        data.map_capability.value == "smart"
+        and cloud is not None
+        and data.mission_timer_store is not None
+    ):
+        entities.append(RoombaMissionProgress(roomba, blid, config_entry))
+        entities.append(RoombaCurrentRoomSensor(roomba, blid, config_entry))
+        entities.append(RoombaEstimatedEndSensor(roomba, blid, config_entry))
+
+    if cloud is not None and cloud.data is not None:
+        entities.extend([
+            RoombaCleaningPerformanceSensor(roomba, blid, cloud, config_entry),
+            RoombaCleaningAnalytics30dSensor(roomba, blid, cloud, config_entry),
+            RoombaWifiHealthSensor(roomba, blid, cloud, config_entry),
+            RoombaEventCounts30dSensor(roomba, blid, cloud, config_entry),
+            RoombaWifiLastChannelSensor(roomba, blid, cloud, config_entry),
+            RoombaWifiChannelStabilitySensor(roomba, blid, cloud, config_entry),
+            RoombaMissionsPerChargeSensor(roomba, blid, cloud, config_entry),
+        ])
+
+    if data.has_cloud and cloud is not None:
+        entities.append(RoombaRobotHealthSensor(roomba, blid, cloud, config_entry))
+        entities.append(RoombaHealthScoreTrendSensor(roomba, blid, cloud, config_entry))
+    return entities
+
+
+def _classic_region_sensors(config_entry: RoombaConfigEntry) -> list[SensorEntity]:
+    """A sensor for each room and zone of every map of the account."""
+    data = config_entry.runtime_data
+    if not data.has_cloud or data.cloud_coordinator is None:
+        return []
+    return [
+        PrimeRegionLastCleanedSensor(data.blid, config_entry, pmap_id, region_id, region_name)
+        for pmap_id, names in (data.cloud_coordinator.regions_by_pmap or {}).items()
+        for region_id, region_name in sorted(names.items())
+    ]
 
 
 #: Read the stored missions only, so a Prime robot fills them too.
