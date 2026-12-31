@@ -7,6 +7,7 @@ from roombapy_prime import CloudError
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from homeassistant.config_entries import ConfigEntryState
 from typing import Any
 from tests.runtime_data import runtime_data
 from tests.clients import stand_in
@@ -41,6 +42,7 @@ def _make_hass_and_entry() -> tuple[MagicMock, MagicMock]:
     hass.config_entries.async_forward_entry_setups = AsyncMock()
     hass.async_add_executor_job = AsyncMock(return_value=[])
     config_entry = entry_mock()
+    config_entry.state = ConfigEntryState.SETUP_IN_PROGRESS
     # Demand cleaning off, as on a new entry: the mock answers every
     # `.get()` with a truthy MagicMock, which since 4.5.0 builds the Prime
     # demand cleaning manager (its store needs a real hass).
