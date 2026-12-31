@@ -5,7 +5,8 @@ from collections.abc import Iterable, Mapping
 
 from typing import Any
 
-from .const import CONF_SMART_ZONE_HIDDEN, extract_region_id
+from .const import CONF_SMART_ZONE_HIDDEN
+from .robot_command import region_ids_in
 
 
 def collect_region_ids(
@@ -15,30 +16,7 @@ def collect_region_ids(
 
     The options keep them while the app has the local connection.
     """
-    region_ids: set[str] = set()
-
-    for entry in vacuum_state.get("cleanSchedule2") or []:
-        if not isinstance(entry, dict):
-            continue
-        cmd = entry.get("cmd") or {}
-        if not isinstance(cmd, dict):
-            continue
-        regions = cmd.get("regions")
-        if not isinstance(regions, list):
-            continue
-        for region in regions:
-            rid = extract_region_id(region)
-            if rid:
-                region_ids.add(rid)
-
-    last = vacuum_state.get("lastCommand") or {}
-    if isinstance(last, dict):
-        regions = last.get("regions")
-        if isinstance(regions, list):
-            for region in regions:
-                rid = extract_region_id(region)
-                if rid:
-                    region_ids.add(rid)
+    region_ids = region_ids_in(vacuum_state)
 
     # A stored None is no list.
     persisted = options.get("discovered_zone_ids") or []

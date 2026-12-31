@@ -38,6 +38,7 @@ from .maintenance_model import (
 from .maintenance_store import _parse
 from .models import ConnectionType, RoombaConfigEntry
 from .reported_state import loaded_data
+from .robot_command import tells_regions
 from .room_cleaning import smart_rooms_to_name
 from .sensor_prime import _KNOWN_PARTS
 from .zone_naming import unlabelled_zone_ids
@@ -292,7 +293,7 @@ class RoombaMaintenanceTodo(MaintenanceWording, IRobotEntity, TodoListEntity):
     def new_state_filter(self, new_state: dict[str, Any]) -> bool:
         """The entries arrive through the maintenance recompute; the
         robot's own messages matter for the rooms item only."""
-        return "cleanSchedule2" in new_state or "lastCommand" in new_state
+        return tells_regions(new_state)
 
 
 async def async_setup_entry(

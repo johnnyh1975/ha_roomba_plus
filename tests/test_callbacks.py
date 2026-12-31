@@ -18,6 +18,7 @@ import pytest
 from unittest.mock import MagicMock
 from unittest.mock import AsyncMock
 from unittest.mock import patch
+from custom_components.roomba_plus.robot_command import RobotCommand
 from custom_components.roomba_plus.callbacks import make_mission_callback
 from custom_components.roomba_plus.const import CLEANING_PHASES
 from custom_components.roomba_plus.const import MISSION_END_PHASES
@@ -3001,7 +3002,7 @@ class TestTheMissionsOwnCommandIsHeld:
         cb = make_mission_callback(hass, entry)
         cb({"state": {"reported": {"lastCommand": self._START}}})
         cb({"state": {"reported": {"lastCommand": {"command": "skip"}}}})
-        assert entry.runtime_data.mission_command == self._START
+        assert entry.runtime_data.mission_command == RobotCommand.read(self._START)
 
     def test_after_a_restart_the_cached_start_is_held(self):
         """4.3.6: the robot reports its whole state when it connects,
@@ -3015,7 +3016,7 @@ class TestTheMissionsOwnCommandIsHeld:
 
         make_mission_callback(hass, entry)
 
-        assert entry.runtime_data.mission_command == self._START
+        assert entry.runtime_data.mission_command == RobotCommand.read(self._START)
 
     def test_a_cached_skip_is_not_held(self):
         from custom_components.roomba_plus.callbacks import make_mission_callback
@@ -3041,7 +3042,7 @@ class TestTheMissionsOwnCommandIsHeld:
         _set_master_state(entry, lastCommand=dict(self._START))
         cb({"state": {"reported": {"batPct": 90}}})
 
-        assert entry.runtime_data.mission_command == self._START
+        assert entry.runtime_data.mission_command == RobotCommand.read(self._START)
 
 class TestRoomFromThePosition:
     """4.4.0, @frnchfrgg: confirmed rooms from the robot's position move

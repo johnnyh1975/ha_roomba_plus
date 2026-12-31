@@ -854,23 +854,6 @@ class TestClassicShapedReadsOnPrime:
         data.prime_status_coordinator = SimpleNamespace(data=shadows)
         return data
 
-    def test_the_last_command_comes_from_rw_software_on_prime(self):
-        """Prime carries it on a different shadow — confirmed from a
-        real dump: `{"command": "stoppaddry", "initiator": "rmtApp"}`."""
-        from custom_components.roomba_plus.prime_coordinator import (
-            prime_last_command,
-        )
-
-        data = self._prime_entry(
-            **{
-                "rw-software": {
-                    "lastCommand": {"command": "stoppaddry", "initiator": "rmtApp"}
-                }
-            }
-        )
-
-        assert prime_last_command(data)["command"] == "stoppaddry"
-
     def test_the_pass_settings_come_from_rw_settings_not_mission_status(self):
         """The first draft read them from `cleanMissionStatus`, mirroring
         the Classic shape. The library's `CleanMissionStatus` has no such

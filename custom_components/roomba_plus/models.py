@@ -12,6 +12,7 @@ from .mission_status import MissionStatus
 from .battery_estimate import BatteryClock
 from .command_watch import FrozenStateDetector
 from .position_room import PathTurnLearner, PositionRoomTracker
+from .robot_command import RobotCommand
 
 if TYPE_CHECKING:
     from .mission_archive import MissionArchive
@@ -277,7 +278,7 @@ class RoombaData:
         default_factory=lambda: deque(maxlen=10)
     )
     #: The mission's own command: a pause or skip replaces `lastCommand` and names no rooms.
-    mission_command: dict[str, Any] | None = None
+    mission_command: RobotCommand | None = None
 
     #: When each stream last said something: `shadows`, `timeline`, `live_map`, `rejections`.
     prime_stream_seen: dict[str, float] = field(default_factory=dict)
@@ -353,7 +354,9 @@ def prime_reported_map(data: RoombaData | None) -> str | None:
 
     Not when that command failed: then it is not there.
     """
-    coordinator = data.prime_status_coordinator if data is not None else None
+    if data is None:
+        return None
+    coordinator = data.prime_status_coordinator
     shadows = coordinator.data if coordinator is not None else None
     if not isinstance(shadows, dict) or not shadows:
         return None
@@ -362,9 +365,7 @@ def prime_reported_map(data: RoombaData | None) -> str | None:
         return mission.map_id
     if mission.error in (224, 225):
         return None
-    last = (shadows.get("rw-software") or {}).get("lastCommand") or {}
-    parked = (last.get("pmap_id") or last.get("p2map_id")) if isinstance(last, dict) else None
-    return str(parked) if parked else None
+    return RobotCommand.last(data).map_id
 
 
 def prime_map_here(data: RoombaData | None) -> str | None:

@@ -63,6 +63,7 @@ from .parts_catalog import help_url_for
 from .mission_status import MissionStatus
 from .robot_log import robot_logger
 from .reported_state import loaded_data, roomba_reported_state
+from .robot_command import map_in_use, region_ids_in
 from .room_seg_store import area_field, area_number
 
 _LOGGER = logging.getLogger(__name__)
@@ -296,21 +297,7 @@ class SmartZoneNamingRepairFlow(_FixFlow):
             except Exception:  # noqa: BLE001
                 pass
 
-            _last = _state.get("lastCommand", {})
-            _pmaps: list[dict[str, Any]] = _state.get("pmaps", [])
-            pmap_id: str = (
-                _last.get("pmap_id")
-                or next(
-                    (
-                        cmd.get("cmd", {}).get("pmap_id")
-                        for cmd in _state.get("cleanSchedule2", [])
-                        if cmd.get("cmd", {}).get("pmap_id")
-                    ),
-                    None,
-                )
-                or (next(iter(_pmaps[0]), None) if _pmaps else "")
-                or ""
-            )
+            pmap_id = map_in_use(_state)
 
             if not parsed:
                 errors["zones"] = "no_valid_entries"
@@ -378,26 +365,10 @@ class SmartZoneNamingRepairFlow(_FixFlow):
 
     def _collect_from_live_state(self) -> list[str]:
         """The zones in the robot's schedules and last command, while none are stored."""
-        region_ids: set[str] = set()
-        try:
-            from .const import extract_region_id
-            runtime = loaded_data(self._config_entry)
-            if not (runtime and runtime.roomba):
-                return []
-            state = roomba_reported_state(runtime.roomba)
-            for entry in state.get("cleanSchedule2", []):
-                for region in (entry.get("cmd", {}).get("regions") or []):
-                    rid = extract_region_id(region)
-                    if rid:
-                        region_ids.add(rid)
-            last = state.get("lastCommand", {})
-            for region in (last.get("regions") or []):
-                rid = extract_region_id(region)
-                if rid:
-                    region_ids.add(rid)
-        except Exception:  # noqa: BLE001
-            pass
-        return sorted(region_ids)
+        runtime = loaded_data(self._config_entry)
+        if not (runtime and runtime.roomba):
+            return []
+        return sorted(region_ids_in(roomba_reported_state(runtime.roomba)))
 
     def _dismiss(self) -> None:
         """Delete the repair issue."""

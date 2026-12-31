@@ -56,7 +56,6 @@ KNOWN: dict[str, Counts] = {
     "mission_end.py": Counts(1),
     "mission_store.py": Counts(1),
     "prime_mission_sync.py": Counts(2),
-    "prime_room_map.py": Counts(1),
     "prime_schedule_services.py": Counts(1),
     "repairs.py": Counts(1),
     "room_cleaning.py": Counts(4),

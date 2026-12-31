@@ -13,6 +13,7 @@ from custom_components.roomba_plus.mission_status import (
     tells_mission,
     without_a_mission,
 )
+from custom_components.roomba_plus.robot_command import Region
 from tests.config_entries import make_entry
 from tests.mission_statuses import status_of
 from tests.runtime_data import let_robot_report, prime_data, runtime_data
@@ -30,7 +31,7 @@ def test_every_field_is_read():
     assert MissionStatus.of({"cleanMissionStatus": _FULL, "batPct": 41}) == MissionStatus(
         phase="charge", cycle="clean", error=0, not_ready=16, initiator="schedule",
         number=667, mission_id="01ABC", operating_mode=2, map_id="map1",
-        regions=({"region_id": "3"},), started_ts=1_780_000_000, minutes=12, sqft=140,
+        regions=(Region(id="3"),), started_ts=1_780_000_000, minutes=12, sqft=140,
         recharge_ts=1_780_000_900, recharge_minutes=15, expire_ts=1_780_009_000,
         expire_minutes=90, battery=41,
     )

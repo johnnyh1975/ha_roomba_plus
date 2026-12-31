@@ -68,7 +68,6 @@ from .mission_rules import mission_command, mission_command_regions, mission_sco
 from .entity import IRobotEntity
 from .models import ConnectionType, MapCapability, RoombaConfigEntry
 from .command_record import record_command
-from .mission_store import MissionStore
 from .services import (
     _in_open_cycle,
     _mission_snapshot,
@@ -86,6 +85,7 @@ from .prime_start_choice import (
     set_prime_suction_pick,
     suction_levels,
 )
+from .robot_command import Region, RobotCommand
 from .room_cleaning import (
     PrimeRoomCleaning,
     _selected_cleaning_mode,
@@ -509,7 +509,7 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
             mission_scope(
                 _rt is not None and _rt.map_capability == MapCapability.SMART,
                 mission,
-                state.get("lastCommand"),
+                RobotCommand.of(state),
                 (_rt.mission_command if _rt is not None else None),
             )
             if mission.is_open else None
@@ -528,18 +528,13 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
                 _live.cloud_coordinator
             )
             # lewis robots have no `cmd` during a mission.
-            _cmd_regions = list(mission.regions) or mission_command_regions(
+            _cmd_regions = mission.regions or mission_command_regions(
                 mission,
-                self.vacuum_state.get("lastCommand"),
+                RobotCommand.of(self.vacuum_state),
                 _live.mission_command,
             )
             if _cmd_regions and _live_region_map:
-                from .mission_store import MissionStore as _MS
-                _rids: list[str] = [
-                    rid
-                    for rid in (_MS.extract_rid(r) for r in _cmd_regions)
-                    if rid
-                ]
+                _rids = [r.id for r in _cmd_regions if r.id]
                 if _rids:
                     _names = [_live_region_map.get(rid, rid) for rid in _rids]
                     attrs["planned_room_order"]  = _names
@@ -1032,10 +1027,10 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
         """The mission at this moment, for the diagnostics. No room names and no positions."""
         if self._connection_type is ConnectionType.CLOUD_ONLY:
             status = MissionStatus.of_prime(self._config_entry.runtime_data)
-            last: dict[str, Any] = {}
+            last = RobotCommand()
         else:
             status = self.mission_status
-            last = self.vacuum_state.get("lastCommand") or {}
+            last = RobotCommand.of(self.vacuum_state)
         data = loaded_data(self._config_entry)
         mts = data.mission_timer_store if data is not None else None
         planned = mts.planned_rooms if mts is not None else None
@@ -1045,7 +1040,9 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
             "initiator": status.initiator,
             "room_index": (mts.current_room_idx if mts is not None else None),
             "rooms_planned": len(planned) if isinstance(planned, list) else None,
-            "last_command": {k: last.get(k) for k in ("command", "initiator", "time")},
+            "last_command": {
+                "command": last.command, "initiator": last.initiator, "time": last.time,
+            },
         }
 
     async def _async_send_skip(self, params: dict[str, Any] | None = None) -> None:
@@ -1171,23 +1168,20 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
             )
         data = loaded_data(self._config_entry)
         held = data.mission_command if data is not None else None
-        start = mission_command(state.get("lastCommand"), held)
-        start = start if isinstance(start, dict) else {}
-        regions = [
-            r for r in mission_command_regions(status, state.get("lastCommand"), held)
-            if isinstance(r, dict)
-        ]
-        pmap_id = start.get("pmap_id")
+        last_command = RobotCommand.of(state)
+        start = mission_command(last_command, held)
+        regions = mission_command_regions(status, last_command, held)
+        pmap_id = start.map_id
         if not regions or not pmap_id:
             raise ServiceValidationError(
                 "Only a room mission started with its map can skip a room.",
                 translation_domain=DOMAIN, translation_key="skip_not_room_mission",
             )
 
-        index, how = self._skip_room_index(regions, params, str(pmap_id))
+        index, how = self._skip_room_index(regions, params, pmap_id)
         region = regions[index]
         # For the room history, which leaves it out.
-        how = {**how, "rid": str(MissionStore.extract_rid(region))}
+        how = {**how, "rid": region.id}
         last = index == len(regions) - 1
         # Only when it is in the last room, or rooms would be left out.
         mts = self._config_entry.runtime_data.mission_timer_store
@@ -1196,24 +1190,24 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
         payload: dict[str, Any] = {
             "pmap_id": pmap_id,
             "regions": [{
-                "region_id": MissionStore.extract_rid(region),
-                "type": region.get("type") or "rid",
+                "region_id": region.id,
+                "type": region.type or "rid",
             }],
             "ordered": 0,
             "params": {"reschedule": False},
         }
-        if start.get("user_pmapv_id"):
-            payload["user_pmapv_id"] = start["user_pmapv_id"]
+        if start.map_version:
+            payload["user_pmapv_id"] = start.map_version
         return "skip", payload, {**how, "last_room": last}
 
     def _skip_room_index(
-        self, regions: list[dict[str, Any]], params: dict[str, Any] | None, pmap_id: str
+        self, regions: tuple[Region, ...], params: dict[str, Any] | None, pmap_id: str
     ) -> tuple[int, dict[str, Any]]:
         """Which of the mission's rooms to skip, and how it was found.
 
         A name means the room of this mission, whose map need not be the active one.
         """
-        ids = [str(MissionStore.extract_rid(r)) for r in regions]
+        ids = [r.id for r in regions]
         shown = shown_room_index(self._config_entry)
         wanted = (params or {}).get("room")
         if wanted not in (None, ""):
@@ -1230,8 +1224,8 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
         planned = mts.planned_rooms if mts is not None else None
         index = mts.current_room_idx if mts is not None else None
         # Only when the order is the command's and the plan is this command's.
-        held = self._config_entry.runtime_data.mission_command or {}
-        ordered = len(ids) == 1 or held.get("ordered") in (1, True)
+        held = self._config_entry.runtime_data.mission_command
+        ordered = len(ids) == 1 or (held is not None and held.ordered)
         if (
             not ordered
             or not isinstance(planned, list) or len(planned) != len(ids)

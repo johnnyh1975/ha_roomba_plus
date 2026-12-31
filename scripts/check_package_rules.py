@@ -528,7 +528,10 @@ def in_one_place(modules: Modules) -> list[str]:
 
 #: Blocks of the robot's state that one module reads, and that module. A recording
 #: for a bug report copies them whole.
-ONE_READER: dict[str, str] = {"cleanMissionStatus": "mission_status.py"}
+ONE_READER: dict[str, str] = {
+    "cleanMissionStatus": "mission_status.py",
+    "lastCommand": "robot_command.py",
+}
 
 
 def state_blocks_have_one_reader(modules: Modules) -> list[str]:

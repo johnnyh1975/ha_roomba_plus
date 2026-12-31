@@ -10,6 +10,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
+from custom_components.roomba_plus.robot_command import RobotCommand
 from custom_components.roomba_plus.models import ConnectionType
 from custom_components.roomba_plus.sensor_prime import (
     STATS_SENSORS,
@@ -1860,8 +1861,8 @@ class TestTheInitiatorSensorSeparatesTwoQuestions:
             PrimeJobInitiatorSensor, "_current_state",
             new_callable=PropertyMock, return_value=state,
         ), patch(
-            "custom_components.roomba_plus.sensor_prime.prime_last_command",
-            return_value=last_command or {},
+            "custom_components.roomba_plus.sensor_prime.RobotCommand.last",
+            return_value=RobotCommand.read(last_command),
         )
 
     def test_it_reports_the_mission_initiator(self):

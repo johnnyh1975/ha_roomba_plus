@@ -11,11 +11,12 @@ import dataclasses
 
 import logging
 from .models import prime_names_by_map, prime_names_on_map
-from .prime_coordinator import prime_last_command, prime_region_names_from_command
+from .prime_coordinator import prime_region_names_from_command
 from .structural_failures import record_failure, record_success
 from .robot_log import robot_logger
 from .prime_rest import prime_rest
 from .reported_state import loaded_data
+from .robot_command import RobotCommand
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
@@ -191,8 +192,7 @@ async def _async_note_map_names(
     from_command: dict[str, str] = {}
     with contextlib.suppress(Exception):
         from_command = prime_region_names_from_command(runtime)
-        last = prime_last_command(runtime)
-        on_map = last.get("p2map_id") or last.get("pmap_id")
+        on_map = RobotCommand.last(runtime).map_id
         here = known or (versioned | set(updated) if versioned else None)
         if on_map and here is not None and on_map not in here:
             from_command = {}

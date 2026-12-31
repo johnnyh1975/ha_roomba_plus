@@ -14,7 +14,8 @@ from homeassistant.helpers.dispatcher import async_dispatcher_send
 
 from . import capabilities
 from .prime_coordinator import get_prime_capability_flags
-from .reported_state import loaded_data, roomba_reported_state
+from .reported_state import loaded_data
+from .robot_command import RobotCommand
 
 if TYPE_CHECKING:
     from .models import RoombaConfigEntry
@@ -41,28 +42,15 @@ SIGNAL_SUCTION_PICK = "roomba_plus_suction_pick_{}"
 SIGNAL_WETNESS_PICK = "roomba_plus_wetness_pick_{}"
 
 
-def last_start_command(config_entry: RoombaConfigEntry) -> dict[str, Any] | None:
+def last_start_command(config_entry: RoombaConfigEntry) -> RobotCommand | None:
     """The robot's last command when it was a `start`, else None.
 
-    Prime keeps it in the `rw-software` named shadow, Classic in its
-    ordinary state. Only a `start` counts: `drypad` and `washpad` carry
-    regions and a mode too, and neither is a cleaning choice.
+    Only a `start` counts: `drypad` and `washpad` carry regions and a mode too,
+    and neither is a cleaning choice.
     """
     data = loaded_data(config_entry)
-    coordinator = data.prime_status_coordinator if data is not None else None
-    shadows = coordinator.data if coordinator is not None else None
-    if not isinstance(shadows, dict):
-        roomba = data.roomba if data is not None else None
-        state = roomba_reported_state(roomba) if roomba is not None else None
-        if isinstance(state, dict):
-            shadows = {"rw-software": {"lastCommand": state.get("lastCommand")}}
-    if not isinstance(shadows, dict):
-        return None
-    software = shadows.get("rw-software")
-    last = software.get("lastCommand") if isinstance(software, dict) else None
-    if not isinstance(last, dict) or last.get("command") != "start":
-        return None
-    return last
+    last = RobotCommand.last(data) if data is not None else None
+    return last if last is not None and last.command == "start" else None
 
 
 def start_marker(config_entry: Any) -> Any:
@@ -71,15 +59,9 @@ def start_marker(config_entry: Any) -> Any:
     last = last_start_command(config_entry)
     if last is None:
         return None
-    if last.get("time") is not None:
-        return last.get("time")
-    return json.dumps(last, sort_keys=True, default=str)
-
-
-def _level(value: Any) -> int | None:
-    if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
-        return None
-    return value
+    if last.time is not None:
+        return last.time
+    return json.dumps(last.sent, sort_keys=True, default=str)
 
 
 def suction_from_last_start(config_entry: Any) -> int | None:
@@ -88,13 +70,7 @@ def suction_from_last_start(config_entry: Any) -> int | None:
     last = last_start_command(config_entry)
     if last is None:
         return None
-    params = last.get("params")
-    if isinstance(params, dict) and _level(params.get("suctionLevel")) is not None:
-        return _level(params.get("suctionLevel"))
-    for region in last.get("regions") or []:
-        if isinstance(region, dict):
-            return _level((region.get("params") or {}).get("suctionLevel"))
-    return None
+    return last.settings.suction or (last.regions[0].settings.suction if last.regions else None)
 
 
 #: The words stay until 5.0, for automations. The app says light 1, normal 2, deep 4.
@@ -169,17 +145,6 @@ def set_prime_suction_pick(
         async_dispatcher_send(hass, SIGNAL_SUCTION_PICK.format(data.blid))
 
 
-def _wetness(value: Any) -> int | None:
-    """A level from a start's `padWetness`: one of its keys, or a bare
-    number."""
-    if isinstance(value, dict):
-        for key in ("padPlate", "reusable", "disposable"):
-            if (level := _level(value.get(key))) is not None:
-                return level
-        return None
-    return _level(value)
-
-
 def wetness_from_last_start(config_entry: Any) -> int | None:
     """The pad wetness of the robot's last start: at the top of its
     params, else the first region that carries one (a room that only
@@ -187,15 +152,8 @@ def wetness_from_last_start(config_entry: Any) -> int | None:
     last = last_start_command(config_entry)
     if last is None:
         return None
-    params = last.get("params")
-    if isinstance(params, dict) and (level := _wetness(params.get("padWetness"))) is not None:
-        return level
-    for region in last.get("regions") or []:
-        if isinstance(region, dict):
-            level = _wetness((region.get("params") or {}).get("padWetness"))
-            if level is not None:
-                return level
-    return None
+    levels = (last.settings.pad_wetness, *(r.settings.pad_wetness for r in last.regions))
+    return next((level for level in levels if level is not None), None)
 
 
 def prime_wetness_pick_level(config_entry: Any) -> int | None:

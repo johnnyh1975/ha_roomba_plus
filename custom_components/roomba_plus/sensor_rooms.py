@@ -36,8 +36,8 @@ from .entity import IRobotEntity
 from .prime_room_map import SIGNAL_PRIME_ROOM_NAMES
 from .models import RoombaConfigEntry, prime_names_for_history, prime_rooms_gone
 from .reported_state import roomba_reported_state
+from .robot_command import RobotCommand
 from .robot_profile_store import RobotProfileStore
-from .prime_coordinator import prime_last_command
 from .room_times import (
     STAT_SUFFIXES,
     current_cleaning_mode,
@@ -148,20 +148,16 @@ def _get_planned_room_order(data: RoombaData) -> list[str]:
         planned = mts.planned_rooms
         return [str(n) for n in planned] if isinstance(planned, list) else []
     reported = roomba_reported_state(data.roomba)
-    last_cmd = reported.get("lastCommand", {})
-
-    from .mission_store import MissionStore as _MS
+    last = RobotCommand.of(reported)
     # Not from a start at the robot's buttons (mission_command_regions).
-    region_ids = [
-        _MS.extract_rid(r)
-        for r in mission_command_regions(
-            MissionStatus.of(reported), last_cmd,
-            data.mission_command,
+    regions = [
+        r for r in mission_command_regions(
+            MissionStatus.of(reported), last, data.mission_command,
         )
-        if _MS.extract_rid(r)
+        if r.id
     ]
     mts = data.mission_timer_store
-    if not region_ids:
+    if not regions:
         _LOGGER.debug(
             "_get_planned_room_order: lastCommand.regions empty, "
             "falling back to mts.planned_rooms=%s",
@@ -173,26 +169,17 @@ def _get_planned_room_order(data: RoombaData) -> list[str]:
 
     # Ids repeat across maps and types: the command's own map comes first, and a
     # zone is looked up among zones.
-    _command = mission_command(last_cmd, data.mission_command)
-    _pmap = _command.get("pmap_id") if isinstance(_command, dict) else None
-    _lookup = CommandRegionNames(cc, str(_pmap) if _pmap else last_cmd.get("pmap_id"))
-    _regions = [
-        r for r in mission_command_regions(
-            MissionStatus.of(reported), last_cmd,
-            data.mission_command,
-        )
-        if _MS.extract_rid(r)
-    ]
-    result = [n for n in (_lookup.name(r) for r in _regions) if n]
+    pmap_id = mission_command(last, data.mission_command).map_id or last.map_id
+    result = CommandRegionNames(cc, pmap_id).names(regions)
 
     # Some names missing while the cloud's rooms are read anew: the stored plan is
     # whole, a shorter one would change every figure made from it.
-    if len(result) != len(region_ids):
+    if len(result) != len(regions):
         _LOGGER.debug(
             "_get_planned_room_order: PARTIAL resolution — "
             "region_ids=%s resolved=%s (cc.regions stale/mid-refresh?). "
             "mts.planned_rooms=%s",
-            region_ids, result,
+            [r.id for r in regions], result,
             mts.planned_rooms if mts else None,
         )
         if mts is not None and mts.planned_rooms:
@@ -258,18 +245,12 @@ def _prime_command_params(config_entry: RoombaConfigEntry) -> dict[str, dict[str
     empty where the command has none.
     """
     try:
-        last = prime_last_command(config_entry.runtime_data)
+        last = RobotCommand.last(config_entry.runtime_data)
     except Exception:  # noqa: BLE001 -- an estimate is not worth an error
         return {}
-    out: dict[str, dict[str, Any]] = {}
-    for region in (last.get("regions") if isinstance(last, dict) else None) or []:
-        if not isinstance(region, dict):
-            continue
-        rid = region.get("region_id") or region.get("id")
-        params = region.get("params")
-        if rid is not None and isinstance(params, dict) and params:
-            out[str(rid)] = dict(params)
-    return out
+    return {
+        r.id: dict(r.settings.sent) for r in last.regions if r.id and r.settings.sent
+    }
 
 
 def _estimate_for_mission(estimates: list[Any], params: dict[str, Any] | None) -> Any:
@@ -406,17 +387,15 @@ def why_no_room_estimates(config_entry: RoombaConfigEntry) -> str:
             data.roomba.master_state.get("state", {}).get("reported", {})
             if data.roomba is not None else {}
         )
-        last_regions = [
-            r for r in mission_command_regions(
-                MissionStatus.of(reported), reported.get("lastCommand"),
+        settings = [
+            r.settings for r in mission_command_regions(
+                MissionStatus.of(reported), RobotCommand.of(reported),
                 data.mission_command,
             )
-            if isinstance(r, dict) and r.get("params")
+            if r.settings.sent
         ]
-        if last_regions:
-            if not any(
-                r["params"].get("noAutoPasses") for r in last_regions
-            ):
+        if settings:
+            if not any(s.no_auto_passes for s in settings):
                 return "auto pass mode (no per-room estimate exists)"
             return "no confident estimate for these rooms yet"
         return "the last command carried no regions to read a pass mode from"
@@ -444,17 +423,14 @@ def _compute_room_time_estimates(
     # The settings of the command's rooms win over the robot's own.
     # Why: docs/development/rooms.md#the-clouds-time-is-the-one-for-this-missions-settings
     reported = config_entry.runtime_data.roomba_reported_state()
-    last_cmd = prime_last_command(config_entry.runtime_data)
-    last_regions = [
-        r for r in (last_cmd.get("regions") or [])
-        if isinstance(r, dict) and r.get("params")
+    settings = [
+        r.settings for r in RobotCommand.last(config_entry.runtime_data).regions
+        if r.settings.sent
     ]
-    if last_regions:
-        has_no_auto = any(r["params"].get("noAutoPasses") for r in last_regions)
-        has_two_pass = any(r["params"].get("twoPass") for r in last_regions)
-        if not has_no_auto:
+    if settings:
+        if not any(s.no_auto_passes for s in settings):
             pass_key = None          # Auto — no reliable per-room estimate
-        elif has_two_pass:
+        elif any(s.two_passes for s in settings):
             pass_key = "two_pass_sec"
         else:
             pass_key = "one_pass_sec"

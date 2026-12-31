@@ -332,6 +332,26 @@ is over when the cycle is `none`, not when it is unknown.
 **Tried before:** reading the dictionary in each place. Forty modules did, in several ways to ask whether a mission is
 open, and a misspelt key looked like a robot that had said nothing.
 
+### A command is a RobotCommand
+
+A command has the same shape wherever it is: in `lastCommand` of a Classic robot, in the shadow `rw-software` of a
+Prime robot, in a schedule and in a stored mission. All of them become a `RobotCommand` with a tuple of `Region`, and
+how to clean is a `CleanSettings`, on the command and on each region. Only `robot_command.py` knows the robot's names;
+`scripts/check_package_rules.py` refuses `lastCommand` elsewhere.
+
+| You have … | Read |
+|---|---|
+| a state or a message | `RobotCommand.of(state)` |
+| the runtime data, of either kind of robot | `RobotCommand.last(data)` |
+| a message that may lack the command, where an empty value would stay wrong | `RobotCommand.merged(entry, message)` |
+| a command of a schedule, a favorite or a record | `RobotCommand.read(command)` |
+| a state, and want every room or the map it names | `region_ids_in(state)`, `map_in_use(state)` |
+
+Which command belongs to the running mission is another question:
+[The last command may not be the mission's](#the-last-command-may-not-be-the-missions). A region is named by
+`region_id` in the recordings; `rid` and `id` are read as well, and `Region.id` is any of them. `sent` holds the
+object as it came, to send it again or to compare it as a whole, not to read single values from it.
+
 **Code:** `MissionStatus` in [`mission_status.py`](../../custom_components/roomba_plus/mission_status.py).
 
 ## What is stored

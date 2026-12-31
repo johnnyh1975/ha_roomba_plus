@@ -56,6 +56,7 @@ if TYPE_CHECKING:
 
 from .cloud_coordinator import user_map_versions
 from .reported_state import loaded_data, merged_top_level
+from .robot_command import RobotCommand, tells_command
 from .room_plan import update_room_progress
 from .structural_failures import record_failure, record_success
 from .stuck import fire_stuck
@@ -1179,13 +1180,10 @@ def _has_unvisited_planned_rooms(
     _master = getattr(entry.runtime_data.roomba, "master_state", None) or {}
     _reported = (_master.get("state") or {}).get("reported") or {}
     _planned_regions = mission_command_regions(
-        MissionStatus.of(_reported), _reported.get("lastCommand"),
+        MissionStatus.of(_reported), RobotCommand.of(_reported),
         entry.runtime_data.mission_command,
     )
-    from .mission_store import MissionStore as _MS2
-    _planned_rids = [
-        rid for rid in (_MS2.extract_rid(r) for r in _planned_regions) if rid
-    ]
+    _planned_rids = [r.id for r in _planned_regions if r.id]
     if _cloud_confirms_all_rooms_done(ms, entry, _planned_rids):
         return False
     return True
@@ -1528,9 +1526,10 @@ def make_mission_callback(
     def _on_mission_message(json_data: dict[str, Any], _synthetic: bool = False) -> None:
 
         reported = json_data.get("state", {}).get("reported", {})
-        if "lastCommand" in reported:
-            note_next_command(entry, reported["lastCommand"])
-            hold_command(entry, reported["lastCommand"])
+        if tells_command(reported):
+            command = RobotCommand.of(reported)
+            note_next_command(entry, command)
+            hold_command(entry, command)
         elif (data := loaded_data(entry)) is None or data.mission_command is None:
             hold_command(entry, cached_last_command(entry))
         # Before the end is read below: one message may have both.

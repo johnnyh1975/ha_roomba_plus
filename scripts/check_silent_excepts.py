@@ -36,7 +36,7 @@ KNOWN: dict[str, int] = {
     "image.py": 1,
     "mission_queries.py": 1,
     "presence_manager.py": 1,
-    "repairs.py": 2,
+    "repairs.py": 1,
     "select.py": 4,
     "sensor_helpers.py": 1,
 }

@@ -8,6 +8,7 @@ test files; see git history for provenance.
 from __future__ import annotations
 
 
+from custom_components.roomba_plus.robot_command import RobotCommand
 from custom_components.roomba_plus.models import MapCapability
 from tests.config_entries import make_entry
 from types import SimpleNamespace
@@ -2400,12 +2401,12 @@ class TestFieldEvidence:
 
         from custom_components.roomba_plus.diagnostics import _field_evidence
 
-        data = runtime_data(mission_command={
+        data = runtime_data(mission_command=RobotCommand.read({
             "command": "start", "initiator": "localApp", "time": 1791645031,
             "regions": [{"region_id": "7", "type": "rid"},
                         {"region_id": "3", "type": "rid"}],
             "pmap_id": "abc",
-        })
+        }))
         assert _field_evidence(data)["mission_command"] == {
             "command": "start", "initiator": "localApp",
             "time": 1791645031, "regions": 2,

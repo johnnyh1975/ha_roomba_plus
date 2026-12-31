@@ -18,6 +18,7 @@ import pytest
 from tests.clients import classic_client, prime_client
 from tests.entities import built
 from tests.conftest import close_entry_tasks
+from custom_components.roomba_plus.robot_command import RobotCommand
 from custom_components.roomba_plus.umf_aligner import UmfAligner
 import json
 from pathlib import Path
@@ -3416,7 +3417,7 @@ class TestASkipKeepsThePlan:
         data = _make_smart_data(regions=[{"id": "3", "name": "Foyer"},
                                          {"id": "7", "name": "Bathroom"}])
         data.map_capability = MapCapability.SMART
-        data.mission_command = held
+        data.mission_command = RobotCommand.read(held) if held else None
         state = {
             "cleanMissionStatus": {"cycle": "clean", "phase": "run", "initiator": "localApp"},
             "lastCommand": {"command": "skip", "initiator": "localApp"},
@@ -3458,7 +3459,7 @@ class TestSkipTheCurrentRoom:
                                          {"id": "9", "name": "Bathroom"}])
         data.skip_attempts = deque(maxlen=10)
         data.sent_commands = deque(maxlen=20)
-        data.mission_command = dict(self._START)
+        data.mission_command = RobotCommand.read(self._START)
         # The room the robot was seen in, unless a test takes that back.
         mts = data.mission_timer_store = MissionTimerStore()
         mts.set_mission_plan("B_7", ["Foyer", "Couch", "Bathroom"], None, MagicMock(), "e")
@@ -3735,7 +3736,7 @@ class TestSkipTheCurrentRoom:
         start = {**self._START, "pmap_id": "MAP_B", "regions": [
             {"region_id": "1", "type": "rid"}, {"region_id": "2", "type": "rid"},
             {"region_id": "3", "type": "zid"}, {"region_id": "3", "type": "rid"}]}
-        data.mission_command = start
+        data.mission_command = RobotCommand.read(start)
         v.vacuum_state = {**self._RUNNING, "lastCommand": start}
         data.roomba.master_state = {"state": {"reported": v.vacuum_state}}
         mts.planned_rooms = ["Bedroom", "Office", "Rug", "Bath"]
@@ -3803,7 +3804,7 @@ class TestSkipTheCurrentRoom:
         self._timers(monkeypatch)
         whole = {"command": "start", "initiator": "localApp", "time": 5}
         v, data = self._vacuum(state={**self._RUNNING, "lastCommand": whole})
-        data.mission_command = whole
+        data.mission_command = RobotCommand.read(whole)
 
         with pytest.raises(ServiceValidationError) as err:
             await v.async_send_command("skip")
@@ -3822,7 +3823,7 @@ class TestSkipTheCurrentRoom:
         v, data = self._vacuum()
         params = None
         if spoil == "unordered":
-            data.mission_command = {**self._START, "ordered": 0}
+            data.mission_command = RobotCommand.read({**self._START, "ordered": 0})
         elif spoil == "other_plan":
             data.mission_timer_store.planned_rooms = ["Foyer"]
         else:

@@ -12,6 +12,7 @@ from .mission_status import MissionStatus
 from .mission_record import MissionRecord
 from . import capabilities
 from .mission_timeline import ROOM, TimelineEvent, visits
+from .robot_command import RobotCommand
 
 if TYPE_CHECKING:
     from .robot_profile_store import RobotProfileStore
@@ -176,6 +177,12 @@ def typical_room_seconds(cache: dict[str, float], mode: str | None) -> float | N
     return sum(means) / len(means)
 
 
+def _command_mode(command: RobotCommand) -> str | None:
+    """The mode of a command, else that of its first region that has one."""
+    modes = (command.operating_mode, *(r.settings.operating_mode for r in command.regions))
+    return next((mode for mode in map(cleaning_mode, modes) if mode), None)
+
+
 def current_cleaning_mode(state: dict[str, Any]) -> str | None:
     """The mode of the mission that runs or comes next: from the mission status,
     then the last command and its regions, then what the robot is.
@@ -183,16 +190,9 @@ def current_cleaning_mode(state: dict[str, Any]) -> str | None:
     mode = cleaning_mode(MissionStatus.of(state).operating_mode)
     if mode:
         return mode
-    last = state.get("lastCommand") if isinstance(state, dict) else None
-    if isinstance(last, dict):
-        mode = cleaning_mode(last.get("operatingMode"))
-        if mode:
-            return mode
-        for region in last.get("regions") or []:
-            if isinstance(region, dict):
-                mode = cleaning_mode((region.get("params") or {}).get("operatingMode"))
-                if mode:
-                    return mode
+    mode = _command_mode(RobotCommand.of(state))
+    if mode:
+        return mode
     if isinstance(state, dict) and capabilities.of_state(state).is_braava:
         return "mop"
     return None
@@ -214,17 +214,7 @@ def robot_default_mode(state: dict[str, Any]) -> str | None:
 
 def record_cleaning_mode(rec: MissionRecord, default: str | None) -> str | None:
     """The mode of a stored mission: that of its command, else `default`."""
-    cmd = rec.command
-    if isinstance(cmd, dict):
-        mode = cleaning_mode(cmd.get("operatingMode"))
-        if mode:
-            return mode
-        for region in cmd.get("regions") or []:
-            if isinstance(region, dict):
-                mode = cleaning_mode((region.get("params") or {}).get("operatingMode"))
-                if mode:
-                    return mode
-    return default
+    return _command_mode(RobotCommand.read(rec.command)) or default
 
 
 #: Why a room taught nothing; None for one that did.

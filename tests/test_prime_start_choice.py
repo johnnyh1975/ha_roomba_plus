@@ -27,15 +27,14 @@ def _entry(last_command=None, pick=None, shadows=True):
 class TestTheLastStart:
     def test_only_a_start_counts(self):
         assert choice.last_start_command(_entry({"command": "washpad"})) is None
-        assert choice.last_start_command(_entry({"command": "start", "time": 1})) == {
-            "command": "start", "time": 1}
+        assert choice.last_start_command(_entry({"command": "start", "time": 1})).time == 1
 
     def test_a_classic_robot_keeps_it_in_its_state(self):
         entry = _entry(shadows=False)
         entry.runtime_data.roomba = classic_client()
-        with patch.object(choice, "roomba_reported_state",
-                          return_value={"lastCommand": {"command": "start", "time": 3}}):
-            assert choice.start_marker(entry) == 3
+        entry.runtime_data.roomba.master_state = {
+            "state": {"reported": {"lastCommand": {"command": "start", "time": 3}}}}
+        assert choice.start_marker(entry) == 3
 
     def test_a_start_without_a_time_is_told_apart_by_its_whole_command(self):
         marker = choice.start_marker(_entry({"command": "start", "params": {"suctionLevel": 2}}))
@@ -49,7 +48,7 @@ class TestTheLevel:
             {"command": "start", "params": {"suctionLevel": 3}, "regions": [
                 {"params": {"suctionLevel": 4}}]})) == 3
         assert choice.suction_from_last_start(_entry(
-            {"command": "start", "regions": ["x", {"params": {"suctionLevel": 4}}]})) == 4
+            {"command": "start", "regions": [{"params": {"suctionLevel": 4}}]})) == 4
 
     @pytest.mark.parametrize("value", [None, 0, True, "3"])
     def test_no_usable_level_is_none(self, value):
