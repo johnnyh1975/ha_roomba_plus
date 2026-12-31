@@ -1,17 +1,4 @@
-"""Zone-naming helpers for the Roomba+ integration.
-
-v3.4.0 TODO — extracted from select.py's SmartZoneSelect
-(_collect_region_ids()/_unlabelled_region_ids()) so the new todo.py
-platform can determine "are there unnamed zones?" without importing
-select.py — same coupling-avoidance principle as schedule_parser.py
-for CAL (one new platform module should not import from another).
-SmartZoneSelect keeps working via thin wrapper methods delegating here;
-behaviour unchanged, same precedence smart_zones_need_naming already
-uses (smart_zone_data checked before legacy smart_zone_labels).
-
-Pure functions taking plain dicts (vacuum_state, options) — no HA
-imports beyond what const.py itself already needs.
-"""
+"""The names of rooms and zones. Plain functions, for every platform."""
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
@@ -24,17 +11,9 @@ from .const import CONF_SMART_ZONE_HIDDEN, extract_region_id
 def collect_region_ids(
     vacuum_state: Mapping[str, Any], options: Mapping[str, Any],
 ) -> list[str]:
-    """All known region_ids from live vacuum_state (cleanSchedule2,
-    lastCommand) merged with persisted discovered_zone_ids from config
-    entry options — the latter survive MQTT disconnection (e.g. when
-    the iRobot app takes over the local connection).
+    """All region ids the robot or the options know. Whatever has another form is left out.
 
-    v3.4.0 bug-hunt fix: every field here is untrusted MQTT/options
-    data. A malformed cleanSchedule2 entry (not a dict), a non-list
-    "regions" value, or an options key holding an explicit None
-    (dict.get(key, default) does NOT guard against that — only against
-    a missing key, a pitfall already documented elsewhere in this
-    project) used to raise AttributeError/TypeError here.
+    The options keep them while the app has the local connection.
     """
     region_ids: set[str] = set()
 
@@ -61,7 +40,7 @@ def collect_region_ids(
                 if rid:
                     region_ids.add(rid)
 
-    # explicit `or []`, not .get(key, []) — see docstring above.
+    # A stored None is no list.
     persisted = options.get("discovered_zone_ids") or []
     if isinstance(persisted, list):
         region_ids.update(str(p) for p in persisted if p)
@@ -72,15 +51,7 @@ def collect_region_ids(
 def unlabelled_zone_ids(
     vacuum_state: Mapping[str, Any], options: Mapping[str, Any],
 ) -> list[str]:
-    """Region_ids with no user-assigned label yet, excluding hidden
-    ones. Checks smart_zone_data first (new storage), falls back to
-    smart_zone_labels (legacy) so existing installs aren't re-prompted
-    — same precedence the smart_zones_need_naming repair issue uses.
-
-    v3.4.0 bug-hunt fix: options.get(key, {}) does not guard against
-    an explicit None value stored under that key (only a missing key)
-    — set(None) raises TypeError. `or {}`/`or []` catches both cases.
-    """
+    """The ids without a name of the user, without hidden ones. The older labels count too."""
     zone_data = options.get("smart_zone_data") or {}
     labels = options.get("smart_zone_labels") or {}
     hidden_ids = options.get(CONF_SMART_ZONE_HIDDEN) or []
@@ -98,14 +69,9 @@ def resolve_zone_name(
     local_name: str | None,
     labels: dict[str, str],
 ) -> str:
-    """5-level priority chain for SMART robot zone display names.
+    """The name of a room or zone. The first of these:
 
-    Priority:
-      1. aliases[region_id]   — user's local alias (overrides everything)
-      2. cloud_name           — authoritative name from cloud coordinator
-      3. local_name           — from smart_zone_data (manually entered)
-      4. labels[region_id]    — legacy smart_zone_labels fallback
-      5. f"Zone {region_id}"  — auto-generated placeholder
+    the alias of the user, the name in the account, a name typed in here, an old label, "Zone <id>".
     """
     return (
         aliases.get(region_id)
@@ -120,16 +86,10 @@ def classic_zone_name(
     zone_id: str, cloud_name: str | None, options: Mapping[str, Any],
     room_ids: Iterable[str],
 ) -> str | None:
-    """A Classic zone's name, or None when it is hidden.
+    """The name of a Classic zone, None when hidden.
 
-    What is kept under Zone management (alias, "hidden", a typed name,
-    the old labels) is keyed by number only, and a zone can have the
-    number of a room (@FJSoninC, j7+: room 0 and zone 0). Zone
-    management then lists the number once, as the room, and the zone
-    took the room's alias or vanished with it. So where a room has the
-    number, the settings are the room's, and the zone goes by the
-    account's name, else "Zone N". A zone whose number no room has
-    keeps its settings: a rename there answers to both names."""
+    A room can have the same number. Then the settings made here are the room's, and the zone goes by the account's name.
+    """
     cloud = cloud_name if cloud_name and cloud_name != zone_id else None
     if zone_id in {str(r) for r in room_ids}:
         return resolve_zone_name(zone_id, {}, cloud, None, {})
@@ -154,11 +114,10 @@ def classic_region_names(
     regions: list[dict[str, Any]], zones: list[dict[str, Any]],
     options: Mapping[str, Any],
 ) -> list[tuple[str, str, str]]:
-    """`(id, name, "rid" | "zid")` of a Classic map's rooms and zones as
-    the room select lists them (#292): hidden ones left out, each named
-    by resolve_zone_name(). `clean_room` and `get_rooms` take their names
-    from here, so the three agree on every name and its region.
-    A zone is named, or hidden, by classic_zone_name()."""
+    """[(id, name, "rid" or "zid")] as the room select lists them, without hidden ones.
+
+    Why: docs/development/room-commands.md#the-name-shown-is-the-name-understood
+    """
     from .const import CONF_SMART_ZONE_ALIASES, CONF_SMART_ZONE_HIDDEN
 
     aliases = options.get(CONF_SMART_ZONE_ALIASES) or {}
@@ -179,9 +138,7 @@ def classic_region_names(
             rid = str(next((item[k] for k in keys if item.get(k)), "") or "")
             if not rid:
                 continue
-            # A name that is the id is no name, as in room_display_name():
-            # the map's `rooms` attribute says "Zone 12" for it, and the
-            # card matches the two by name (I12).
+            # A name that is only the id is none.
             cloud_name = item.get("name") or None
             if cloud_name == rid:
                 cloud_name = None
@@ -206,14 +163,9 @@ def classic_region_names(
 def map_room_label(
     region_id: str, cloud_name: str | None, options: Mapping[str, Any]
 ) -> str:
-    """The text the rooms map writes into a room.
+    """What is written into a room of the map: its name, else the bare number.
 
-    THE SAME NAME AS EVERYWHERE ELSE: the user's alias, then the
-    account's name, then the one typed into the naming notice. Only the
-    last step differs from resolve_zone_name(): an unnamed room shows its
-    bare number, not "Zone 21" -- the naming notice lists zones by number,
-    and the map is where you find out which room that number is (the
-    Prime rooms map has done this since 4.2.10, a tester).
+    The number is how one finds out which room to name.
     """
     from .const import CONF_SMART_ZONE_ALIASES
 
@@ -234,19 +186,7 @@ def map_room_label(
 def room_display_name(
     region_id: str, cloud_name: str | None, options: Mapping[str, Any]
 ) -> str:
-    """The name a room carries in the map attributes: the select's name.
-
-    THE ROOM SELECT AND THE MAP NAME A ROOM THE SAME WAY (4.2.20, I12).
-    The map's `rooms` attribute used the account's name or the bare id,
-    the select the user's alias first -- so a renamed room was one thing
-    in the list and another on the map, and the card could not match a
-    tap on the map to an entry in the list. Same chain as
-    resolve_zone_name(), "Zone N" included; the picture's own label is
-    map_room_label() and differs only in showing a bare number.
-
-    `cloud_name` equal to the id, or empty, is no name: the aligner
-    falls back to the id for a region without one.
-    """
+    """The name of a room in the attributes of a map, the same as in the select: the card compares them."""
     from .const import CONF_SMART_ZONE_ALIASES
 
     aliases = options.get(CONF_SMART_ZONE_ALIASES) or {}

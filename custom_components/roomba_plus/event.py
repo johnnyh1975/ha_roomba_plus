@@ -1,25 +1,6 @@
-"""Event entities for the moments a robot reports (4.2.19).
+"""The events of a robot as entities.
 
-THE BUS EVENTS DO NOT REACH EVERYONE. `roomba_plus_mission_completed`,
-`roomba_plus_room_completed` and `roomba_plus_stuck` are fired on Home
-Assistant's event bus, and a non-admin user cannot subscribe to a
-custom bus event: Home Assistant's websocket allow-list covers its own
-event types only. A dashboard card opened by such a user never heard a
-mission end, so its history stayed stale until the next reload (I4 of
-the card plan).
-
-An event entity is an ordinary state: every user who can see the robot
-can see it change. Each one mirrors one bus event -- the event is
-still fired as before, so automations and device triggers keep working
--- and carries that event's payload as its attributes, `entry_id`
-included.
-
-ONE ENTITY PER KIND OF MOMENT, ONE EVENT TYPE EACH. An entity per
-outcome ("completed", "cancelled", ...) would split the one question a
-card asks -- "did a mission end?" -- across several states.
-
-Stuck is reported by the Classic local-connection watchdog only; a
-Prime robot gets no stuck entity rather than one that never fires.
+Why: docs/development/notices.md#every-event-is-an-entity-too
 """
 from __future__ import annotations
 
@@ -49,38 +30,25 @@ from .mission_result import RESULT_TYPES
 from .entity import IRobotEntity
 from .models import ConnectionType, RoombaConfigEntry
 
-#: Event entities only record what the bus fires; nothing to throttle.
 PARALLEL_UPDATES = 0
 
-#: (unique-id key, bus event, event type). The key doubles as the
-#: translation key and the entity id suffix.
+#: (key, event, kind). The key is also the translation key.
 _MOMENTS: tuple[tuple[str, str, str], ...] = (
-    # B2 (4.6.0): who started a mission and where (mission_started.py).
     ("mission_started", EVENT_MISSION_STARTED, "mission_started"),
     ("mission_completed", EVENT_MISSION_COMPLETED, "mission_completed"),
     ("room_completed", EVENT_ROOM_COMPLETED, "room_completed"),
     ("stuck", EVENT_STUCK, "stuck"),
 )
 
-#: Moments a Prime robot never reports. Empty since 4.6.0: `stuck`
-#: fires on Prime when the robot reports the phase
-#: (PrimeStatusCoordinator._note_stuck). Kept so the next moment of one
-#: generation only has a place to go.
 _CLASSIC_ONLY: frozenset[str] = frozenset()
 
-#: ONE ENTITY, SEVERAL KINDS (4.6.0). Where the kinds answer one question
-#: a card or an automation asks -- "did the robot do what it was told?"
-#: -- they share an entity and differ by event type. Each bus event is
-#: still fired on its own, as every other moment is.
+#: Why: docs/development/notices.md#every-event-is-an-entity-too
 _GROUPED_MOMENTS: tuple[tuple[str, dict[str, str]], ...] = (
     ("command", {
         EVENT_COMMAND_NOT_DELIVERED: "not_delivered",
         EVENT_STATE_FROZEN: "state_frozen",
-        # A6 (4.6.0): a start the blocking sensors held back, and a
-        # waiting start that ran out of time.
         EVENT_START_BLOCKED: "start_blocked",
         EVENT_START_TIMEOUT: "start_timeout",
-        # C11 (4.9.0): a start waiting for the battery.
         EVENT_START_WAITING: "start_waiting",
     }),
 )
@@ -117,7 +85,7 @@ async def async_setup_entry(
 
 
 class RoombaMomentEvent(IRobotEntity, EventEntity):
-    """One bus event of this robot, as an event entity."""
+    """One event of this robot."""
 
     _attr_has_entity_name = True
 
@@ -140,7 +108,7 @@ class RoombaMomentEvent(IRobotEntity, EventEntity):
         self._attr_unique_id = f"{self.robot_unique_id}_{key}"
 
     def new_state_filter(self, new_state: dict[str, Any]) -> bool:
-        """Never on a robot message: the state changes only on an event."""
+        """Changes with an event, not with a message."""
         return False
 
     async def async_added_to_hass(self) -> None:
@@ -152,8 +120,7 @@ class RoombaMomentEvent(IRobotEntity, EventEntity):
     @callback
     def _on_bus_event(self, event: Event[Any]) -> None:
         payload = dict(event.data or {})
-        # THIS ROBOT'S EVENTS ONLY. Every payload carries the entry id;
-        # one without it cannot be placed and is not this robot's.
+        # Only of this robot.
         if payload.get("entry_id") != self._config_entry.entry_id:
             return
         self._trigger_event(self._event_type, payload)
@@ -161,14 +128,7 @@ class RoombaMomentEvent(IRobotEntity, EventEntity):
 
 
 class RoombaMaintenanceEvent(IRobotEntity, EventEntity):
-    """A maintenance entry became due or overdue, or was done or
-    snoozed (4.5.0).
-
-    Once per level change, not once per restart: the tracker keeps
-    what it announced. The entry -- id, part, level, remaining, due,
-    links -- is the event's data, so a notification can say what to do
-    and offer "done" without looking anything up.
-    """
+    """A task is due, overdue, done or put off. Once per change, also over a restart."""
 
     _attr_has_entity_name = True
     _attr_translation_key = "maintenance"
@@ -197,11 +157,7 @@ class RoombaMaintenanceEvent(IRobotEntity, EventEntity):
 
 
 class RoombaGroupedEvent(IRobotEntity, EventEntity):
-    """Several bus events of this robot as one event entity (4.6.0).
-
-    Both generations. The event type says which bus event it was; the
-    payload, `entry_id` included, is the event's data.
-    """
+    """Several events that answer one question."""
 
     _attr_has_entity_name = True
 
@@ -222,7 +178,7 @@ class RoombaGroupedEvent(IRobotEntity, EventEntity):
         self._attr_unique_id = f"{self.robot_unique_id}_{key}"
 
     def new_state_filter(self, new_state: dict[str, Any]) -> bool:
-        """Never on a robot message: the state changes only on an event."""
+        """Changes with an event, not with a message."""
         return False
 
     async def async_added_to_hass(self) -> None:
@@ -245,13 +201,7 @@ class RoombaGroupedEvent(IRobotEntity, EventEntity):
 
 
 class RoombaMissionResultEvent(IRobotEntity, EventEntity):
-    """How a mission ended, by type (4.6.0, mission_result.py).
-
-    Both generations. `event.<robot>_mission_completed` stays as it is;
-    this one lets an automation pick "completed with skips" or "stuck and
-    abandoned" without reading the payload, and carries the rooms the run
-    skipped or did not reach.
-    """
+    """How a mission ended, by kind, with the rooms it left out."""
 
     _attr_has_entity_name = True
     _attr_translation_key = "mission_result"

@@ -77,6 +77,32 @@ If a check cannot say anything, because a store is missing, it leaves this as it
 
 **Code:** `_fire_once`, `async_load_event_latches` in [`repairs.py`](../../custom_components/roomba_plus/repairs.py).
 
+### Every event is an entity too
+
+A user who is not an administrator cannot listen to an integration's own events: Home Assistant only lets its own kinds through. A
+dashboard opened by such a user would never hear of the end of a mission. So each event also changes an event entity, with the same
+data. Both stay, since automations use both.
+
+Kinds that answer one question share an entity, such as whether the robot did as it was told. An entity for each way a mission can end would
+split the one question a card asks.
+
+**Code:** `_MOMENTS`, `_GROUPED_MOMENTS` in [`event.py`](../../custom_components/roomba_plus/event.py).
+
+### A device trigger is offered only where it can fire
+
+The automation editor lists a trigger when the robot has the entity it watches. One without an entity would be saved, loaded and never fire.
+An automation that already has such a trigger still loads, and an unknown kind is a line in the log, not an error.
+
+The triggers compare what the sensors report (`running`, `charging`), not the words shown for it. These are no new events:
+
+- a robot that carries on after a recharge or after emptying its bin
+- a docked robot that drops from 100 to 99 percent and charges again
+- anything that was so before a restart of Home Assistant
+
+**Tried before:** the words shown. Four triggers never fired, and nothing said so.
+
+**Code:** `_TRIGGER_ENTITY_KEYS`, `_trigger_can_fire`, `async_attach_trigger` in [`device_trigger.py`](../../custom_components/roomba_plus/device_trigger.py).
+
 ### What comes back is counted in the archive first
 
 The archive of the cloud also holds missions that failed before they began to clean. The robot's own messages gave no record of

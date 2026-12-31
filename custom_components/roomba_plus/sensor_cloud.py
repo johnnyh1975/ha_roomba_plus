@@ -1,12 +1,4 @@
-"""Cloud-derived sensors for the Roomba+ sensor platform.
-
-SENSOR-SPLIT (v3.4.0): extracted from the former sensor.py monolith.
-Everything here is derived from IrobotCloudCoordinator data: lifetime
-cloud-history stats, raw-record-derived sensors, the consolidated
-analytics family (_ConsolidatedCloudSensor), the archive-sourced
-family (_ArchiveSensor), and the composite robot-health score + trend.
-No behaviour change vs. v3.3.1.
-"""
+"""Sensors that read the cloud's missions: the last 30 days, Wi-Fi, and the health score."""
 from __future__ import annotations
 
 
@@ -51,17 +43,12 @@ _LOGGER = logging.getLogger("custom_components.roomba_plus.sensor")
 
 @dataclass(frozen=True, kw_only=True)
 class CloudHistorySensorDescription(SensorEntityDescription):
-    """Description for a cloud-sourced history sensor."""
+    """One sensor of the history."""
     value_fn: Callable[[dict[str, Any]], StateType]
 
 
 def _mh_sqft_to_m2(history: dict[str, Any]) -> StateType:
-    """Return recent cleaned area in m² summed across the API window (~30 missions).
-
-    NOT a lifetime total. The iRobot cloud /missionhistory endpoint returns
-    individual mission records; we sum sqft across the window. The true
-    lifetime area comes from bbrun.sqft over local MQTT (sensor: total_cleaned_area).
-    """
+    """The area of the missions the cloud sends, some 30. The whole life is `total_cleaned_area`."""
     sqft = (history.get("runtimeStats") or {}).get("sqft")
     if sqft is None:
         return None
@@ -69,11 +56,7 @@ def _mh_sqft_to_m2(history: dict[str, Any]) -> StateType:
 
 
 def _mh_total_minutes(history: dict[str, Any]) -> StateType:
-    """Return recent cleaning time in minutes summed across the API window (~30 missions).
-
-    NOT a lifetime total — same API limitation as _mh_sqft_to_m2.
-    The true lifetime time comes from bbrun.hr/min over local MQTT.
-    """
+    """The minutes of these missions, not of the whole life."""
     stats = history.get("runtimeStats") or {}
     hr = stats.get("hr")
     mn = stats.get("min")
@@ -83,7 +66,7 @@ def _mh_total_minutes(history: dict[str, Any]) -> StateType:
 
 
 def _mh_total_missions(history: dict[str, Any]) -> StateType:
-    """Return lifetime mission count (true lifetime — nMssn is a robot-side counter)."""
+    """All missions ever: a counter of the robot."""
     return (history.get("bbmssn") or {}).get("nMssn")
 
 
@@ -91,15 +74,12 @@ CLOUD_HISTORY_SENSORS: tuple[CloudHistorySensorDescription, ...] = (
     CloudHistorySensorDescription(
         key="recent_area_30d",
         translation_key="recent_area_30d",  # Locks entity_id slug to the key string,
-        # independent of locale. translation_key uses the key value literally as the
-        # slug — NOT the translated name string. This fixes fresh-install divergence
-        # from migrated installs (card audit addendum, June 2026).
         name="Recent cleaned area (30 d)",
         native_unit_of_measurement="m²",
         device_class=SensorDeviceClass.AREA,
         state_class=SensorStateClass.MEASUREMENT,
         entity_category=EntityCategory.DIAGNOSTIC,
-        # SC1 (v2.7.0): disabled by default — superseded by cleaning_analytics_30d.
+        # Off by default: in "Cleaning analytics" too.
         entity_registry_enabled_default=False,
         value_fn=_mh_sqft_to_m2,
     ),
@@ -111,7 +91,7 @@ CLOUD_HISTORY_SENSORS: tuple[CloudHistorySensorDescription, ...] = (
         device_class=SensorDeviceClass.DURATION,
         state_class=SensorStateClass.MEASUREMENT,
         entity_category=EntityCategory.DIAGNOSTIC,
-        # SC1 (v2.7.0): disabled by default — superseded by cleaning_analytics_30d.
+        # Off by default: in "Cleaning analytics" too.
         entity_registry_enabled_default=False,
         value_fn=_mh_total_minutes,
     ),
@@ -127,22 +107,10 @@ CLOUD_HISTORY_SENSORS: tuple[CloudHistorySensorDescription, ...] = (
 )
 
 
-# ── Figures over the last 30 days ──────────────────────────────────────
-#
-# These sensors read the coordinator's `missions`. The window is the API fetch
-# window (~30 days).
-#
-# Unlike the lifetime sensors above, these are window-relative: they reflect
-# the last ~30 days, not all-time totals.
-
-
-
 def performance_attributes(
     records: list[MissionRecord], store: MissionStore | None
 ) -> dict[str, Any]:
-    """What "Cleaning performance" shows beside its state: speed, the two
-    trends and the size of the newest mission from `records`, the streak
-    from the store."""
+    """What "Cleaning performance" shows beside its state. The streak is from the store."""
     if not records:
         return {}
     speed_trend, dirt_trend = (
@@ -164,8 +132,7 @@ def performance_attributes(
 
 
 def error_attributes(error: MissionRecord | None, *, prime: bool) -> dict[str, Any]:
-    """When the last error of "Event counts" was and what it means, in
-    English like the sensor's other attributes."""
+    """When the last error was and what it means, in English."""
     if error is None:
         return {}
     code = error.error_code
@@ -175,7 +142,7 @@ def error_attributes(error: MissionRecord | None, *, prime: bool) -> dict[str, A
 
 
 def known_counts(**counts: int | None) -> dict[str, Any]:
-    """The counts the missions gave: one they did not is left out, not 0."""
+    """Only the counts the missions gave: a missing one is not 0."""
     return {name: count for name, count in counts.items() if count is not None}
 
 
@@ -192,15 +159,7 @@ def per_charge_attributes(records: list[MissionRecord]) -> dict[str, Any]:
 
 
 class CloudHistorySensor(IRobotEntity, SensorEntity):
-    """Sensor reading lifetime stats from the iRobot cloud mission history.
-
-    Unlike RoombaSensor (which is driven by MQTT push), this sensor reads
-    from the cloud coordinator cache. It updates whenever the coordinator
-    refreshes (daily poll or map-retrain trigger) — not on every MQTT message.
-
-    Available for all robots when cloud credentials are configured,
-    including the 980 which does not expose lifetime stats over local MQTT.
-    """
+    """A figure of the history, for all robots with an account. Changes when the cloud is read."""
 
     entity_description: CloudHistorySensorDescription
 
@@ -215,9 +174,6 @@ class CloudHistorySensor(IRobotEntity, SensorEntity):
         self.entity_description = description
         self._coordinator = coordinator
         self._attr_unique_id = f"{self.robot_unique_id}_cloud_{description.key}"
-        # Lock entity_id to the description key so it is locale-independent.
-        # Without this, HA derives entity_id from the translated name, which
-        # produces German slugs (e.g. gereinigte_flache_30_t) on DE installs.
 
     @property
     def native_value(self) -> StateType:
@@ -228,15 +184,7 @@ class CloudHistorySensor(IRobotEntity, SensorEntity):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        """Expose data source context for the cloud history sensors.
-
-        lifetime_missions reads nMssn from each record — a true lifetime
-        counter embedded by the robot in every mission entry.
-
-        recent_area_30d and recent_time_30d are aggregated from the API
-        window (the last ~30 missions), not true lifetime totals. The true
-        lifetime area and time come from bbrun over local MQTT.
-        """
+        """Says that area and time are of the last missions, not of the whole life."""
         key = self.entity_description.key
         if key == "lifetime_missions":
             return {"source": "lifetime_counter_from_robot"}
@@ -257,11 +205,10 @@ class CloudHistorySensor(IRobotEntity, SensorEntity):
         )
 
     def new_state_filter(self, new_state: dict[str, Any]) -> bool:
-        # Cloud sensor does not update from MQTT — coordinator handles refresh.
         return False
 
     async def async_added_to_hass(self) -> None:
-        """Subscribe to coordinator updates."""
+        """Listen to the coordinator."""
         await super().async_added_to_hass()
 
         @callback
@@ -272,7 +219,7 @@ class CloudHistorySensor(IRobotEntity, SensorEntity):
             self._coordinator.async_add_listener(_on_coordinator_update)
         )
 class _ConsolidatedCloudSensor(IRobotEntity, SensorEntity):
-    """Base for SC1 consolidated sensors — wires coordinator listener."""
+    """Base of the sensors with one state and several figures beside it."""
 
     _attr_entity_category = EntityCategory.DIAGNOSTIC
 
@@ -309,14 +256,7 @@ class _ConsolidatedCloudSensor(IRobotEntity, SensorEntity):
 
 
 class RoombaCleaningPerformanceSensor(_ConsolidatedCloudSensor):
-    """SC1 — Cleaning performance: completion rate + speed + trend + streak.
-
-    State: completion rate (%) over the cloud API window.
-    Attributes: speed_m2_per_min, coverage_pct, trend, clean_streak.
-
-    Replaces: recent_completion_rate, recent_cleaning_speed,
-              recent_coverage_pct, cleaning_speed_trend.
-    """
+    """Completed missions in %, with speed, trends and streak."""
 
     entity_description = SensorEntityDescription(
         key="cleaning_performance",
@@ -339,20 +279,13 @@ class RoombaCleaningPerformanceSensor(_ConsolidatedCloudSensor):
         records = self._coordinator.missions
         attrs = performance_attributes(records, self._config_entry.runtime_data.mission_store)
         if records:
-            # The robot health score reads it.
+            # For the health score.
             self._config_entry.runtime_data.cleaning_speed_trend_value = attrs["trend"]
         return attrs
 
 
 class RoombaCleaningAnalytics30dSensor(_ConsolidatedCloudSensor):
-    """SC1 — Cleaning analytics: area + time + dirt density + recharge fraction.
-
-    State: cleaned area in m² over the cloud API window (~30 missions).
-    Attributes: time_h, dirt_density, recharge_pct.
-
-    Replaces: recent_area_30d, recent_time_30d, recent_dirt_density,
-              recent_recharge_fraction.
-    """
+    """Area in m², with time, dirt and recharging."""
 
     entity_description = SensorEntityDescription(
         key="cleaning_analytics_30d",
@@ -369,9 +302,7 @@ class RoombaCleaningAnalytics30dSensor(_ConsolidatedCloudSensor):
 
     @property
     def _runtime_stats(self) -> dict[str, Any]:
-        """The window's totals, where the coordinator puts them: under
-        `mission_history`. Read one level up, the sensor stayed unknown
-        on every Classic robot (#342)."""
+        """The totals, which are under `mission_history`."""
         history = (self._coordinator.data or {}).get("mission_history") or {}
         return history.get("runtimeStats") or {}
 
@@ -402,20 +333,9 @@ class RoombaCleaningAnalytics30dSensor(_ConsolidatedCloudSensor):
 
 
 class RoombaWifiHealthSensor(_ConsolidatedCloudSensor):
-    """SC1 — Wi-Fi health: average signal quality + stability + worst dip.
+    """The mean quality of the Wi-Fi in %, with its steadiness and the weakest level seen.
 
-    State: average WiFi signal quality (%) across the cloud API window —
-    a weighted mean over each mission's full wlBars histogram distribution,
-    not just whether the weakest bucket was ever touched (v2.9.0 fix; see
-    _raw_wifi_quality_pct docstring for the full rationale — the previous
-    implementation returned a raw 0-4 bucket index from a single mission
-    mislabelled as a percentage, so a single brief signal dip could read
-    as "0%" even with an otherwise excellent connection).
-    Attributes: stability_pct, weakest_bucket_observed (0-4, the original
-    "floor" diagnostic — still useful for spotting a dead zone, just not
-    as the misleading primary percentage).
-
-    Replaces: recent_wifi_floor, recent_wifi_stability.
+    Why: docs/development/figures.md#wi-fi-the-first-number-is-the-strongest
     """
 
     entity_description = SensorEntityDescription(
@@ -447,14 +367,7 @@ class RoombaWifiHealthSensor(_ConsolidatedCloudSensor):
 
 
 class RoombaEventCounts30dSensor(_ConsolidatedCloudSensor):
-    """SC1 — Event counts: recharges + evacuations + dirt events + last error.
-
-    State: most recent error code (int | None).
-    Attributes: recharges, evacuations, dirt_events, error_time, error_label.
-
-    Replaces: recent_recharges, recent_evacuations, recent_dirt_events,
-              recent_error_code, recent_error_time.
-    """
+    """The last error code, with the counts of recharges, emptyings and dirt."""
 
     entity_description = SensorEntityDescription(
         key="event_counts_30d",
@@ -486,17 +399,11 @@ class RoombaEventCounts30dSensor(_ConsolidatedCloudSensor):
         }
 
 
-# ── L8 (v2.7.0) — Composite robot health score ────────────────────────────────
-
 class RoombaRobotHealthSensor(IRobotEntity, SensorEntity):
-    """L8 — single 0–100 health score combining all learned robot signals.
+    """One figure from 0 to 100. Unknown under 20 missions or with fewer than three parts.
 
-    Not DIAGNOSTIC — this is the number a non-technical user checks first.
-    State is None (Unknown) until ≥20 missions have been recorded and at
-    least 3 of the 5 component signals are available.
-
-    Updates on cloud coordinator refresh (which triggers after every mission
-    end via the F4b cloud-refresh hook).
+    No diagnostic one: it is what people look at first.
+    Why: docs/development/figures.md#the-two-scores
     """
 
     entity_description = SensorEntityDescription(
@@ -514,18 +421,14 @@ class RoombaRobotHealthSensor(IRobotEntity, SensorEntity):
         coordinator: IrobotCloudCoordinator | None,
         config_entry: RoombaConfigEntry,
     ) -> None:
-        # coordinator is None on Prime (4.8-8): the mission store's change
-        # signal re-reads the entity there (entity.py).
+        # None on Prime: the mission store reports changes there.
         super().__init__(roomba, blid, config_entry)
         self._coordinator = coordinator
         self._config_entry = config_entry
         self._attr_unique_id = f"{self.robot_unique_id}_robot_health_score"
 
     def _score_and_breakdown(self) -> tuple[float | None, dict[str, Any]]:
-        """Compute (score, breakdown) once; shared by native_value and
-        extra_state_attributes so the underlying signals aren't recomputed
-        twice per state update.
-        """
+        """(score, parts), worked out once for state and attributes."""
         data = self._config_entry.runtime_data
         ms  = data.mission_store
         rps = data.robot_profile_store
@@ -533,27 +436,21 @@ class RoombaRobotHealthSensor(IRobotEntity, SensorEntity):
         if ms is None or rps is None:
             return None, {}
 
-        # Calibration gate: ≥20 missions needed for meaningful statistics
         records_30d = ms.query(30)
         if len(records_30d) < 20:
             return None, {}
 
-        # Signal 1: battery retention (cached from battery retention sensor)
         bat_retention = data.battery_retention_value
 
-        # Signal 2: navigation efficiency — current edge ratio vs stored baseline
         gs = data.grid_store
         nav_ratio = rps.coverage_ratio(
             gs.edge_coverage_ratio() if gs is not None else None
         )
 
-        # Signal 3: cleaning speed trend (kept by RoombaCleaningPerformanceSensor)
         trend = data.cleaning_speed_trend_value
 
-        # Signal 4: consecutive anomalous missions (L3)
         consecutive_anom = ms.consecutive_anomalous
 
-        # Signal 5: stuck rate in last 30d — all three stuck variants count
         from .mission_store import MissionStore as _MS
         stuck_count = sum(
             1 for r in records_30d
@@ -569,10 +466,7 @@ class RoombaRobotHealthSensor(IRobotEntity, SensorEntity):
             stuck_rate_30d=stuck_rate,
         )
 
-        # v3.2.0 L10 — snapshot into the rolling history whenever a real
-        # score is available. record_health_score() is idempotent per
-        # calendar day, so calling this from both native_value and
-        # extra_state_attributes reads on the same day is harmless.
+        # Once a day, however often it is called.
         if score is not None:
             rps.record_health_score(score, dt_util.now().date().isoformat())
 
@@ -585,9 +479,7 @@ class RoombaRobotHealthSensor(IRobotEntity, SensorEntity):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        """v3.1.0 PLAIN-STATUS — status_text/recommendation derived from the
-        breakdown's weakest_signal, translated via _ROBOT_HEALTH_STATUS_MAP.
-        """
+        """The parts, and advice for the weakest."""
         _, breakdown = self._score_and_breakdown()
         if not breakdown:
             return {}
@@ -616,17 +508,9 @@ class RoombaRobotHealthSensor(IRobotEntity, SensorEntity):
 
 
 class RoombaHealthScoreTrendSensor(IRobotEntity, SensorEntity):
-    """L10 (v3.2.0) — self-calibrating trend classification of the L8
-    health score, backed by RobotProfileStore.health_score_history.
+    """The trend of the score against the robot's own past. Unknown until there is enough of it.
 
-    State is 'improving' / 'stable' / 'declining', or None until this
-    robot's own baseline is established (>=14 days of recorded scores —
-    RobotProfileStore.health_score_baseline_ready). Trend is judged against
-    this robot's own learned mean/stdev, not a fixed point-difference
-    threshold — see health_score_trend()'s docstring for why.
-
-    Same update source as L8 itself (cloud coordinator refresh after every
-    mission end) — the trend has nothing new to say between mission ends.
+    Why: docs/development/figures.md#a-robot-is-compared-with-itself
     """
 
     entity_description = SensorEntityDescription(
@@ -643,8 +527,7 @@ class RoombaHealthScoreTrendSensor(IRobotEntity, SensorEntity):
         coordinator: IrobotCloudCoordinator | None,
         config_entry: RoombaConfigEntry,
     ) -> None:
-        # coordinator is None on Prime (4.8-8): the mission store's change
-        # signal re-reads the entity there (entity.py).
+        # None on Prime: the mission store reports changes there.
         super().__init__(roomba, blid, config_entry)
         self._coordinator = coordinator
         self._config_entry = config_entry
@@ -675,9 +558,7 @@ class RoombaHealthScoreTrendSensor(IRobotEntity, SensorEntity):
         return {
             "baseline_ready": rps.health_score_baseline_ready,
             "days_recorded": days_recorded,
-            # v3.2.0 UX fix — days_recorded alone requires the user to
-            # already know the 44-day threshold from documentation and
-            # do the subtraction themselves. Explicit here instead.
+            # So that nobody has to know and subtract.
             "days_until_ready": max(0, min_days_needed - days_recorded),
             "baseline_score": (
                 round(rps.health_score_baseline, 1)
@@ -702,7 +583,7 @@ class RoombaHealthScoreTrendSensor(IRobotEntity, SensorEntity):
             self._coordinator.async_add_listener(_on_coordinator_update)
         )
 def _channel_to_band(channel: int | None) -> str | None:
-    """Derive WiFi band string from 802.11 channel number."""
+    """The band of a channel."""
     if channel is None:
         return None
     if 1 <= channel <= 13:
@@ -713,10 +594,7 @@ def _channel_to_band(channel: int | None) -> str | None:
 
 
 class _ArchiveSensor(_ConsolidatedCloudSensor):
-    """Base for sensors reading from MissionArchive (BAT-ARCH v2.8.0).
-
-    Available when the archive has >=5 records and cloud coordinator is live.
-    """
+    """Base of the sensors that read the archive, from five missions on."""
 
     @property
     def _archive(self) -> MissionArchive | None:
@@ -734,7 +612,7 @@ class _ArchiveSensor(_ConsolidatedCloudSensor):
 
 
 class RoombaWifiLastChannelSensor(_ArchiveSensor):
-    """BAT-ARCH -- Most recent WiFi channel from the archive."""
+    """The last channel."""
 
     entity_description = SensorEntityDescription(
         key="wifi_last_channel",
@@ -769,7 +647,7 @@ class RoombaWifiLastChannelSensor(_ArchiveSensor):
 
 
 class RoombaWifiChannelStabilitySensor(_ArchiveSensor):
-    """BAT-ARCH -- % of last 30 missions on dominant WiFi channel."""
+    """How many of the last 30 missions were on the most used channel, in %."""
 
     entity_description = SensorEntityDescription(
         key="wifi_channel_stability",
@@ -813,10 +691,7 @@ class RoombaWifiChannelStabilitySensor(_ArchiveSensor):
 
 
 class RoombaMissionsPerChargeSensor(_ArchiveSensor):
-    """BAT-ARCH -- Avg missions per charge cycle (last 30 days).
-
-    State: total_missions / (1 + total_mid_mission_recharges). Higher = healthier.
-    """
+    """Missions per charge over 30 days: missions / (1 + recharges during them)."""
 
     entity_description = SensorEntityDescription(
         key="missions_per_charge",

@@ -15,8 +15,6 @@ How Roomba+ knows how long a part lasts, and which part a number of the cloud st
 | know when a cleaning task is due | [Cleaning goes by the calendar](#cleaning-goes-by-the-calendar) |
 | know which part an id is | [The cloud's parts have numbers only](#the-clouds-parts-have-numbers-only) |
 
-More is still in the comments of [`maintenance_model.py`](../../custom_components/roomba_plus/maintenance_model.py).
-
 ## Before you change something
 
 | To change … | Function | Tests |
@@ -115,6 +113,54 @@ Otherwise all of them would be overdue at once. A new part is also a clean one.
 
 **Code:** `care_due`, `seed_care` in [`maintenance_store.py`](../../custom_components/roomba_plus/maintenance_store.py), `CARE_TASKS`, `CareTask` in [`const.py`](../../custom_components/roomba_plus/const.py).
 
+## One list for every reader
+
+The sensors, the to-do list, the actions, the events and the API all read the same entries. Each has a level:
+
+| | Soon | Due | Overdue |
+|---|---|---|---|
+| a part to replace | from 80 % of its interval, or as set | at 100 % | seven days after it was first seen due |
+| a part to clean | never: with intervals of days it would be noise | on its date | after half an interval more |
+
+An event comes when a level changes, not again after a restart. A change of a part that is also a cleaning is announced once. The
+same change read back from the cloud, up to ten minutes apart, is no second one.
+
+A Prime entry of the kind "maintenance" is listed and never due: its counter goes to 0 when the task is done, and whether it ever says that
+one is due is not known.
+
+**Code:** `MaintenanceItem`, `MaintenanceTracker`, `replace_level`, `clean_level` in [`maintenance_model.py`](../../custom_components/roomba_plus/maintenance_model.py).
+
+### An error can ask for care
+
+Some errors point to a part, according to iRobot's help page for the code. The task of that part shows the error while it lasts. Without
+such a task there is an entry of the kind "check".
+
+- An error that says a part is dirty makes its cleaning due until it is marked as done. A wheel or a contact is often an obstacle or
+  the place of the dock, so those go with the error.
+- 6 and 25 on Classic are "stuck near a cliff", mostly a real edge: they only show the guide.
+- 17, "path blocked", is left out: iRobot names ten things to check, eight of them in the room.
+- What is marked as done stays away until the robot reports something else. After half a day without the error it is news again.
+
+A full bin counts only without a Clean Base, which would empty it.
+
+**Seen on:** iRobot's pages for a 980, code by code; its Prime pages for the others.
+
+**Code:** `ERROR_CARE_TASKS_CLASSIC`, `NOT_READY_REASONS`, `apply_error` in [`maintenance_model.py`](../../custom_components/roomba_plus/maintenance_model.py).
+
+## A guide's link is signed
+
+Each task links to a page with its guide: from the to-do list, the calendar, a notification. The browser opens such a link without a login to
+Home Assistant, so the page asks for none. Instead the link carries a signature, made with a secret of this installation, over the entry,
+the guide, the language and the last day it is good for. The page holds the guide, a drawing and iRobot's public link, nothing private.
+
+The last day moves once a week, so a link is good for 31 to 37 days. Home Assistant's own signed links carry the moment they were made: every
+description would change each time it is worked out.
+
+Links in a Markdown text are written as HTML with a `target`. Home Assistant's frontend takes over a plain link to its own address and shows
+the overview instead of the page.
+
+**Code:** `CareGuides`, `expiry_day`, `page_anchor` in [`care_guides.py`](../../custom_components/roomba_plus/care_guides.py).
+
 ## The cloud's parts have numbers only
 
 **Applies to:** Classic.
@@ -155,6 +201,17 @@ is left out.
 **Seen on:** four robots, compared with the app; 202 and 212 with the same limits on two accounts.
 
 **Code:** `_KNOWN_PARTS`, `_PART_COUNT_UNITS`, `PrimeConsumablePartSensor` in [`sensor_prime.py`](../../custom_components/roomba_plus/sensor_prime.py).
+
+### Zero means two things
+
+On a part to replace, 0 remaining means used up. On a task (`maintenance`) it means just done, since the counter starts again when the job
+is done. So a task at 0 is never due. Whether such a counter ever rises to say that a job is due, nobody has seen.
+
+A part the dock says it cannot have is left out: 0 in `dock.cap`, not a missing one.
+
+**Seen on:** one robot with 90 pad washes: the pad (212) had 210 left, the washing (202) 0, and the app showed nothing to do.
+
+**Code:** `needs_attention`, `parts_the_robot_cannot_have` in [`prime_parts.py`](../../custom_components/roomba_plus/prime_parts.py).
 
 ---
 

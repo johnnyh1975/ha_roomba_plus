@@ -1694,14 +1694,19 @@ class TestMigrationsLiveInTheirOwnModule:
         params = list(inspect.signature(pkg.async_migrate_entry).parameters)
         assert params == ["hass", "config_entry"]
 
-    def test_the_version_history_travelled_with_it(self):
-        """That docstring is the only record of what each schema version
-        changed -- losing it in a move would be quietly expensive."""
-        from custom_components.roomba_plus.migrations import async_migrate_entry
+    def test_the_page_names_every_version(self):
+        """docs/development/migrations.md is the record of what each version
+        changed: a new step needs its row there."""
+        import re
+        from pathlib import Path
 
-        doc = async_migrate_entry.__doc__ or ""
-        assert "Version history" in doc
-        assert "1 → 2" in doc
+        from custom_components.roomba_plus.config_flow import RoombaPlusConfigFlow
+
+        page = Path(__file__).parents[1] / "docs/development/migrations.md"
+        rows = re.findall(r"^\| ([\d, ]+) \|", page.read_text("utf-8"), re.M)
+        named = {int(n) for row in rows for n in row.split(",")}
+        # 3 to 9 go to 10 in one step.
+        assert named == {2, 3, *range(10, RoombaPlusConfigFlow.VERSION + 1)}
 
 
 # ── formerly tests/test_migrations.py ──────────────────────────────────────────────
