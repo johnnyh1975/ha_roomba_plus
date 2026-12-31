@@ -51,6 +51,7 @@ from .room_cleaning import CommandRegionNames, region_names_across_maps
 from .room_cleaning import region_maps_for, regions_by_pmap_for
 
 if TYPE_CHECKING:
+    from roombapy_prime.models.time_estimates import TimeEstimate
     from .mission_timer_store import MissionTimerStore
     from .cloud_coordinator import IrobotCloudCoordinator
     from .mission_store import MissionStore
@@ -197,7 +198,7 @@ def _prime_room_time_estimates(
     Why: docs/development/rooms.md#the-expected-time-comes-from-the-best-source-there-is
     """
     estimates = config_entry.runtime_data.prime_time_estimates
-    if not isinstance(getattr(estimates, "by_region", None), dict):
+    if estimates is None:
         # Without the cloud's times, which is usual with automatic passes, what this
         # robot was measured at.
         return [
@@ -218,7 +219,7 @@ def _prime_room_time_estimates(
     out: list[int | None] = []
     for room_name in planned_order:
         key = str(room_name or "")
-        by_region = estimates.by_region if estimates is not None else {}
+        by_region = estimates.by_region
         rid = key if key in by_region else by_name.get(key.lower())
         best = (
             _estimate_for_mission(by_region.get(rid) or [], command_params.get(rid))
@@ -245,16 +246,13 @@ def _prime_command_params(config_entry: RoombaConfigEntry) -> dict[str, dict[str
     """The cleaning parameters of each room in the last command, by region id;
     empty where the command has none.
     """
-    try:
-        last = RobotCommand.last(config_entry.runtime_data)
-    except Exception:  # noqa: BLE001 -- an estimate is not worth an error
-        return {}
+    last = RobotCommand.last(config_entry.runtime_data)
     return {
         r.id: dict(r.settings.sent) for r in last.regions if r.id and r.settings.sent
     }
 
 
-def _estimate_for_mission(estimates: list[Any], params: dict[str, Any] | None) -> Any:
+def _estimate_for_mission(estimates: list[TimeEstimate], params: dict[str, Any] | None) -> TimeEstimate | None:
     """The room's estimate for the settings this mission cleans with; without
     settings or a match, the first the cloud trusts.
 
@@ -264,7 +262,7 @@ def _estimate_for_mission(estimates: list[Any], params: dict[str, Any] | None) -
 
     if params:
         known = {
-            str(k) for e in estimates for k in (getattr(e, "params", None) or {})
+            str(k) for e in estimates for k in e.params
         }
         wanted = {k: v for k, v in params.items() if k in known}
         if wanted:
@@ -293,22 +291,18 @@ def remember_confident_estimates(config_entry: RoombaConfigEntry) -> int:
     without in the evening.
     """
     estimates = config_entry.runtime_data.prime_time_estimates
-    by_region = getattr(estimates, "by_region", None)
     profile = config_entry.runtime_data.robot_profile_store
-    if not isinstance(by_region, dict) or profile is None:
+    if estimates is None or profile is None:
         return 0
 
     cache = profile.room_estimate_cache
 
     stored = 0
-    for region_id, candidates in by_region.items():
-        for est in candidates or []:
-            seconds = getattr(est, "seconds", None)
-            if not getattr(est, "is_confident", False) or not seconds:
+    for region_id, candidates in estimates.by_region.items():
+        for est in candidates:
+            if not est.is_confident or not est.seconds:
                 continue
-            cache[_estimate_cache_key(str(region_id), getattr(est, "params", None))] = (
-                float(seconds)
-            )
+            cache[_estimate_cache_key(str(region_id), est.params)] = float(est.seconds)
             stored += 1
     return stored
 
@@ -339,8 +333,8 @@ def shortest_plausible_room_seconds(
     Why: docs/development/rooms.md#the-shortest-time-is-for-a-question-not-for-a-display
     """
     estimates = config_entry.runtime_data.prime_time_estimates
-    by_region = getattr(estimates, "by_region", None)
-    if not isinstance(by_region, dict) or not by_region:
+    by_region = estimates.by_region if estimates is not None else {}
+    if not by_region:
         return [
             cached_room_seconds(config_entry, str(room_name))
             for room_name in planned_order
@@ -361,7 +355,7 @@ def shortest_plausible_room_seconds(
         seconds = [
             float(e.seconds)
             for e in (by_region.get(rid) or [] if rid else [])
-            if getattr(e, "seconds", None) is not None
+            if e.seconds is not None
         ]
         if seconds:
             out.append(min(seconds))
@@ -401,10 +395,9 @@ def why_no_room_estimates(config_entry: RoombaConfigEntry) -> str:
         return "the last command carried no regions to read a pass mode from"
 
     estimates = config_entry.runtime_data.prime_time_estimates
-    by_region = getattr(estimates, "by_region", None)
-    if not isinstance(by_region, dict):
+    if estimates is None:
         return "no time-estimates response cached for this robot"
-    if not by_region:
+    if not estimates.by_region:
         return "the time-estimates response was empty"
     return "no confident estimate for these rooms yet"
 

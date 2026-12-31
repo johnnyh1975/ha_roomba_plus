@@ -58,11 +58,7 @@ def clean_area_status(config_entry: Any, state: dict[str, Any]) -> dict[str, Any
 
     Why: docs/development/capabilities.md#one-answer-for-the-entity-and-the-diagnostics
     """
-    try:
-        backend = async_get_room_cleaning_backend(config_entry)
-    except Exception:  # noqa: BLE001
-        _LOGGER.debug("roomba_plus: could not evaluate room cleaning", exc_info=True)
-        backend = None
+    backend = async_get_room_cleaning_backend(config_entry)
     offer = capabilities.clean_area_offer(
         capabilities.of(config_entry, state), state,
         room_list=backend is not None,

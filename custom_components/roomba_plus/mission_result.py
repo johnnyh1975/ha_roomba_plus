@@ -203,7 +203,7 @@ def async_setup_mission_result(hass: HomeAssistant, entry: RoombaConfigEntry) ->
             outcome[key] = named_rooms(runtime, record, outcome[key])
         hass.bus.async_fire(EVENT_MISSION_RESULT, {
             "entry_id": entry.entry_id,
-            "name": getattr(entry, "title", None),
+            "name": entry.title,
             "mission_id": mission_id,
             **outcome,
         })

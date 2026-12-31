@@ -102,20 +102,13 @@ def _observed_rooms(entry: RoombaConfigEntry, last_room_worked: bool = True) -> 
     None when nothing was seen; then the rooms asked for count. Empty when it worked in none.
     Why: docs/development/rooms.md#a-room-reached-is-not-a-room-cleaned
     """
-    try:
-        data = loaded_data(entry)
-        store = data.mission_timer_store if data is not None else None
-        planned = list((store.planned_rooms if store is not None else None) or [])
-        if not planned:
-            return None
-        index = max(0, min(int((store.current_room_idx if store is not None else 0) or 0), len(planned) - 1))
-        return planned[: index + 1] if last_room_worked else planned[:index]
-    except Exception:  # noqa: BLE001
-        robot_logger(_LOGGER, entry).debug(
-            "Rooms worked: room tracking unreadable, using the requested rooms",
-            exc_info=True,
-        )
+    data = loaded_data(entry)
+    store = data.mission_timer_store if data is not None else None
+    planned = list(store.planned_rooms or []) if store is not None else []
+    if store is None or not planned:
         return None
+    index = max(0, min(store.current_room_idx or 0, len(planned) - 1))
+    return planned[: index + 1] if last_room_worked else planned[:index]
 
 
 def _start_position_rooms(entry: RoombaConfigEntry) -> None:
@@ -177,10 +170,7 @@ def _learn_the_last_room(entry: RoombaConfigEntry, ms: _MissionState, mission: M
     if last is None:
         return
     room, _idx, seconds = last
-    try:
-        _reported = entry.runtime_data.roomba_reported_state()
-    except Exception:  # noqa: BLE001 -- only the mode's fallback is lost
-        _reported = {}
+    _reported = entry.runtime_data.roomba_reported_state()
     _remember_measured_room_time(
         entry, room, seconds,
         mode=(
@@ -1069,10 +1059,7 @@ def _advance_room_on_drive_end(
             # With an account the cloud's timeline teaches it after the mission;
             # both would count one visit twice.
             if _advanced and entry.runtime_data.cloud_coordinator is None:
-                try:
-                    _reported = entry.runtime_data.roomba_reported_state()
-                except Exception:  # noqa: BLE001 -- only the mode's fallback is lost
-                    _reported = {}
+                _reported = entry.runtime_data.roomba_reported_state()
                 _remember_measured_room_time(
                     entry, _finished_room, _measured,
                     mode=(
@@ -1178,8 +1165,7 @@ def _has_unvisited_planned_rooms(
     if _idx >= len(_rooms) - 1:
         return False
     # The cloud may know already that all are done.
-    _master = getattr(entry.runtime_data.roomba, "master_state", None) or {}
-    _reported = (_master.get("state") or {}).get("reported") or {}
+    _reported = entry.runtime_data.roomba_reported_state()
     _planned_regions = mission_command_regions(
         MissionStatus.of(_reported), RobotCommand.of(_reported),
         entry.runtime_data.mission_command,

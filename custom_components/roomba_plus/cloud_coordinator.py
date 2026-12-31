@@ -500,7 +500,7 @@ class IrobotCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     def _note_room_outlines(self, loaded: bool) -> None:
         """Ask again soon while the outlines are missing, and say so once in the log."""
-        name = getattr(self.config_entry, "title", None) or "the robot"
+        name = (self.config_entry.title if self.config_entry is not None else None) or "the robot"
         if loaded:
             if self._umf_retries:
                 _LOGGER.info(
@@ -1086,11 +1086,8 @@ class IrobotCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """What the robot reports, before the entry is set up what was kept from its start."""
         runtime = loaded_data(self.config_entry)
         if runtime is not None:
-            try:
-                state = runtime.roomba_reported_state()
-            except Exception:  # noqa: BLE001 -- a hint, never a failure
-                state = {}
-            if isinstance(state, dict) and state:
+            state = runtime.roomba_reported_state()
+            if state:
                 return state
         seeded = self._seeded_state
         return seeded if isinstance(seeded, dict) else {}

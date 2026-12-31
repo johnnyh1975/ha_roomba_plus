@@ -1667,7 +1667,7 @@ class TestVacuumSubscribesToTheStatusCoordinator:
             blid="0123456789ABCDEF", prime_robot=SimpleNamespace(),
             connection_type=ConnectionType.CLOUD_ONLY, blocking_manager=blocking,
         )
-        entry = SimpleNamespace(runtime_data=data, options={}, title="Robot", entry_id="E1")
+        entry = make_entry(runtime_data=data, options={}, title="Robot", entry_id="E1")
         v = IRobotVacuum(None, data.blid, entry)
         v.async_on_remove = MagicMock()
         v.hass = SimpleNamespace(data={})
@@ -3549,7 +3549,7 @@ class TestAPlainStartCarriesTheSelectedMode:
             error = asyncio.CancelledError()
         if error is not None:
             publish.side_effect = error
-        robot = SimpleNamespace(
+        robot = prime_client(
             send_routine_command_via_cmd_topic=publish,
             send_simple_command=AsyncMock(),
         )
@@ -3561,7 +3561,7 @@ class TestAPlainStartCarriesTheSelectedMode:
                 "cleanMissionStatus": {"cycle": "none", "phase": "charge"},
             }}),
         )
-        entry = SimpleNamespace(runtime_data=data, options={}, title="Robot")
+        entry = make_entry(runtime_data=data, options={}, title="Robot")
         vacuum = IRobotVacuum(None, data.blid, entry)
         vacuum.hass = MagicMock()
         backend = vac.PrimeRoomCleaning(data, entry)
@@ -3606,7 +3606,7 @@ class TestAPlainStartCarriesTheSelectedMode:
         from pytest_homeassistant_custom_component.common import MockConfigEntry
         from custom_components.roomba_plus.models import RoombaData
 
-        robot = SimpleNamespace(
+        robot = prime_client(
             send_routine_command_via_cmd_topic=AsyncMock(return_value=published),
             send_simple_command=AsyncMock(),
         )
@@ -3805,7 +3805,7 @@ class TestTheFanSpeedPicksTheSuctionLevelOfTheNextStart:
             connection_type=ConnectionType.CLOUD_ONLY,
             prime_status_coordinator=SimpleNamespace(data=shadows),
         )
-        entry = SimpleNamespace(runtime_data=data, options={}, title="Robot")
+        entry = make_entry(runtime_data=data, options={}, title="Robot")
         vacuum = IRobotVacuum(None, data.blid, entry)
         vacuum.async_write_ha_state = MagicMock()
         return vacuum, robot

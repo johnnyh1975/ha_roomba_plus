@@ -604,10 +604,9 @@ async def _phase_data(ctx: _SetupContext) -> None:
         await async_check_bbrun_reset(hass, config_entry, maintenance_store, _current_hr)
 
     # The ImportError this conflict causes says nothing about two integrations.
-    with contextlib.suppress(Exception):
-        from .repairs import async_check_core_roomba_conflict
+    from .repairs import async_check_core_roomba_conflict
 
-        await async_check_core_roomba_conflict(hass)
+    await async_check_core_roomba_conflict(hass)
 
     mission_store = MissionStore()
     await mission_store.async_load(hass, config_entry.entry_id)
@@ -1983,13 +1982,11 @@ def _async_clear_repair_issues(
         "maintenance_baselines_reset",
         "observed_zones_detected",
     ):
-        with contextlib.suppress(Exception):
-            ir.async_delete_issue(hass, DOMAIN, issue_id)
+        ir.async_delete_issue(hass, DOMAIN, issue_id)
     prefix = furniture_issue_prefix(entry_id)
-    with contextlib.suppress(Exception):
-        for domain, issue_id in list(ir.async_get(hass).issues):
-            if domain == DOMAIN and issue_id.startswith(prefix):
-                ir.async_delete_issue(hass, DOMAIN, issue_id)
+    for domain, issue_id in list(ir.async_get(hass).issues):
+        if domain == DOMAIN and issue_id.startswith(prefix):
+            ir.async_delete_issue(hass, DOMAIN, issue_id)
 
 
 async def async_unload_entry(

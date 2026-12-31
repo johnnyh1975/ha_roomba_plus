@@ -106,6 +106,9 @@
   "halfway": {
     "binary_sensor.mission_active": {"state": "on"},
     "button.prime_empty_bin": {"state": "unavailable"},
+    "button.prime_start_pad_dry": {"state": "unavailable"},
+    "button.prime_stop_pad_dry": {"state": "unavailable"},
+    "button.prime_wash_pad": {"state": "unavailable"},
     "button.skip_room": {"state": "unknown"},
     "device_tracker.position": {"source_type": "router", "state": "Cleaning"},
     "event.mission_completed": {"anomaly_reason": null, "area_sqft": 226, "ended_by": null, "event_type": "mission_completed", "event_types": ["mission_completed"], "is_anomalous": false, "mission_id": "p_01M00000000000000000000100", "missions_added": 3, "name": "Prime", "recommended_action": null, "result": "completed", "robot_lifted": false, "rooms_cleaned": 1, "state": "2026-12-24T09:08:59.543+00:00", "stuck_count": null},

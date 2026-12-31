@@ -2,6 +2,7 @@
 fired: test_recorded_missions.py and test_binary_sensor.py."""
 from __future__ import annotations
 
+from tests.config_entries import make_entry
 from types import SimpleNamespace
 
 import pytest
@@ -21,7 +22,7 @@ from tests.runtime_data import runtime_data
 ])
 async def test_the_position_is_the_robots_own(hass, pose, position):
     events = async_capture_events(hass, "roomba_plus_stuck")
-    entry = SimpleNamespace(
+    entry = make_entry(
         entry_id="E1", title="Robbie", runtime_data=runtime_data(mission_timer_store=None),
     )
     fire_stuck(hass, entry, {"pose": pose, "cleanMissionStatus": {"error": 0}}, phase="stuck")

@@ -32,8 +32,8 @@ def catalogue_locale(hass: HomeAssistant) -> tuple[str, str]:
     language takes the installation's country as its region; with no
     country set at all, the catalogue's own default (US English).
     """
-    language = str(getattr(hass.config, "language", "") or "en")
-    country = str(getattr(hass.config, "country", "") or "").upper()
+    language = str(hass.config.language or "en")
+    country = str(hass.config.country or "").upper()
     if "-" in language:
         lang, _, region = language.partition("-")
         country = country or region.upper()

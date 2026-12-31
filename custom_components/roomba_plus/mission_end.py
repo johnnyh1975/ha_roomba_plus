@@ -302,7 +302,7 @@ async def _store_mission_record(
         # The robot repeated an end already stored: no second event.
         # Why: docs/development/missions.md#a-mission-is-stored-once
         await data.mission_store.async_save(hass, entry.entry_id)
-        _blid = (getattr(entry, "data", None) or {}).get(CONF_BLID)
+        _blid = entry.data.get(CONF_BLID)
         if _blid:
             async_dispatcher_send(hass, mission_store_changed_signal(_blid))
         return
@@ -312,7 +312,7 @@ async def _store_mission_record(
         return
     await data.mission_store.async_save(hass, entry.entry_id)
     # Entities render on robot messages, and a docked robot sends few.
-    _blid = (getattr(entry, "data", None) or {}).get(CONF_BLID)
+    _blid = entry.data.get(CONF_BLID)
     if _blid:
         async_dispatcher_send(hass, mission_store_changed_signal(_blid))
 

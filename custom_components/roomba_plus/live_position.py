@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING, Any, Final
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.event import async_call_later
 
+from .reported_state import roomba_reported_state
 from .mission_status import MissionStatus
 from .const import MAX_PLAUSIBLE_STEP_MM
 from .const import MOVING_PHASES
@@ -179,9 +180,7 @@ class LivePositionStream:
         self._evaluate()
 
     def _state(self) -> dict[str, Any]:
-        state = getattr(self._roomba, "master_state", None) or {}
-        reported = (state.get("state") or {}).get("reported")
-        return reported if isinstance(reported, dict) else {}
+        return roomba_reported_state(self._roomba)
 
     @callback
     def _evaluate(self) -> None:

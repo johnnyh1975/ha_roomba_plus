@@ -111,7 +111,7 @@ class BlockingManager:
         self.cancel_queue()
         self._hass.bus.async_fire(EVENT_START_TIMEOUT, {
             "entry_id": self._entry.entry_id,
-            "name": getattr(self._entry, "title", None),
+            "name": self._entry.title,
             "blocking_entities": self.blocking_entities,
             "unreadable_entities": self.unreadable_entities,
             "waited_sec": _seconds_since(since),
@@ -184,7 +184,7 @@ class BlockingManager:
                 EVENT_START_BLOCKED,
                 {
                     "entry_id": self._entry.entry_id,
-                    "name": getattr(self._entry, "title", None),
+                    "name": self._entry.title,
                     "blocking_entities": self.blocking_entities,
                     "unreadable_entities": self.unreadable_entities,
                     "rooms": list(rooms) if rooms else None,
@@ -262,7 +262,7 @@ class BlockingManager:
             )
             self._hass.bus.async_fire(EVENT_START_TIMEOUT, {
                 "entry_id": self._entry.entry_id,
-                "name": getattr(self._entry, "title", None),
+                "name": self._entry.title,
                 "blocking_entities": [],
                 "unreadable_entities": self.unreadable_entities,
                 "waited_sec": _seconds_since(since),
@@ -287,7 +287,7 @@ class BlockingManager:
             self.cancel_queue()
             self._hass.bus.async_fire(EVENT_START_TIMEOUT, {
                 "entry_id": self._entry.entry_id,
-                "name": getattr(self._entry, "title", None),
+                "name": self._entry.title,
                 "blocking_entities": blocking,
                 "unreadable_entities": self.unreadable_entities,
                 "waited_sec": seconds,

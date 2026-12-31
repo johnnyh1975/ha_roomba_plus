@@ -65,6 +65,8 @@ from custom_components.roomba_plus.sensor_rooms import (  # noqa: E402
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 import pytest
+from roombapy_prime.models import TimeEstimates
+from roombapy_prime.models.time_estimates import TimeEstimate
 from custom_components.roomba_plus import sensor_rooms as sr
 import inspect
 from homeassistant.components.sensor import SensorEntity
@@ -909,7 +911,7 @@ class TestPrimeRoomsOverdueSensor:
         store._records = [record_of({"id": "p_1", "ended_at": "2026-06-10T10:00:00+00:00",
                            "timeline": {"finEvents": [
                                {"type": "room", "room": {"rid": r, "status": 0}} for r in ("10", "19")]}})]
-        entry = SimpleNamespace(options={}, entry_id="E1", unique_id="BLID1", title="Robo", data={}, runtime_data=runtime_data(
+        entry = make_entry(options={}, entry_id="E1", unique_id="BLID1", title="Robo", data={}, runtime_data=runtime_data(
             mission_store=store, cloud_coordinator=None, umf_aligner=None,
             robot_profile_store=None, prime_room_names={"10": "Kitchen"},
             prime_former_room_names={"19": "Raum1"},
@@ -1129,7 +1131,7 @@ class TestAPlanIsNotAnObservation:
 
         hass, rooms = MagicMock(), ["Kitchen", "Hall"]
         mts = MissionTimerStore()
-        entry = SimpleNamespace(runtime_data=runtime_data(mission_timer_store=mts))
+        entry = make_entry(runtime_data=runtime_data(mission_timer_store=mts))
 
         def observed() -> bool:
             state = sr._resolve_smart_tier_room_state(entry)
@@ -1219,7 +1221,7 @@ class TestAMeasuredRoomTimeIsActuallyUsed:
     def _entry():
         from types import SimpleNamespace
 
-        return SimpleNamespace(
+        return make_entry(
             runtime_data=runtime_data(
                 robot_profile_store=SimpleNamespace(room_estimate_cache={}),
                 prime_time_estimates=None,      # auto pass mode
@@ -1309,7 +1311,7 @@ class TestEveryEstimateLookupReadsOurMeasurements:
         cache: dict[str, float] = {}
         for room, seconds in (("Bath", 665.0), ("Hall", 300.0), ("12", 420.0)):
             remember(cache, room, seconds, "vacuum")
-        return SimpleNamespace(runtime_data=runtime_data(
+        return make_entry(runtime_data=runtime_data(
             robot_profile_store=SimpleNamespace(room_estimate_cache=cache), **prime))
 
     def test_the_gate_reads_them(self) -> None:
@@ -1505,9 +1507,8 @@ class TestWhyNoRoomEstimates:
 
     @pytest.mark.parametrize("estimates,text", [
         (None, "no time-estimates response cached"),
-        (SimpleNamespace(by_region="odd"), "no time-estimates response cached"),
-        (SimpleNamespace(by_region={}), "response was empty"),
-        (SimpleNamespace(by_region={"3": 600}), "no confident estimate"),
+        (TimeEstimates(), "response was empty"),
+        (TimeEstimates(by_region={"3": [TimeEstimate()]}), "no confident estimate"),
     ])
     def test_prime_reasons(self, estimates, text):
         assert text in sr.why_no_room_estimates(_entry(cloud=False, estimates=estimates))
@@ -1877,7 +1878,7 @@ class TestTheCurrentRoomFromThePosition:
         monkeypatch.setattr(
             sensor_rooms, "_compute_room_time_estimates", lambda _e, names: list(estimates)
         )
-        entry = SimpleNamespace(runtime_data=runtime_data(
+        entry = make_entry(runtime_data=runtime_data(
             mission_timer_store=mts, robot_profile_store=None, position_room=tracker,
         ))
         return sensor_rooms._resolve_smart_tier_room_state(entry)

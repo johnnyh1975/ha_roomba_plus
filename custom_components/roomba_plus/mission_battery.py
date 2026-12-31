@@ -162,11 +162,7 @@ def level_now(entry: RoombaConfigEntry, reported: dict[str, Any]) -> Any:
     value = reported.get("batPct")
     if value is not None:
         return value
-    roomba = entry.runtime_data.roomba
-    master = getattr(roomba, "master_state", None) or {}
-    if not isinstance(master, dict):
-        return None
-    return ((master.get("state") or {}).get("reported") or {}).get("batPct")
+    return entry.runtime_data.roomba_reported_state().get("batPct")
 
 
 def level_after_recharge(entry: RoombaConfigEntry) -> int | None:

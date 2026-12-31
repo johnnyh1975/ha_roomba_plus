@@ -99,7 +99,7 @@ Once the positions are lined up with the floor plan, both also carry:
 - A map's floor plan is read from the iRobot cloud once per map version, and only while its image is enabled and shown. The map the rooms map shows costs no extra call.
 - Room names: the map's own name for the room, then a name typed into the naming notice for this map, then the room's number. Aliases are not used here: they are kept by room number, and room numbers repeat across maps.
 - A map deleted in the app makes its image unavailable; it is removed at the next start.
-- On Prime: one per map the map select offers. Rooms come from the map's metadata and, where it has no outline, from its map bundle. If the list of maps cannot be read at startup, there are no floor plans until the next start, and none are removed.
+- On Prime: one per map the map select offers. Rooms come from the map's bundle. If the list of maps cannot be read at startup, there are no floor plans until the next start, and none are removed.
 - Attributes: `map_name`, `map_version`, `room_count`.
 
 ## What the colours on the map mean

@@ -7,7 +7,6 @@ Why: docs/development/missions.md#prime
 from __future__ import annotations
 
 import asyncio
-import contextlib
 import logging
 
 from homeassistant.helpers.dispatcher import async_dispatcher_send
@@ -17,6 +16,7 @@ from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
+    from roombapy_prime.models.mission_history import MissionHistoryEntry
     from .mission_store import MissionStore
     from .models import RoombaConfigEntry, RoombaData
 
@@ -96,25 +96,25 @@ def _first_error(events: tuple[TimelineEvent, ...]) -> int | None:
     return next((ev.error for ev in events if ev.error is not None), None)
 
 
-def prime_entry_to_record(entry: Any) -> MissionRecord | None:
+def prime_entry_to_record(entry: MissionHistoryEntry) -> MissionRecord | None:
     """One entry of the Prime history as a record.
 
     None when it has no id or no end: without an id it would be stored again at
     every reading, without an end it would spoil the intervals.
     """
-    events = read_timeline(getattr(entry, "timeline", None))
-    mission_id = getattr(entry, "mission_id", None)
-    ended_at = _as_iso(getattr(entry, "timestamp", None))
+    events = read_timeline(entry.timeline)
+    mission_id = entry.mission_id
+    ended_at = _as_iso(entry.timestamp)
     if not ended_at:
         return None
 
-    start_time = getattr(entry, "start_time", None)
+    start_time = entry.start_time
     if mission_id:
         started_at = _as_iso(start_time)
     else:
         # A 416 can leave out missionId and still send the counter. The start
         # is part of the id because the counter can begin anew.
-        raw = getattr(entry, "raw", None)
+        raw = entry.raw
         number = raw.get("nMssn") if isinstance(raw, dict) else None
         if (
             isinstance(number, bool)
@@ -142,7 +142,7 @@ def prime_entry_to_record(entry: Any) -> MissionRecord | None:
         id=f"p_{mission_id}",
         ended_at=ended_at,
         result=_DONE_CODE_TO_RESULT.get(
-            _done_code_key(getattr(entry, "done_code", None)), "unknown"
+            _done_code_key(entry.done_code), "unknown"
         ),
     )
 
@@ -169,13 +169,12 @@ def prime_entry_to_record(entry: Any) -> MissionRecord | None:
 
     # Only an explicit running time of 0 says that nothing was cleaned.
     # Why: docs/development/missions.md#emptying-the-bin-is-not-a-mission
-    if getattr(entry, "minutes_running", None) == 0 and record.area_sqft:
+    if entry.minutes_running == 0 and record.area_sqft:
         record.area_sqft = 0
 
     # Kept in the archive and out of the store (_async_sync_locked).
-    cmd = getattr(entry, "command", None)
-    if (getattr(cmd, "command", None) == "evac"
-            and not (getattr(entry, "minutes_running", None) or 0) > 0):
+    command = entry.command
+    if command is not None and command.command == "evac" and not (entry.minutes_running or 0) > 0:
         record.result = RESULT_EVAC_ONLY
 
     for target, source in (
@@ -189,21 +188,14 @@ def prime_entry_to_record(entry: Any) -> MissionRecord | None:
         if value is not None:
             record.take(target, value)
 
-    command = getattr(entry, "command", None)
-    # The command is a record of its own; its `initiator` is the word. The text
-    # of the whole record would show the ids of the robot and the map.
-    if isinstance(command, str):
-        if command:
-            record.initiator = command
-    elif command is not None:
-        initiator = getattr(command, "initiator", None)
-        if initiator:
-            record.initiator = str(initiator)
+    if command is not None:
+        if command.initiator:
+            record.initiator = str(command.initiator)
         # The rooms asked for, in the ids the timeline uses, to tell what the
         # mission left out.
         region_ids = [
-            str(rid) for region in (getattr(command, "regions", None) or [])
-            if (rid := getattr(region, "region_id", None)) not in (None, "")
+            str(region.region_id) for region in command.regions
+            if region.region_id not in (None, "")
         ]
         if region_ids:
             record.requested_region_ids = region_ids
@@ -211,28 +203,26 @@ def prime_entry_to_record(entry: Any) -> MissionRecord | None:
             # To repeat it: a zone sent as a room cleans the room of its number.
             zones = [
                 str(region.region_id) for region in command.regions
-                if str(getattr(region, "region_type", "")).lower().endswith("zid")
+                if str(region.region_type).lower().endswith("zid")
             ]
             if zones:
                 record.requested_zone_ids = zones
-            map_id = getattr(command, "map_id", None)
-            if map_id:
-                record.requested_map_id = str(map_id)
-        elif getattr(command, "command", None) == "start":
+            if command.map_id:
+                record.requested_map_id = str(command.map_id)
+        elif command.command == "start":
             record.scope = "whole_home"
         # Vacuum or mop, in the shape of a Classic record, so that
         # room_times.record_cleaning_mode() reads both.
-        mode = getattr(getattr(command, "params", None), "operating_mode", None)
-        if mode is None:
-            mode = next((
-                m for region in (getattr(command, "regions", None) or [])
-                if (m := getattr(getattr(region, "params", None), "operating_mode", None)) is not None
-            ), None)
+        mode = next((
+            params.operating_mode
+            for params in (command.params, *(region.params for region in command.regions))
+            if params is not None and params.operating_mode is not None
+        ), None)
         if isinstance(mode, int) and not isinstance(mode, bool):
             record.command = {"operatingMode": mode}
 
     # Why: docs/development/missions.md#the-rooms-of-a-prime-mission-come-from-its-timeline
-    regions = region_visits(events, _epoch(getattr(entry, "timestamp", None)), ROOM, ZONE)
+    regions = region_visits(events, _epoch(entry.timestamp), ROOM, ZONE)
     if regions:
         # Skipped is not cleaned, whatever floor it had done before.
         skipped = _skipped_rooms(events)
@@ -266,7 +256,7 @@ def prime_entry_to_record(entry: Any) -> MissionRecord | None:
     ]
     if path:
         record.room_visits = path
-    raw = getattr(entry, "raw", None)
+    raw = entry.raw
     number = raw.get("nMssn") if isinstance(raw, dict) else None
     if isinstance(number, int) and not isinstance(number, bool):
         record.number = number
@@ -419,8 +409,7 @@ async def _async_sync_locked(
             _LOGGER.debug("roomba_plus: could not update the mission archive", exc_info=True)
     if added:
         # Before the entities read again below.
-        with contextlib.suppress(Exception):
-            note_last_error(loaded_data(config_entry))
+        note_last_error(loaded_data(config_entry))
     if added or backfilled:
         # Every entity reads its stores again on this signal (entity.py). Filling
         # in an old record comes without a status change that would do it.
@@ -489,10 +478,7 @@ def _mission_completed_payload(
     record = newest if newest is not None else MissionRecord(id="")
     explanation: dict[str, Any] = {}
     if record.id:
-        try:
-            explanation = store.explain_mission(record.id) or {}
-        except Exception:  # noqa: BLE001 -- the event matters more
-            _LOGGER.debug("roomba_plus: explain_mission failed", exc_info=True)
+        explanation = store.explain_mission(record.id) or {}
     rooms = record.rooms_cleaned
     if rooms is None:
         rooms = list(record.room_durations_sec or {})
@@ -573,14 +559,7 @@ def estimate_room_seconds(
     if store is None or not room_ids:
         return [None] * len(room_ids)
 
-    try:
-        records = store.query(days=3650)
-        record_success("room time estimates")
-    except Exception:  # noqa: BLE001
-        # Counted, so that a call that fails every time is reported.
-        record_failure("room time estimates", "reading estimates")
-        _LOGGER.debug("roomba_plus: could not read mission history", exc_info=True)
-        return [None] * len(room_ids)
+    records = store.query(days=3650)
 
     samples: dict[str, list[float]] = {}
     # Newest first: the last missions with this room, not the last of all.

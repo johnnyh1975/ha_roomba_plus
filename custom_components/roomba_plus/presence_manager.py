@@ -46,9 +46,10 @@ from .const import (
     SCHEDULE_OWNER_OTHER,
 )
 from .robot_log import robot_logger
-from .prime_rest import prime_rest
+from .prime_rest import the_prime_rest
 from . import schedule_ownership as _ownership
 from .reported_state import loaded_data, roomba_reported_state
+from .schedule_parser import is_quiet_hours
 from .robot_settings import SCHEDULE_HOLD_KEY, RobotSettings
 
 if TYPE_CHECKING:
@@ -203,9 +204,10 @@ class PresenceManager:
         # A Classic robot says when it is back.
         data = loaded_data(self._entry)
         roomba = data.roomba if data is not None else None
-        register = getattr(roomba, "register_on_connection_state_callback", None)
-        if callable(register):
-            self._cancel_listeners.append(register(self._on_connection_state))
+        if roomba is not None:
+            self._cancel_listeners.append(
+                roomba.register_on_connection_state_callback(self._on_connection_state)
+            )
 
         self._entry.async_create_task(self._hass, self._evaluate_presence())
         _LOGGER.debug(
@@ -348,7 +350,7 @@ class PresenceManager:
 
     def _robot(self) -> dict[str, Any]:
         """Which robot an event is about: each has its own manager."""
-        return {"entry_id": self._entry.entry_id, "name": getattr(self._entry, "title", None)}
+        return {"entry_id": self._entry.entry_id, "name": self._entry.title}
 
 
     def _robot_unreachable(self, what: str, err: BaseException) -> None:
@@ -518,7 +520,7 @@ class PresenceManager:
                 # Deleted during the pause: forget it.
                 present = {
                     s.schedule_id for _cid, items in containers for s in items or []
-                    if getattr(getattr(s, "options", None), "deleted", None) is not True
+                    if s.options.deleted is not True
                 }
                 if self._paused_schedule_ids - present:
                     self._paused_schedule_ids &= present
@@ -538,18 +540,16 @@ class PresenceManager:
         stopped: set[str] = set()
         resumed: set[str] = set()
         for schedule in schedules:
-            options = getattr(schedule, "options", None)
-            sid = getattr(schedule, "schedule_id", None)
+            options, sid = schedule.options, schedule.schedule_id
             if (
-                options is None or getattr(options, "deleted", None)
+                options.deleted
                 # Why: docs/development/schedules.md#quiet-hours-arrive-among-the-schedules
-                or getattr(options, "end", None) is not None
-                or getattr(options, "end_commands", None)
+                or is_quiet_hours(options)
                 # Why: docs/development/schedules.md#whose-a-schedule-is
                 or (owner is not None and owner(schedule) == SCHEDULE_OWNER_OTHER)
             ):
                 written.append(schedule)
-            elif paused and getattr(options, "enabled", None) is True:
+            elif paused and options.enabled is True:
                 written.append(replace(schedule, options=replace(options, enabled=False)))
                 if sid is not None:
                     stopped.add(sid)
@@ -560,7 +560,7 @@ class PresenceManager:
                 written.append(schedule)
         if not (stopped or resumed):
             return None
-        await prime_rest(data).update_schedules(
+        await the_prime_rest(data).update_schedules(
             data.prime_household_id or "", container_id, written
         )
         # Only now: after a failed resume they are still needed.
@@ -688,8 +688,8 @@ class PresenceManager:
         for unsub in self._cancel_listeners:
             try:
                 unsub()
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception:  # noqa: BLE001 -- the others are to go too
+                _LOGGER.debug("Presence: a listener could not be cancelled", exc_info=True)
         self._cancel_listeners.clear()
 
         if self._away_task and not self._away_task.done():

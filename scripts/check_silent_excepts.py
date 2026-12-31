@@ -15,8 +15,8 @@ the count it has in `KNOWN`; a module may only go down. A narrow
 that is a value that is not a number, not a failure.
 
 WHAT COUNTS AS SILENT. A handler for `Exception`, `BaseException` or
-anything (bare `except:`) whose body is only `pass`, `continue`, or a
-`return` of nothing or a constant.
+anything (bare `except:`) that neither logs, raises, counts the failure
+nor uses the exception, and `with suppress(Exception)`.
 """
 
 from __future__ import annotations
@@ -30,18 +30,14 @@ PACKAGE = ROOT / "custom_components" / "roomba_plus"
 #: Silent broad handlers each module still has (28.11.). Lower a number
 #: when you give one a log line; a module at zero leaves the table.
 KNOWN: dict[str, int] = {
-    "calendar.py": 1,
     "command_record.py": 1,
-    "command_watch.py": 1,
-    "image.py": 1,
-    "mission_queries.py": 1,
-    "presence_manager.py": 1,
-    "repairs.py": 1,
-    "select.py": 4,
-    "sensor_helpers.py": 1,
+    "diagnostics.py": 4,
+    "image_prime.py": 1,
+    "mqtt_session.py": 1,
 }
 
 _BROAD = {"Exception", "BaseException"}
+_LOGS = {"debug", "info", "warning", "error", "exception", "handleError"}
 
 
 def _is_broad(handler: ast.ExceptHandler) -> bool:
@@ -52,11 +48,28 @@ def _is_broad(handler: ast.ExceptHandler) -> bool:
 
 
 def _is_silent(handler: ast.ExceptHandler) -> bool:
-    return all(
-        isinstance(stmt, (ast.Pass, ast.Continue))
-        or (isinstance(stmt, ast.Return)
-            and (stmt.value is None or isinstance(stmt.value, ast.Constant)))
-        for stmt in handler.body
+    """Neither raises, nor logs, nor hands the exception on, nor counts the failure."""
+    for node in ast.walk(handler):
+        if isinstance(node, ast.Raise):
+            return False
+        if isinstance(node, ast.Call):
+            called = node.func
+            if isinstance(called, ast.Attribute) and called.attr in _LOGS:
+                return False
+            if isinstance(called, ast.Name) and called.id == "record_failure":
+                return False
+        if handler.name and isinstance(node, ast.Name) and node.id == handler.name:
+            return False
+    return True
+
+
+def _suppresses_all(node: ast.With | ast.AsyncWith) -> bool:
+    """`with suppress(Exception)` says even less."""
+    return any(
+        isinstance(call := item.context_expr, ast.Call)
+        and ast.unparse(call.func).endswith("suppress")
+        and any(isinstance(arg, ast.Name) and arg.id in _BROAD for arg in call.args)
+        for item in node.items
     )
 
 
@@ -65,7 +78,8 @@ def silent_handlers(path: Path) -> list[int]:
     tree = ast.parse(path.read_text(encoding="utf-8"))
     return sorted(
         node.lineno for node in ast.walk(tree)
-        if isinstance(node, ast.ExceptHandler) and _is_broad(node) and _is_silent(node)
+        if (isinstance(node, ast.ExceptHandler) and _is_broad(node) and _is_silent(node))
+        or (isinstance(node, (ast.With, ast.AsyncWith)) and _suppresses_all(node))
     )
 
 

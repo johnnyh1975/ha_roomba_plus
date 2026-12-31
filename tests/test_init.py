@@ -663,10 +663,10 @@ class TestSmallModuleHelpers:
 
     @pytest.mark.asyncio
     async def test_time_estimates_need_a_robot_and_survive_a_failure(self):
-        entry = SimpleNamespace(runtime_data=runtime_data(prime_robot=None, prime_rest=None))
+        entry = make_entry(runtime_data=runtime_data(prime_robot=None, prime_rest=None))
         await init_mod._async_fetch_prime_time_estimates(entry)
         robot = prime_client(get_time_estimates=AsyncMock(side_effect=RuntimeError("cloud")))
-        entry = SimpleNamespace(runtime_data=runtime_data(prime_robot=robot, prime_rest=robot, prime_time_estimates=None))
+        entry = make_entry(runtime_data=runtime_data(prime_robot=robot, prime_rest=robot, prime_time_estimates=None))
         await init_mod._async_fetch_prime_time_estimates(entry)
         assert entry.runtime_data.prime_time_estimates is None
 
@@ -742,7 +742,7 @@ class TestTimeEstimatesStored:
         remembered = MagicMock(return_value=3)
         monkeypatch.setattr(sensor_rooms, "remember_confident_estimates", remembered)
         robot = prime_client(get_time_estimates=AsyncMock(return_value={"x": 1}))
-        entry = SimpleNamespace(runtime_data=runtime_data(prime_robot=robot, prime_rest=robot, prime_time_estimates=None))
+        entry = make_entry(runtime_data=runtime_data(prime_robot=robot, prime_rest=robot, prime_time_estimates=None))
         await init_mod._async_fetch_prime_time_estimates(entry)
         assert entry.runtime_data.prime_time_estimates == ("parsed", {"x": 1})
         remembered.assert_called_once_with(entry)

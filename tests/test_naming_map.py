@@ -3,6 +3,7 @@ Everything needed to answer is in the form, since the robot's numbers are shown
 nowhere else."""
 from __future__ import annotations
 
+from tests.config_entries import make_entry
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -16,7 +17,7 @@ from tests.robot_maps import rooms_of
 
 
 def _entry(capability=MapCapability.SMART, blid="BLID1"):
-    return SimpleNamespace(
+    return make_entry(
         entry_id="E1",
         domain="roomba_plus",
         runtime_data=runtime_data(blid=blid, map_capability=capability),

@@ -413,7 +413,7 @@ class _Stream:
 #: What FakePrimeRobot answers itself; each must exist on the real robot.
 _OWN_PRIME_NAMES = (
     "connect", "disconnect", "get_named_shadow", "get_state", "get_household_id",
-    "get_serial_number_data", "get_mission_history", "topic_prefix_changed",
+    "get_serial_number_data", "get_mission_history", "topic_prefix_changed", "reconnect_log",
     "set_topic_prefix_changed_callback", "watch_named_shadows_updates",
     "watch_mission_timeline", "watch_rejected_commands", "watch_dock_reports",
     "watch_live_map",
@@ -455,6 +455,8 @@ class FakePrimeRobot:
 
     #: The broker never moves this robot's topics in a replay.
     topic_prefix_changed = False
+    #: Nor does it reconnect.
+    reconnect_log: tuple[dict[str, Any], ...] = ()
 
     def set_topic_prefix_changed_callback(self, _callback: Any) -> None:
         return None
@@ -489,9 +491,16 @@ class FakePrimeRobot:
                 self.history = payload
         return self.history
 
+    async def get_schedules(self, household_id: str) -> Any:
+        """An account without a schedule."""
+        from roombapy_prime.models.schedules_dnd import SchedulesResponse  # noqa: PLC0415
+
+        self.__dict__.setdefault("calls", []).append(("get_schedules", (household_id,), {}))
+        return SchedulesResponse()
+
     def __getattr__(self, name: str) -> Any:
         """Everything else the setup reads (parts, favorites, maps,
-        schedules, time estimates) has nothing to say in a replay: it is
+        time estimates) has nothing to say in a replay: it is
         answered None and kept in `calls`. Only a coroutine the real
         PrimeRobot has, called as the real one takes it: a stand-in that
         took any name and any argument let a wrong one pass (AGENTS.md,

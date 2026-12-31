@@ -80,10 +80,7 @@ async def async_reason_text(hass: HomeAssistant, exc: BaseException) -> str:
     reason's name when no text loads; never raises.
     """
     key = f"component.{DOMAIN}.exceptions.{translation_key(exc)}.message"
-    try:
-        table = await async_get_translations(
-            hass, hass.config.language, "exceptions", {DOMAIN}
-        )
-    except Exception:  # noqa: BLE001 -- a message must not fail over its own text
-        table = {}
+    table = await async_get_translations(
+        hass, hass.config.language, "exceptions", {DOMAIN}
+    )
     return table.get(key) or reason_of(exc).value

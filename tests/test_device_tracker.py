@@ -19,6 +19,13 @@ from unittest.mock import AsyncMock
 from tests.runtime_data import runtime_data
 from tests.robot_maps import rooms_of
 
+from roombapy_prime.models.mission_history import (
+    MissionTimelineEvent,
+    MissionTimelineReport,
+    RoomEvent,
+    TravelEvent,
+)
+
 from custom_components.roomba_plus.device_tracker import RoombaDeviceTracker
 
 
@@ -528,10 +535,10 @@ class TestAZoneCleanIsNamedToo:
         tracker = built(RoombaDeviceTracker)
         tracker._prime_rooms = {"Kitchen": "MAP/10", "Hall": "MAP/11"}
         data = runtime_data()
-        data.prime_coordinator = SimpleNamespace(data=SimpleNamespace(event=[
-            SimpleNamespace(room=self._room("10")),
-            SimpleNamespace(room=self._room("11")),
-            SimpleNamespace(travel=SimpleNamespace()),
+        data.prime_coordinator = SimpleNamespace(data=MissionTimelineReport(event=[
+            MissionTimelineEvent(room=RoomEvent(region_id="10")),
+            MissionTimelineEvent(room=RoomEvent(region_id="11")),
+            MissionTimelineEvent(travel=TravelEvent()),
         ]))
         assert tracker._resolve_prime_room(data) == "Hall"
 
@@ -734,7 +741,7 @@ class TestTrackerPrimeRooms:
 
     def test_an_unnamed_region_shows_its_id(self):
         t = _tracker({"Kitchen": "map/3"})
-        report = SimpleNamespace(event=[SimpleNamespace(room=SimpleNamespace(region_id="9"), zone=None)])
+        report = MissionTimelineReport(event=[MissionTimelineEvent(room=RoomEvent(region_id="9"))])
         data = runtime_data(prime_coordinator=SimpleNamespace(data=report))
         assert t._resolve_prime_room(data) == "Room 9"
 
@@ -891,8 +898,8 @@ def test_the_room_is_the_one_of_the_map_the_robot_is_on():
     data = RoombaData(blid="0123456789ABCDEF")
     data.last_known_map_id = "M2"
     data.prime_room_names_by_map = {"M1": {"10": "Dining Room"}, "M2": {"10": "Master Bedroom"}}
-    data.prime_coordinator = SimpleNamespace(data=SimpleNamespace(
-        event=[SimpleNamespace(room=SimpleNamespace(region_id="10"))]))
+    data.prime_coordinator = SimpleNamespace(data=MissionTimelineReport(
+        event=[MissionTimelineEvent(room=RoomEvent(region_id="10"))]))
     entry = make_entry(runtime_data=data, options={}, entry_id="E", title="R")
     tracker = RoombaDeviceTracker(None, "0123456789ABCDEF", entry)
     tracker._prime_rooms = {"Dining Room": "M1/10"}

@@ -13,7 +13,7 @@ from .reported_state import roomba_reported_state
 from .robot_log import robot_logger
 from .room_cleaning import refresh_command_version
 from .structural_failures import record_failure, record_success
-from .prime_rest import prime_rest
+from .prime_rest import the_prime_rest
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -80,7 +80,7 @@ async def async_run_favorite(
         return False
 
     try:
-        favorites = await prime_rest(config_entry.runtime_data).get_favorites()
+        favorites = await the_prime_rest(config_entry.runtime_data).get_favorites()
         record_success("favourite list (run)")
     except Exception:  # noqa: BLE001
         record_failure("favourite list (run)", "reading favourites to run one")
@@ -88,9 +88,9 @@ async def async_run_favorite(
         return False
 
     for favorite in favorites or []:
-        if str(getattr(favorite, "favorite_id", "")) != str(favorite_id):
+        if str(favorite.favorite_id) != str(favorite_id):
             continue
-        commands = list(getattr(favorite, "command_defs", None) or [])
+        commands = list(favorite.command_defs or [])
         if not commands:
             return False
         for command in commands:

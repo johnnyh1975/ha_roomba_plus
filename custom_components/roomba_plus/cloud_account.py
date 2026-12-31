@@ -315,7 +315,7 @@ def _conflict_count(account: CloudAccount | None) -> int | None:
     """How many robots the login names as owned by another account. Never their ids."""
     if account is None:
         return None
-    conflicted: Any = getattr(account.login_result, "conflicted_robots", ())
+    conflicted: Any = account.login_result.conflicted_robots
     return len(conflicted) if isinstance(conflicted, tuple) else None
 
 

@@ -1,6 +1,7 @@
 """Tests for command_record.py."""
 
 from __future__ import annotations
+from tests.config_entries import make_entry
 from types import SimpleNamespace
 from tests.runtime_data import runtime_data
 
@@ -22,7 +23,7 @@ class TestCommandRecord:
             def append(self, _x):
                 raise RuntimeError("full")
 
-        entry = SimpleNamespace(runtime_data=runtime_data(sent_commands=_Broken()))
+        entry = make_entry(runtime_data=runtime_data(sent_commands=_Broken()))
         record_command(entry, "start", {"command": "start"})   # must not raise
 
 

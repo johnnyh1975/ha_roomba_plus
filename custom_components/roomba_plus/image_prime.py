@@ -69,7 +69,7 @@ from .prime_room_map import (
     SIGNAL_PRIME_ROOM_NAMES,
     PrimeFloorPlan,
     async_build_prime_floor_plan,
-    async_build_prime_room_polygons,
+    async_read_prime_room_settings,
     async_read_prime_map_names,
     prime_calibration_points,
 )
@@ -77,7 +77,7 @@ from .room_layout import (
     polygon_walls,
 )
 from .structural_failures import record_failure, record_success
-from .prime_rest import prime_rest
+from .prime_rest import prime_rest, the_prime_rest
 from .robot_map import prime_maps
 
 _LOGGER = logging.getLogger(__name__)
@@ -367,7 +367,7 @@ class PrimeMapImage(IRobotEntity, ImageEntity):
                                 parse_map_bundle,
                             )
 
-                            raw = await prime_rest(self._config_entry.runtime_data).download_map_bundle(
+                            raw = await the_prime_rest(self._config_entry.runtime_data).download_map_bundle(
                                 message.livemap_url
                             )
                             record_success("live bundle fetch")
@@ -411,7 +411,7 @@ class PrimeMapImage(IRobotEntity, ImageEntity):
                     content_type = "?"
                     try:
                         try:
-                            raw_bytes = await prime_rest(self._config_entry.runtime_data).download_map_bundle(
+                            raw_bytes = await the_prime_rest(self._config_entry.runtime_data).download_map_bundle(
                                 message.livemap_url_raw
                             )
                             http_status, content_type = 200, "-"
@@ -611,11 +611,10 @@ async def _async_prime_floor_plans(
             ))
     if not maps:
         return []
-    with contextlib.suppress(Exception):
-        data.prime_map_versions = {
-            **(data.prime_map_versions or {}),
-            **{map_id: version for map_id, _name, version in maps if version},
-        }
+    data.prime_map_versions = {
+        **(data.prime_map_versions or {}),
+        **{map_id: version for map_id, _name, version in maps if version},
+    }
     async_remove_deleted_floor_plans(
         hass, config_entry, data.blid, {map_id for map_id, _n, _v in maps}
     )
@@ -719,17 +718,9 @@ class PrimeFloorPlanImage(IRobotEntity, ImageEntity):
         if self._rooms is not None and self._rooms[0] == version:
             return self._rooms[1], self._rooms[2]
 
-        polygons, names, _preferences = await async_build_prime_room_polygons(
-            self._config_entry, self._p2map_id
-        )
         plan = await async_build_prime_floor_plan(self._config_entry, self._p2map_id, version)
-        # Why: docs/development/map-pictures.md#no-file-of-the-map-is-certain
-        for room_id, name in (plan.room_names or {}).items():
-            if room_id in names:
-                names[room_id] = name
-        for room_id, ring in (plan.room_polygons or {}).items():
-            polygons.setdefault(room_id, ring)
-            names.setdefault(room_id, (plan.room_names or {}).get(room_id) or room_id)
+        polygons = dict(plan.room_polygons)
+        names = {room_id: plan.room_names.get(room_id) or room_id for room_id in polygons}
         self._rooms = (version, polygons, names)
         return polygons, names
 
@@ -806,7 +797,7 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
         self._polygons: dict[str, list[tuple[float, float]]] = {}
         self._zone_polygons: dict[str, list[tuple[float, float]]] = {}
         self._names: dict[str, str] = {}
-        self._floor_plan: Any = None
+        self._floor_plan = PrimeFloorPlan()
         self._live_bundle: Any = None
         self._live_bundle_received_at: float | None = None
         self._prefer_closed_bundle = False
@@ -836,7 +827,7 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
     def available(self) -> bool:
         """Not before there are rooms."""
         return super().available and bool(
-            self._polygons or getattr(self._floor_plan, "floor_plan", None)
+            self._polygons or self._floor_plan.floor_plan
         )
 
     async def async_added_to_hass(self) -> None:
@@ -957,12 +948,7 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
 
         if not p2map_id:
             return False
-        polygons, names, preferences = await async_build_prime_room_polygons(
-            self._config_entry, p2map_id
-        )
-
-
-        # If this fails, only walls and carpets are missing.
+        preferences = await async_read_prime_room_settings(self._config_entry, p2map_id)
 
         # The link to the bundle needs the version.
         version = ""
@@ -971,12 +957,11 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
             versions = await rest.get_active_map_versions() if rest else []
             record_success("map version read")
             # For the diagnostics.
-            with contextlib.suppress(Exception):
-                self._config_entry.runtime_data.prime_map_versions = {
-                    str(v.get("p2map_id")): str(v.get("active_p2mapv_id") or "")
-                    for v in (versions or [])
-                    if isinstance(v, dict) and v.get("p2map_id")
-                }
+            self._config_entry.runtime_data.prime_map_versions = {
+                str(v.get("p2map_id")): str(v.get("active_p2mapv_id") or "")
+                for v in (versions or [])
+                if isinstance(v, dict) and v.get("p2map_id")
+            }
             for entry in versions:
                 if entry.get("p2map_id") == p2map_id:
                     version = entry.get("active_p2mapv_id") or ""
@@ -989,23 +974,14 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
         floor_plan = (
             await async_build_prime_floor_plan(self._config_entry, p2map_id, version)
             if version
-            else PrimeFloorPlan(
-                room_names={}, room_polygons={}, floor_plan=[], borders=[],
-                carpet=[], furniture=[], dock=None,
-            )
+            else PrimeFloorPlan()
         )
 
-        for room_id, name in (floor_plan.room_names or {}).items():
-            if room_id in names:
-                names[room_id] = name
-
-        # Why: docs/development/map-pictures.md#no-file-of-the-map-is-certain
-        for room_id, ring in (floor_plan.room_polygons or {}).items():
-            polygons.setdefault(room_id, ring)
-            names.setdefault(
-                room_id,
-                (floor_plan.room_names or {}).get(room_id) or f"Room {room_id}",
-            )
+        polygons = dict(floor_plan.room_polygons)
+        names = {
+            room_id: floor_plan.room_names.get(room_id) or f"Room {room_id}"
+            for room_id in polygons
+        }
         if not polygons and not floor_plan.floor_plan:
             # A version announced before its map is ready: keep the picture.
             _LOGGER.debug(
@@ -1135,10 +1111,10 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
         rings = [
             *self._polygons.values(),
             *self._zone_polygons.values(),
-            *getattr(self._floor_plan, "floor_plan", ()),
+            *self._floor_plan.floor_plan,
             *self._floor_plan.carpet,
             *self._floor_plan.borders,
-            *getattr(self._floor_plan, "furniture", ()),
+            *self._floor_plan.furniture,
         ]
         self._renderer._points = [  # noqa: SLF001
             self._renderer._mm_to_px(x, y)  # noqa: SLF001
@@ -1166,7 +1142,7 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
 
         room_outline = (
             None
-            if getattr(self._floor_plan, "floor_plan", ())
+            if self._floor_plan.floor_plan
             else (100, 149, 237)
         )
         for idx, ring in enumerate(self._polygons.values()):
@@ -1233,7 +1209,7 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
         draw = canvas.draw
         to_px = canvas.to_px
 
-        if not getattr(self._floor_plan, "floor_plan", ()):
+        if not self._floor_plan.floor_plan:
             for ring in self._polygons.values():
                 draw.polygon(
                     [to_px(x, y) for x, y in ring], outline=ROOMS_MAP_WALL, width=2
@@ -1255,7 +1231,7 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
         to_px = canvas.to_px
 
         # iRobot's own walls, in the same coordinates as the rooms.
-        for ring in getattr(self._floor_plan, "floor_plan", ()):
+        for ring in self._floor_plan.floor_plan:
             points = [to_px(x, y) for x, y in ring]
             draw.line(points, fill=ROOMS_MAP_WALL, width=2)
 
@@ -1263,10 +1239,10 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
         # too.
         if self._polygons:
             wall_mm, door_mm = _wall_and_door_mm(
-                getattr(self._config_entry, "options", None)
+                self._config_entry.options
             )
             found = polygon_walls(self._polygons, wall_mm, door_mm)
-            if getattr(self._floor_plan, "floor_plan", ()):
+            if self._floor_plan.floor_plan:
                 found = dataclasses.replace(found, walls=())
             _draw_polygon_walls(
                 draw, found, to_px,
@@ -1278,7 +1254,7 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
         draw = canvas.draw
         to_px = canvas.to_px
 
-        for ring in getattr(self._floor_plan, "furniture", ()):
+        for ring in self._floor_plan.furniture:
             draw.polygon(
                 [to_px(x, y) for x, y in ring], outline=(90, 90, 90), width=1
             )
@@ -1334,7 +1310,7 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
 
         Why: docs/development/map-pictures.md#the-robot-is-drawn-only-on-its-own-map
         """
-        plan_id = getattr(self._floor_plan, "p2map_id", None)
+        plan_id = self._floor_plan.p2map_id
         if not plan_id:
             return True
         manifest = live_bundle.get("manifest")
@@ -1351,7 +1327,7 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
             layer = live_bundle.get(name)
             if layer:
                 return layer
-        return (getattr(self._floor_plan, "zone_layers", None) or {}).get(name)
+        return self._floor_plan.zone_layers.get(name)
 
     def _draw_hazards(
         self, canvas: _RoomsCanvas, live_bundle: dict[str, Any]
@@ -1548,7 +1524,7 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
 
         Why: docs/development/map-pictures.md#the-robot-is-drawn-only-on-its-own-map
         """
-        plan_id = getattr(self._floor_plan, "p2map_id", None)
+        plan_id = self._floor_plan.p2map_id
         if not plan_id:
             return True
         live = self._live_bundle or {}

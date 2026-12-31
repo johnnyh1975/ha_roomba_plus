@@ -125,10 +125,10 @@ class IRobotEntity(Entity):
 
         return {
             "identifiers": {(DOMAIN, self.robot_unique_id)},
-            "serial_number": getattr(serial_info, "serial_number", None),
+            "serial_number": serial_info.serial_number if serial_info is not None else None,
             "manufacturer": "iRobot",
-            "model": getattr(serial_info, "sku", None) or getattr(serial_info, "family", None),
-            "model_id": getattr(serial_info, "sku", None),
+            "model": (serial_info.sku or serial_info.family) if serial_info is not None else None,
+            "model_id": serial_info.sku if serial_info is not None else None,
             "name": config_entry.title or f"Roomba {blid[-4:]}",
             "sw_version": software_shadow.get("softwareVer"),
         }

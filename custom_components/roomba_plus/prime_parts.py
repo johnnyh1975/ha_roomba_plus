@@ -8,6 +8,7 @@ from .reported_state import loaded_data
 from .robot_parts import RobotDock
 
 if TYPE_CHECKING:
+    from roombapy_prime.models.parts import RobotPart
     from .models import RoombaConfigEntry
 
 
@@ -38,15 +39,15 @@ def parts_the_robot_cannot_have(config_entry: RoombaConfigEntry) -> set[str]:
     }
 
 
-def needs_attention(part: Any) -> bool:
+def needs_attention(part: RobotPart) -> bool:
     """Whether the part is due.
 
     Why: docs/development/maintenance.md#zero-means-two-things
     """
-    category = str(getattr(part, "counter_category", "") or "").lower()
+    category = str(part.counter_category or "").lower()
     if category == "maintenance":
         return False
-    remaining = getattr(part, "count_remaining", None)
+    remaining = part.count_remaining
     return isinstance(remaining, (int, float)) and remaining <= 0
 
 
@@ -114,10 +115,10 @@ def prime_part_role(part_id: Any, part_name: Any = None) -> str | None:
     return None
 
 
-def part_count_in_display_unit(part: Any, count: int | None) -> int | None:
+def part_count_in_display_unit(part: RobotPart, count: int | None) -> int | None:
     """The count in the unit that is shown: minutes as hours. For everyone who shows one."""
     if count is None:
         return None
-    if (getattr(part, "count_type", "") or "").lower() == "minutes":
+    if (part.count_type or "").lower() == "minutes":
         return round(count / 60)
     return count

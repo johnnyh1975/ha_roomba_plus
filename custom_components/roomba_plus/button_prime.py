@@ -43,6 +43,7 @@ from .robot_log import robot_logger
 from .sensor_prime import _KNOWN_PARTS
 
 if TYPE_CHECKING:
+    from roombapy_prime.models import CurrentStateShadow
     from .mission_store import MissionStore
     from .models import RoombaConfigEntry
 
@@ -174,17 +175,15 @@ class PrimeDockButton(IRobotEntity, ButtonEntity):
             return False
 
         state = self._current_state
-        dock = getattr(state, "dock", None) if state is not None else None
-        if dock is None:
+        dock = state.dock if state is not None else None
+        if state is None or dock is None:
             return True
 
-        error = getattr(dock, "error", None)
-        if isinstance(error, int) and 500 <= error <= 599:
+        if dock.error is not None and 500 <= dock.error <= 599:
             return False
 
-        mission = getattr(state, "mission", None)
-        cycle = getattr(mission, "cycle", None) if mission is not None else None
-        if cycle in ("clean", "spot", "dock"):
+        mission = state.clean_mission_status
+        if mission is not None and mission.cycle in ("clean", "spot", "dock"):
             return False
 
         rule = self._command
@@ -198,7 +197,7 @@ class PrimeDockButton(IRobotEntity, ButtonEntity):
         return value in rule.ready_states
 
     @property
-    def _current_state(self) -> Any:
+    def _current_state(self) -> CurrentStateShadow | None:
         """The parsed ro-currentstate shadow, or None if not seeded."""
         from roombapy_prime.models import CurrentStateShadow  # noqa: PLC0415
 
@@ -369,7 +368,7 @@ async def async_build_prime_buttons(
 
     # The app asks for `cap.mc` above 0. Unknown is yes.
     cap, _dock_cap = get_prime_capability_flags(config_entry)
-    if getattr(cap, "mc", None) != 0:
+    if cap is None or cap.mc != 0:
         entities.append(PrimeSkipRoomButton(data.blid, config_entry))
 
 

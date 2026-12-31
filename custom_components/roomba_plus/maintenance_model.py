@@ -10,7 +10,6 @@ import logging
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import asdict, dataclass, replace
 from datetime import datetime, timedelta
-from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
@@ -18,6 +17,8 @@ from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers.dispatcher import async_dispatcher_connect, async_dispatcher_send
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.util import dt as dt_util
+
+from roombapy_prime.models.parts import RobotPart
 
 from .mission_status import MissionStatus
 from .parts_catalog import help_url_for
@@ -465,7 +466,7 @@ def _cloud_counted_pad(
             continue
         return _counted_part_item(
             store, f"{ACTION_REPLACE}.pad", str(pid), "pad", ACTION_REPLACE,
-            SimpleNamespace(**record), entry, soon=soon, now=now,
+            RobotPart.from_json(record), entry, soon=soon, now=now,
         )
     return None
 
@@ -542,7 +543,7 @@ def _counted_part_item(
     pid: str,
     role: str | None,
     action: str,
-    part: Any,
+    part: RobotPart,
     entry: Mapping[str, str],
     *,
     soon: float | None,
@@ -550,10 +551,10 @@ def _counted_part_item(
 ) -> MaintenanceItem:
     """The entry of a part the cloud counts. Marked as done, its counter goes to 0 there."""
     mstate = store.maintenance_state
-    count_type = str(getattr(part, "count_type", "") or "").lower()
-    used_n = _number(getattr(part, "count_used", None))
-    left_n = _number(getattr(part, "count_remaining", None))
-    counter = _number(getattr(part, "counter", None))
+    count_type = str(part.count_type or "").lower()
+    used_n = _number(part.count_used)
+    left_n = _number(part.count_remaining)
+    counter = _number(part.counter)
     store.note_lifespan(pid, used_n, left_n)
     if left_n is None and used_n is not None and pid in store.cloud_part_lifespans:
         # Why: docs/development/maintenance.md#which-report-of-the-cloud-counts
@@ -573,7 +574,7 @@ def _counted_part_item(
             level = LEVEL_DUE
     remaining = part_count_in_display_unit(part, int(left_n)) if left_n is not None else None
     interval = part_count_in_display_unit(part, int(total)) if total is not None else None
-    last_done = _epoch_iso(getattr(part, "last_updated_ts", None))
+    last_done = _epoch_iso(part.last_updated_ts)
     rate: float | None = None
     due: datetime | None = None
     if level in (LEVEL_DUE, LEVEL_OVERDUE):
@@ -610,7 +611,7 @@ def _counted_part_item(
 
 def prime_items(
     store: MaintenanceStore,
-    parts: Mapping[str, Any],
+    parts: Mapping[str, RobotPart],
     options: Mapping[str, Any],
     *,
     catalogue: Mapping[str, Mapping[str, str]] | None = None,
@@ -635,9 +636,9 @@ def prime_items(
             continue
         entry = catalogue.get(pid, {})
         role = prime_part_role(pid, entry.get("part_name"))
-        if role is None and (getattr(part, "count_type", "") or "").lower() == "battery":
+        if role is None and (part.count_type or "").lower() == "battery":
             role = "battery"
-        category = str(getattr(part, "counter_category", "") or "").lower()
+        category = str(part.counter_category or "").lower()
         action = ACTION_CLEAN if category == "maintenance" else ACTION_REPLACE
         rows.append((pid, role, action, part, entry))
 
@@ -819,11 +820,8 @@ class MaintenanceTracker:
         if status is not None and self._prime:
             self._unsubs.append(status.async_add_listener(self._on_status))
         roomba = data.roomba
-        register = getattr(roomba, "register_on_message_callback", None)
-        if register is not None and not self._prime:
-            unsub = register(self._on_robot_message)
-            if callable(unsub):
-                self._unsubs.append(unsub)
+        if roomba is not None:
+            self._unsubs.append(roomba.register_on_message_callback(self._on_robot_message))
         self._seen_error = self.current_cause()
         self._schedule()
 

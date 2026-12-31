@@ -219,15 +219,15 @@ only that this layer is not drawn.
 
 | What | First from | Else from |
 |---|---|---|
-| Outline of a room | the map's metadata | `rooms` in the bundle: some robots have it only there |
-| Name of a room | `rooms` in the bundle, as in the app | the metadata, then the last command, then its number |
+| Outline of a room | `rooms` in the bundle | none: the room is not drawn |
+| Name of a room | `rooms` in the bundle, as in the app | its number |
 | Name of a zone | `cleanZones` in the bundle | the last command, then its number |
 | Walls | `floorPlan` in the bundle | where two rooms meet |
 | Dock | where the robot was seen charging | `dockPose` in the bundle, from when the map was made |
 
-**Seen on:** G185020, N185240 and Max 705 without outlines in the metadata; N185240 with four rooms and three names there.
+**Seen on:** G185020, N185240 and Max 705 have no outlines in the map's metadata, and the library reads none; N185240 has four rooms and three names there.
 
-**Code:** `async_build_prime_room_polygons`, `async_build_prime_floor_plan` in [`prime_room_map.py`](../../custom_components/roomba_plus/prime_room_map.py).
+**Code:** `async_build_prime_floor_plan` in [`prime_room_map.py`](../../custom_components/roomba_plus/prime_room_map.py).
 
 ### Names belong to a map
 

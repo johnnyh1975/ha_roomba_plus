@@ -159,7 +159,7 @@ def _local_room_layout(holder: Any, config_entry: RoombaConfigEntry, robot_mm: f
     seg = data.room_seg_store if data is not None else None
     if seg is None:
         return None
-    wall_mm, door_mm = _wall_and_door_mm(getattr(config_entry, "options", None))
+    wall_mm, door_mm = _wall_and_door_mm(config_entry.options)
     trajectories = data.trajectory_store if data is not None else None
     missions = (
         trajectories.missions
@@ -1435,7 +1435,7 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
                 return (float(point[0]), float(point[1])) if point is not None else None
         else:
             return []
-        options = getattr(self._config_entry, "options", None)
+        options = self._config_entry.options
         labels_on = bool(
             options.get(CONF_MAP_ROOM_LABELS, DEFAULT_MAP_ROOM_LABELS)
             if isinstance(options, Mapping)
@@ -1549,7 +1549,7 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
         """
         entry = self._config_entry
         fixed = fixed_live_path_turn(
-            getattr(entry, "options", None) if entry is not None else None
+            entry.options if entry is not None else None
         )
         if self._live_turn_auto_rad is None:
             data = loaded_data(entry)
@@ -1655,7 +1655,7 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
     def _apply_canvas_options(self) -> bool:
         """Turn, size and scale from the options. True when something changed."""
         entry = self._config_entry
-        options = getattr(entry, "options", None) if entry is not None else None
+        options = entry.options if entry is not None else None
         if not isinstance(options, Mapping):
             return False
         turns = quarter_turns(options.get(CONF_MAP_ROTATION, DEFAULT_MAP_ROTATION))
@@ -2062,8 +2062,8 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
                     _local = dt_util.as_local(_parsed)
                     _stuck_wh = (_local.weekday(), _local.hour)
                     _stuck_day = epoch_day(_local.date())
-            except Exception:  # noqa: BLE001
-                pass
+            except ValueError:
+                _LOGGER.debug("Coverage: mission start %r is no time", _start_ts)
         _gdata.grid_store.update_from_mission(
             _points_for_grid,
             self._stuck_mission_points,

@@ -289,8 +289,9 @@ def of(entry: RoombaConfigEntry, reported: Mapping[str, Any] | None = None) -> R
     transport = data.connection_type if data is not None else None
     if not isinstance(transport, ConnectionType):
         transport = ConnectionType.LOCAL_PUSH
-    sku = getattr(data.prime_serial_info if data is not None else None, "sku", None)
-    cloud = bool(getattr(entry, "data", None) and entry.data.get("irobot_username"))
+    info = data.prime_serial_info if data is not None else None
+    sku = info.sku if info is not None else None
+    cloud = bool(entry.data and entry.data.get("irobot_username"))
     return compute(transport, reported, cloud=cloud, sku=sku if isinstance(sku, str) else None)
 
 
@@ -302,7 +303,7 @@ def make_classic_listener(
     Registered before the platforms, so that they read the new answer.
     Why: docs/development/capabilities.md#what-setup-decided-stays-until-a-reload
     """
-    cloud = bool(getattr(entry, "data", {}).get("irobot_username"))
+    cloud = bool(entry.data.get("irobot_username"))
     reload_waiting: str | None = None
     cancel_reload: Callable[[], None] | None = None
 
@@ -323,7 +324,7 @@ def make_classic_listener(
             hass.data.setdefault(_RELOADED_FOR_MAP, set()).add(entry.entry_id)
         _LOGGER.info(
             "%s: %s; reloading to add its entities",
-            getattr(entry, "title", "Roomba+"), reason,
+            entry.title, reason,
         )
         hass.config_entries.async_schedule_reload(entry.entry_id)
 
@@ -411,7 +412,8 @@ def note_prime(data: RoombaData) -> None:
     """Keep the answer of a Prime robot current."""
     status = data.prime_status_coordinator
     current = ((status.data if status is not None else None) or {}).get("ro-currentstate")
-    sku = getattr(data.prime_serial_info if data is not None else None, "sku", None)
+    info = data.prime_serial_info if data is not None else None
+    sku = info.sku if info is not None else None
     fresh = compute(ConnectionType.CLOUD_ONLY, current, cloud=True, sku=sku)
     if fresh != data.capabilities:
         data.capabilities = fresh

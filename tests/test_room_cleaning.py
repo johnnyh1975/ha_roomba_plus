@@ -11,6 +11,10 @@ import pytest
 from tests.clients import classic_client, prime_client
 from tests.conftest import hass_mock, entry_mock
 from types import SimpleNamespace
+
+from roombapy_prime.models.mission_control import RegionType
+from roombapy_prime.models.p2map_info import P2MapData, RoomMetadataEntry
+
 from homeassistant.exceptions import ServiceValidationError
 from custom_components.roomba_plus.robot_command import Region
 from custom_components.roomba_plus import room_cleaning as rc
@@ -163,13 +167,6 @@ class TestPrimeRoomCleaning:
         assert ("cleaning a room on map MAP-1 while BLID123 reports being on map MAP-2" in caplog.text) is warned
 
     @pytest.mark.asyncio
-    async def test_not_knowing_the_floor_does_not_stop_the_clean(self):
-        backend, robot = self._backend()
-        backend.where_the_robot_is = AsyncMock(side_effect=OSError("down"))
-        await backend.clean_rooms(["MAP-1/12"], ordered=False)
-        robot.send_routine_command_via_cmd_topic.assert_awaited_once()
-
-    @pytest.mark.asyncio
     @pytest.mark.parametrize("published", [False, True])
     async def test_region_publish_failure_reaches_the_caller(self, monkeypatch, published):
         """A missing PUBACK fails the action and leaves its mission plan alone."""
@@ -182,7 +179,7 @@ class TestPrimeRoomCleaning:
             blid="0123456789ABCDEF", prime_robot=robot, prime_rest=robot,
             connection_type=ConnectionType.CLOUD_ONLY,
         )
-        entry = SimpleNamespace(runtime_data=data, options={})
+        entry = make_entry(runtime_data=data, options={})
         backend = PrimeRoomCleaning(data, entry)
         plan = MagicMock()
         monkeypatch.setattr(backend, "_note_mission_plan", plan)
@@ -236,7 +233,7 @@ class TestPrimeRoomCleaning:
                 data={"classic": {"cap": {"ppWetLvl": 3}}},
             ),
         )
-        backend = PrimeRoomCleaning(data, SimpleNamespace(runtime_data=data, options={}))
+        backend = PrimeRoomCleaning(data, make_entry(runtime_data=data, options={}))
 
         await backend.clean_rooms(rooms, **options)
 
@@ -262,7 +259,7 @@ class TestPrimeRoomCleaning:
             blid="0123456789ABCDEF", prime_robot=robot, prime_rest=robot,
             connection_type=ConnectionType.CLOUD_ONLY,
         )
-        backend = PrimeRoomCleaning(data, SimpleNamespace(runtime_data=data, options={}))
+        backend = PrimeRoomCleaning(data, make_entry(runtime_data=data, options={}))
         plan = MagicMock()
         monkeypatch.setattr(backend, "_note_mission_plan", plan)
 
@@ -289,7 +286,7 @@ class TestPrimeRoomCleaning:
             prime_status_coordinator=SimpleNamespace(data={"ro-currentstate": {
                 "cleanMissionStatus": {"notReady": NOT_READY_MAP_LOADING}}}),
         )
-        backend = PrimeRoomCleaning(data, SimpleNamespace(runtime_data=data, options={}))
+        backend = PrimeRoomCleaning(data, make_entry(runtime_data=data, options={}))
 
         with pytest.raises(ServiceValidationError) as err:
             await backend.clean_rooms(["MAP-1/12"])
@@ -343,7 +340,7 @@ class TestPrimeRoomCleaning:
             prime_status_coordinator=SimpleNamespace(data={"ro-currentstate": {
                 "cleanMissionStatus": {"p2mapId": on_map}}} if on_map else {}),
         )
-        backend = PrimeRoomCleaning(data, SimpleNamespace(runtime_data=data, options={}))
+        backend = PrimeRoomCleaning(data, make_entry(runtime_data=data, options={}))
 
         assert await backend.available_rooms() == offered
         assert {s.name: s.id for s in await backend.get_segments()} == {
@@ -366,7 +363,7 @@ class TestPrimeRoomCleaning:
             }),
             prime_suction_pick=(2, 5),
         )
-        backend = PrimeRoomCleaning(data, SimpleNamespace(runtime_data=data, options={}))
+        backend = PrimeRoomCleaning(data, make_entry(runtime_data=data, options={}))
 
         await backend.clean_rooms(
             ["MAP-1/12", "MAP-1/13", "MAP-1/14"], ordered=False,
@@ -397,7 +394,7 @@ class TestPrimeRoomCleaning:
             }),
             prime_suction_pick=(2, 5),
         )
-        backend = PrimeRoomCleaning(data, SimpleNamespace(runtime_data=data, options={}))
+        backend = PrimeRoomCleaning(data, make_entry(runtime_data=data, options={}))
 
         await backend.clean_rooms(["MAP-1/12", "MAP-1/13"], operating_mode=[4, 4])
 
@@ -422,7 +419,7 @@ class TestPrimeRoomCleaning:
             }),
             prime_suction_pick=(2, 5),
         )
-        backend = PrimeRoomCleaning(data, SimpleNamespace(runtime_data=data, options={}))
+        backend = PrimeRoomCleaning(data, make_entry(runtime_data=data, options={}))
 
         await backend.clean_rooms(
             ["MAP-1/12", "MAP-1/13"], ordered=False, operating_mode=[2, 2], suction_level=[4, 4],
@@ -447,7 +444,7 @@ class TestPrimeRoomCleaning:
             prime_status_coordinator=SimpleNamespace(data={"rw-software": {"lastCommand": {
                 "command": "start", "time": 5, "regions": [{"params": {"suctionLevel": 4}}]}}}),
         )
-        backend = PrimeRoomCleaning(data, SimpleNamespace(runtime_data=data, options={}))
+        backend = PrimeRoomCleaning(data, make_entry(runtime_data=data, options={}))
 
         await backend.clean_rooms(["MAP-1/12"], ordered=False, operating_mode=[2])
 
@@ -2384,7 +2381,7 @@ class TestTheRobotSaysWhichRegionsAreZones:
         backend._all_map_ids = AsyncMock(return_value=["MAP-A"])
         backend._current_map_id = AsyncMock(return_value="MAP-A")
         backend._map_metadata = AsyncMock(
-            return_value=SimpleNamespace(rooms_metadata=entries)
+            return_value=P2MapData(rooms_metadata=entries)
         )
         return backend
 
@@ -2392,7 +2389,7 @@ class TestTheRobotSaysWhichRegionsAreZones:
     def _entry(room_id, name, region_type):
         from types import SimpleNamespace
 
-        return SimpleNamespace(
+        return RoomMetadataEntry(
             room_id=room_id, name=name, region_type=region_type
         )
 
@@ -2588,7 +2585,7 @@ class TestTheServiceKnowsTheRoomsTheDisplayShows:
             return_value=map_ids[0] if map_ids else None
         )
         backend._map_metadata = AsyncMock(
-            return_value=SimpleNamespace(rooms_metadata=[])
+            return_value=P2MapData(rooms_metadata=[])
         )
         return backend
 
@@ -2626,9 +2623,9 @@ class TestTheServiceKnowsTheRoomsTheDisplayShows:
 
         backend = self._backend(["MAP-A"])
         backend._map_metadata = AsyncMock(
-            return_value=SimpleNamespace(
+            return_value=P2MapData(
                 rooms_metadata=[
-                    SimpleNamespace(
+                    RoomMetadataEntry(
                         room_id="10", name="Renamed Room", region_type="rid"
                     )
                 ]
@@ -2668,7 +2665,7 @@ class TestTheNameFallbackDoesNotUndoTheZoneFix:
         backend._all_map_ids = AsyncMock(return_value=["MAP-A"])
         backend._current_map_id = AsyncMock(return_value="MAP-A")
         backend._map_metadata = AsyncMock(
-            return_value=SimpleNamespace(rooms_metadata=[])
+            return_value=P2MapData(rooms_metadata=[])
         )
         return backend
 
@@ -2836,7 +2833,7 @@ class TestTheServiceRemembersWhatTheButtonRemembers:
         backend._current_map_id = AsyncMock(return_value="MAP-A")
         backend._all_map_ids = AsyncMock(return_value=map_ids)
         backend._map_metadata = AsyncMock(
-            return_value=SimpleNamespace(rooms_metadata=metadata_rooms)
+            return_value=P2MapData(rooms_metadata=metadata_rooms)
         )
         return backend
 
@@ -2844,7 +2841,7 @@ class TestTheServiceRemembersWhatTheButtonRemembers:
     def _room(room_id, name):
         from types import SimpleNamespace
 
-        return SimpleNamespace(room_id=room_id, name=name, region_type="rid")
+        return RoomMetadataEntry(room_id=room_id, name=name, region_type="rid")
 
     async def test_his_rooms_survive_a_failed_lookup(self) -> None:
         from unittest.mock import AsyncMock
@@ -2879,7 +2876,7 @@ class TestTheServiceRemembersWhatTheButtonRemembers:
         await backend.available_rooms()
 
         backend._map_metadata = AsyncMock(
-            return_value=SimpleNamespace(
+            return_value=P2MapData(
                 rooms_metadata=[self._room("15", "Powder Room")]
             )
         )
@@ -3039,7 +3036,7 @@ class TestAZoneIsCleanableByName:
         backend._all_map_ids = AsyncMock(return_value=["MAP-A"])
         backend._current_map_id = AsyncMock(return_value="MAP-A")
         backend._map_metadata = AsyncMock(
-            return_value=SimpleNamespace(rooms_metadata=entries)
+            return_value=P2MapData(rooms_metadata=entries)
         )
         return backend
 
@@ -3047,7 +3044,7 @@ class TestAZoneIsCleanableByName:
     def _region(room_id, name, region_type):
         from types import SimpleNamespace
 
-        return SimpleNamespace(
+        return RoomMetadataEntry(
             room_id=room_id, name=name, region_type=region_type
         )
 
@@ -3305,7 +3302,7 @@ def _sent(b):
 
 
 def _room(rid, name=""):
-    return SimpleNamespace(room_id=rid, name=name, region_type=None)
+    return RoomMetadataEntry(room_id=rid, name=name, region_type=None)
 
 
 def _prime(*, versions, metadata=None, region_names=None, meta_error=None, names_error=None):
@@ -3413,7 +3410,7 @@ class TestPrimeRegionNames:
 
     @pytest.mark.asyncio
     async def test_names_are_collected_across_maps_first_map_wins(self):
-        meta = {"m1": SimpleNamespace(active_p2mapv_id="v1"), "m2": SimpleNamespace(active_p2mapv_id="v2")}
+        meta = {"m1": P2MapData(active_p2mapv_id="v1"), "m2": P2MapData(active_p2mapv_id="v2")}
         b = _prime(versions=_vers("m1", "m2"), metadata=meta,
                    region_names={"m1": {"3": "Kitchen"}, "m2": {"3": "Other", "9": "Attic", "": "x"}})
         names = await b._named_regions_across_maps()
@@ -3422,8 +3419,8 @@ class TestPrimeRegionNames:
 
     @pytest.mark.asyncio
     async def test_a_map_that_fails_or_has_no_version_is_skipped(self):
-        meta = {"m2": SimpleNamespace(active_p2mapv_id=None, user_p2mapv_id=None),
-                "m3": SimpleNamespace(active_p2mapv_id="v3"), "m4": SimpleNamespace(active_p2mapv_id="v4")}
+        meta = {"m2": P2MapData(active_p2mapv_id=None, user_p2mapv_id=None),
+                "m3": P2MapData(active_p2mapv_id="v3"), "m4": P2MapData(active_p2mapv_id="v4")}
         b = _prime(versions=_vers("m1", "m2", "m3", "m4", "m5"), metadata=meta, meta_error={"m1"},
                    names_error={"m3"}, region_names={"m4": {"7": "Hall"}})
         assert await b._named_regions_across_maps() == {"7": "Hall"}
@@ -3446,8 +3443,8 @@ class TestPrimeRegionToMap:
     @pytest.mark.asyncio
     async def test_a_room_id_on_two_maps_is_left_out(self):
         """An id that exists on two maps cannot say which map to clean."""
-        meta = {"m1": SimpleNamespace(rooms_metadata=[_room("3"), _room("4"), _room(None)]),
-                "m2": SimpleNamespace(rooms_metadata=[_room("3"), _room("8")])}
+        meta = {"m1": P2MapData(rooms_metadata=[_room("3"), _room("4"), _room(None)]),
+                "m2": P2MapData(rooms_metadata=[_room("3"), _room("8")])}
         b = _prime(versions=_vers("m1", "m2", "m3"), metadata=meta, meta_error={"m3"})
         assert await b._region_to_map() == {"4": "m1", "8": "m2"}
 
@@ -3458,9 +3455,9 @@ class TestPrimeWholeHomeRooms:
 
     @pytest.mark.asyncio
     async def test_every_room_of_the_current_map_and_no_zone(self):
-        meta = {"m2": SimpleNamespace(rooms_metadata=[
+        meta = {"m2": P2MapData(rooms_metadata=[
             _room("7", "Kitchen"), _room("8", ""), _room("7", "Kitchen"), _room(None),
-            SimpleNamespace(room_id="z1", name="Rug", region_type=SimpleNamespace(value="zid")),
+            RoomMetadataEntry(room_id="z1", name="Rug", region_type=RegionType.ZID),
         ])}
         b = _prime(versions=_vers("m2"), metadata=meta)
         b._current_map_id = AsyncMock(return_value="m2")
@@ -3477,7 +3474,7 @@ class TestPrimeWholeHomeRooms:
         """4.4.3: docked, a Prime robot names no map, and the Start
         button sent the bare start. The remembered map, else the only
         one; with two maps and no memory, nothing."""
-        meta = {m: SimpleNamespace(rooms_metadata=[_room("1", "Hall")]) for m in ("m1", "m2")}
+        meta = {m: P2MapData(rooms_metadata=[_room("1", "Hall")]) for m in ("m1", "m2")}
 
         only = _prime(versions=_vers("m1"), metadata=meta)
         only._current_map_id = AsyncMock(return_value=None)
@@ -3495,10 +3492,10 @@ class TestPrimeWholeHomeRooms:
 class TestPrimeAvailableRooms:
 
     def _b(self, monkeypatch, current):
-        meta = {"m1": SimpleNamespace(rooms_metadata=[_room("3", "Kitchen"), _room("4", "")]),
-                "m2": SimpleNamespace(rooms_metadata=[
+        meta = {"m1": P2MapData(rooms_metadata=[_room("3", "Kitchen"), _room("4", "")]),
+                "m2": P2MapData(rooms_metadata=[
                     _room("7", "Kitchen"),
-                    SimpleNamespace(room_id="z1", name="Rug", region_type=SimpleNamespace(value="zid"))])}
+                    RoomMetadataEntry(room_id="z1", name="Rug", region_type=RegionType.ZID)])}
         b = _prime(versions=_vers("m1", "m2"), metadata=meta)
         b._current_map_id = AsyncMock(return_value=current)
         monkeypatch.setattr(rc, "_maps_to_offer", AsyncMock(side_effect=lambda _s, ids: ids))
@@ -3539,7 +3536,7 @@ class TestSelectedCleaningMode:
     def test_without_hass_there_is_no_mode(self):
         assert rc._selected_cleaning_mode(SimpleNamespace(runtime_data=None)) is None
         assert rc._selected_cleaning_mode(
-            SimpleNamespace(runtime_data=runtime_data(hass_ref=None, blid="B1"))
+            make_entry(runtime_data=runtime_data(hass_ref=None, blid="B1"))
         ) is None
 
     def test_the_selects_state_gives_the_mode(self, hass, monkeypatch):
@@ -3597,10 +3594,6 @@ class TestSelectedCleaningMode:
     def test_a_missing_select_or_state_gives_no_mode(self, hass, monkeypatch, entity_id):
         monkeypatch.setattr(__import__("homeassistant.helpers.entity_registry", fromlist=["x"]), "async_get",
                             lambda _h: MagicMock(async_get_entity_id=lambda *a: entity_id))
-        assert rc._selected_cleaning_mode(self._entry(hass)) is None
-
-    def test_a_failing_registry_gives_no_mode(self, hass, monkeypatch):
-        monkeypatch.setattr(__import__("homeassistant.helpers.entity_registry", fromlist=["x"]), "async_get", MagicMock(side_effect=RuntimeError("gone")))
         assert rc._selected_cleaning_mode(self._entry(hass)) is None
 
 
@@ -4259,7 +4252,7 @@ async def test_prime_select_mode_reaches_every_room(monkeypatch):
         blid="0123456789ABCDEF", prime_robot=robot, prime_rest=robot,
         connection_type=ConnectionType.CLOUD_ONLY,
     )
-    entry = SimpleNamespace(runtime_data=data, options={})
+    entry = make_entry(runtime_data=data, options={})
     backend = rc.PrimeRoomCleaning(data, entry)
     monkeypatch.setattr(backend, "_note_mission_plan", MagicMock())
     # This robot's own select: another entry's would be another robot's.
@@ -4451,7 +4444,7 @@ async def test_prime_zones_by_name_needs_no_segment_type(monkeypatch):
     )
     data.prime_room_names = {"12": "Kitchen", "100": "Foyer Zone"}
     data.prime_room_map_ids = {"100": "MAP-1"}
-    backend = rc.PrimeRoomCleaning(data, SimpleNamespace(runtime_data=data, options={}))
+    backend = rc.PrimeRoomCleaning(data, make_entry(runtime_data=data, options={}))
 
     assert await backend.zones_by_name() == {"Foyer Zone": "MAP-1/zid_100"}
 
@@ -5055,9 +5048,9 @@ class TestTwoFloorsAndTwinRooms:
         maps = {"MAP-1": self.FIRST, "MAP-2": self.SECOND}
         robot = SimpleNamespace(
             get_active_map_versions=AsyncMock(return_value=[{"p2map_id": m} for m in maps]),
-            get_map_metadata=AsyncMock(side_effect=lambda m: SimpleNamespace(
+            get_map_metadata=AsyncMock(side_effect=lambda m: P2MapData(
                 active_p2mapv_id="V1", rooms_metadata=[
-                    SimpleNamespace(room_id=rid, region_type="rid",
+                    RoomMetadataEntry(room_id=rid, region_type="rid",
                                     name=None if (m, rid) in unnamed else name)
                     for rid, name in maps[m].items()])),
             get_map_region_names=AsyncMock(side_effect=lambda m, _v: maps[m]),
@@ -5075,7 +5068,7 @@ class TestTwoFloorsAndTwinRooms:
         if learned:
             data.prime_room_names_by_map = maps
             data.prime_room_names = {**self.SECOND, **self.FIRST}
-        entry = SimpleNamespace(runtime_data=data, options={}, entry_id="E", title="R")
+        entry = make_entry(runtime_data=data, options={}, entry_id="E", title="R")
         return rc.PrimeRoomCleaning(data, entry), robot
 
     async def test_a_room_the_metadata_does_not_name_takes_its_own_maps_name(self, monkeypatch):
@@ -5135,7 +5128,7 @@ class TestTwoFloorsAndTwinRooms:
         backend, robot = self._backend(monkeypatch, selected=None)
         robot.get_active_map_versions.return_value = [{"p2map_id": "MAP-2"}]
         robot.get_map_metadata.side_effect = None
-        robot.get_map_metadata.return_value = SimpleNamespace(
+        robot.get_map_metadata.return_value = P2MapData(
             active_p2mapv_id="V1", rooms_metadata=[])
         backend._data.prime_room_names = dict(self.FIRST)
         backend._data.prime_room_names_by_map = {

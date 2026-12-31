@@ -25,7 +25,6 @@ from .const import (
 )
 from .models import ConnectionType
 from .entity import IRobotEntity
-import contextlib
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from .prime_room_map import SIGNAL_PRIME_MAP_CHOSEN, SIGNAL_PRIME_ROOM_NAMES
 from .commands import ZID_PREFIX
@@ -49,6 +48,8 @@ from .robot_map import prime_maps
 from .robot_parts import operating_modes
 
 if TYPE_CHECKING:
+    from roombapy_prime.models.shadow_state import DockCapabilities
+    from roombapy_prime.models.robot_settings import CapabilityFlags
     from .models import RoombaConfigEntry
 
 _LOGGER = logging.getLogger(__name__)
@@ -81,9 +82,9 @@ _PAD_WASH_HEAT_LEVELS_BY_CAP: dict[int, tuple[int, ...]] = {
 }
 
 
-def _pad_wash_heat_options(dock_cap: Any) -> dict[int, str]:
+def _pad_wash_heat_options(dock_cap: DockCapabilities | None) -> dict[int, str]:
     """What this dock can heat. All while it has not said."""
-    level = getattr(dock_cap, "pad_wash", None) if dock_cap is not None else None
+    level = dock_cap.pad_wash if dock_cap is not None else None
     allowed = _PAD_WASH_HEAT_LEVELS_BY_CAP.get(level) if isinstance(level, int) else None
     if allowed is None:
         return dict(PAD_WASH_HEAT_LEVELS)
@@ -149,12 +150,12 @@ def _sku_narrowed(wire_key: str, sku: str | None, values: dict[int, str]) -> dic
     return {v: label for v, label in values.items() if v in allowed}
 
 
-def _autoevac_options(cap: Any) -> dict[int, str]:
+def _autoevac_options(cap: CapabilityFlags | None) -> dict[int, str]:
     """The values for this level of `cap.autoevac`. All while the robot has not said.
 
     Not by model: the app of a 405 shows what its ability says.
     """
-    level = getattr(cap, "autoevac", None) if cap is not None else None
+    level = cap.autoevac if cap is not None else None
     allowed = _AUTOEVAC_LEVELS.get(level) if isinstance(level, int) else None
     if allowed is None:
         return dict(AUTOEVAC_FREQUENCIES)
@@ -179,9 +180,9 @@ class PrimeSelectDescription(SelectEntityDescription):
 PAD_WETNESS_LEVELS: Final[dict[int, str]] = {1: "1", 2: "2", 3: "3"}
 
 
-def _wetness_levels(cap: Any) -> int | None:
+def _wetness_levels(cap: CapabilityFlags | None) -> int | None:
     """How many levels the robot has, `ppWetLvl`. None while it has not said."""
-    count = getattr(cap, "pp_wet_lvl", None) if cap is not None else None
+    count = cap.pp_wet_lvl if cap is not None else None
     if not isinstance(count, int) or isinstance(count, bool):
         return None
     return 0 if count <= 1 else min(count, 3)
@@ -468,16 +469,15 @@ class PrimeMapSelect(IRobotEntity, RestoreEntity, SelectEntity):
 
     def _tell_the_choice_changed(self) -> None:
         # The list of rooms depends on the map.
-        with contextlib.suppress(Exception):
-            async_dispatcher_send(
-                self.hass,
-                SIGNAL_PRIME_ROOM_NAMES.format(self._config_entry.entry_id),
-            )
-            # The image is fetched again only when its state changes.
-            async_dispatcher_send(
-                self.hass,
-                SIGNAL_PRIME_MAP_CHOSEN.format(self._config_entry.entry_id),
-            )
+        async_dispatcher_send(
+            self.hass,
+            SIGNAL_PRIME_ROOM_NAMES.format(self._config_entry.entry_id),
+        )
+        # The image is fetched again only when its state changes.
+        async_dispatcher_send(
+            self.hass,
+            SIGNAL_PRIME_MAP_CHOSEN.format(self._config_entry.entry_id),
+        )
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()

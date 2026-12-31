@@ -60,7 +60,7 @@ from .const import (
     get_localized_error_entry,
 )
 from .entity import IRobotEntity
-from .models import RoombaConfigEntry
+from .models import ConnectionType, RoombaConfigEntry
 from .schedule_parser import (
     parse_schedule_occurrences,
 )
@@ -168,7 +168,7 @@ def _maintenance_item_attributes(e: IRobotEntity, role: str | None) -> dict[str,
     tracker = e._config_entry.runtime_data.maintenance
     if tracker is None or role is None:
         return {}
-    state = getattr(e, "vacuum_state", None) or {}
+    state = e.vacuum_state or {}
     part = "pad" if role == "main_brush" and capabilities.of_state(state).is_braava else role
     item = tracker.item_for_part(part)
     if item is None:
@@ -192,7 +192,7 @@ def _care_schedule(e: IRobotEntity) -> list[dict[str, Any]]:
     store = e._config_entry.runtime_data.maintenance_store
     if store is None:
         return []
-    state = getattr(e, "vacuum_state", None) or {}
+    state = e.vacuum_state or {}
     pets = bool(e._config_entry.options.get(CONF_PETS, DEFAULT_PETS))
     return store.care_schedule(braava=capabilities.of_state(state).is_braava, pets=pets)
 
@@ -251,7 +251,7 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
                         prime=False,
                         sku=model_number(e.vacuum_state),
                         clean_base=capabilities.of_state(e.vacuum_state).has_clean_base,
-                        robot_name=getattr(e._config_entry, "title", None),
+                        robot_name=e._config_entry.title,
                     )
                     or max(set(_pauses), key=_pauses.count)
                 ),
@@ -1550,9 +1550,7 @@ class RoombaSensor(IRobotEntity, RestoreSensor):
     @callback
     def _async_mission_completed(self, event: Any) -> None:
         """Write the state when a mission of this robot has been stored."""
-        if event.data.get("entry_id") != getattr(
-            self._config_entry, "entry_id", None
-        ):
+        if event.data.get("entry_id") != self._config_entry.entry_id:
             return
         self.schedule_update_ha_state(force_refresh=True)
 
@@ -1651,7 +1649,7 @@ class RoombaSensor(IRobotEntity, RestoreSensor):
             if max_hours is not None:
                 attrs["max_hours"] = max_hours
             # iRobot's guide. The part's id comes with the account.
-            role = getattr(self.entity_description, "consumable_role", None)
+            role = self.entity_description.consumable_role
             store = self._config_entry.runtime_data.maintenance_store
             if role and store is not None:
                 record = store.cloud_part_by_role(role)
@@ -1678,10 +1676,7 @@ class RoombaSensor(IRobotEntity, RestoreSensor):
             if code is not None:
                 state = self.vacuum_state or {}
                 # This sensor is on Prime as well.
-                prime = getattr(
-                    self._config_entry.runtime_data.connection_type,
-                    "name", None,
-                ) == "CLOUD_ONLY"
+                prime = self._config_entry.runtime_data.connection_type is ConnectionType.CLOUD_ONLY
                 catalogue = get_localized_error_entry(
                     int(code), self.hass.config.language,  # type: ignore[arg-type]
                     prime=prime,

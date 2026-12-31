@@ -58,6 +58,7 @@ def stub_entry(store, map_capability_val="none", room_seg_store=None,
             room_seg_store=_room_seg_store,
             cloud_coordinator=_cloud_coordinator,
         )
+        data         = {}
         entry_id     = "test_entry"
         title        = "Test Robot"  # v2.9.0 EVENT-BUS — used in event payloads
 

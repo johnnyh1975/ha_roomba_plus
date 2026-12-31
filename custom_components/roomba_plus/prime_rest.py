@@ -10,6 +10,12 @@ from typing import TYPE_CHECKING, Any
 from roombapy_prime.models import parse_map_version_region_ids, parse_map_version_regions
 
 if TYPE_CHECKING:
+    from roombapy_prime.models.favorites import FavoriteV1
+    from roombapy_prime.models.parts import RobotPartsInfo, RobotSerialInfo
+    from roombapy_prime.models.schedules_dnd import DNDStatusResponse, SchedulesResponse
+    from roombapy_prime.rest.prime import PrimeRestClient
+
+    from roombapy_prime.models.p2map_info import P2MapData
     from .models import RoombaData
 
 __all__ = ["PrimeRest", "prime_rest"]
@@ -21,7 +27,7 @@ _VERSIONS_KEPT = 16
 class PrimeRest:
     """The REST calls of one robot, by the names `PrimeRobot` used."""
 
-    def __init__(self, client: Any, blid: str) -> None:
+    def __init__(self, client: PrimeRestClient, blid: str) -> None:
         self._client = client
         self.blid = blid
         self._versions: dict[tuple[str, str], dict[str, Any]] = {}
@@ -29,7 +35,7 @@ class PrimeRest:
     async def get_active_map_versions(self) -> list[dict[str, Any]]:
         return list(await self._client.get_active_map_versions(self.blid))
 
-    async def get_map_metadata(self, p2map_id: str) -> Any:
+    async def get_map_metadata(self, p2map_id: str) -> P2MapData:
         return await self._client.get_map_metadata(p2map_id)
 
     async def get_map_version(self, map_id: str, map_version: str) -> dict[str, Any]:
@@ -59,7 +65,7 @@ class PrimeRest:
     async def download_map_bundle(self, url: Any) -> bytes:
         return bytes(await self._client.download_map_bundle(url))
 
-    async def get_favorites(self) -> Any:
+    async def get_favorites(self) -> list[FavoriteV1]:
         return await self._client.get_favorites()
 
     async def get_favorites_raw(self) -> Any:
@@ -68,7 +74,7 @@ class PrimeRest:
     async def get_mission_history(self, blid: str | None = None, **kwargs: Any) -> Any:
         return await self._client.get_mission_history(blid or self.blid, **kwargs)
 
-    async def get_schedules(self, household_id: str) -> Any:
+    async def get_schedules(self, household_id: str) -> SchedulesResponse:
         return await self._client.get_schedules(household_id)
 
     async def get_schedules_raw(self, household_id: str) -> Any:
@@ -87,7 +93,7 @@ class PrimeRest:
     async def delete_schedule(self, household_id: str, household_schedule_id: str) -> Any:
         return await self._client.delete_schedule(household_id, household_schedule_id)
 
-    async def get_dnd_settings(self, household_id: str) -> Any:
+    async def get_dnd_settings(self, household_id: str) -> DNDStatusResponse:
         return await self._client.get_dnd_settings(household_id)
 
     async def set_dnd_settings(self, household_id: str, settings: dict[str, Any]) -> Any:
@@ -96,7 +102,7 @@ class PrimeRest:
     async def get_clean_score_raw(self, p2map_id: str) -> Any:
         return await self._client.get_clean_score_raw(p2map_id)
 
-    async def get_robot_parts(self) -> Any:
+    async def get_robot_parts(self) -> RobotPartsInfo:
         return await self._client.get_robot_parts(self.blid)
 
     async def reset_robot_parts(
@@ -104,13 +110,20 @@ class PrimeRest:
     ) -> Any:
         return await self._client.reset_robot_parts(self.blid, part_ids, counters)
 
-    async def get_serial_number_data(self) -> Any:
+    async def get_serial_number_data(self) -> RobotSerialInfo:
         return await self._client.get_serial_number_data(self.blid)
 
-    async def get_time_estimates(self) -> Any:
+    async def get_time_estimates(self) -> dict[str, Any]:
         return await self._client.get_time_estimates(self.blid)
 
 
-def prime_rest(data: RoombaData | None) -> Any:
+def prime_rest(data: RoombaData | None) -> PrimeRest | None:
     """The robot's REST calls, or None where it has none (Classic)."""
     return data.prime_rest if data is not None else None
+
+
+def the_prime_rest(data: RoombaData) -> PrimeRest:
+    """The same where a Prime robot is certain."""
+    if data.prime_rest is None:
+        raise RuntimeError("This robot has no REST calls")
+    return data.prime_rest

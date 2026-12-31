@@ -291,15 +291,8 @@ class SmartZoneNamingRepairFlow(_FixFlow):
                     parsed[rid] = name
 
             # The map: from the last command, a schedule, or the first one.
-            _state: dict[str, Any] = {}
-            try:
-                runtime = self._config_entry.runtime_data
-                if runtime and runtime.roomba:
-                    _state = roomba_reported_state(runtime.roomba)
-            except Exception:  # noqa: BLE001
-                pass
-
-            pmap_id = map_in_use(_state)
+            runtime = loaded_data(self._config_entry)
+            pmap_id = map_in_use(roomba_reported_state(runtime.roomba) if runtime else {})
 
             if not parsed:
                 errors["zones"] = "no_valid_entries"
@@ -356,11 +349,11 @@ class SmartZoneNamingRepairFlow(_FixFlow):
                 "zone_count": str(len(unlabelled)),
                 "zone_ids": ", ".join(unlabelled),
                 "robot": (
-                    getattr(self._config_entry, "title", None) or "this robot"
+                    self._config_entry.title or "this robot"
                 ),
                 # The map picture shows where the numbers are: for its entity id.
                 "robot_slug": slugify(
-                    getattr(self._config_entry, "title", None) or "roomba"
+                    self._config_entry.title or "roomba"
                 ),
             },
         )
@@ -600,7 +593,7 @@ async def async_check_furniture_change(
             },
         )
 
-    issues = getattr(reg, "issues", None)
+    issues = reg.issues
     if isinstance(issues, dict):
         for domain, issue_id in list(issues):
             if domain != DOMAIN or issue_id in current:
@@ -857,7 +850,7 @@ async def async_check_error_recurrence(
         prime=prime,
         sku=model_number(state),
         clean_base=capabilities.of_state(state).has_clean_base,
-        robot_name=getattr(entry, "title", None),
+        robot_name=entry.title,
     )
     label  = catalogue_entry.get("label",  f"Error {worst_code}")
     action = catalogue_entry.get("action", "")

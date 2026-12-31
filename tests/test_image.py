@@ -3465,7 +3465,7 @@ class TestAfterARoomRecompute:
         freeze.snapshot.assert_not_called()
 
     def test_an_unreadable_start_time_still_records_the_mission(self, monkeypatch):
-        grid, _geo, _f = self._run(monkeypatch, snapshot_due=False, start_ts=object())
+        grid, _geo, _f = self._run(monkeypatch, snapshot_due=False, start_ts="2026-13-41T25:00:00")
         _args, kwargs = grid.update_from_mission.call_args
         assert kwargs["stuck_wh"] is None
 

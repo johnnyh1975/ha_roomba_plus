@@ -6,7 +6,6 @@ Why: docs/development/map-pictures.md#what-a-prime-map-is-made-of
 
 from __future__ import annotations
 
-import contextlib
 import dataclasses
 
 import logging
@@ -21,6 +20,8 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+    from roombapy_prime.models.p2map_info import RoomMetadataEntry
     from .models import RoombaConfigEntry
 
 _LOGGER = logging.getLogger(__name__)
@@ -190,21 +191,20 @@ async def _async_note_map_names(
     # Names from the last command fill gaps: some zones have their name only there. The
     # map's own names count more, since the user typed them.
     from_command: dict[str, str] = {}
-    with contextlib.suppress(Exception):
-        from_command = prime_region_names_from_command(runtime)
-        on_map = RobotCommand.last(runtime).map_id
-        here = known or (versioned | set(updated) if versioned else None)
-        if on_map and here is not None and on_map not in here:
-            from_command = {}
-        for map_id, rid, _name in lost:
-            if on_map in (None, map_id):
-                from_command.pop(rid, None)
-        from_command = {
-            rid: name for rid, name in from_command.items()
-            if f"{on_map}/{rid}" not in _former_before
-        }
-        if several and on_map in updated:
-            updated[on_map] = {**from_command, **updated[on_map]}
+    from_command = prime_region_names_from_command(runtime)
+    on_map = RobotCommand.last(runtime).map_id
+    here = known or (versioned | set(updated) if versioned else None)
+    if on_map and here is not None and on_map not in here:
+        from_command = {}
+    for map_id, rid, _name in lost:
+        if on_map in (None, map_id):
+            from_command.pop(rid, None)
+    from_command = {
+        rid: name for rid, name in from_command.items()
+        if f"{on_map}/{rid}" not in _former_before
+    }
+    if several and on_map in updated:
+        updated[on_map] = {**from_command, **updated[on_map]}
 
     # One name per id, with its map. An id keeps its map as long as that has it.
     _map_ids = {
@@ -293,87 +293,21 @@ async def async_read_prime_map_names(config_entry: RoombaConfigEntry, versions: 
         await _async_note_map_names(config_entry, read, current, set(found))
 
 
-def _ring_mm(geometry: Any) -> list[tuple[float, float]]:
-    """The outer edge of a room in mm. Holes are left out: the app fills them too."""
-    coords = getattr(geometry, "coordinates", None)
-    if not coords:
-        return []
-    try:
-        ring = [
-            (float(x) * METRES_TO_MM, float(y) * METRES_TO_MM)
-            for x, y in coords[0]
-        ]
-    except (TypeError, ValueError, IndexError):
-        # Empty, so that the next source is tried.
-        return []
-    return ring if len(ring) >= 3 else []
-
-
-def _geometry_candidates(room: Any) -> list[Any]:
-    """Where a room's outline may be, best first: the app's own simplified one."""
-    props = getattr(room, "properties", None)
-    return [
-        getattr(props, "simplified_geometry", None) if props else None,
-        getattr(props, "geometry", None) if props else None,
-        getattr(room, "simplified_geometry", None),
-        getattr(room, "geometry", None),
-    ]
-
-
-async def async_build_prime_room_polygons(
+async def async_read_prime_room_settings(
     config_entry: RoombaConfigEntry, p2map_id: str
-) -> tuple[
-    dict[str, list[tuple[float, float]]],
-    dict[str, str],
-    dict[str, dict[str, Any]],
-]:
-    """Outlines and names of the rooms, from the map's metadata. A room without an outline
-    is left out: a card could not show it.
-    """
-    data = config_entry.runtime_data
-    rest = prime_rest(data)
+) -> dict[str, dict[str, Any]]:
+    """The settings each room of a map was last cleaned with, from the map's metadata."""
+    rest = prime_rest(config_entry.runtime_data)
     if rest is None:
-        return {}, {}, {}
-
-    preferences: dict[str, dict[str, Any]] = {}
+        return {}
     try:
-        map_data = await rest.get_map_metadata(p2map_id)
-        # From the same answer, which saves a call.
-        preferences.update(
-            room_last_settings(getattr(map_data, "rooms_metadata", None))
-        )
+        return room_last_settings((await rest.get_map_metadata(p2map_id)).rooms_metadata)
     except Exception:  # noqa: BLE001
         robot_logger(_LOGGER, config_entry).warning(
-            "roomba_plus: could not read room geometry for map %s", p2map_id,
+            "roomba_plus: could not read the room settings of map %s", p2map_id,
             exc_info=True,
         )
-        return {}, {}, {}
-
-    polygons: dict[str, list[tuple[float, float]]] = {}
-    names: dict[str, str] = {}
-
-    for room in getattr(map_data, "rooms_metadata", None) or []:
-        room_id = getattr(room, "room_id", None)
-        if not room_id:
-            continue
-
-        ring: list[tuple[float, float]] = []
-        for candidate in _geometry_candidates(room):
-            ring = _ring_mm(candidate)
-            if ring:
-                break
-        if not ring:
-            continue
-
-        polygons[str(room_id)] = ring
-        # Not every account has names here. A room without one is still drawn.
-        names[str(room_id)] = getattr(room, "name", "") or f"Room {room_id}"
-
-    _LOGGER.debug(
-        "roomba_plus: built %d Prime room polygon(s) for map %s",
-        len(polygons), p2map_id,
-    )
-    return polygons, names, preferences
+        return {}
 
 
 def prime_calibration_points(
@@ -409,18 +343,18 @@ def prime_calibration_points(
 class PrimeFloorPlan:
     """The parts of a map's bundle that are drawn, in mm. Checked on two accounts."""
 
-    room_names: dict[str, str]
+    room_names: dict[str, str] = dataclasses.field(default_factory=dict)
     #: Outline of each room; on some robots only here.
-    room_polygons: dict[str, list[tuple[float, float]]]
+    room_polygons: dict[str, list[tuple[float, float]]] = dataclasses.field(default_factory=dict)
     #: Lines of the walls inside, with gaps at the doors.
-    floor_plan: list[list[tuple[float, float]]]
+    floor_plan: list[list[tuple[float, float]]] = dataclasses.field(default_factory=list)
     #: Areas, not lines. Outer and inner edges, each on its own.
-    borders: list[list[tuple[float, float]]]
+    borders: list[list[tuple[float, float]]] = dataclasses.field(default_factory=list)
     #: Only "carpet" was ever seen here, so the rest is taken as hard floor.
-    carpet: list[list[tuple[float, float]]]
-    furniture: list[list[tuple[float, float]]]
+    carpet: list[list[tuple[float, float]]] = dataclasses.field(default_factory=list)
+    furniture: list[list[tuple[float, float]]] = dataclasses.field(default_factory=list)
     #: (x, y, heading), or None.
-    dock: tuple[float, float, float] | None
+    dock: tuple[float, float, float] | None = None
     #: The zone files as they came, for when no mission is running.
     zone_layers: dict[str, Any] = dataclasses.field(default_factory=dict)
     #: Zones lie inside rooms, so they are kept apart and only outlined.
@@ -602,10 +536,7 @@ async def async_build_prime_floor_plan(
     """
     data = config_entry.runtime_data
     rest = prime_rest(data)
-    empty = PrimeFloorPlan(
-        room_names={}, room_polygons={}, floor_plan=[], borders=[], carpet=[],
-        furniture=[], dock=None, p2map_id=p2map_id,
-    )
+    empty = PrimeFloorPlan(p2map_id=p2map_id)
     if rest is None:
         return empty
 
@@ -681,7 +612,7 @@ async def async_build_prime_floor_plan(
 #: robot and "smart" on another.
 
 
-def room_last_settings(rooms: Any) -> dict[str, dict[str, Any]]:
+def room_last_settings(rooms: Iterable[RoomMetadataEntry]) -> dict[str, dict[str, Any]]:
     """The settings each room was last cleaned with. Not those set in the app: compared
     on one robot, they differed in all 11 rooms.
 
@@ -690,11 +621,11 @@ def room_last_settings(rooms: Any) -> dict[str, dict[str, Any]]:
     """
     preferences: dict[str, dict[str, Any]] = {}
     for room in rooms or []:
-        room_id = getattr(room, "room_id", None)
+        room_id = room.room_id
         if room_id is None:
             continue
-        mode = getattr(room, "last_operating_mode", None)
-        defaults = getattr(room, "operating_mode_defaults", None) or {}
+        mode = room.last_operating_mode
+        defaults = room.operating_mode_defaults or {}
         # `last_operating_mode` says which entry was used. The library gives an object
         # (`CommandParams`), not a dict.
         settings = defaults.get(str(mode)) if mode is not None else None

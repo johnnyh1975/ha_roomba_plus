@@ -3,6 +3,7 @@ is None, and the signal that announces Prime room names is never sent, so there 
 room sensors. A MagicMock entry answers every attribute and hides this."""
 from __future__ import annotations
 
+from tests.config_entries import make_entry
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -33,7 +34,7 @@ def _entry(hass):
         prime_room_map_ids={},
         hass_ref=hass,
     )
-    return SimpleNamespace(entry_id="E1", runtime_data=runtime)
+    return make_entry(entry_id="E1", runtime_data=runtime)
 
 
 class TestTheRoomNamesAnnounceThemselves:
@@ -68,7 +69,7 @@ class TestTheRoomNamesAnnounceThemselves:
         for cls in (PrimeRoomCleaningHistorySensor, PrimeRoomsOverdueSensor):
             sensor = cls.__new__(cls)
             sensor.hass = hass
-            sensor._config_entry = SimpleNamespace(
+            sensor._config_entry = make_entry(
                 entry_id="E1",
                 runtime_data=runtime_data(),
             )

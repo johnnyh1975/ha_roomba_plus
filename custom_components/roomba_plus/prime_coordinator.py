@@ -10,7 +10,6 @@ from datetime import timedelta
 import time as _time
 
 import asyncio
-import contextlib
 import logging
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any, Final
@@ -39,6 +38,7 @@ from roombapy_prime import (
 )
 from roombapy_prime.models import MissionTimelineReport, SoftwareStatusShadow
 from roombapy_prime.mqtt_client import SubscriptionRejectedError
+from roombapy_prime.models.schedules_dnd import HouseholdSchedule
 
 from .repairs import async_note_classic_on_cloud
 from .structural_failures import record_failure, record_success
@@ -51,6 +51,11 @@ from .robot_command import RobotCommand
 from .robot_parts import RobotDock
 
 if TYPE_CHECKING:
+    from roombapy_prime.models.shadow_state import DockCapabilities
+    from roombapy_prime.models.robot_settings import CapabilityFlags
+    from roombapy_prime.models.p2map_info import P2MapVersion
+    from roombapy_prime.models import CurrentStateShadow
+    from roombapy_prime.models.mission_history import MissionTimelineEvent
     from .mission_timer_store import MissionTimerStore
     from .models import RoombaData
 
@@ -216,25 +221,25 @@ class PrimeCoordinator(DataUpdateCoordinator[MissionTimelineReport]):
             await asyncio.sleep(backoff)
             backoff = min(backoff * 2, 300.0)
 
-    def _note_timeline(self, report: Any) -> None:
+    def _note_timeline(self, report: MissionTimelineReport) -> None:
         """One report: where the robot is, and what it finished."""
         self._follow_robot(report)
         for room in self._finished_rooms.update(report, self._last_room_id):
             self._fire_room_completed(room)
 
-    def _follow_robot(self, report: Any) -> None:
+    def _follow_robot(self, report: MissionTimelineReport) -> None:
         """Move the room display to where the timeline says the robot is.
 
         Why: docs/development/rooms.md#the-timeline-says-where-the-robot-is
         """
-        newest = next(iter(getattr(report, "event", None) or []), None)
+        newest = next(iter(report.event), None)
         if newest is not None and not _event_places_robot(newest):
             return
-        ts = getattr(newest, "start_time", None)
+        ts = newest.start_time if newest is not None else None
         started = (
             float(ts) if isinstance(ts, (int, float)) and not isinstance(ts, bool) else None
         )
-        mission_id = getattr(report, "mission_id", None)
+        mission_id = report.mission_id
         if (
             started is not None and self._last_place_ts is not None
             and started < self._last_place_ts
@@ -244,8 +249,9 @@ class PrimeCoordinator(DataUpdateCoordinator[MissionTimelineReport]):
             return
         if started is not None:
             self._last_place_ts, self._last_place_mission = started, mission_id
-        room = getattr(newest, "room", None)
-        region_id = getattr(room or getattr(newest, "travel", None), "region_id", None)
+        room = newest.room if newest is not None else None
+        place = room or (newest.travel if newest is not None else None)
+        region_id = place.region_id if place is not None else None
         current_id = str(region_id) if region_id is not None else None
         self._last_room_id = current_id
         if current_id is not None:
@@ -292,17 +298,17 @@ class PrimeCoordinator(DataUpdateCoordinator[MissionTimelineReport]):
         name = prime_names_here(loaded_data(self.entry)).get(str(region_id))
         return str(name) if name else None
 
-    def _request_parts_refresh_on_mission_end(self, report: Any) -> None:
+    def _request_parts_refresh_on_mission_end(self, report: MissionTimelineReport) -> None:
         """Read the parts again when a mission has ended: they move only then. Not
         awaited, as this runs inside the stream.
         """
         try:
             # The end can stand in either list.
-            if getattr(report, "fin_events", None):
+            if report.fin_events:
                 pass
             elif any(
-                str(getattr(entry, "event_type", "") or "").lower() == "fin"
-                for entry in (getattr(report, "event", None) or [])
+                str(entry.event_type or "").lower() == "fin"
+                for entry in (report.event or [])
             ):
                 pass
             else:
@@ -329,18 +335,18 @@ _MISSION_END_EVENT_TYPES: Final = frozenset({"fin"})
 _DOCK_PAD_WASH: Final = 11
 
 
-def _event_places_robot(event: Any) -> bool:
+def _event_places_robot(event: MissionTimelineEvent) -> bool:
     """Whether a timeline entry says where the robot is.
 
     Why: docs/development/rooms.md#the-timeline-says-where-the-robot-is
     """
-    travel = getattr(event, "travel", None)
+    travel = event.travel
     if travel is not None and travel.reason == _DOCK_PAD_WASH:
         return False
     return (
-        getattr(event, "room", None) is not None
+        event.room is not None
         or travel is not None
-        or getattr(event, "event_type", None) in _MISSION_END_EVENT_TYPES
+        or event.event_type in _MISSION_END_EVENT_TYPES
     )
 
 
@@ -570,8 +576,7 @@ class PrimeStatusCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
         self._note_phase_for_timer(updated)
         self._note_stuck(updated)
         self._note_mission_start(updated)
-        with contextlib.suppress(Exception):
-            note_prime_shadows(self.hass, self.entry, updated)
+        note_prime_shadows(self.hass, self.entry, updated)
         self.async_set_updated_data(updated)
 
     async def _async_read_shadow(self, name: str) -> dict[str, Any] | None:
@@ -756,7 +761,7 @@ class PrimeStatusCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
         self.hass.bus.async_fire(EVENT_STUCK, {
             "entry_id": self.entry.entry_id,
             "name": self.entry.title,
-            "last_room": (timer.current_room if timer is not None else None),
+            "last_room": timer.current_room if timer is not None else None,
             "phase": phase,
             "error": status.error or None,
             "stuck_count": None,
@@ -890,7 +895,7 @@ def _dock_reports_itself(config_entry: RoombaConfigEntry) -> bool:
     return RobotDock.of(state).known is not False
 
 
-def get_prime_capability_flags(config_entry: RoombaConfigEntry) -> tuple[Any | None, Any | None]:
+def get_prime_capability_flags(config_entry: RoombaConfigEntry) -> tuple[CapabilityFlags | None, DockCapabilities | None]:
     """(what the robot can do, what its dock can do). None means unknown, not absent.
 
     Why: docs/development/prime-robots.md#unknown-is-not-absent
@@ -974,33 +979,33 @@ class PrimePartsCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         return parts
 
 
-def room_names_by_map(versions: list[Any], blid: str | None) -> dict[str, dict[str, str]]:
+def room_names_by_map(versions: list[P2MapVersion], blid: str | None) -> dict[str, dict[str, str]]:
     """{map id: {room id: name}}, from the newest version of each map. Room numbers
     repeat across maps.
     """
-    newest: dict[str, Any] = {}
+    newest: dict[str, P2MapVersion] = {}
     for version in versions:
-        if blid is not None and getattr(version, "robot_id", None) != blid:
+        if blid is not None and version.robot_id != blid:
             continue
-        map_id = getattr(version, "p2map_id", None)
+        map_id = version.p2map_id
         if not map_id:
             continue
         held = newest.get(map_id)
-        if held is None or (getattr(version, "last_p2mapv_ts", 0) or 0) >= (
-            getattr(held, "last_p2mapv_ts", 0) or 0
+        if held is None or (version.last_p2mapv_ts or 0) >= (
+            held.last_p2mapv_ts or 0
         ):
             newest[map_id] = version
     return {
         map_id: {
             str(room.room_id): room.name
-            for room in getattr(version, "rooms_metadata", None) or []
-            if getattr(room, "name", None)
+            for room in version.rooms_metadata
+            if room.name
         }
         for map_id, version in newest.items()
     }
 
 
-class PrimeScheduleCoordinator(DataUpdateCoordinator[list[tuple[str, list[Any]]]]):
+class PrimeScheduleCoordinator(DataUpdateCoordinator[list[tuple[str, list[HouseholdSchedule]]]]):
     """Schedules, quiet hours, favorites and room names, for the calendar and the
     switches.
 
@@ -1050,18 +1055,9 @@ class PrimeScheduleCoordinator(DataUpdateCoordinator[list[tuple[str, list[Any]]]
             async_get_translations,
         )
 
-        try:
-            table = await async_get_translations(
-                self.hass, self.hass.config.language, "common", {DOMAIN}
-            )
-            record_success("weekday names")
-        except Exception:  # noqa: BLE001
-            record_failure("weekday names")
-            _LOGGER.debug(
-                "roomba_plus: could not load weekday names -- schedule labels "
-                "will fall back to rooms and time", exc_info=True,
-            )
-            return
+        table = await async_get_translations(
+            self.hass, self.hass.config.language, "common", {DOMAIN}
+        )
         resolved = {
             index: table[key]
             for index in range(7)
@@ -1128,7 +1124,7 @@ class PrimeScheduleCoordinator(DataUpdateCoordinator[list[tuple[str, list[Any]]]
             _LOGGER.debug("roomba_plus: could not read quiet hours", exc_info=True)
             return None
 
-    async def _async_update_data(self) -> list[tuple[str, list[Any]]]:
+    async def _async_update_data(self) -> list[tuple[str, list[HouseholdSchedule]]]:
         """(container id, schedules) per container. Kept that way because a change sends the
         whole container back.
         """
@@ -1192,7 +1188,7 @@ def prime_reported_state(data: RoombaData) -> dict[str, Any]:
     return merged
 
 
-def prime_current_state(data: RoombaData) -> Any | None:
+def prime_current_state(data: RoombaData) -> CurrentStateShadow | None:
     """The parsed `ro-currentstate`, or None.
 
     Why: docs/development/prime-robots.md#shared-entities-read-one-translated-state

@@ -30,7 +30,7 @@ def topic_prefix_changed(entry: RoombaConfigEntry) -> bool:
     """Whether the robot has moved to another part of iRobot's cloud."""
     data = loaded_data(entry)
     robot = data.prime_robot if data is not None else None
-    return getattr(robot, "topic_prefix_changed", False) is True
+    return robot is not None and robot.topic_prefix_changed is True
 
 
 def mission_status(entry: RoombaConfigEntry) -> MissionStatus | None:
@@ -40,17 +40,14 @@ def mission_status(entry: RoombaConfigEntry) -> MissionStatus | None:
     data = loaded_data(entry)
     if data is None:
         return None
-    try:
-        if data.roomba is not None:
-            return MissionStatus.of(roomba_reported_state(data.roomba))
-        if _is_prime(data):
-            # Commands go nowhere now, and the entry reloads.
-            if topic_prefix_changed(entry):
-                return None
-            shadow = prime_shadow(data)
-            return MissionStatus.of(shadow) if tells_mission(shadow) else None
-    except Exception:  # noqa: BLE001 - best effort, see docstring
-        return None
+    if data.roomba is not None:
+        return MissionStatus.of(roomba_reported_state(data.roomba))
+    if _is_prime(data):
+        # Commands go nowhere now, and the entry reloads.
+        if topic_prefix_changed(entry):
+            return None
+        shadow = prime_shadow(data)
+        return MissionStatus.of(shadow) if tells_mission(shadow) else None
     return None
 
 
@@ -68,10 +65,7 @@ def note_halt(entry: RoombaConfigEntry, command: str) -> None:
 def last_command(entry: RoombaConfigEntry) -> RobotCommand:
     """What a Classic robot says it was told last, by anyone; empty on Prime."""
     data = loaded_data(entry)
-    try:
-        return RobotCommand.of(roomba_reported_state(data.roomba) if data is not None else None)
-    except Exception:  # noqa: BLE001 - best effort, as in `mission_status`
-        return RobotCommand()
+    return RobotCommand.of(roomba_reported_state(data.roomba) if data is not None else None)
 
 
 def halted_since(entry: RoombaConfigEntry, before: RobotCommand) -> bool:
@@ -155,12 +149,12 @@ def note_state(hass: Any, entry: RoombaConfigEntry, status: MissionStatus) -> No
         "battery charged from %s %% to %s %%. A robot cannot do both: the "
         "state has stopped following the robot, and commands are likely to "
         "be ignored until it is restarted (power off and on).",
-        getattr(entry, "title", "robot"),
+        entry.title,
         found["minutes_in_run"], found["battery_from"], found["battery_to"],
     )
     hass.bus.async_fire(EVENT_STATE_FROZEN, {
         "entry_id": entry.entry_id,
-        "name": getattr(entry, "title", None),
+        "name": entry.title,
         "phase": status.phase or None,
         "error": status.error,
         **found,

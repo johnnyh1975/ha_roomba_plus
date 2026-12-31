@@ -107,17 +107,6 @@ class TestTheBlockNeverBreaksTheDownload:
 
         assert "RuntimeError" in result["error"]
 
-    def test_an_unevaluable_backend_still_produces_a_reason(self):
-        """A failure to decide is itself worth reporting."""
-        from custom_components.roomba_plus import withheld_features as wf
-
-        with patch.object(
-            wf, "async_get_room_cleaning_backend", side_effect=TypeError("x")
-        ):
-            status = wf.clean_area_status(MagicMock(), {"sku": "i755840"})
-
-        assert status["reason"] == "no_room_data"
-
 
 class TestVendorCapabilitiesAreReportedNotEnforced:
     """`cwia` says that iRobot's own "Clean While Away" exists on this robot, and

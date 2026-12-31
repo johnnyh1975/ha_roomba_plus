@@ -670,14 +670,14 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
                 raise_if_prime_start_blocked(
                     loaded_data(self._config_entry),
                     [paused.operating_mode],
-                    robot_name=getattr(self._config_entry, "title", None),
+                    robot_name=self._config_entry.title,
                 )
                 await self._async_send_verb("resume")
                 return
             mode = self._start_mode()
             raise_if_prime_start_blocked(
                 loaded_data(self._config_entry), [mode],
-                robot_name=getattr(self._config_entry, "title", None),
+                robot_name=self._config_entry.title,
             )
             # Why: docs/development/actions.md#a-command-taken-is-not-a-command-done
             before = _mission_snapshot(self._config_entry)
@@ -815,10 +815,10 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
         from roombapy_prime.models import CurrentStateShadow  # noqa: PLC0415
 
         state = CurrentStateShadow.from_json(raw)
-        mission = getattr(state, "clean_mission_status", None)
-        if getattr(mission, "cycle", None) not in ("clean", "spot"):
+        mission = state.clean_mission_status
+        if mission is None or mission.cycle not in ("clean", "spot"):
             return None
-        dock = getattr(state, "dock", None)
+        dock = state.dock
         if dock is None:
             return None
 
@@ -1034,7 +1034,7 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
             "cycle": status.cycle or None, "phase": status.phase or None,
             "nMssn": status.number, "error": status.error, "notReady": status.not_ready,
             "initiator": status.initiator,
-            "room_index": (mts.current_room_idx if mts is not None else None),
+            "room_index": mts.current_room_idx if mts is not None else None,
             "rooms_planned": len(planned) if isinstance(planned, list) else None,
             "last_command": {
                 "command": last.command, "initiator": last.initiator, "time": last.time,

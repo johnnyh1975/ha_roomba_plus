@@ -103,10 +103,7 @@ def _set_plan(
 
 def _planned_room_names(entry: RoombaConfigEntry) -> list[str]:
     """The names of the rooms the held start command asks for, in its order."""
-    _master = (
-        getattr(entry.runtime_data.roomba, "master_state", None) or {}
-    )
-    _rep = (_master.get("state") or {}).get("reported") or {}
+    _rep = entry.runtime_data.roomba_reported_state()
     _last, _held = RobotCommand.of(_rep), entry.runtime_data.mission_command
     _zone = entry.options.get(CONF_SMART_ZONE_DATA, {})
     # The cloud's name first, as everywhere, so that a room has one name.

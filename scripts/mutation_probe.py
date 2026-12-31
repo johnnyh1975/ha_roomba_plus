@@ -117,7 +117,7 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         "M8", "presence events without the robot again (4.6.13)",
         "presence_manager.py",
-        '        return {"entry_id": self._entry.entry_id, "name": getattr(self._entry, "title", None)}',
+        '        return {"entry_id": self._entry.entry_id, "name": self._entry.title}',
         "        return {}",
         ("tests/test_presence_manager.py",),
     ),
@@ -305,7 +305,7 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         "Q1", "rooms merged away are offered again (#278)",
         "room_cleaning.py",
-        "            if _is_zone_entry(e) or str(getattr(e, \"room_id\", \"\")) in current\n",
+        "            if _is_zone_entry(e) or str(e.room_id) in current\n",
         "            if True\n",
         ("tests/test_room_cleaning.py",),
     ),
@@ -410,8 +410,8 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         "X10", "the last error code of a Prime robot is read in the Classic table (review before 4.8.0, F6)",
         "sensor_core.py",
-        '                ) == "CLOUD_ONLY"\n',
-        '                ) == "NONE"\n',
+        'connection_type is ConnectionType.CLOUD_ONLY\n',
+        'connection_type is None\n',
         ("tests/test_sensor_core.py",),
     ),
     Mutation(
@@ -669,8 +669,8 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X47', 'clean_room does not hear which map the bare Classic ids are on (review 4.9.0b1, W5)',
         'services.py',
-        '    bare_map = bare_map if isinstance(bare_map, str) else None\n',
-        '    bare_map = None\n',
+        'match_room_names(available, room_names, backend.bare_map)\n    if not room_ids',
+        'match_room_names(available, room_names, None)\n    if not room_ids',
         ('tests/test_room_cleaning.py',),
     ),
     Mutation(
@@ -697,8 +697,8 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X51', 'a deleted Prime schedule serves as a template (review 4.9.0b1, V10)',
         'schedules.py',
-        '            if getattr(options, "deleted", False):\n                continue\n',
-        '            if False:\n                continue\n',
+        '    return not options.deleted and ',
+        '    return ',
         ('tests/test_schedules.py',),
     ),
     Mutation(
@@ -928,7 +928,7 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X84', 'a presence pause switches quiet hours off (4.8.3, P2)',
         'presence_manager.py',
-        '                or getattr(options, "end", None) is not None\n',
+        '                or is_quiet_hours(options)\n',
         '',
         ('tests/test_presence_manager.py',),
     ),
@@ -1026,8 +1026,8 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X98', 'deleted schedules are dropped from the written container (4.8.3, R9)',
         'presence_manager.py',
-        '            if (\n                options is None or getattr(options, "deleted", None)\n',
-        '            if getattr(options, "deleted", None):\n                continue\n            if (\n                options is None or getattr(options, "deleted", None)\n',
+        '            if (\n                options.deleted\n',
+        '            if options.deleted:\n                continue\n            if (\n                options.deleted\n',
         ('tests/test_presence_manager.py',),
     ),
     Mutation(
@@ -2787,8 +2787,8 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X348', 'Classic offers Clean Area segments of a map the robot is not on (mutmut, room_cleaning)',
         'room_cleaning.py',
-        '            _offerable_maps = await _maps_to_offer(self, list(by_map))\n',
-        '            _offerable_maps = await _maps_to_offer(None, list(by_map))\n',
+        '        _offerable_maps = await _maps_to_offer(self, list(by_map))\n',
+        '        _offerable_maps = await _maps_to_offer(None, list(by_map))\n',
         ('tests/test_room_cleaning.py',),
     ),
     Mutation(
@@ -2801,8 +2801,8 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X350', 'Prime offers zones of a map the robot is not on as segments (mutmut, room_cleaning)',
         'room_cleaning.py',
-        '            _offerable_maps = await _maps_to_offer(\n                self, await self._all_map_ids()\n            )\n',
-        '            _offerable_maps = await _maps_to_offer(\n                None, await self._all_map_ids()\n            )\n',
+        '        _offerable_maps = await _maps_to_offer(\n            self, await self._all_map_ids()\n        )\n',
+        '        _offerable_maps = await _maps_to_offer(\n            None, await self._all_map_ids()\n        )\n',
         ('tests/test_room_cleaning.py',),
     ),
     Mutation(
@@ -3015,15 +3015,15 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         "X380", "a mission the robot did not run keeps the area it repeats (@tmendo's Mini, #286)",
         "prime_mission_sync.py",
-        '    if getattr(entry, "minutes_running", None) == 0 and record.area_sqft:\n',
-        '    if getattr(entry, "minutes_running", None) == -1 and record.area_sqft:\n',
+        '    if entry.minutes_running == 0 and record.area_sqft:\n',
+        '    if entry.minutes_running == -1 and record.area_sqft:\n',
         ("tests/test_prime_mission_sync.py",),
     ),
     Mutation(
         "X381", "any reported running time drops the area, not just none (@tmendo's Mini, #286)",
         "prime_mission_sync.py",
-        '    if getattr(entry, "minutes_running", None) == 0 and record.area_sqft:\n',
-        '    if getattr(entry, "minutes_running", None) is not None and record.area_sqft:\n',
+        '    if entry.minutes_running == 0 and record.area_sqft:\n',
+        '    if entry.minutes_running is not None and record.area_sqft:\n',
         ("tests/test_prime_mission_sync.py",),
     ),
     Mutation(
@@ -3064,8 +3064,8 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X387', 'an evac that ran is filed as bin-only too (#286)',
         'prime_mission_sync.py',
-        '            and not (getattr(entry, "minutes_running", None) or 0) > 0):\n',
-        '            and True):\n',
+        ' and not (entry.minutes_running or 0) > 0:\n',
+        ':\n',
         ('tests/test_prime_mission_sync.py',),
     ),
     Mutation(

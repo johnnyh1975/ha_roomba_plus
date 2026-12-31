@@ -140,6 +140,9 @@ class _FakeRoomba:
             }
         }
 
+    def register_on_connection_state_callback(self, _callback):
+        return lambda: None
+
     async def set_preference(self, key, value):
         # Async, as in roombapy, and it records its calls: the tests ask what the robot
         # was told.
@@ -1285,7 +1288,7 @@ class TestPresenceOnPrimeDoesNotReachForALocalRobot:
         manager._away_task = None
         manager._did_unfreeze = did_unfreeze
         manager._managed_hold = False
-        manager._entry = SimpleNamespace(
+        manager._entry = make_entry(
             runtime_data=runtime_data(roomba=None, prime_robot=object())
         )
         manager._set_schedules_paused = AsyncMock()

@@ -1096,6 +1096,16 @@ class TestMaintenancePage:
     and "report a part replaced". The list, care reminders and pets
     moved here from Settings."""
 
+    @pytest.fixture(autouse=True)
+    def _english(self):
+        """No texts loaded: a mock of Home Assistant has no integrations to read them from."""
+        with patch(
+            "homeassistant.helpers.translation.async_get_translations", AsyncMock(return_value={}),
+        ), patch(
+            "custom_components.roomba_plus.care_guides.async_get_translations", AsyncMock(return_value={}),
+        ):
+            yield
+
     def _flow(self, options=None, prime=False, tracker=None):
         from types import SimpleNamespace
 
@@ -1176,11 +1186,6 @@ class TestMaintenancePage:
         ):
             levels = await cf._maintenance_levels(hass_mock())
         assert levels == {"ok": "OK", "soon": "Soon", "due": "Due", "overdue": "Overdue"}
-        with patch(
-            "homeassistant.helpers.translation.async_get_translations",
-            AsyncMock(side_effect=RuntimeError("no table")),
-        ):
-            assert await cf._maintenance_levels(hass_mock()) == {}
 
     @pytest.mark.asyncio
     async def test_maintenance_comes_last_in_the_menu(self):
@@ -1604,6 +1609,16 @@ class TestMapManagementOptionsStep:
     """The list of zones: pick one to edit, or submit blank to save every pending edit
     at once."""
 
+    @pytest.fixture(autouse=True)
+    def _english(self):
+        """No texts loaded: a mock of Home Assistant has no integrations to read them from."""
+        with patch(
+            "homeassistant.helpers.translation.async_get_translations", AsyncMock(return_value={}),
+        ), patch(
+            "custom_components.roomba_plus.care_guides.async_get_translations", AsyncMock(return_value={}),
+        ):
+            yield
+
     def _flow_with_zones(self):
         """The EPHEMERAL branch reads RoomSegStore, not the cloud
         regions — see ROOM_SEGMENTATION_NOTES.md for why the gap
@@ -1668,7 +1683,7 @@ class TestMapManagementOptionsStep:
         flow = self._flow_with_zones()
         with patch(
             "homeassistant.helpers.translation.async_get_translations",
-            AsyncMock(side_effect=RuntimeError),
+            AsyncMock(return_value={}),
         ):
             assert await flow._save_and_close_label() == "Save and close"
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from tests.config_entries import make_entry
 import asyncio
 import copy
 import datetime as dt
@@ -46,7 +47,7 @@ class _Robot:
 
 
 def _entry(robot: Any, entry_id: str = "e1") -> Any:
-    return SimpleNamespace(
+    return make_entry(
         entry_id=entry_id, runtime_data=runtime_data(roomba=robot, prime_robot=None),
     )
 

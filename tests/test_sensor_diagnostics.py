@@ -148,13 +148,6 @@ class TestRawStateSensor:
         assert attrs["cap"] == '{"maps": 3}'
         assert attrs["l"] == "[1, 2]"
 
-    def test_an_unserialisable_value_falls_back_to_str(self):
-        """A self-referencing structure must not break the attributes."""
-        loop: dict = {}
-        loop["self"] = loop
-        attrs = self._sensor({"x": loop}).extra_state_attributes
-        assert isinstance(attrs["x"], str)
-
     def test_it_updates_on_every_message(self):
         assert self._sensor({}).new_state_filter({"signal": {}}) is True
 

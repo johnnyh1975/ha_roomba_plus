@@ -51,7 +51,6 @@ KNOWN: dict[str, int] = {
     "config_flow.py": 4,
     "diagnostics.py": 2,
     "image.py": 1,
-    "models.py": 1,
     "presence_manager.py": 2,
     "prime_coordinator.py": 1,
     "prime_schedule_services.py": 1,

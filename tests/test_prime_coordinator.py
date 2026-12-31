@@ -1065,15 +1065,6 @@ class TestScheduleCoordinator:
         await c._async_load_weekday_names()
         assert c.weekday_names == {}
 
-    @pytest.mark.asyncio
-    async def test_a_failing_translation_leaves_the_names_empty(self, hass, monkeypatch):
-        from homeassistant.helpers import translation
-
-        monkeypatch.setattr(translation, "async_get_translations", AsyncMock(side_effect=RuntimeError()))
-        c = _sched(hass)
-        await c._async_load_weekday_names()
-        assert c.weekday_names == {}
-
     def test_room_names_per_map(self):
         """Card I33: each map's newest version names its rooms; another
         robot's maps are left out."""
@@ -1224,7 +1215,7 @@ class TestSmallHelpers:
 
     def _pc(self, names):
         c = pc.PrimeCoordinator.__new__(pc.PrimeCoordinator)
-        c.entry = SimpleNamespace(runtime_data=runtime_data(prime_room_names=names))
+        c.entry = make_entry(runtime_data=runtime_data(prime_room_names=names))
         return c
 
     @pytest.mark.parametrize("names,rid,erwartet", [
@@ -1238,7 +1229,7 @@ class TestSmallHelpers:
     def test_the_last_position_becomes_the_dock_only_when_readable(self, hass, positions, dock):
         c = _status(hass)
         data = runtime_data(prime_positions=positions, prime_observed_dock=None)
-        c.entry = SimpleNamespace(runtime_data=data)
+        c.entry = make_entry(runtime_data=data)
         c._note_dock_position()
         assert data.prime_observed_dock == dock
 
@@ -1737,7 +1728,7 @@ class TestAMissionStartedElsewhereGetsAPlan:
         c._schedule_mission_history_sync = MagicMock()
         c._note_dock_position = MagicMock()
         c._trail_mission_id = None
-        c.entry = SimpleNamespace(entry_id="e1", runtime_data=runtime_data(
+        c.entry = make_entry(entry_id="e1", runtime_data=runtime_data(
             mission_timer_store=store,
             prime_room_names=names or {},
             mission_store=None,

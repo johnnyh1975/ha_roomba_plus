@@ -5,7 +5,6 @@ Why: docs/development/actions.md
 from __future__ import annotations
 
 import json
-import contextlib
 import functools
 import logging
 import zipfile
@@ -127,7 +126,7 @@ from .robot_counters import lifetime_hours
 if TYPE_CHECKING:
     from .maintenance_store import MaintenanceStore
     from .cloud_coordinator import IrobotCloudCoordinator
-    pass
+    from .room_cleaning import RoomCleaningBackend
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -207,7 +206,7 @@ def _fire_maintenance_reset_event(
     )
 
 
-def _modes_for_backend(backend: Any) -> dict[str, int]:
+def _modes_for_backend(backend: RoomCleaningBackend) -> dict[str, int]:
     """The numbers of the cleaning modes on this generation.
 
     Why: docs/development/actions.md#a-setting-per-room-else-one-for-all-else-the-robots-own
@@ -233,10 +232,7 @@ def _mission_snapshot(entry: RoombaConfigEntry) -> dict[str, Any] | None:
     data = loaded_data(entry)
     roomba = data.roomba if data is not None else None
     if roomba is not None:
-        try:
-            last = RobotCommand.of(roomba_reported_state(roomba))
-        except Exception:  # noqa: BLE001
-            last = RobotCommand()
+        last = RobotCommand.of(roomba_reported_state(roomba))
         snapshot[COMMAND_KEY] = {
             "command": last.command, "initiator": last.initiator, "time": last.time,
         }
@@ -346,13 +342,12 @@ async def _async_warn_if_swallowed(
 
     # In words, as the sensors show them.
     _detail = ""
-    with contextlib.suppress(Exception):
-        label = error_label(err, prime=prime) if err else None
-        if label:
-            _detail += f" Error {err} is {label!r}."
-        refusal = not_ready_entry(not_ready, "en").get("label") if not_ready else None
-        if refusal:
-            _detail += f" notReady {not_ready} is {refusal!r}."
+    label = error_label(err, prime=prime) if err else None
+    if label:
+        _detail += f" Error {err} is {label!r}."
+    refusal = not_ready_entry(not_ready, "en").get("label") if not_ready else None
+    if refusal:
+        _detail += f" notReady {not_ready} is {refusal!r}."
 
     # No reason is said as such, not as a diagnosis.
     if not_ready or err:
@@ -553,13 +548,7 @@ def _battery_needed(
     from .sensor_rooms import _compute_room_time_estimates  # noqa: PLC0415
 
     def _minutes(room: Room) -> float | None:
-        try:
-            values = _compute_room_time_estimates(config_entry, [room.name])
-        except Exception:  # noqa: BLE001 -- no estimate, no rate
-            robot_logger(_LOGGER, config_entry).debug(
-                "min_battery auto: no estimate for %s", room.name, exc_info=True,
-            )
-            return None
+        values = _compute_room_time_estimates(config_entry, [room.name])
         sec = values[0] if values else None
         return sec / 60 if isinstance(sec, (int, float)) and sec else None
 
@@ -636,7 +625,7 @@ async def _rooms_to_wait_for(
 
 
 async def _matched_rooms(
-    backend: Any, entity_id: str, room_names: list[str],
+    backend: RoomCleaningBackend, entity_id: str, room_names: list[str],
 ) -> tuple[list[str], list[str], dict[str, str]]:
     """The names as asked, their ids and the robot's rooms by name, or a refusal.
 
@@ -659,9 +648,7 @@ async def _matched_rooms(
 
     room_names = _unwrap_stringified_list(room_names, set(available))
     # The map of ids that name none.
-    bare_map = getattr(backend, "bare_map", None)
-    bare_map = bare_map if isinstance(bare_map, str) else None
-    room_ids, unknown = match_room_names(available, room_names, bare_map)
+    room_ids, unknown = match_room_names(available, room_names, backend.bare_map)
     if not room_ids and not unknown:
         # An empty list would send a command that cleans nowhere.
         raise ServiceValidationError(
@@ -678,7 +665,7 @@ async def _matched_rooms(
             zones = {}
         if zones:
             available = {**zones, **available}
-            room_ids, unknown = match_room_names(available, room_names, bare_map)
+            room_ids, unknown = match_room_names(available, room_names, backend.bare_map)
 
     if unknown:
         raise ServiceValidationError(
@@ -865,10 +852,9 @@ async def async_handle_clean_zone(call: ServiceCall) -> None:
         else:
             # The map's names win. The last command fills gaps: it knows only what was cleaned.
             names_by_id: dict[str, str] = {}
-            with contextlib.suppress(Exception):
-                names_by_id.update(
-                    prime_region_names_from_command(config_entry.runtime_data)
-                )
+            names_by_id.update(
+                prime_region_names_from_command(config_entry.runtime_data)
+            )
             names_by_id.update(config_entry.runtime_data.prime_room_names or {})
             # A number is something else on another map. The map the robot is on comes last and wins.
             by_map = prime_names_by_map(config_entry.runtime_data)
@@ -888,7 +874,7 @@ async def async_handle_clean_zone(call: ServiceCall) -> None:
             # all names are taken.
             _zone_only = {
                 str(z)
-                for z in (getattr(config_entry, "options", None) or {}).get(
+                for z in config_entry.options.get(
                     "discovered_zone_ids", ()
                 )
             }
@@ -1178,11 +1164,10 @@ async def _async_smart_start_now(
     """The start itself: through the blocking sensors where there are some."""
     data: RoombaData = config_entry.runtime_data
     if data.blocking_manager is not None:
-        if rooms and not override and data.blocking_manager.blocking_entities:
+        backend = async_get_room_cleaning_backend(config_entry)
+        if rooms and backend and not override and data.blocking_manager.blocking_entities:
             # Checked now: a start that waits must not fail on a name later.
-            await _matched_rooms(
-                async_get_room_cleaning_backend(config_entry), eid, rooms,
-            )
+            await _matched_rooms(backend, eid, rooms)
         await data.blocking_manager.check_and_start(rooms, override)
     elif rooms:
         await hass.services.async_call(
@@ -1300,11 +1285,8 @@ def _route_optimize_order(
     aligner = data.umf_aligner
     if aligner is None or not aligner.aligned:
         return room_names
-    try:
-        centroids_by_rid = aligner.room_centroids_umf()
-        dock = aligner.pose_to_umf(0.0, 0.0)
-    except Exception:  # noqa: BLE001 — routing is a bonus, never a blocker
-        return room_names
+    centroids_by_rid = aligner.room_centroids_umf()
+    dock = aligner.pose_to_umf(0.0, 0.0)
     if not centroids_by_rid or dock is None:
         return room_names
 

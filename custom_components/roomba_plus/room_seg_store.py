@@ -9,13 +9,16 @@ import math
 import statistics
 from collections import deque
 from dataclasses import dataclass, field
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
 
 from .room_layout import AreaInput, DoorInput
 from .room_segmentation import RoomSegmentationResult, find_doors, segment_rooms
+
+if TYPE_CHECKING:
+    from .legacy_zone_migration import LegacyZone
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -704,7 +707,7 @@ class RoomSegStore:
 
         self.doors = new_doors
 
-    def migrate_from_zone_store(self, zones: list[Any]) -> int:
+    def migrate_from_zone_store(self, zones: list[LegacyZone]) -> int:
         """Take the names of an old version's zones, once per store, and return how many
         areas got one.
 
@@ -717,12 +720,12 @@ class RoomSegStore:
 
         migrated = 0
         for zone in zones:
-            if not getattr(zone, "confirmed", False):
+            if not zone.confirmed:
                 continue
-            x_min = getattr(zone, "x_min", 0.0) / CELL_MM
-            x_max = getattr(zone, "x_max", 0.0) / CELL_MM
-            y_min = getattr(zone, "y_min", 0.0) / CELL_MM
-            y_max = getattr(zone, "y_max", 0.0) / CELL_MM
+            x_min = zone.x_min / CELL_MM
+            x_max = zone.x_max / CELL_MM
+            y_min = zone.y_min / CELL_MM
+            y_max = zone.y_max / CELL_MM
 
             best_room, best_frac = None, 0.0
             for room in self.rooms.values():
@@ -737,9 +740,9 @@ class RoomSegStore:
                     best_frac, best_room = frac, room
 
             if best_room is not None and best_frac >= MIGRATION_MATCH_THRESHOLD:
-                best_room.name = getattr(zone, "name", best_room.name)
+                best_room.name = zone.name
                 best_room.confirmed = True
-                best_room.hidden = getattr(zone, "hidden", False)
+                best_room.hidden = zone.hidden
                 migrated += 1
 
         return migrated

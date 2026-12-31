@@ -3,6 +3,7 @@ that heading and position agree: a robot that drives straight on moves on the ma
 way its heading points there. Whether its own heading is right they cannot say."""
 from __future__ import annotations
 
+from tests.config_entries import make_entry
 import math
 from types import SimpleNamespace
 from typing import Any
@@ -24,7 +25,7 @@ def _entry(*, latest: Any = None, turn: float | None = 0.0, aligner: Any = None,
            shown: str | None = None) -> Any:
     live = LivePositionStream(None, None, enabled=lambda: True)  # type: ignore[arg-type]
     live.latest, live.turn_rad = latest, turn
-    return SimpleNamespace(options={}, runtime_data=runtime_data(
+    return make_entry(options={}, runtime_data=runtime_data(
         live_position=live, umf_aligner=aligner, path_turn=None,
         cloud_coordinator=SimpleNamespace(umf_data={"pmap_id": shown} if shown else {}),
     ))

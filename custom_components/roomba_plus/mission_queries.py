@@ -36,21 +36,14 @@ _SUMMARY_FIELDS = (
 
 def reported_state(data: RoombaData) -> dict[str, Any]:
     """The robot's reported state, Prime's assembled from its shadows."""
-    try:
-        # Classic first; on Prime it is {} and the shadows answer.
-        state = data.roomba_reported_state() or prime_reported_state(data)
-    except Exception:  # noqa: BLE001 -- a missing state only loses the mode
-        return {}
-    return state if isinstance(state, dict) else {}
+    # Classic first; on Prime it is {} and the shadows answer.
+    return data.roomba_reported_state() or prime_reported_state(data)
 
 
 def _estimate(entry: Any, room: str) -> int | None:
     from .sensor_rooms import _compute_room_time_estimates  # noqa: PLC0415
 
-    try:
-        values = _compute_room_time_estimates(entry, [room])
-    except Exception:  # noqa: BLE001 -- an estimate is a bonus here
-        return None
+    values = _compute_room_time_estimates(entry, [room])
     value = values[0] if values else None
     return int(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else None
 
@@ -107,7 +100,7 @@ def _rooms_known_as(hass: HomeAssistant, entry: RoombaConfigEntry) -> list[tuple
         cloud = data.cloud_coordinator
         regions = (cloud.regions if cloud is not None else None) or []
         by_id = {r.id: r for r in regions}
-        options = getattr(entry, "options", None) or {}
+        options = entry.options
         for rid, name, _kind in classic_region_names(regions, [], options):
             region = by_id[rid]
             # Areas and estimates know a region by the account's name. The name shown

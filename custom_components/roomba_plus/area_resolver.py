@@ -146,7 +146,7 @@ def async_area_for_room_name(
     for area in ar.async_get(hass).async_list_areas():
         if area.name.casefold().strip() == wanted:
             return area.id
-        for alias in getattr(area, "aliases", None) or ():
+        for alias in area.aliases or ():
             if str(alias).casefold().strip() == wanted:
                 return area.id
     return None
@@ -232,16 +232,10 @@ def async_room_area_fields(
     """
     area_id: str | None = None
     if region_id:
-        try:
-            area_id = _area_for_prime_region(
-                hass, config_entry, str(region_id), str(map_id) if map_id else None
-            )
-        except Exception:  # noqa: BLE001
-            area_id = None
+        area_id = _area_for_prime_region(
+            hass, config_entry, str(region_id), str(map_id) if map_id else None
+        )
     if area_id is None and room:
         area_id = async_area_for_room(hass, config_entry, str(room))
-    try:
-        name = async_area_name(hass, area_id)
-    except Exception:  # noqa: BLE001
-        name = None
+    name = async_area_name(hass, area_id)
     return {"area_id": area_id, "area_name": name}

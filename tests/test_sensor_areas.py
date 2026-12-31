@@ -1,6 +1,7 @@
 """When each HA area was last vacuumed and mopped (4.6.0, B14)."""
 from __future__ import annotations
 
+from tests.config_entries import make_entry
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
@@ -18,7 +19,7 @@ def _entry(entry_id, title, records, default=None):
     store = MissionStore()
     store._records = list(records)
     data = runtime_data(mission_store=store)
-    return SimpleNamespace(entry_id=entry_id, title=title, runtime_data=data)
+    return make_entry(entry_id=entry_id, title=title, runtime_data=data)
 
 
 def _hass(*entries):
@@ -65,7 +66,7 @@ class TestTheHousehold:
         assert sa.household_area_history(hass)["hall"]["vacuum"]["robot"] == "S9"
 
     def test_a_robot_not_loaded_or_broken_is_left_out(self):
-        broken = SimpleNamespace(entry_id="x", title="X", runtime_data=runtime_data(
+        broken = make_entry(entry_id="x", title="X", runtime_data=runtime_data(
             mission_store=SimpleNamespace(room_cleaning_history_by_mode=MagicMock(side_effect=RuntimeError)),
         ))
         unloaded = SimpleNamespace(entry_id="u", title="U", runtime_data=None)
@@ -145,7 +146,7 @@ class TestSetup:
 
 class TestEdges:
     def test_a_robot_without_a_store(self):
-        entry = SimpleNamespace(entry_id="x", title="X", runtime_data=runtime_data(mission_store=None))
+        entry = make_entry(entry_id="x", title="X", runtime_data=runtime_data(mission_store=None))
         assert sa._robot_history(MagicMock(), entry) == {}
 
     @pytest.mark.asyncio

@@ -738,7 +738,7 @@ class TestPrimeEntryFor:
         from homeassistant.helpers import entity_registry as er
 
         reg_entry = None if case == "unknown" else SimpleNamespace(config_entry_id="e1")
-        cfg = SimpleNamespace(domain="hue" if case == "foreign" else pss.DOMAIN,
+        cfg = make_entry(domain="hue" if case == "foreign" else pss.DOMAIN,
                               runtime_data=runtime_data(prime_robot=None, prime_rest=None, prime_household_id=None))
         monkeypatch.setattr(er, "async_get", lambda _h: MagicMock(async_get=lambda _e: reg_entry))
         hass = MagicMock()
@@ -1136,7 +1136,7 @@ class TestEachGenerationGetsItsOwnWriter:
 
         from custom_components.roomba_plus.models import ConnectionType
 
-        classic = SimpleNamespace(runtime_data=runtime_data(connection_type=ConnectionType.LOCAL_PUSH))
+        classic = make_entry(runtime_data=runtime_data(connection_type=ConnectionType.LOCAL_PUSH))
         monkeypatch.setattr(pss, "entry_for", lambda _h, _e: (classic, None))
         calls = []
 
@@ -1166,7 +1166,7 @@ class TestEachGenerationGetsItsOwnWriter:
 
         from custom_components.roomba_plus.models import ConnectionType
 
-        prime = SimpleNamespace(runtime_data=runtime_data(connection_type=ConnectionType.CLOUD_ONLY))
+        prime = make_entry(runtime_data=runtime_data(connection_type=ConnectionType.CLOUD_ONLY))
         monkeypatch.setattr(pss, "entry_for", lambda _h, _e: (prime, None))
         monkeypatch.setattr(pss, "_async_delete", AsyncMock(return_value={"deleted": "S1"}))
         monkeypatch.setattr(pss, "register_guarded",
@@ -1505,7 +1505,7 @@ class TestTheRobotAsTarget:
     async def test_the_read_back_goes_to_the_coordinator(self, monkeypatch):
         """Review K10, A13: switches and calendar show the result now."""
         coordinator = MagicMock()
-        entry = SimpleNamespace(runtime_data=runtime_data(prime_schedule_coordinator=coordinator))
+        entry = make_entry(runtime_data=runtime_data(prime_schedule_coordinator=coordinator))
         containers = [("c1", [_options("S1")])]
         monkeypatch.setattr(pss, "async_read_schedule_containers", AsyncMock(return_value=containers))
         assert await pss._read_back(entry) is containers

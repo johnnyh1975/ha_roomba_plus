@@ -1142,17 +1142,14 @@ class PrimeStartBlockedSensor(_PrimeStatusSensorBase, BinarySensorEntity):
         blocking = self._blocking
         if not blocking:
             return {}
-        language = (
-            getattr(self.hass, "config", None)
-            and self.hass.config.language
-        ) or "en"
+        language = self.hass.config.language if self.hass is not None else "en"
         available = set().union(*blocking.values())
         texts = [
             t
             for t in (
                 get_localized_error_entry(
                     code, language, prime=True,
-                    robot_name=getattr(self._config_entry, "title", None),
+                    robot_name=self._config_entry.title,
                 ).get("label")
                 for code in sorted(blocking)
             )

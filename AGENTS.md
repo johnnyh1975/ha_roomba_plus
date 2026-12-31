@@ -58,6 +58,11 @@ versions, the supported minimum (2025.5, Python 3.13) and a current one
 4. **A task started with `async_create_task` catches what it can
    expect**, such as an unreachable robot. Otherwise the error surfaces only
    as "Task exception was never retrieved".
+   `except Exception` stands only where something from outside comes in: a
+   network call, a file, another integration. It logs what it caught
+   (`scripts/check_silent_excepts.py`). A field of a typed object is read as
+   an attribute; `getattr` is for names that come from a table. A default
+   hides a field that does not exist.
 5. **No private data**, not in code, tests, fixtures or docs. Use
    placeholders: `192.0.2.x` for addresses, `aa:bb:cc:dd:ee:ff` for MACs,
    `0123456789ABCDEF` for robot ids, `user@example.com` for accounts. The

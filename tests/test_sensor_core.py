@@ -778,7 +778,7 @@ def _full_sensor(key, *, value=None, role=None, extra_fn=None, threshold=None, m
     s = built(RoombaSensor, description=sc.SENSORS[0])
     s.entity_description = SimpleNamespace(
         key=key, role=role, extra_attributes_fn=extra_fn,
-        threshold_fn=lambda _s: threshold, max_hours_fn=lambda _s: max_hours,
+        threshold_fn=lambda _s: threshold, max_hours_fn=lambda _s: max_hours, consumable_role=None,
     )
     s._config_entry = make_entry()
     for k, v in runtime.items():

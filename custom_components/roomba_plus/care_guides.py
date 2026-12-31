@@ -33,6 +33,7 @@ from .models import ConnectionType
 from .reported_state import loaded_data
 
 if TYPE_CHECKING:
+    from .maintenance_model import MaintenanceItem
     from .models import RoombaData
 
 _LOGGER = logging.getLogger(__name__)
@@ -514,12 +515,7 @@ def context_for(data: RoombaData | None) -> RobotContext:
     if data is None:
         return GENERIC
     prime = data.connection_type is ConnectionType.CLOUD_ONLY
-    sku = None
-    if not prime:
-        try:
-            sku = model_number(data.roomba_reported_state())
-        except Exception:  # noqa: BLE001 -- no state yet: the general text
-            sku = None
+    sku = None if prime else model_number(data.roomba_reported_state())
     tracker = data.maintenance
     parts = {i.part for i in (tracker.items if tracker is not None else [])}
     if parts & {"dock_washing_system", "mop_washing_system", "wash_dock"}:
@@ -531,16 +527,16 @@ def context_for(data: RoombaData | None) -> RobotContext:
     return robot_context(sku, prime, dock)
 
 
-def guide_entry(items: Iterable[Any], guide: str) -> Any:
+def guide_entry(items: Iterable[MaintenanceItem], guide: str) -> MaintenanceItem | None:
     """The entry of the list a guide belongs to: the task before the replacement."""
-    entries = [i for i in items if getattr(i, "guide_id", None) == guide]
+    entries = [i for i in items if i.guide_id == guide]
     return next(
-        (i for i in entries if getattr(i, "action", None) != "replace"),
+        (i for i in entries if i.action != "replace"),
         entries[0] if entries else None,
     )
 
 
-def _entry_item(hass: HomeAssistant, entry_id: str, guide: str) -> Any:
+def _entry_item(hass: HomeAssistant, entry_id: str, guide: str) -> MaintenanceItem | None:
     """The entry of this robot for the guide, or None."""
     entry = hass.config_entries.async_get_entry(entry_id)
     data = loaded_data(entry) if entry is not None and entry.domain == DOMAIN else None
@@ -645,12 +641,9 @@ ENGLISH_WORDING: dict[str, str] = {
 
 async def async_wording(hass: HomeAssistant, language: str | None = None) -> dict[str, str]:
     """The words for tasks in this language, gaps in English."""
-    try:
-        table = await async_get_translations(
-            hass, language or hass.config.language, "selector", {DOMAIN},
-        )
-    except Exception:  # noqa: BLE001 -- English then
-        table = {}
+    table = await async_get_translations(
+        hass, language or hass.config.language, "selector", {DOMAIN},
+    )
     prefix = f"component.{DOMAIN}.selector.maintenance_item.options."
     return {
         **ENGLISH_WORDING,
@@ -662,12 +655,12 @@ def _fmt(value: Any) -> str:
     return f"{float(value):g}"
 
 
-def interval_text(item: Any, wording: Mapping[str, str]) -> str | None:
+def interval_text(item: MaintenanceItem | None, wording: Mapping[str, str]) -> str | None:
     """"Interval 52 hours, from the series profile", or None."""
-    if item is None or getattr(item, "interval", None) is None:
+    if item is None or item.interval is None:
         return None
-    unit = getattr(item, "interval_unit", None) or ""
-    source = getattr(item, "interval_source", None) or ""
+    unit = item.interval_unit or ""
+    source = item.interval_source or ""
     template = wording.get("interval_line")
     if not template:
         return None
@@ -678,7 +671,7 @@ def interval_text(item: Any, wording: Mapping[str, str]) -> str | None:
     )
 
 
-def when_text(item: Any, wording: Mapping[str, str]) -> str | None:
+def when_text(item: MaintenanceItem | None, wording: Mapping[str, str]) -> str | None:
     """The interval, what is left, and when it was last done."""
     if item is None:
         return None
@@ -686,14 +679,14 @@ def when_text(item: Any, wording: Mapping[str, str]) -> str | None:
     interval = interval_text(item, wording)
     if interval:
         lines.append(interval)
-    remaining = getattr(item, "remaining", None)
-    unit = getattr(item, "unit", None)
+    remaining = item.remaining
+    unit = item.unit
     if remaining is not None and unit and wording.get("left"):
         lines.append(
             wording["left"].replace("{value}", _fmt(remaining))
             .replace("{unit}", wording.get(f"unit_{unit}", unit))
         )
-    last = getattr(item, "last_done", None)
+    last = item.last_done
     if last and wording.get("last_done"):
         parsed = dt_util.parse_datetime(str(last))
         date = dt_util.as_local(parsed).date().isoformat() if parsed else str(last)[:10]
@@ -701,16 +694,16 @@ def when_text(item: Any, wording: Mapping[str, str]) -> str | None:
     return " · ".join(lines) or None
 
 
-def irobot_link(items: Iterable[Any], guide: str) -> str | None:
+def irobot_link(items: Iterable[MaintenanceItem], guide: str) -> str | None:
     """iRobot's link for the guide or its replacement. https only."""
     wanted = [guide, *([_TWINS[guide]] if guide in _TWINS else [])]
     entries = list(items)
     for key in wanted:
         for item in entries:
-            url = getattr(item, "guide_url", None)
+            url = item.guide_url
             if (
-                getattr(item, "guide_id", None) == key
-                and isinstance(url, str)
+                item.guide_id == key
+                and url
                 and url.startswith("https://")
             ):
                 return url

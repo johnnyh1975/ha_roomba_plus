@@ -24,7 +24,7 @@ from .prime_schedule_switch import (
     _container_lock,
     async_read_schedule_containers,
 )
-from .prime_rest import prime_rest
+from .prime_rest import the_prime_rest
 from .schedule_ownership import of_another_robot
 from .schedules import (
     is_listed,
@@ -182,7 +182,7 @@ def _resolve_rooms(
     anywhere: dict[tuple[str, str], dict[str, Any]] = {}
     for _cid, schedules in containers:
         for schedule in schedules:
-            for command in getattr(schedule.options, "commands", None) or []:
+            for command in schedule.options.commands:
                 on_map = command_map(command)
                 for region in _regions_of(command):
                     rid = str(region.get("region_id", ""))
@@ -380,22 +380,21 @@ def _reshaped_options(template_options: Any, call_data: dict[str, Any], containe
         changes["frequency"] = ScheduleFrequency(call_data["frequency"])
 
     if "days" in call_data or "time" in call_data:
-        start = getattr(template_options, "start", None)
+        start = template_options.start or ScheduleTime()
         days = (
             sorted({_WEEKDAYS[d] for d in call_data["days"]})
             if "days" in call_data
-            else list(getattr(start, "day", None) or [])
+            else list(start.day)
         )
         if "time" in call_data:
             hour, minute = call_data["time"].hour, call_data["time"].minute
         else:
-            hour = getattr(start, "hour", None)
-            minute = getattr(start, "min", None)
+            hour, minute = start.hour, start.min
         if hour is None:
             raise ServiceValidationError("A time is required (template has none)", translation_domain=DOMAIN, translation_key="schedule_time_required")
         changes["start"] = ScheduleTime(day=days, hour=int(hour), min=int(minute or 0))
 
-    commands = list(getattr(template_options, "commands", None) or [])
+    commands = list(template_options.commands)
     if "rooms" in call_data and not call_data["rooms"]:
         # An empty list was never tried against the cloud.
         # Why: docs/development/schedules.md#an-update-keeps-what-nobody-named
@@ -476,7 +475,7 @@ async def _async_create_from_template(
         raise refusal
     if not call_data.get("name"):
         options = replace(options, name=default_name)
-    response = await prime_rest(data).create_schedules(data.prime_household_id, [options])
+    response = await the_prime_rest(data).create_schedules(data.prime_household_id or "", [options])
     if refresh:
         await _refresh(config_entry)
     return response
@@ -701,14 +700,14 @@ async def async_update_schedule_from_calendar(
 
         # Why: docs/development/schedules.md#an-edit-is-about-the-whole-schedule
         call_data["days"] = _days_for_update(
-            getattr(getattr(target.options, "start", None), "day", None),
+            target.options.start.day if target.options.start else None,
             weekday,
             explicit_days,
         )
         # The title may contain the name of a room. A calendar edit drops the rooms then; refusing
         # them would mean the event cannot be moved.
         if "rooms" in call_data and not _with_rooms(
-            list(getattr(target.options, "commands", None) or [])
+            list(target.options.commands)
         ):
             del call_data["rooms"]
             _LOGGER.info(
@@ -722,8 +721,8 @@ async def async_update_schedule_from_calendar(
             s for s in dict(containers)[container_id]
             if s.schedule_id != schedule_id
         ]
-        await prime_rest(data).update_schedules(
-            data.prime_household_id,
+        await the_prime_rest(data).update_schedules(
+            data.prime_household_id or "",
             container_id,
             [*rest, replace(target, options=options)],
         )
@@ -762,12 +761,12 @@ async def async_delete_schedule_by_id(
             for s in schedules if s.schedule_id != schedule_id
         ]
         if remaining:
-            await prime_rest(data).update_schedules(
-                data.prime_household_id, container_id, remaining
+            await the_prime_rest(data).update_schedules(
+                data.prime_household_id or "", container_id, remaining
             )
         else:
-            await prime_rest(data).delete_schedule(
-                data.prime_household_id, container_id
+            await the_prime_rest(data).delete_schedule(
+                data.prime_household_id or "", container_id
             )
     await _refresh(config_entry)
 
@@ -828,8 +827,8 @@ async def _async_update(hass: HomeAssistant, call: ServiceCall) -> dict[str, Any
                 raise ServiceValidationError(
                     f"Schedule {schedule_id} vanished between read and write", translation_domain=DOMAIN, translation_key="schedule_changed_meanwhile", translation_placeholders={"schedule_id": str(schedule_id)}
                 )
-            await prime_rest(data).update_schedules(
-                data.prime_household_id, container_id, updated
+            await the_prime_rest(data).update_schedules(
+                data.prime_household_id or "", container_id, updated
             )
             stored = _find(await _read_back(config_entry), schedule_id)
             sent = _find([(container_id, updated)], schedule_id)
@@ -875,14 +874,14 @@ async def _async_delete(hass: HomeAssistant, call: ServiceCall) -> dict[str, Any
             )
         if len(current) == 1:
             # Alone in it: delete the container.
-            await prime_rest(data).delete_schedule(
-                data.prime_household_id, container_id
+            await the_prime_rest(data).delete_schedule(
+                data.prime_household_id or "", container_id
             )
         else:
             # Not alone: write the container without it. Not seen yet.
             remaining = [s for s in current if s.schedule_id != schedule_id]
-            await prime_rest(data).update_schedules(
-                data.prime_household_id, container_id, remaining
+            await the_prime_rest(data).update_schedules(
+                data.prime_household_id or "", container_id, remaining
             )
     await _read_back(config_entry)
     _LOGGER.info("roomba_plus: deleted schedule %s", schedule_id)

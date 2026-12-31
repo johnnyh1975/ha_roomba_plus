@@ -651,7 +651,7 @@ class MissionHistoryImportView(RoombaPlusView):
 
         try:
             body = await request.json()
-        except Exception:
+        except ValueError:
             return self.json_message("Invalid JSON body", status_code=400)
 
         if not isinstance(body, dict):

@@ -110,8 +110,9 @@
   },
   "halfway": {
     "binary_sensor.mission_active": {"state": "on"},
-    "button.prime_start_pad_dry": {"state": "unknown"},
+    "button.prime_empty_bin": {"state": "unavailable"},
     "button.prime_stop_pad_dry": {"state": "unavailable"},
+    "button.prime_wash_pad": {"state": "unavailable"},
     "button.skip_room": {"state": "unknown"},
     "device_tracker.position": {"source_type": "router", "state": "Room 13"},
     "event.mission_completed": {"anomaly_reason": null, "area_sqft": 0, "ended_by": null, "event_type": "mission_completed", "event_types": ["mission_completed"], "is_anomalous": false, "mission_id": "p_nmssn_169_1796682916", "missions_added": 3, "name": "Prime", "recommended_action": null, "result": "cancelled", "robot_lifted": false, "rooms_cleaned": 0, "state": "2026-12-08T14:50:02.096+00:00", "stuck_count": null},

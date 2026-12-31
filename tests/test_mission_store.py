@@ -3984,7 +3984,7 @@ class TestStuckRecoveryReadsTheRecord:
             _mission_recovered_after_stuck,
         )
 
-        entry = SimpleNamespace(
+        entry = make_entry(
             runtime_data=runtime_data(
                 cloud_coordinator=SimpleNamespace(
                     missions=cloud_missions([

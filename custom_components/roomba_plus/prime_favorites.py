@@ -10,6 +10,7 @@ from .robot_log import robot_logger
 from .prime_rest import prime_rest
 
 if TYPE_CHECKING:
+    from roombapy_prime.models.favorites import FavoriteV1
     from .models import RoombaConfigEntry
 
 _LOGGER = logging.getLogger(__name__)
@@ -38,14 +39,14 @@ def _is_internal_favorite_name(name: str) -> bool:
     return name.startswith("_")
 
 
-def _favorite_is_for(favorite: Any, blid: str) -> bool:
+def _favorite_is_for(favorite: FavoriteV1, blid: str) -> bool:
     """Whether it is for this robot. The cloud sends those of the whole account.
 
     Why: docs/development/controls.md#a-favorite-belongs-to-the-robot-it-names
     """
-    commands = getattr(favorite, "command_defs", None) or []
+    commands = favorite.command_defs or []
     attributed = [
-        str(getattr(command, "asset_id", "") or "")
+        str(command.asset_id or "")
         for command in commands
     ]
     attributed = [value for value in attributed if value]
@@ -74,13 +75,13 @@ async def async_favorites_attribute(
     unusable = 0
     expected: dict[str, int] = {}
     for f in favorites or []:
-        name = getattr(f, "name", "") or ""
-        if not getattr(f, "favorite_id", None):
+        name = f.name or ""
+        if not f.favorite_id:
             unusable += 1
             continue
         reason = (
-            "deleted" if getattr(f, "is_deleted", False)
-            else "hidden" if getattr(f, "is_hidden", False)
+            "deleted" if f.is_deleted
+            else "hidden" if f.is_hidden
             else "internal" if _is_internal_favorite_name(name)
             else "other robot" if not _favorite_is_for(f, config_entry.runtime_data.blid)
             else None
@@ -98,7 +99,7 @@ async def async_favorites_attribute(
             "Roomba+ Prime: favourites not offered here, as intended: %s",
             ", ".join(f"{count} {why}" for why, count in sorted(expected.items())),
         )
-    entry_id = getattr(config_entry, "entry_id", "")
+    entry_id = config_entry.entry_id
     if unusable and _UNUSABLE_WARNED.get(entry_id) != (unusable, total):
         robot_logger(_LOGGER, config_entry).warning(
             "Roomba+ Prime: %d of %d favourite(s) carry no usable id and were "

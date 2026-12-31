@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from tests.config_entries import make_entry
 from tests.runtime_data import runtime_data
 import datetime as dt
 from types import SimpleNamespace
@@ -43,7 +44,7 @@ def _classic_entry(reported: dict[str, Any], **data: Any) -> Any:
         connection_type=ConnectionType.LOCAL_PUSH, roomba=roomba, blid="0123456789ABCDEF",
         presence_manager=None, cloud_coordinator=None, **data,
     )
-    return SimpleNamespace(entry_id="e1", options={}, runtime_data=runtime)
+    return make_entry(entry_id="e1", options={}, runtime_data=runtime)
 
 
 @pytest.fixture
@@ -296,7 +297,7 @@ class TestThePayload:
             connection_type=ConnectionType.CLOUD_ONLY, roomba=None, blid="0123456789ABCDEF",
             presence_manager=None, prime_schedule_coordinator=coordinator,
         )
-        return SimpleNamespace(entry_id="e1", options={}, runtime_data=runtime)
+        return make_entry(entry_id="e1", options={}, runtime_data=runtime)
 
     def test_a_prime_schedules_rooms_are_named_by_its_own_map(
         self, hass: Any, monkeypatch: pytest.MonkeyPatch,
