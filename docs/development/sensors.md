@@ -46,6 +46,32 @@ orphaned entities listed them.
 
 **Code:** `RoombaSensorDescription` in [`sensor_core.py`](../../custom_components/roomba_plus/sensor_core.py).
 
+### A Prime sensor is on a list
+
+`filter_fn` reads the state of a Classic robot, which a Prime robot does not have. So the shared sensors a Prime robot gets are named, in three lists:
+
+| List | Its sensors |
+|---|---|
+| `_PRIME_MISSION_SENSOR_KEYS` | read the stored missions only. They are always made |
+| `_PRIME_SHADOW_SENSOR_FIELDS` | read a field Classic and Prime robots call the same. Each is made when its field has arrived, and stays |
+| `_PRIME_MAINTENANCE_SENSOR_KEYS` | read what the user has recorded |
+
+Left out on purpose: `problem_zone`, `consecutive_clean_skips` and `dock_charge_aborts`. For the first two a Prime robot gives nothing to
+count, and a 0 would look like a fact. The third has another name in the app (`aborts`, not `nAborts`), and nobody knows whether it means the
+same.
+
+**Code:** `_add_prime_mission_sensors`, `_add_prime_shared_sensors` in [`sensor.py`](../../custom_components/roomba_plus/sensor.py).
+
+### Sensors per room and part come later
+
+Rooms, zones and parts are known only when the cloud has named them, which can be after the setup. So their sensors are made from a
+listener, each once. On Prime the names arrive when a map is read, not with a message, and that is what is listened to.
+
+A room sensor is known by map and region, since [two maps use the same ids](missions.md#a-room-id-belongs-to-its-map). They are off by
+default: four maps would be dozens of entities.
+
+**Code:** `async_setup_entry`, `_add_discovered_parts` in [`sensor.py`](../../custom_components/roomba_plus/sensor.py).
+
 ### A count is not a measurement
 
 `MEASUREMENT` tells Home Assistant that the value moves evenly, and it draws lines between the points: a streak of 9.9 days.

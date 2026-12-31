@@ -1,39 +1,8 @@
-"""Care guides: what to do, why, and where on the robot (4.5.0).
+"""The guides for maintenance: a page per task, with text, drawing and iRobot's link.
 
-ONE PAGE PER TASK, IN THE USER'S LANGUAGE. Each maintenance entry that
-has a guide links to it from the maintenance list, the calendar, the
-event and -- while the robot reports an error that points to a care
-task -- the vacuum's attributes. The page says what the part does, how
-to clean or replace it in three or four steps, what not to do, and
-shows a drawing of the robot with the part highlighted. iRobot's own
-guide for the model is linked below it where the parts catalogue has
-one.
-
-WRITTEN AND DRAWN FOR THIS PROJECT (AGENTS.md rule 8). The texts are in
-`care/texts/<language>.json`, one file per language with the
-same keys and the same number of steps; the drawings in
-`care/schemata/` are plain SVG with one group per part
-(`part-<name>`) and one numbered marker per part (`m-<name>`). Nothing
-is highlighted in the file: the page adds a style that colours the
-part, puts a halo round it -- so it does not rest on colour alone --
-and shows its marker. The drawings follow the reader's light or dark
-mode.
-
-THE LINK IS SIGNED, NOT AUTHENTICATED. A link in a to-do description or
-a notification is opened by the browser without Home Assistant's
-access token, so the views do not require one. They answer only a path
-signed with this installation's own secret (HMAC-SHA256, kept in
-`.storage/roomba_plus.care_guides`, never logged or put in
-diagnostics). The signature covers the entry, the guide, the language
-and the expiry. The page holds nothing private: the guide text, the
-drawing for the robot's series and iRobot's public link.
-
-THE EXPIRY MOVES ONCE A WEEK. Home Assistant's own signed paths carry
-the moment they were signed, so every recompute would change every
-description. Here the expiry is a day number, the start of the week
-plus 37 days: a link is valid for 31 to 37 days, and a description
-changes at most once a week. An expired link says where to get a new
-one, in the language it was made for.
+Texts in `care/texts/<language>.json`, all with the same keys and steps. Drawings in `care/schemata/`, a group
+`part-<name>` and a marker `m-<name>` per part; the page highlights one.
+Why: docs/development/maintenance.md#a-guides-link-is-signed
 """
 from __future__ import annotations
 
@@ -69,13 +38,12 @@ if TYPE_CHECKING:
 _LOGGER = logging.getLogger(__name__)
 
 _DIR = Path(__file__).parent / "care"
-#: The languages with care texts; anything else reads English.
+#: Any other language reads English.
 LANGUAGES: tuple[str, ...] = ("en", "de", "fr", "es", "it", "nl", "pl", "pt")
 DEFAULT_LANGUAGE = "en"
 
 GUIDE_URL = "/api/roomba_plus/care/{entry_id}/{guide}"
-#: Every guide as a page on GitHub, made from these texts and drawings by
-#: scripts/build_care_docs.py: where an expired link sends the reader.
+#: Where a link that is too old sends the reader. Made by `scripts/build_care_docs.py`.
 CARE_DOCS_URL = "https://github.com/johnnyh1975/ha_roomba_plus/blob/main/docs/care/{lang}/README.md"
 SCHEMA_URL = "/api/roomba_plus/care/{entry_id}/{guide}/schema.svg"
 
@@ -83,14 +51,11 @@ _DATA_KEY = f"{DOMAIN}_care_guides"
 _STORE_KEY = f"{DOMAIN}.care_guides"
 _STORE_VERSION = 1
 
-#: A link is valid from the start of its week for this many days.
+#: Why: docs/development/maintenance.md#a-guides-link-is-signed
 _LIFETIME_DAYS = 37
 _WEEK_DAYS = 7
 
-#: Each guide's drawings and the part each highlights. "underside",
-#: "bin" and "dock" follow the robot (`RobotContext`); the others are
-#: the same everywhere. The charging contacts show the robot and its
-#: dock. The camera has no drawing: every series has it somewhere else.
+#: {guide: (drawing, part)}. "underside", "bin" and "dock" depend on the robot.
 GUIDE_SCHEMATA: dict[str, tuple[tuple[str, str], ...]] = {
     "clean_filter": (("bin", "filter"),),
     "replace_filter": (("bin", "filter"),),
@@ -111,11 +76,10 @@ GUIDE_SCHEMATA: dict[str, tuple[tuple[str, str], ...]] = {
     "replace_roller": (("wash_dock", "roller"),),
     "replace_detergent": (("wash_dock", "detergent"),),
 }
-#: Guides without a drawing.
+#: The camera is somewhere else on every series.
 GUIDES_WITHOUT_SCHEMA: frozenset[str] = frozenset({"clean_camera"})
 GUIDES: tuple[str, ...] = (*GUIDE_SCHEMATA, *sorted(GUIDES_WITHOUT_SCHEMA))
 
-#: Parts whose name differs from their guide's.
 _CLEAN_ALIASES: dict[str, str] = {
     "main_brush": "brushes",
     "sensor": "cliff_sensors",
@@ -123,23 +87,19 @@ _CLEAN_ALIASES: dict[str, str] = {
 _REPLACE_ALIASES: dict[str, str] = {
     "clean_base_bag": "replace_bag",
     "bag": "replace_bag",
-    # A Prime robot's own counters for jobs, not parts: cleaning guides.
+    # Jobs a Prime robot counts, not parts.
     "sensor": "clean_cliff_sensors",
     "dock_washing_system": "clean_dock_washing_system",
     "mop_washing_system": "clean_mop_washing_system",
 }
-#: A cleaning guide's replacement twin, for iRobot's link: the parts
-#: catalogue has guides for parts, not for care tasks.
+#: For iRobot's link: it has guides for parts, not for tasks.
 _TWINS: dict[str, str] = {
     "clean_filter": "replace_filter",
     "clean_brushes": "replace_main_brush",
     "clean_side_brush": "replace_side_brush",
 }
 
-#: The highlight. Light mode: amber fill, dark outline and a pale amber
-#: halo. Dark mode keeps the amber and turns what is drawn as a line
-#: off the part's fill -- the side brush's arms and bristles, the
-#: filter's arrow -- pale, so it does not vanish on a dark background.
+#: A fill and a halo, so that colour is not all. In dark mode thin parts turn pale to be seen.
 _HIGHLIGHT = (
     "<style>"
     "#part-{p} .pt,#part-{p} .lt,#part-{p} .body{{fill:#FFB000;stroke:#7A4E00;stroke-width:3}}"
@@ -154,10 +114,8 @@ _HIGHLIGHT = (
 _TITLE = re.compile(r"<title>.*?</title>", re.S)
 
 
-# ── Which guide, which drawing ──────────────────────────────────────────────
-
 def guide_id(action: str, part: str) -> str | None:
-    """The guide for a maintenance entry, by its action and part."""
+    """The guide for this action and part."""
     if action == "replace":
         key = _REPLACE_ALIASES.get(part, f"replace_{part}")
     elif action in ("clean", "check"):
@@ -169,14 +127,7 @@ def guide_id(action: str, part: str) -> str | None:
 
 @dataclass(frozen=True)
 class RobotContext:
-    """What a guide needs to know about the robot.
-
-    `series` picks the text: the 600, the 800/900, the e/i/j and the s
-    series empty their bins, release their brushes and fasten their
-    side brush differently. None reads the general text -- a Prime robot,
-    whose parts iRobot's articles do not describe per model yet.
-    `underside` and `bin` pick the drawings, `dock` the dock's text and
-    drawing for the charging contacts."""
+    """What decides text and drawing. `series` is None on Prime: then the general text."""
 
     series: str | None = None
     underside: str = "eij"
@@ -189,9 +140,7 @@ DOCKS: tuple[str, ...] = ("home_base", "clean_base", "wash_dock")
 
 
 def series_for(sku: Any, prime: bool) -> str | None:
-    """The text series of a Classic robot by its SKU: "600" (600 and
-    700), "900" (800 and 900), "eij" (e, i, j and Combo j), "s",
-    "braava"; None for a Prime robot or an SKU not known here."""
+    """The series by part number: "600", "900", "eij", "s", "braava"; else None."""
     if prime or not isinstance(sku, str) or not sku:
         return None
     first = sku[0].lower()
@@ -211,9 +160,7 @@ def series_for(sku: Any, prime: bool) -> str | None:
 
 
 def robot_context(sku: Any, prime: bool, dock: str = "home_base") -> RobotContext:
-    """The guide context of a robot. A Prime robot and anything unknown
-    draws the e/i/j underside and bin: every Prime model has two rubber
-    rollers."""
+    """For this robot. An unknown one is drawn as an e/i/j, which has the same two rollers as Prime."""
     series = series_for(sku, prime)
     underside = {"600": "600_900", "900": "600_900", "s": "s", "braava": "braava"}
     bins = {"600": "600_900", "900": "600_900", "s": "s"}
@@ -226,7 +173,7 @@ def robot_context(sku: Any, prime: bool, dock: str = "home_base") -> RobotContex
 
 
 def schema_names(guide: str, ctx: RobotContext = GENERIC) -> list[tuple[str, str]]:
-    """The drawings' file stems and the part each highlights."""
+    """Its drawings, and what each highlights."""
     out: list[tuple[str, str]] = []
     for kind, part in GUIDE_SCHEMATA.get(guide, ()):
         if kind == "underside":
@@ -242,29 +189,29 @@ def schema_names(guide: str, ctx: RobotContext = GENERIC) -> list[tuple[str, str
 
 
 def highlight(svg: str, part: str, title: str | None = None) -> str:
-    """The drawing with `part` highlighted and its title replaced."""
+    """The drawing with this part highlighted, and its title."""
     if title is not None:
         svg = _TITLE.sub(f"<title>{html.escape(title)}</title>", svg, count=1)
     return svg.replace("</svg>", _HIGHLIGHT.format(p=part) + "</svg>", 1)
 
 
 def language_for(language: Any) -> str:
-    """One of LANGUAGES for a Home Assistant language: "pt-BR" is "pt"."""
+    """The language of the texts: "pt-BR" is "pt"."""
     if not isinstance(language, str):
         return DEFAULT_LANGUAGE
     base = language.replace("_", "-").split("-", 1)[0].lower()
     return base if base in LANGUAGES else DEFAULT_LANGUAGE
 
 
-# ── Signing ─────────────────────────────────────────────────────────────────
-
 def _epoch_day(now: datetime) -> int:
     return int(now.timestamp() // 86400)
 
 
 def expiry_day(now: datetime) -> int:
-    """The link's last day + 1, as days since 1970: the start of the
-    week plus `_LIFETIME_DAYS`, so it holds for a week of signing."""
+    """The first day a link no longer counts, in days since 1970. Moves once a week.
+
+    Why: docs/development/maintenance.md#a-guides-link-is-signed
+    """
     day = _epoch_day(now)
     return day - day % _WEEK_DAYS + _LIFETIME_DAYS
 
@@ -276,7 +223,7 @@ def _signature(secret: bytes, entry_id: str, guide: str, lang: str, exp: int) ->
 
 
 class CareGuides:
-    """The texts, the drawings and the secret, once per installation."""
+    """Texts, drawings and the secret, once per installation."""
 
     def __init__(
         self,
@@ -288,7 +235,6 @@ class CareGuides:
         self._texts = texts
         self._schemata = schemata
 
-    # ── links ──
 
     def query(self, entry_id: str, guide: str, lang: str, now: datetime | None = None) -> str:
         exp = expiry_day(now or dt_util.utcnow())
@@ -309,9 +255,7 @@ class CareGuides:
     def schema_path(
         self, entry_id: str, guide: str, lang: str, now: datetime | None = None, n: int = 0,
     ) -> str | None:
-        """The signed path of the guide's drawing number `n` (from 0).
-        `n` is outside the signature: it only picks one of the guide's
-        own drawings."""
+        """The signed address of its nth drawing. `n` is not signed: it only picks one."""
         if guide not in GUIDE_SCHEMATA:
             return None
         path = SCHEMA_URL.format(entry_id=entry_id, guide=guide)
@@ -322,7 +266,7 @@ class CareGuides:
         self, entry_id: str, guide: str, query: Mapping[str, str],
         now: datetime | None = None,
     ) -> str:
-        """"ok", "expired", or "bad" for anything not signed here."""
+        """"ok", "expired" or "bad"."""
         lang = query.get("lang", "")
         try:
             exp = int(query.get("exp", ""))
@@ -335,7 +279,6 @@ class CareGuides:
             return "expired"
         return "ok"
 
-    # ── content ──
 
     def text(self, lang: str) -> Mapping[str, Any]:
         return self._texts.get(lang) or self._texts.get(DEFAULT_LANGUAGE) or {}
@@ -343,8 +286,7 @@ class CareGuides:
     def guide(
         self, guide: str, lang: str, ctx: RobotContext | None = None,
     ) -> Mapping[str, Any]:
-        """The guide's texts, with the robot's series and dock variant
-        laid over the general text where the guide has one."""
+        """The texts, with those for this series and dock over the general ones."""
         found = self.text(lang).get(guide)
         if not isinstance(found, Mapping):
             found = self.text(DEFAULT_LANGUAGE).get(guide)
@@ -362,9 +304,7 @@ class CareGuides:
         return str(self.guide(guide, lang, ctx).get("title") or guide)
 
     def schema_svgs(self, guide: str, ctx: RobotContext, lang: str) -> list[str]:
-        """The guide's drawings for this robot, highlighted -- without a
-        drawing that lacks the part (a Prime Combo's pad is not on the
-        e/i/j underside)."""
+        """The drawings, without one that does not have the part."""
         title = self.title(guide, lang, ctx)
         out: list[str] = []
         for stem, part in schema_names(guide, ctx):
@@ -382,7 +322,7 @@ class CareGuides:
     def pictures_markdown(
         self, entry_id: str, guide: str, ctx: RobotContext, lang: str,
     ) -> str:
-        """Markdown images of the guide's drawings, signed, for a form."""
+        """The drawings as signed Markdown pictures, for a form."""
         title = self.title(guide, lang, ctx)
         return "\n\n".join(
             f"![{title}]({self.schema_path(entry_id, guide, lang, n=n)})"
@@ -397,7 +337,7 @@ class CareGuides:
         ctx: RobotContext | None = None,
         when: str | None = None,
     ) -> str:
-        """The guide as Markdown, for a form's description."""
+        """The guide as Markdown, for a form."""
         page = self.text(lang).get("_page") or {}
         g = self.guide(guide, lang, ctx)
         steps = "\n".join(f"{n}. {s}" for n, s in enumerate(g.get("steps") or [], 1))
@@ -433,8 +373,7 @@ class CareGuides:
             f"<h1>{e(title)}</h1>"
             + pictures
             + f"<h2>{e(str(page.get('why', '')))}</h2><p>{e(str(g.get('why', '')))}</p>"
-            # "When", as the dialog has it (4.5.0b2): interval, what is
-            # left, the last time -- at the time the page is opened.
+            # As it is when the page is opened.
             + (f"<h2>{e(str(page.get('when', '')))}</h2><p>{e(when)}</p>" if when else "")
             + f"<h2>{e(str(page.get('how', '')))}</h2><ol>{steps}</ol>"
             + f'<div class="note"><strong>{e(str(page.get("note", "")))}</strong> '
@@ -444,7 +383,7 @@ class CareGuides:
         return _document(lang, title, body)
 
     def notice(self, lang: str, kind: str) -> str:
-        """The page for an expired or unknown link."""
+        """The page for a link that is too old or unknown."""
         page = self.text(lang).get("_page") or {}
         title = str(page.get(f"{kind}_title", ""))
         text = str(page.get(f"{kind}_text", ""))
@@ -484,8 +423,6 @@ def _document(lang: str, title: str, body: str) -> str:
     )
 
 
-# ── Loading ─────────────────────────────────────────────────────────────────
-
 def _read_files() -> tuple[dict[str, dict[str, Any]], dict[str, str]]:
     texts: dict[str, dict[str, Any]] = {}
     for lang in LANGUAGES:
@@ -500,10 +437,7 @@ def _read_files() -> tuple[dict[str, dict[str, Any]], dict[str, str]]:
 
 
 async def async_setup_care_guides(hass: HomeAssistant) -> CareGuides | None:
-    """Load the guides and the secret once, and register the views.
-
-    A failure costs the links only: every surface leaves them out while
-    `get_care_guides` answers None."""
+    """Load everything once and register the pages. If that fails, only the links are missing."""
     if (existing := get_care_guides(hass)) is not None:
         return existing
     try:
@@ -535,16 +469,10 @@ def get_care_guides(hass: Any) -> CareGuides | None:
 
 
 def page_anchor(path: str, text: str) -> str:
-    """A link to a guide page for Home Assistant's Markdown -- as HTML,
-    with `target="_blank"`.
+    """A link as HTML with a `target`, for Markdown.
 
-    A Markdown link to a path on Home Assistant's own host is taken over
-    by the frontend's router: a click in a dialog, the to-do list or a
-    repair issue went to the overview instead of the page (seen 18.10.
-    in the options dialog). The frontend's handler for same-origin links
-    skips an anchor that has a target, and its Markdown sanitizer keeps
-    `target`, `href` and `title` on `a` (checked in the frontend build).
-    A link to another host gets its target from the frontend already."""
+    Why: docs/development/maintenance.md#a-guides-link-is-signed
+    """
     return (
         f'<a href="{html.escape(path, quote=True)}" target="_blank">'
         f"{html.escape(text, quote=False)}</a>"
@@ -552,9 +480,7 @@ def page_anchor(path: str, text: str) -> str:
 
 
 def guide_link(hass: Any, entry_id: str, guide: str | None) -> str | None:
-    """The signed page path for a guide in Home Assistant's language,
-    relative -- it opens in the browser and in the companion app alike,
-    and carries no address."""
+    """The signed address in Home Assistant's language, without a host."""
     guides = get_care_guides(hass)
     if guides is None or guide is None:
         return None
@@ -567,8 +493,7 @@ def _hass_language(hass: Any) -> str:
 
 
 def guide_title(hass: Any, guide: str | None) -> str | None:
-    """The guide's title in Home Assistant's language -- "Filter
-    reinigen" -- for a notification that should not read "clean.filter"."""
+    """Its title, for a notification."""
     guides = get_care_guides(hass)
     if guides is None or guide is None:
         return None
@@ -576,8 +501,7 @@ def guide_title(hass: Any, guide: str | None) -> str | None:
 
 
 def guide_why(hass: Any, guide: str | None, ctx: RobotContext | None = None) -> str | None:
-    """The guide's "what it does" sentence in Home Assistant's language,
-    for the maintenance list and calendar."""
+    """What the part does, in a sentence."""
     guides = get_care_guides(hass)
     if guides is None or guide is None:
         return None
@@ -586,9 +510,7 @@ def guide_why(hass: Any, guide: str | None, ctx: RobotContext | None = None) -> 
 
 
 def context_for(data: RoombaData | None) -> RobotContext:
-    """The guide context of a loaded robot: its series from the SKU
-    (Classic), its dock from the parts it has -- a wash dock where it has
-    washing systems, a Clean Base where it has a bag, else a Home Base."""
+    """The context of a robot that is set up. Its dock is told by the parts it has."""
     if data is None:
         return GENERIC
     prime = data.connection_type is ConnectionType.CLOUD_ONLY
@@ -610,8 +532,7 @@ def context_for(data: RoombaData | None) -> RobotContext:
 
 
 def guide_entry(items: Iterable[Any], guide: str) -> Any:
-    """The maintenance entry a guide belongs to: its care task before its
-    replacement, as the cleaning guide of a part is the task's."""
+    """The entry of the list a guide belongs to: the task before the replacement."""
     entries = [i for i in items if getattr(i, "guide_id", None) == guide]
     return next(
         (i for i in entries if getattr(i, "action", None) != "replace"),
@@ -620,8 +541,7 @@ def guide_entry(items: Iterable[Any], guide: str) -> Any:
 
 
 def _entry_item(hass: HomeAssistant, entry_id: str, guide: str) -> Any:
-    """The robot's maintenance entry for this guide, None for an entry
-    that is gone or a guide without one."""
+    """The entry of this robot for the guide, or None."""
     entry = hass.config_entries.async_get_entry(entry_id)
     data = loaded_data(entry) if entry is not None and entry.domain == DOMAIN else None
     tracker = data.maintenance if data is not None else None
@@ -631,8 +551,7 @@ def _entry_item(hass: HomeAssistant, entry_id: str, guide: str) -> Any:
 def _entry_context(
     hass: HomeAssistant, entry_id: str, guide: str,
 ) -> tuple[RobotContext, str | None]:
-    """The robot's guide context and iRobot's guide link, from its entry
-    -- the general text and no link for an entry that is gone."""
+    """The context and iRobot's link; the general text for an entry that is gone."""
     entry = hass.config_entries.async_get_entry(entry_id)
     data = loaded_data(entry) if entry is not None and entry.domain == DOMAIN else None
     if data is None:
@@ -642,11 +561,7 @@ def _entry_context(
     return context_for(data), irobot_link(items, guide)
 
 
-# ── Wording from the translations ───────────────────────────────────────────
-
-#: The maintenance item wording in English, used where the translation
-#: table cannot be read. Keys match `selector.maintenance_item.options`
-#: in strings.json (a test holds them equal).
+#: For when the translations cannot be read. A test keeps the two the same.
 ENGLISH_WORDING: dict[str, str] = {
     "replace_filter": "Replace the filter",
     "replace_main_brushes": "Replace the main brushes",
@@ -729,9 +644,7 @@ ENGLISH_WORDING: dict[str, str] = {
 
 
 async def async_wording(hass: HomeAssistant, language: str | None = None) -> dict[str, str]:
-    """The maintenance item wording (`selector.maintenance_item`) in Home
-    Assistant's language -- or in `language`, a guide page's -- Home
-    Assistant filling gaps from English."""
+    """The words for tasks in this language, gaps in English."""
     try:
         table = await async_get_translations(
             hass, language or hass.config.language, "selector", {DOMAIN},
@@ -750,7 +663,7 @@ def _fmt(value: Any) -> str:
 
 
 def interval_text(item: Any, wording: Mapping[str, str]) -> str | None:
-    """"Interval 52 hours, from the series profile" -- or None."""
+    """"Interval 52 hours, from the series profile", or None."""
     if item is None or getattr(item, "interval", None) is None:
         return None
     unit = getattr(item, "interval_unit", None) or ""
@@ -766,8 +679,7 @@ def interval_text(item: Any, wording: Mapping[str, str]) -> str | None:
 
 
 def when_text(item: Any, wording: Mapping[str, str]) -> str | None:
-    """The guide's "When": the interval and its source, what is left and
-    when it was last done, from the robot's maintenance entry."""
+    """The interval, what is left, and when it was last done."""
     if item is None:
         return None
     lines: list[str] = []
@@ -790,8 +702,7 @@ def when_text(item: Any, wording: Mapping[str, str]) -> str | None:
 
 
 def irobot_link(items: Iterable[Any], guide: str) -> str | None:
-    """iRobot's guide link for this guide: the entry's own, else its
-    replacement twin's. Only https links are passed on."""
+    """iRobot's link for the guide or its replacement. https only."""
     wanted = [guide, *([_TWINS[guide]] if guide in _TWINS else [])]
     entries = list(items)
     for key in wanted:
@@ -806,8 +717,6 @@ def irobot_link(items: Iterable[Any], guide: str) -> str | None:
     return None
 
 
-# ── Views ───────────────────────────────────────────────────────────────────
-
 _HEADERS = {
     "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'",
     "X-Content-Type-Options": "nosniff",
@@ -817,9 +726,10 @@ _HEADERS = {
 
 
 class CareGuidePageView(HomeAssistantView):
-    """GET /api/roomba_plus/care/{entry_id}/{guide}?lang=&exp=&sig=
+    """The page. The signature is the login.
 
-    No access token: the signature is the access (module docstring)."""
+    Why: docs/development/maintenance.md#a-guides-link-is-signed
+    """
 
     url = GUIDE_URL
     name = "api:roomba_plus:care_guide"
@@ -842,8 +752,7 @@ class CareGuidePageView(HomeAssistantView):
 
 
 class CareGuideSchemaView(HomeAssistantView):
-    """GET /api/roomba_plus/care/{entry_id}/{guide}/schema.svg?... --
-    the drawing alone, for the guide form in Configure → Maintenance."""
+    """The drawing alone, for the form in the options."""
 
     url = SCHEMA_URL
     name = "api:roomba_plus:care_guide_schema"

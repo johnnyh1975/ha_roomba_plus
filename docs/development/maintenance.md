@@ -147,6 +147,20 @@ A full bin counts only without a Clean Base, which would empty it.
 
 **Code:** `ERROR_CARE_TASKS_CLASSIC`, `NOT_READY_REASONS`, `apply_error` in [`maintenance_model.py`](../../custom_components/roomba_plus/maintenance_model.py).
 
+## A guide's link is signed
+
+Each task links to a page with its guide: from the to-do list, the calendar, a notification. The browser opens such a link without a login to
+Home Assistant, so the page asks for none. Instead the link carries a signature, made with a secret of this installation, over the entry,
+the guide, the language and the last day it is good for. The page holds the guide, a drawing and iRobot's public link, nothing private.
+
+The last day moves once a week, so a link is good for 31 to 37 days. Home Assistant's own signed links carry the moment they were made: every
+description would change each time it is worked out.
+
+Links in a Markdown text are written as HTML with a `target`. Home Assistant's frontend takes over a plain link to its own address and shows
+the overview instead of the page.
+
+**Code:** `CareGuides`, `expiry_day`, `page_anchor` in [`care_guides.py`](../../custom_components/roomba_plus/care_guides.py).
+
 ## The cloud's parts have numbers only
 
 **Applies to:** Classic.
@@ -187,6 +201,17 @@ is left out.
 **Seen on:** four robots, compared with the app; 202 and 212 with the same limits on two accounts.
 
 **Code:** `_KNOWN_PARTS`, `_PART_COUNT_UNITS`, `PrimeConsumablePartSensor` in [`sensor_prime.py`](../../custom_components/roomba_plus/sensor_prime.py).
+
+### Zero means two things
+
+On a part to replace, 0 remaining means used up. On a task (`maintenance`) it means just done, since the counter starts again when the job
+is done. So a task at 0 is never due. Whether such a counter ever rises to say that a job is due, nobody has seen.
+
+A part the dock says it cannot have is left out: 0 in `dock.cap`, not a missing one.
+
+**Seen on:** one robot with 90 pad washes: the pad (212) had 210 left, the washing (202) 0, and the app showed nothing to do.
+
+**Code:** `needs_attention`, `parts_the_robot_cannot_have` in [`prime_parts.py`](../../custom_components/roomba_plus/prime_parts.py).
 
 ---
 

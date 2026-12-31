@@ -26,6 +26,17 @@ does not use the map chosen in Home Assistant: without a place it does nothing.
 
 **Code:** `should_trigger`, `async_evaluate_prime`, `async_read_prime_clean_scores` in [`dirt_threshold_manager.py`](../../custom_components/roomba_plus/dirt_threshold_manager.py).
 
+### A higher score is dirtier
+
+The score of a room rises while it is not cleaned and is 0 after a clean. The limit comes in the same answer (`clean_score_ranges`), so nothing
+is estimated here. Without one, 0.7 counts, the highest seen: a late clean costs less than a robot in a room where somebody sits.
+
+An answer that cannot be read is treated like one without dirty rooms. Both mean that nothing is started.
+
+**Seen on:** an account with eleven rooms: 0.0 after the newest mission, 0.6973 in a room not cleaned for twenty missions, with a limit of 0.7.
+
+**Code:** `dirty_rooms` in [`prime_dirt.py`](../../custom_components/roomba_plus/prime_dirt.py).
+
 ## Nobody asked for this start
 
 So whatever speaks against it counts, for both kinds of robot:
@@ -36,6 +47,13 @@ So whatever speaks against it counts, for both kinds of robot:
 - the last start of this kind is less than six hours ago, also one that failed. Otherwise the end of one room would start the next
 
 **Code:** `gate_blocked` in [`dirt_threshold_manager.py`](../../custom_components/roomba_plus/dirt_threshold_manager.py).
+
+### A sensor that cannot be read does not block
+
+A blocking sensor that is unavailable, unknown or renamed lets the start through: an empty battery in a door contact would keep the robot in
+for good. The log names it before each start.
+
+**Code:** `unreadable_entities`, `warn_of_unreadable` in [`blocking_manager.py`](../../custom_components/roomba_plus/blocking_manager.py).
 
 ---
 
