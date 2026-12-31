@@ -742,8 +742,7 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
         name="Dock – Firmware version",
         entity_category=EntityCategory.DIAGNOSTIC,
         entity_registry_enabled_default=False,  # rarely needed; the robot's firmware sensor stays on
-        # A plain dock sends an empty one.
-        filter_fn=lambda s: bool(RobotDock.of(s).firmware),
+        filter_fn=lambda s: RobotDock.of(s).firmware is not None,
         value_fn=lambda e: RobotDock.of(e.vacuum_state).firmware,
     ),
     RoombaSensorDescription(

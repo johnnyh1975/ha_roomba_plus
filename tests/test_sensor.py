@@ -2654,6 +2654,12 @@ class TestSharedSensorsOnPrime:
         later = {e.entity_description.key for e in added.call_args.args[0]}
         assert "mission_recharge_time" in later and "mission_id" not in later
 
+    def test_a_dock_without_a_firmware_of_its_own_has_no_sensor_for_it(self):
+        created, _, _ = self._created(
+            {"ro-currentstate": {"dock": {"known": False, "error": 0, "fwVer": ""}}}
+        )
+        assert created == {}
+
     def test_no_shadows_yet_makes_nothing(self):
         created, _, _ = self._created(None)
         assert created == {}

@@ -102,7 +102,7 @@ class RobotDock:
     known: bool | None = None
     state: int | None = NO_DOCK_STATE
     tank_level: int | None = None
-    firmware: str | None = None         # empty for a dock without its own
+    firmware: str | None = None
     part_number: str | None = None
     hardware: int | None = None
     variant: int | None = None
@@ -120,7 +120,8 @@ class RobotDock:
             known=_flag(raw.get("known")),
             state=_number(raw.get("state", NO_DOCK_STATE)),
             tank_level=_number(raw.get("tankLvl")),
-            firmware=None if raw.get("fwVer") is None else str(raw["fwVer"]),
+            # Empty from a dock without its own.
+            firmware=_text(raw.get("fwVer")),
             part_number=_text(raw.get("pn")),
             hardware=raw.get("hwRev"),
             variant=raw.get("varID"),
