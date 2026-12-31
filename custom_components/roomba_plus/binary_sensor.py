@@ -47,41 +47,11 @@ PARALLEL_UPDATES = 0
 
 
 def _prime_reports_tank(config_entry: RoombaConfigEntry) -> bool:
-    """True if the robot reports a tankPresent field at all.
+    """Whether the robot sends `tankPresent`, whatever its value.
 
-    Deliberately checks for the KEY, not its value: False means "the
-    tank is currently out", which is exactly what the sensor exists to
-    show. Only a missing key means this robot has no onboard tank at
-    all -- as on a Combo whose water lives in the Clean Base.
-
-    THAT LAST SENTENCE IS DISPROVEN, BY THE TESTER WHO PROMPTED IT.
-
-    This rule replaced a `cap.scrub` gate after @chairstacker got a tank
-    sensor for a tank he does not have. Field presence looked like the
-    honest answer: the robot itself would say.
-
-    It does not. His 405 reports `tankPresent: true` and:
-
-      - the iRobot app shows NO water level for the robot, only for the
-        dock's two tanks
-      - the robot has NO fill port on its body
-      - the value does not move when either dock tank is removed
-
-    So the field is present, constant, and describes nothing. A robot
-    with no tank reports one as present.
-
-    KEPT ANYWAY, AND NOT BECAUSE THE RULE SURVIVED. Nothing else
-    distinguishes a robot with a tank from one without: there is no
-    capability flag for it, `cap.ppWetLvl` describes pad wetness the
-    DOCK applies, and `dock.cap.fr` is about the dock refilling itself.
-    Removing the sensor for every Prime robot on one robot's evidence
-    would take a working reading away from any robot where the field is
-    real -- and none has been observed either way.
-
-    WHAT WOULD SETTLE IT: one robot where `tankPresent` goes False when
-    a tank is pulled. That is a working sensor and this stays. Until
-    then it is documented as unreliable rather than quietly trusted,
-    which is the difference between a caveat and a lie."""
+    Not reliable: a robot without a tank has sent true all the time. Nothing else tells them apart.
+    Why: docs/development/prime-robots.md#a-sensor-needs-its-field
+    """
     coordinator = config_entry.runtime_data.prime_status_coordinator
     data = (coordinator.data if coordinator is not None else None) or {}
     current = data.get("ro-currentstate") or {}
@@ -89,8 +59,7 @@ def _prime_reports_tank(config_entry: RoombaConfigEntry) -> bool:
 
 
 def _prime_current_state(config_entry: RoombaConfigEntry) -> dict[str, Any] | None:
-    """The robot's `ro-currentstate` as the status coordinator last read
-    it, or None while it has none yet."""
+    """`ro-currentstate`, or None before the first reading."""
     coordinator = config_entry.runtime_data.prime_status_coordinator
     data = (coordinator.data if coordinator is not None else None) or {}
     current = data.get("ro-currentstate")
@@ -98,13 +67,10 @@ def _prime_current_state(config_entry: RoombaConfigEntry) -> dict[str, Any] | No
 
 
 def _prime_reports_bin_presence(config_entry: RoombaConfigEntry) -> bool | None:
-    """Whether the robot reports if its bin is in, as `bin.present`:
-    None while no state has been read.
+    """Whether the robot sends `bin.present`, None before the first reading.
 
-    THE SAME RULE AS THE TANK: the field decides, not the model. A robot
-    that leaves it out would carry a *Bin present* sensor that is
-    unknown for good; the Classic sensor is made only for a robot that
-    reports the field, and this one is now too."""
+    Why: docs/development/prime-robots.md#a-sensor-needs-its-field
+    """
     current = _prime_current_state(config_entry)
     if current is None:
         return None
@@ -120,12 +86,6 @@ async def async_setup_entry(
     """Set up binary sensors for this Roomba."""
     data = config_entry.runtime_data
 
-    # NEW (V4/Prime): separate path -- battery/bin/tank presence comes
-    # from PrimeStatusCoordinator's named-shadow data (CurrentStateShadow),
-    # not roomba_reported_state()'s Classic shape. See sensor_prime.py's
-    # own module docstring for why this project keeps CLOUD_ONLY entities
-    # deliberately separate from the Classic SENSORS/RoombaSensor-style
-    # machinery rather than threading branches through it.
     if data.connection_type is ConnectionType.CLOUD_ONLY:
         if data.prime_status_coordinator is not None:
             from .prime_coordinator import get_prime_capability_flags
@@ -134,58 +94,22 @@ async def async_setup_entry(
 
             entities: list[BinarySensorEntity] = [
                 PrimeRobotConnectivitySensor(data.blid, config_entry),
-                # NEW (this session): ro-currentstate.dock.error-backed,
-                # confirmed type (int), no real error value observed yet.
                 PrimeDockErrorSensor(data.blid, config_entry),
             ]
-            # CORRECTED (this session, from a field report): gate on the
-            # robot actually REPORTING a tank, not on it being able to mop.
-            #
-            # This used to check `cap.scrub != 0`. A tester's Combo can
-            # mop -- so it passed -- but its water lives in the Clean
-            # Base, not in the robot. He got a sensor for a tank he does
-            # not have.
-            #
-            # Mop capability and an onboard tank coincide on most
-            # hardware, which is exactly why this survived. The field
-            # the sensor actually reads is `tankPresent`; if the robot
-            # never reports it, there is nothing to show.
-            #
-            # Absent field means no entity. A present field means one,
-            # whatever its value -- False is a real answer ("the tank is
-            # out"), only absence means "this robot has no such thing".
-            # THE GATE STAYS FIELD-BASED, and this is a deliberate
-            # divergence from PR #76.
-            #
-            # That PR reintroduces `cap.scrub == 0` here as the disable
-            # condition. `cap.scrub` is about SCRUBBING; `tankPresent`
-            # is about the robot having a tank. They coincide on most
-            # hardware, which is why the same reading survived once
-            # before -- until @chairstacker got a tank sensor for a tank
-            # he does not have, his water being in the Clean Base.
-            #
-            # Field presence answers the question the sensor asks.
+            # The ability to mop does not say that the robot has a tank.
+            # Why: docs/development/prime-robots.md#a-sensor-needs-its-field
             if _prime_reports_tank(config_entry):
                 entities.append(PrimeTankPresentSensor(data.blid, config_entry))
             elif _prime_current_state(config_entry) is not None:
                 forget_withheld_entity(hass, "binary_sensor", data.blid, "mop_tank_present")
-            # Made while no state has been read yet: it reads unknown
-            # until the first refresh rather than going missing.
+            # Made before the first reading too, and unknown until then.
             reports_bin = _prime_reports_bin_presence(config_entry)
             if reports_bin is not False:
                 entities.append(PrimeBinPresentSensor(data.blid, config_entry))
             else:
                 forget_withheld_entity(hass, "binary_sensor", data.blid, "bin_present")
-            # NO CAPABILITY GATE. The four blocking codes are not
-            # hardware-specific: 286 (robot off the floor) applies to
-            # every robot, and a vacuum-only model can still report the
-            # pad-plate pair if a plate is fitted. Gating this would
-            # withhold the answer from exactly the robot whose owner
-            # cannot work out why a command was refused.
+            # For every robot: one that only vacuums can be off the floor too.
             entities.append(PrimeStartBlockedSensor(data.blid, config_entry))
-            # NOT GATED. Any household can carry quiet hours; one that
-            # has none reports an empty list and the sensor sits `off`
-            # rather than being withheld.
             entities.append(PrimeQuietHoursSensor(data.blid, config_entry))
             entities.extend(_shared_on_prime(config_entry))
             async_add_entities(entities)
@@ -203,34 +127,25 @@ async def async_setup_entry(
         if description.exists(state)
     )
 
-    # Connection sensor: always created
     entities.append(RoombaConnectionStatus(roomba, blid))
 
-    # v1.7.0 L2 — Maintenance due sensor
     if config_entry.runtime_data.maintenance_store is not None:
         entities.append(RoombaMaintenanceDue(roomba, blid, config_entry))
 
-    # v3.2.0 FURNITURE — layout change detection (requires GridStore)
     if config_entry.runtime_data.grid_store is not None:
         entities.append(RoombaLayoutChangeDetected(roomba, blid, config_entry))
 
-    # v1.7.0 L5 — Start blocked sensor (only when blocking sensors configured)
     if config_entry.options.get(CONF_BLOCKING_SENSORS):
         entities.append(RoombaStartBlocked(roomba, blid, config_entry))
 
-    # v1.8.0 L6 — Schedule hold active sensor (only when robot supports schedHold)
     if "schedHold" in state:
         entities.append(RoombaScheduleHoldActive(roomba, blid, config_entry))
 
-    # v1.9.3 — Mid-mission recharge sensor (all robots)
     entities.append(RoombaMidMissionRecharge(roomba, blid, config_entry))
 
-    # v2.2.0 — Mission active sensor (all robots) — card fix C1
     entities.append(RoombaMissionActive(roomba, blid, config_entry))
-    # 4.9: ready for the next mission, past the map work (C10, @msva17).
     entities.append(RoombaReadyForMission(roomba, blid, config_entry))
 
-    # F11 — demand clean blocked sensor (SMART + cloud + demand enabled)
     data = config_entry.runtime_data
     if (
         data.dirt_threshold_manager is not None
@@ -238,29 +153,17 @@ async def async_setup_entry(
     ):
         entities.append(RoombaDemandCleanBlocked(roomba, blid, config_entry))
 
-    # v2.8.3 — WIFI-CLOUD-HEALTH: robot-side cloud connectivity (always created;
-    # returns None when wifistat absent from MQTT state).
     entities.append(RoombaCloudConnected(roomba, blid))
 
-    # v2.8.3 — MQTT-WATCHDOG: silence detection during phase=run (always created).
     entities.append(RoombaMqttStale(roomba, blid, config_entry))
 
-    # v2.8.3 — FW-SENSOR: firmware update indicator (always created; ON for
-    # 24 h after softwareVer changes, then auto-resets to OFF).
     entities.append(RoombaFirmwareUpdated(roomba, blid, config_entry))
 
     async_add_entities(entities)
 
 
 def _shared_on_prime(config_entry: RoombaConfigEntry) -> list[BinarySensorEntity]:
-    """The shared binary sensors whose source a Prime robot has (4.6.0).
-
-    Each reads something Prime has always had -- the maintenance
-    entries, the blocking and demand-cleaning managers, the mission
-    status in `ro-currentstate`, the software shadow -- and was missing
-    only because the Prime branch above returns before the shared part.
-    The gates are the Classic ones.
-    """
+    """The shared sensors a Prime robot has the values for, under the same conditions as on Classic."""
     data = config_entry.runtime_data
     blid = data.blid
     entities: list[BinarySensorEntity] = [
@@ -285,11 +188,9 @@ def _reported(entity: IRobotEntity) -> dict[str, Any]:
 
 
 class _FollowsPrimeShadows(IRobotEntity):
-    """A shared entity re-renders on every Prime shadow update.
+    """Writes its state with every reading of a Prime robot.
 
-    On Classic the robot's messages drive it (`new_state_filter`); a
-    Prime robot sends none of those, so without this the state would
-    change only when something else wrote it.
+    On Classic the robot's messages do that (`new_state_filter`), which a Prime robot does not send.
     """
 
     def __init__(self, roomba: Any, blid: str, config_entry: RoombaConfigEntry) -> None:
@@ -445,11 +346,7 @@ class ReportedStateSensor(IRobotEntity, BinarySensorEntity):
 
 
 class RoombaConnectionStatus(IRobotEntity, BinarySensorEntity):
-    """Binary sensor that is ON when the Roomba is connected via MQTT.
-
-    Uses roombapy's `connected` flag and the on_disconnect callback
-    to reflect real-time connectivity without polling.
-    """
+    """On while the Classic robot is connected."""
 
     entity_description = BinarySensorEntityDescription(
         key="connected",
@@ -466,26 +363,18 @@ class RoombaConnectionStatus(IRobotEntity, BinarySensorEntity):
 
     @property
     def is_on(self) -> bool:
-        """Return True when the Roomba MQTT connection is active.
-
-        `connected`, not `roomba_connected`: roombapy 2.x renamed it.
-        The old name survived the 4.2 migration because `self.vacuum` is
-        typed `Any` on the entity base, so mypy checked nothing here --
-        and a missing attribute on a live robot would have made this
-        sensor raise on every state read.
-        """
+        """roombapy calls it `connected`. `self.vacuum` is untyped, so mypy checks no name here."""
         return bool(self.vacuum.connected)
 
     async def async_added_to_hass(self) -> None:
-        """Register both message and disconnect callbacks."""
+        """Follow the messages and the loss of the connection."""
         await super().async_added_to_hass()
-        # Unsubscribe on removal — see IRobotEntity.async_added_to_hass.
         self.async_on_remove(
             self.vacuum.register_on_disconnect_callback(self._on_disconnect)
         )
 
     def _on_disconnect(self, error: str | None) -> None:
-        """Schedule HA state update when the robot disconnects."""
+        """Write the state when the connection is lost."""
         self.schedule_update_ha_state()
 
     def new_state_filter(self, new_state: dict[str, Any]) -> bool:
@@ -493,18 +382,10 @@ class RoombaConnectionStatus(IRobotEntity, BinarySensorEntity):
 
 
 class RoombaMaintenanceDue(IRobotEntity, BinarySensorEntity):
-    """ON when a part to replace is due or overdue.
+    """On when a part should be replaced. The attributes say which, and how late.
 
-    Provides a single trigger point for maintenance automations instead of
-    requiring four separate threshold checks. Attributes expose which
-    consumables are due and by how many hours they are overdue.
-
-    FROM THE MAINTENANCE ENTRIES (4.5.0), like every other surface: the
-    sensor kept its own hour check, and could disagree with the status
-    sensor and the list -- a 980 on its series profile, or a part whose
-    cloud counter ran out first. The keys and attributes are the ones it
-    always had. Without the entries (a robot still starting) it falls
-    back to the store's own check.
+    From the maintenance entries, like the list and the status sensor. Before there are any,
+    from the store's own check.
     """
 
     entity_description = BinarySensorEntityDescription(
@@ -517,7 +398,7 @@ class RoombaMaintenanceDue(IRobotEntity, BinarySensorEntity):
     _attr_entity_category = EntityCategory.DIAGNOSTIC
     _shows_maintenance = True
 
-    #: An entry's part to the key this sensor has always reported.
+    #: The key of each part in the attributes.
     _DUE_KEYS: dict[str, str] = {
         **{role: spec.due_key for role, spec in CONSUMABLE_ROLES.items()},
         "pad": "pad",
@@ -541,12 +422,12 @@ class RoombaMaintenanceDue(IRobotEntity, BinarySensorEntity):
 
     @property
     def is_on(self) -> bool:
-        """Return True when at least one part to replace is due."""
+        """Whether a part is due."""
         return bool(self._due_items())
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        """Return due consumables, overdue hours, and action slugs."""
+        """The parts due, the hours over and what to do."""
         due = self._due_items()
         overdue: dict[str, int] = {}
         entries = self._due_entries()
@@ -582,8 +463,7 @@ class RoombaMaintenanceDue(IRobotEntity, BinarySensorEntity):
         }
 
     def _due_items(self) -> list[str]:
-        """The keys of the parts due: from the entries where they exist,
-        else `MaintenanceStore.due_items()` (v3.4.3 FLEET-1)."""
+        """The keys of the parts due, from the entries or else from the store."""
         entries = self._due_entries()
         if entries is not None:
             return [self._DUE_KEYS[item.part] for item in entries]
@@ -597,13 +477,9 @@ class RoombaMaintenanceDue(IRobotEntity, BinarySensorEntity):
 
 
 class RoombaStartBlocked(IRobotEntity, BinarySensorEntity):
-    """ON while a smart_start is queued waiting for blocking sensors to clear.
+    """On while a smart start waits for the blocking sensors.
 
-    ON = start is currently blocked/queued (a problem condition).
-    OFF = no pending start or all sensors clear.
-
-    Attributes expose which sensors are currently blocking, when queueing
-    started, and when the timeout will expire.
+    The attributes say for which, since when and until when.
     """
 
     _live_state = True  # unavailable while the robot is unreachable (availability.py)
@@ -624,13 +500,13 @@ class RoombaStartBlocked(IRobotEntity, BinarySensorEntity):
 
     @property
     def is_on(self) -> bool:
-        """Return True while a start is queued."""
+        """Whether a start waits."""
         bm = self._entry.runtime_data.blocking_manager
         return bm is not None and bm.is_queued
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        """Return blocking entity IDs and queue timing."""
+        """What it waits for, since when and until when."""
         bm = self._entry.runtime_data.blocking_manager
         if bm is None:
             return {}
@@ -642,7 +518,7 @@ class RoombaStartBlocked(IRobotEntity, BinarySensorEntity):
         }
 
     async def async_added_to_hass(self) -> None:
-        """Register callback with BlockingManager for immediate state updates."""
+        """Follow the BlockingManager."""
         await super().async_added_to_hass()
         bm = self._entry.runtime_data.blocking_manager
         if bm is not None:
@@ -650,19 +526,13 @@ class RoombaStartBlocked(IRobotEntity, BinarySensorEntity):
             self.async_on_remove(unsub)
 
     def new_state_filter(self, new_state: dict[str, Any]) -> bool:
-        # This entity is updated externally when the BlockingManager changes
-        # state — always accept updates (the filter is mostly cosmetic here).
         return True
 
 
 class RoombaScheduleHoldActive(IRobotEntity, BinarySensorEntity):
-    """ON when schedHold is True for any reason.
+    """On while the robot holds its schedule back, whoever asked for it.
 
-    The `source` attribute distinguishes presence-manager-managed holds
-    from manual toggles with the schedule-hold switch, allowing the Lovelace
-    card to show the correct schedule zone state.
-
-    Only created when the robot reports schedHold in its state.
+    The attribute `source` tells the presence manager from a user.
     """
 
     entity_description = BinarySensorEntityDescription(
@@ -671,20 +541,7 @@ class RoombaScheduleHoldActive(IRobotEntity, BinarySensorEntity):
         translation_key="schedule_hold_active",
     )
 
-    # NO device class, deliberately (this session).
-    #
-    # This was BinarySensorDeviceClass.RUNNING, which makes Home
-    # Assistant render the states as "Running"/"Not running" -- nonsense
-    # for a HOLD. A tester reported the sensor showing Off while a
-    # scheduled run was underway and reasonably read that as a bug; Off
-    # is correct (nothing is holding the schedule back), but nothing in
-    # how it presents itself says so.
-    #
-    # Same mistake as the presence device class that was on the tank and
-    # bin sensors until a7, where it rendered as "Home"/"Away". A device
-    # class only changes the label, never the state, so removing it
-    # cannot break an automation -- it just stops the entity describing
-    # itself wrongly.
+    # No device class: RUNNING would show "Not running" while the robot cleans on schedule.
     _attr_entity_category = EntityCategory.DIAGNOSTIC
 
     def __init__(self, roomba: Any, blid: str, config_entry: RoombaConfigEntry) -> None:
@@ -694,12 +551,12 @@ class RoombaScheduleHoldActive(IRobotEntity, BinarySensorEntity):
 
     @property
     def is_on(self) -> bool:
-        """Return True when schedHold is active for any reason."""
+        """Whether the schedule is held back."""
         return bool(self.vacuum_state.get("schedHold", False))
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        """Return the source of the current hold (presence_manager or manual)."""
+        """Who asked for it: `presence_manager` or `manual`."""
         pm = self._entry.runtime_data.presence_manager
         source = "presence_manager" if (pm and pm.is_managed_hold) else "manual"
         return {"source": source}
@@ -709,14 +566,9 @@ class RoombaScheduleHoldActive(IRobotEntity, BinarySensorEntity):
 
 
 class RoombaMidMissionRecharge(_FollowsPrimeShadows, BinarySensorEntity):
-    """Binary sensor: ON when the robot is recharging mid-mission.
+    """On while the robot charges in the middle of a mission.
 
-    Distinguishes two states that the standard VacuumActivity.PAUSED covers:
-    - mid-mission recharge: phase=charge AND cycle≠none (this sensor is ON)
-    - user-paused:          phase=stop  AND cycle≠none (this sensor is OFF)
-
-    Pair with mission_recharge_minutes to show time remaining until resume.
-    Always created on all robots — the condition is universal across firmware.
+    The vacuum shows the same state for it and for a pause by the user.
     """
 
     _live_state = True  # unavailable while the robot is unreachable (availability.py)
@@ -747,22 +599,7 @@ class RoombaMidMissionRecharge(_FollowsPrimeShadows, BinarySensorEntity):
 
 
 class RoombaMissionActive(_FollowsPrimeShadows, BinarySensorEntity):
-    """ON whenever a mission is in progress — including mid-mission recharge.
-
-    Card fix C1 — binary_sensor.*_mission_active.
-
-    ON when cycle != "none" AND phase is not in the final completion set.
-    This covers the full mission arc from start through any mid-mission
-    recharge pauses to final dock.
-
-    Distinction from RoombaMidMissionRecharge:
-      - MidMissionRecharge: ON only when phase=="charge" AND cycle!="none"
-      - MissionActive:      ON for the entire mission (run, hmMidMsn, charge,
-                            hmPostMsn, evac...) until cycle returns to "none"
-
-    phase=="charge" with cycle!="none" = mid-mission recharge → still ON.
-    phase=="charge" with cycle=="none" = final dock after mission → OFF.
-    """
+    """On from the start of a mission to its end, charging in between included."""
 
     _live_state = True  # unavailable while the robot is unreachable (availability.py)
 
@@ -781,7 +618,6 @@ class RoombaMissionActive(_FollowsPrimeShadows, BinarySensorEntity):
 
     @property
     def is_on(self) -> bool:
-        # Mid-mission recharge (charge with the cycle still set) stays ON.
         return mission_in_progress(_reported(self).get("cleanMissionStatus") or {})
 
     def new_state_filter(self, new_state: dict[str, Any]) -> bool:
@@ -789,13 +625,10 @@ class RoombaMissionActive(_FollowsPrimeShadows, BinarySensorEntity):
 
 
 class RoombaReadyForMission(IRobotEntity, BinarySensorEntity):
-    """ON when the robot will take a new mission now (Classic).
+    """On when a Classic robot will take a new mission now. `waiting_for` says what is missing.
 
-    Docked, no mission, `notReady` 0 for a while, and after a mission its
-    map saved and loaded again (mission_handoff). A script that sends one
-    room after another waits for this instead of the dock: a room sent
-    while the map was being saved was accepted and dropped (@msva17's
-    J9+ and Braava jet m6, #286). `waiting_for` says what it waits for.
+    Being in the dock is not enough: while it saves its map it drops a command.
+    Why: docs/development/waiting-starts.md#docked-is-not-ready
     """
 
     _live_state = True  # unavailable while the robot is unreachable (availability.py)
@@ -839,8 +672,7 @@ class RoombaReadyForMission(IRobotEntity, BinarySensorEntity):
 
     @callback
     def _async_update(self) -> None:
-        """Write the state, and wake up when it may change on its own:
-        the hold over, or the wait for the map given up."""
+        """Write the state, and come back when it can change without a message."""
         self._cancel_timer()
         now = _time_mod.monotonic()
         at = self._ready.next_change(now)
@@ -866,18 +698,9 @@ class RoombaReadyForMission(IRobotEntity, BinarySensorEntity):
 
 
 class RoombaDemandCleanBlocked(_FollowsPrimeShadows, BinarySensorEntity):
-    """ON when a demand clean was evaluated but blocked by presence or scheduling.
+    """On when cleaning by dirt would not start now: busy, waiting, or someone is home.
 
-    F11 (v2.4.0) — diagnostic entity. Shows users why demand cleaning
-    did not trigger despite dirt density exceeding the threshold.
-
-    ON states:
-      - Robot is busy (active mission, mid-mission recharge)
-      - BlockingManager.is_queued is True
-      - Presence gate blocked (someone home while demand triggered)
-
-    OFF = demand clean would be allowed to fire if density exceeded threshold.
-    None = DirtThresholdManager not configured or no evaluation yet.
+    None without a DirtThresholdManager.
     """
 
     entity_description = BinarySensorEntityDescription(
@@ -886,7 +709,7 @@ class RoombaDemandCleanBlocked(_FollowsPrimeShadows, BinarySensorEntity):
         translation_key="demand_clean_blocked",
     )
 
-    _attr_entity_category = None  # reclassified DIAG→MAIN (v2.6.0)
+    _attr_entity_category = None
 
     def __init__(self, roomba: Any, blid: str, config_entry: RoombaConfigEntry) -> None:
         super().__init__(roomba, blid, config_entry)
@@ -894,11 +717,7 @@ class RoombaDemandCleanBlocked(_FollowsPrimeShadows, BinarySensorEntity):
 
     @property
     def is_on(self) -> bool | None:
-        """Return True when demand clean is currently blocked.
-
-        ALG3 (v2.6.0): delegates to DirtThresholdManager.gate_blocked() —
-        single source of truth for gate logic.
-        """
+        """What `DirtThresholdManager.gate_blocked()` says."""
         data = self._config_entry.runtime_data
         dtm = data.dirt_threshold_manager
         if dtm is None:
@@ -910,20 +729,10 @@ class RoombaDemandCleanBlocked(_FollowsPrimeShadows, BinarySensorEntity):
         return "cleanMissionStatus" in new_state
 
 
-# ── v2.8.3 ────────────────────────────────────────────────────────────────────
-
 class RoombaCloudConnected(IRobotEntity, BinarySensorEntity):
-    """WIFI-CLOUD-HEALTH (v2.8.3) — robot-side iRobot cloud connectivity.
+    """Whether the robot itself reaches iRobot's cloud, from `wifistat.cloud`.
 
-    ON when the robot reports wifistat.cloud != 0, meaning the robot itself
-    can reach iRobot cloud servers.
-
-    Distinct from:
-      - RoombaConnectionStatus (MQTT between HA and robot)
-      - CLOUD-STALE Repair Issue (HA fetching data from iRobot API)
-
-    Returns None (Unknown) when wifistat is absent from MQTT state — older
-    9-series firmware does not send this field.
+    None on robots that do not send it, such as the 900 series.
     """
 
     entity_description = BinarySensorEntityDescription(
@@ -941,7 +750,7 @@ class RoombaCloudConnected(IRobotEntity, BinarySensorEntity):
 
     @property
     def is_on(self) -> bool | None:
-        """Return True when robot reports cloud connectivity."""
+        """What the robot says."""
         wifistat = roomba_reported_state(self.vacuum).get("wifistat")
         if wifistat is None:
             return None  # Field absent on 9-series — report Unknown
@@ -959,31 +768,10 @@ _FIRMWARE_UPDATED_WINDOW_SECONDS: float = 86400.0  # 24 h
 
 
 class RoombaMqttStale(IRobotEntity, BinarySensorEntity):
-    """MQTT-WATCHDOG (v2.8.3; phase set broadened then reverted v2.9.0,
-    see _MISSION_ACTIVE_PHASES; start-grace added v2.9.0, see
-    MQTT_WATCHDOG_START_GRACE_SECONDS) — silence detection during an
-    active mission.
+    """On when a robot falls silent in the middle of a run. Checked once a minute.
 
-    ON when phase=="run" (see _MISSION_ACTIVE_PHASES) AND no MQTT message
-    has been received for MQTT_WATCHDOG_SECONDS (5 min) AND the mission
-    has been running for at least MQTT_WATCHDOG_START_GRACE_SECONDS
-    (7 min) — the first few minutes after undocking can have a genuine,
-    benign Wi-Fi gap (reassociation while the robot moves away from the
-    router) that isn't a real connectivity problem. Checked on a
-    60-second periodic tick.
-
-    When ON:
-      - Entity state turns ON (visible in the UI)
-      - mqtt_watchdog Repair Issue fires, including the last known phase,
-        actual elapsed silence in minutes, and a cloud-connectivity
-        cross-check hint (v2.9.0 enrichment).
-
-    When OFF (new message received):
-      - Entity turns OFF
-      - Repair Issue auto-resolves
-
-    Returns False when no messages have been received at all since HA startup
-    (last_mqtt_message_ts == 0.0) — avoids false positives on first boot.
+    It also raises the repair notice and clears it.
+    Why: docs/development/classic-robots.md#a-silent-robot-in-the-middle-of-a-run
     """
 
     entity_description = BinarySensorEntityDescription(
@@ -1003,7 +791,7 @@ class RoombaMqttStale(IRobotEntity, BinarySensorEntity):
         self._was_stale: bool = False
 
     async def async_added_to_hass(self) -> None:
-        """Start 60-second watchdog tick."""
+        """Start the check."""
         await super().async_added_to_hass()
         self._unsub_tick = async_track_time_interval(
             self.hass,
@@ -1012,7 +800,7 @@ class RoombaMqttStale(IRobotEntity, BinarySensorEntity):
         )
 
     async def async_will_remove_from_hass(self) -> None:
-        """Cancel watchdog tick and clear any stale issue."""
+        """Stop the check and clear the notice."""
         if self._unsub_tick is not None:
             self._unsub_tick()
             self._unsub_tick = None
@@ -1022,25 +810,9 @@ class RoombaMqttStale(IRobotEntity, BinarySensorEntity):
 
     @callback
     def _async_watchdog_tick(self, _now: _dt.datetime) -> None:
-        """Re-evaluate watchdog state and fire/clear Repair Issue on transition."""
+        """Check again. Raise or clear the notice when the state has changed."""
         now_stale = bool(self.is_on)
         if now_stale and not self._was_stale:
-            # Transition OFF → ON: MQTT went silent during an active mission.
-            #
-            # v2.9.0 — a bare "connection lost, check your network" message
-            # gives the user nothing to act on, and worse, may be flatly
-            # wrong: a robot that is physically stuck/wedged can go quiet on
-            # MQTT for long stretches with the local network completely
-            # fine (confirmed scenario from real field data, 2026-06-19 —
-            # last_stuck_count=165 on the exact mission this watchdog could
-            # plausibly fire for). The message now includes the LAST KNOWN
-            # PHASE before silence (so the user can immediately tell "it was
-            # already stuck" from "it was actively cleaning and vanished"),
-            # the ACTUAL elapsed silence duration (not a hardcoded "5
-            # minutes" — could be 6 or 60), and the robot's own cloud
-            # connectivity status when available (wifistat is absent on
-            # 9-series firmware — reported as "unbekannt"/unknown there,
-            # never guessed).
             data = self._entry.runtime_data
             last_phase = (
                 roomba_reported_state(self.vacuum)
@@ -1049,25 +821,8 @@ class RoombaMqttStale(IRobotEntity, BinarySensorEntity):
             ) or "unbekannt"
             silence_min = int((_time_mod.time() - data.last_mqtt_message_ts) / 60)
 
-            # v2.9.0 — read wifistat directly rather than looking up the
-            # cloud_connected entity by a constructed entity_id string.
-            # unique_id is not guaranteed to match the real entity_id slug
-            # (HA slugifies independently, users can rename entities) — a
-            # raw self.hass.states.get(f"binary_sensor.{...}") guess could
-            # silently miss and always report "unknown". Mirrors exactly
-            # the same field RoombaCloudConnected.is_on reads.
-            #
-            # BUGFIX (community report, boutXIII, v2.9.0) — this used to
-            # build the cloud-connectivity hint as a hardcoded German
-            # sentence fragment and insert it into the {cloud_hint}
-            # placeholder of an otherwise-correctly-localized description,
-            # so every non-German user saw a German clause stitched into
-            # their own language's sentence. _async_watchdog_tick is a
-            # @callback (synchronous, can't await a translation lookup), so
-            # the fix is three separate, fully-localized translation_keys
-            # instead of one key with a server-side-substituted hint value —
-            # ir.async_create_issue resolves translation_key per the user's
-            # locale the same way it already does for {minutes}/{last_phase}.
+            # The robot's own connection, one notice text for each answer, so that every text is
+            # translated.
             wifistat = roomba_reported_state(self.vacuum).get("wifistat")
             cloud_val = (
                 wifistat.get("cloud") if isinstance(wifistat, dict) else None
@@ -1094,51 +849,25 @@ class RoombaMqttStale(IRobotEntity, BinarySensorEntity):
                 },
             )
 
-            # v3.2.0 STUCK-CONTEXT — same OFF->ON transition, same data
-            # already computed above (last_phase, silence_min) — fires an
-            # actionable event alongside the Repair Issue so users can
-            # build a notification without template work, and so
-            # logbook.py can record a searchable "Roomba got stuck"
-            # entry (mirrors EVENT_MISSION_COMPLETED's existing dual use).
+            # For automations and the logbook.
             fire_stuck(
                 self.hass, self._entry, roomba_reported_state(self.vacuum),
                 phase=last_phase, minutes=silence_min,
             )
         elif not now_stale and self._was_stale:
-            # Transition ON → OFF: MQTT traffic resumed.
             ir.async_delete_issue(
                 self.hass, DOMAIN, f"mqtt_watchdog_{self._entry.entry_id}"
             )
         self._was_stale = now_stale
         self.schedule_update_ha_state(force_refresh=True)
 
-    # v2.9.0 — REVERTED. The phase set was briefly broadened to
-    # CLEANING_PHASES | {"stuck", "pause"} on the theory that a robot
-    # whose last message before going silent reported "stuck"/"pause"
-    # should also be caught. That broadening was speculative — added
-    # proactively from a single user screenshot, not a confirmed bug
-    # report — and field use the same day confirmed a real, ongoing cost
-    # for any robot that gets stuck often (the common case for some
-    # hardware/environment combos): firmware appears to push bbrun/
-    # cleanMissionStatus updates far less frequently while motionless and
-    # "stuck" but otherwise still connected, which is NORMAL low-chatter
-    # behaviour, not a connectivity problem. Under the broadened set this
-    # fired on essentially every mission with a stuck episode — an 88s+
-    # wait inflated to a recurring false alarm on every genuinely-stuck-
-    # but-fine robot, not just the rare disconnect-while-stuck case it was
-    # meant to catch.
-    #
-    # Back to "run" only — the watchdog's purpose is specifically network/
-    # connectivity diagnosis. A robot that's "stuck" has a navigation or
-    # hardware problem, not a network one; that's a job for stuck-pattern
-    # detection (L7) and the cancellation/error recurrence Repair Issues,
-    # not this sensor. MISSION_END_PHASES ("charge", "hmPostMsn", "stop")
-    # and idle ("") remain excluded — quiet there is normal.
+    # Not `stuck` or `pause`: a robot that stands still sends little.
+    # Why: docs/development/classic-robots.md#a-silent-robot-in-the-middle-of-a-run
     _MISSION_ACTIVE_PHASES = RUNNING_PHASES
 
     @property
     def is_on(self) -> bool:
-        """Return True when MQTT is silent during an active mission."""
+        """Whether it has been silent for too long."""
         data = self._entry.runtime_data
         ts = data.last_mqtt_message_ts
         if ts == 0.0:
@@ -1149,28 +878,12 @@ class RoombaMqttStale(IRobotEntity, BinarySensorEntity):
         phase = clean_mission_status.get("phase", "")
         if phase not in self._MISSION_ACTIVE_PHASES:
             return False
-        # v2.9.0 BUGFIX — see MQTT_WATCHDOG_START_GRACE_SECONDS. Read
-        # mssnStrtTm from the same dict already fetched above (NOT via the
-        # self.last_mission property — that depends on self.vacuum_state,
-        # a CoordinatorEntity-style accessor this entity doesn't wire up;
-        # roomba_reported_state(self.vacuum) is the access path this class
-        # already uses everywhere else). 0/missing mssnStrtTm means there's
-        # nothing to gate on — fall through to the normal silence check
-        # rather than suppressing indefinitely.
         mission_start_ts = clean_mission_status.get("mssnStrtTm") or 0
         if mission_start_ts:
             mission_age_sec = _time_mod.time() - mission_start_ts
             if mission_age_sec < MQTT_WATCHDOG_START_GRACE_SECONDS:
                 return False
-        # v3.2.1 RESUME-GRACE — same benign undock gap (Wi-Fi reassociation
-        # while moving away from the router) exists at a RESUME after
-        # Zwischenladung or stuck recovery, but mssnStrtTm keeps the
-        # ORIGINAL mission start (field-confirmed: 2h20 old at a recharge
-        # resume), so the grace above can never cover it.  Gate on the last
-        # observed transition into phase="run" instead, stamped by
-        # make_mqtt_stamp_callback.  0.0 (no transition seen — e.g. HA
-        # restarted mid-mission) falls through to the normal silence check,
-        # exactly like a missing mssnStrtTm does above.
+        # After charging the start of the mission is long ago. 0.0: no change to `run` seen.
         run_transition_ts = data.last_run_transition_ts
         if run_transition_ts:
             run_age_sec = _time_mod.time() - run_transition_ts
@@ -1183,18 +896,7 @@ class RoombaMqttStale(IRobotEntity, BinarySensorEntity):
 
 
 class RoombaFirmwareUpdated(_FollowsPrimeShadows, BinarySensorEntity):
-    """FW-SENSOR (v2.8.3) — firmware update indicator.
-
-    ON for 24 h after softwareVer changes (detected by callbacks.py comparing
-    successive softwareVer values).  Resets to OFF automatically after 24 h.
-
-    OFF = firmware is at the same version as when last seen.
-    ON  = firmware was updated within the past 24 hours.
-    None = no firmware version seen yet.
-
-    Use with blueprint: 'Notify me when firmware updates.'
-    Pairs with sensor.*_firmware_version which shows the current version string.
-    """
+    """On for 24 hours after the firmware has changed. None before a version is known."""
 
     entity_description = BinarySensorEntityDescription(
         key="firmware_updated",
@@ -1211,7 +913,7 @@ class RoombaFirmwareUpdated(_FollowsPrimeShadows, BinarySensorEntity):
 
     @property
     def is_on(self) -> bool | None:
-        """Return True when a firmware update was detected within the past 24 h."""
+        """Whether it changed in the last 24 hours."""
         data = self._entry.runtime_data
         if data.last_firmware_version is None:
             return None  # No firmware version seen yet
@@ -1225,24 +927,10 @@ class RoombaFirmwareUpdated(_FollowsPrimeShadows, BinarySensorEntity):
 
 
 class RoombaLayoutChangeDetected(IRobotEntity, BinarySensorEntity):
-    """FURNITURE (v3.2.0) — ON when GridStore has at least one candidate
-    cell: reliably covered for a long stretch, now absent for several
-    consecutive missions (see GridStore.furniture_candidates()'s
-    docstring for the exact bitmask-based detection).
+    """On when a spot that was always cleaned is now missed several times: moved furniture.
 
-    Deliberately a pure ground-truth reflection of GridStore's current
-    state — NOT affected by the companion Repair Issue's dismiss/30-day
-    suppression (see repairs.py's async_check_furniture_change). An
-    automation relying on this entity's state should see the real
-    situation regardless of whether a human has acknowledged the
-    notification; the Issue is the separate "please look at this now"
-    layer, same separation this project uses elsewhere (e.g.
-    consecutive_mission_anomalies always shows the true count).
-
-    extra_state_attributes exposes approximate_location for the first
-    candidate cell (x_mm, y_mm) plus the full candidate count — a
-    dashboard/automation wanting every candidate's location can call
-    GridStore.furniture_candidates() directly via a template.
+    It shows what GridStore finds, also after the user has dismissed the repair notice. The
+    attributes have the first spot and how many there are.
     """
 
     entity_description = BinarySensorEntityDescription(
@@ -1271,12 +959,7 @@ class RoombaLayoutChangeDetected(IRobotEntity, BinarySensorEntity):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        """v3.2.0 UX fix — always includes furniture_readiness()'s
-        learning-progress fields, not just when there's an active
-        candidate. Before this fix, a fresh install and a genuinely
-        "nothing to report, everything's fine" state looked identical
-        (both empty attributes) — there was no way to tell "still
-        learning" apart from "already checked, all clear"."""
+        """Also how far it has learned: "nothing found" and "still learning" look alike."""
         gs = self._entry.runtime_data.grid_store
         readiness = gs.furniture_readiness() if gs is not None else {
             "cells_tracked": 0, "most_mature_cell_age": 0,
@@ -1293,12 +976,8 @@ class RoombaLayoutChangeDetected(IRobotEntity, BinarySensorEntity):
         }
 
 
-
 class _PrimeStatusSensorBase(IRobotEntity):
-    """Shared base for V4/Prime binary sensors reading from
-    PrimeStatusCoordinator's named-shadow data (see prime_coordinator.py's
-    own docstring). Not itself a full entity -- concrete subclasses mix
-    this in alongside BinarySensorEntity."""
+    """Reads the shadows of `PrimeStatusCoordinator`."""
 
     def __init__(self, blid: str, config_entry: RoombaConfigEntry) -> None:
         IRobotEntity.__init__(self, roomba=None, blid=blid, config_entry=config_entry)
@@ -1307,8 +986,7 @@ class _PrimeStatusSensorBase(IRobotEntity):
 
     @property
     def _current_state(self) -> Any:
-        """Parses CurrentStateShadow from the coordinator's raw
-        ro-currentstate data, or None if not seeded/available yet."""
+        """`ro-currentstate`, or None before the first reading."""
         from roombapy_prime.models import CurrentStateShadow
 
         coordinator = self._config_entry.runtime_data.prime_status_coordinator
@@ -1327,12 +1005,7 @@ class _PrimeStatusSensorBase(IRobotEntity):
 
 
 class PrimeBinPresentSensor(_PrimeStatusSensorBase, BinarySensorEntity):
-    """V4/Prime equivalent of the Classic `bin_present` -- same
-    entity_description/device_class/translation_key, so it presents
-    identically regardless of connection type. Reads
-    CurrentStateShadow.bin.present (confirmed live, chairstacker) --
-    matching the same "present": true structure as roomba_reported_state()'s
-    own "bin" dict, just from a different transport."""
+    """Whether the bin is in, as on Classic."""
     _live_state = True   # mirrors the robot now; stale when unreachable
 
     entity_description = BinarySensorEntityDescription(
@@ -1351,39 +1024,10 @@ class PrimeBinPresentSensor(_PrimeStatusSensorBase, BinarySensorEntity):
 
 
 class PrimeTankPresentSensor(_PrimeStatusSensorBase, BinarySensorEntity):
-    """THE ROBOT's water tank -- NOT the dock's (issue #27, RESOLVED).
+    """Whether the robot's own water tank is in. Not the dock's tanks.
 
-    @chairstacker removed both DOCK tanks on a Roomba 405 and this
-    sensor kept reading "present". It was right to: the app keeps three
-    separate values, and `tankPresent` is the first of them.
-
-        kTankLevel             the robot's own tank   <- this sensor
-        kDockStateTankLevel    dock clean water
-        kDockStateGWTankLevel  dock grey (dirty) water
-
-    The app's own error strings confirm the split, and are specific
-    where the pad strings were generic:
-
-        "Dock Clean Tank: missing / low / drain issue / possible leak"
-        "Dock Dirty Tank: missing / full / clog / pump issue"
-        "%s's tank is missing."            <- the robot's
-        "Tank missing: switched to vacuum only"
-
-    So nothing here was broken, and the name was the whole problem: a
-    sensor called "mop tank present" on a robot whose dock has two tanks
-    reads as though it covers them.
-
-    RENAMED accordingly. Dock tank levels would be separate entities
-    fed by `gwTankLvl` and a clean-water sibling -- neither appears in
-    any capture yet, including from the dock that has them. Whether that
-    dock does not report them or they arrive somewhere this integration
-    does not read is the open question now, and it is a different one.
-
-    V4/Prime equivalent of the Classic `mop_tank_present` -- same
-    entity_description/device_class/translation_key. Reads
-    CurrentStateShadow.tank_present directly (confirmed live,
-    chairstacker: a plain boolean, genuinely distinct from any numeric
-    tank-fill-level field -- see that field's own docstring)."""
+    Why: docs/development/prime-robots.md#a-sensor-needs-its-field
+    """
     _live_state = True   # mirrors the robot now; stale when unreachable
 
     entity_description = BinarySensorEntityDescription(
@@ -1401,17 +1045,8 @@ class PrimeTankPresentSensor(_PrimeStatusSensorBase, BinarySensorEntity):
         return bool(state.tank_present)
 
 
-
 class PrimeDockErrorSensor(_PrimeStatusSensorBase, BinarySensorEntity):
-    """V4/Prime dock error indicator. Reads
-    CurrentStateShadow.dock.error (confirmed live as an int, chairstacker
-    -- always 0 in the one real capture seen so far, no actual error
-    condition has ever been observed). NEW translation key -- no
-    confirmed-equivalent Classic sensor found for this specific,
-    dock-scoped error code (distinct from mission-level error codes).
-    is_on is True for any nonzero value -- the specific MEANING of a
-    given nonzero code is unconfirmed, so the raw value is also
-    exposed as an extra_state_attribute for anyone who needs it."""
+    """On when the dock reports an error. The attributes have its number and name."""
     _live_state = True   # mirrors the robot now; stale when unreachable
 
     entity_description = BinarySensorEntityDescription(
@@ -1435,25 +1070,8 @@ class PrimeDockErrorSensor(_PrimeStatusSensorBase, BinarySensorEntity):
             return {}
         attrs: dict[str, Any] = {"raw_error_code": state.dock.error}
 
-        # THE NAMED REASON, where the code is one of the 86 confirmed
-        # DockState members.
-        #
-        # This is how a dock reports a missing water tank -- there is no
-        # presence field for it. The dock state model has thirteen
-        # fields and none of them is a tankPresent equivalent; the app
-        # reads the error instead:
-        #
-        #     650  PAD_WASH_CLEAR_FLUID_TANK_MISSING_ERROR   clean water
-        #     653  PAD_WASH_GREY_WATER_TANK_MISSING_ERROR    grey water
-        #     450  FLUID_REPLENISHMENT_TANK_MISSING_ERROR
-        #
-        # That resolves issue #27 completely. A tester removed both dock
-        # tanks and watched `tankPresent` stay true -- correctly, since
-        # that field is the ROBOT's tank. What he was looking for would
-        # have appeared here.
-        # ONLY WHEN THERE IS AN ERROR. Zero maps to
-        # DOCK_NO_COMMON_ERROR, and putting that beside a sensor already
-        # reading "off" adds a word without adding information.
+        # A missing tank of the dock is an error here, it has no field of its own.
+        # Why: docs/development/prime-robots.md#a-sensor-needs-its-field
         if not state.dock.error:
             return attrs
 
@@ -1464,29 +1082,17 @@ class PrimeDockErrorSensor(_PrimeStatusSensorBase, BinarySensorEntity):
 
             attrs["error_name"] = DockState(state.dock.error).name
         except (ValueError, ImportError):
-            # An unlisted code. Deliberately not guessed at -- the raw
-            # value above is still there, and a wrong name in an error
-            # attribute is worse than none.
+            # An unknown number has no name.
             pass
 
         return attrs
 
 
 class PrimeRobotConnectivitySensor(IRobotEntity, BinarySensorEntity):
-    """The robot's OWN reported connection to the AWS IoT broker --
-    read from the named shadow "rw-constatus" (ConnectionStatusShadow),
-    confirmed live (chairstacker) with a real bool value via Ghidra
-    decompilation of the app's own constructor signature.
+    """Whether the robot itself is connected to the cloud, as it says.
 
-    Deliberately distinct from PrimeConnectionHealthSensor
-    (sensor_prime.py): that one reflects THIS integration's own
-    connection to the robot (this library's watch_mission_timeline()
-    health); this one reflects the ROBOT's own self-reported
-    connectivity, from a completely different data source
-    (PrimeStatusCoordinator's rw-constatus, not PrimeCoordinator's
-    mission timeline). The two could legitimately disagree -- e.g. if
-    our own connection is fine but the robot itself has briefly lost
-    its own link to AWS IoT, or vice versa."""
+    Why: docs/development/prime-robots.md#three-connections-three-sensors
+    """
 
     entity_description = BinarySensorEntityDescription(
         key="connected",
@@ -1511,8 +1117,7 @@ class PrimeRobotConnectivitySensor(IRobotEntity, BinarySensorEntity):
         raw = coordinator.data.get("rw-constatus")
         if raw is None:
             return None
-        # None when the shadow lacks the field — unknown, not "off".
-        # `bool(None)` used to show a robot of unknown state as disconnected.
+        # Not sent is unknown, not disconnected.
         connected = ConnectionStatusShadow.from_json(raw).connected
         return None if connected is None else bool(connected)
 
@@ -1524,33 +1129,10 @@ class PrimeRobotConnectivitySensor(IRobotEntity, BinarySensorEntity):
 
 
 class PrimeStartBlockedSensor(_PrimeStatusSensorBase, BinarySensorEntity):
-    """Whether a fault currently stops a mission from starting.
+    """On when an error keeps the robot from starting. It only reports, no command is stopped.
 
-    FOUR CODES, AND THE APP CHECKS EXACTLY THESE FOUR (`blockFault`,
-    app 3.0.0). Three of them do not mean the robot is broken -- they
-    mean one half of what you would ask is impossible right now:
-
-        287  pad plate fitted      -> mop works, vacuum does not
-        290  pad plate missing     -> vacuum works, mop does not
-        234  plate fitted, no cloth -> vacuum works, mop does not
-        286  robot off the floor   -> neither
-
-    NOT A DIAGNOSTIC ENTITY, unlike almost everything else on this
-    platform. A diagnostic entity is hidden from the dashboard by
-    default, and the whole value here is being told before sending a
-    command that will be refused. `sensor.*_prime_error` already carries
-    these details as attributes and is diagnostic -- which is why it was
-    not enough on its own.
-
-    IT REPORTS AND DOES NOT GATE. A vacuum command against 287 still
-    goes out. The app takes the other route and greys out every dock
-    control once a task begins, so a drying cycle it started cannot be
-    stopped there -- @chairstacker calls that the big drawback of the
-    new UI, and this project deliberately does not copy it.
-
-    READS BOTH SOURCES, because a readiness REFUSAL leaves `error` at 0
-    and puts its codes in `cond_not_ready` instead. Checking one of the
-    two would miss the case this sensor exists for.
+    Not diagnostic: it should be seen before a command is sent.
+    Why: docs/development/classic-robots.md#four-errors-keep-a-prime-robot-from-starting
     """
     _live_state = True   # mirrors the robot now; stale when unreachable
 
@@ -1574,12 +1156,7 @@ class PrimeStartBlockedSensor(_PrimeStatusSensorBase, BinarySensorEntity):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        """The same three answers the error sensor carries, beside a
-        state a dashboard shows on its own.
-
-        Duplicated on purpose: an automation branching on this sensor
-        should not have to read a second, hidden entity to find out
-        WHICH mode is still possible."""
+        """What is still possible, so that nobody has to read the error sensor for it."""
         blocking = self._blocking
         if not blocking:
             return {}
@@ -1610,58 +1187,10 @@ class PrimeStartBlockedSensor(_PrimeStatusSensorBase, BinarySensorEntity):
 
 
 class PrimeQuietHoursSensor(IRobotEntity, BinarySensorEntity):
-    """Whether the robot is inside a Do Not Disturb window right now.
+    """On inside the household's quiet hours. `windows` has all of them.
 
-    THE INFORMATION WAS ALREADY BEING PARSED AND DISCARDED. Quiet hours
-    arrive in the same household container as cleaning schedules, and
-    the schedule switches skip them on purpose -- toggling one rewrites
-    the whole container, so a switch there would let a user overwrite
-    quiet hours we only partly understood. Skipping made the switches
-    right and left the window invisible.
-
-    READ ONLY ON PURPOSE. `roombapy-prime` has `set_dnd_settings()`, so
-    writing is available and deliberately unused: a Prime robot has been
-    observed CLEANING inside its own quiet-hours window. The setting
-    reads back and its effect is unproven, and a control that appears to
-    work and does nothing is worse than no control.
-
-    So this publishes the window and an automation enforces it -- which
-    is what the robot is not reliably doing. `windows` carries every
-    interval, so an automation can also act ahead of one rather than
-    only during it.
-
-    NOT A CAPABILITY QUESTION. Every robot's household can carry quiet
-    hours; a household that has none simply reports an empty list, and
-    the sensor sits `off` rather than being withheld.
-
-    THERE ARE TWO SOURCES AND THIS READS THE OTHER ONE.
-    `get_dnd_settings()` is a dedicated endpoint returning `daily_start`,
-    `daily_end`, `ends_at` and `status` -- exactly the shape the
-    `set_quiet_hours` action WRITES. This sensor instead reads the
-    household schedule container, where quiet hours also appear.
-    
-    THAT CHOICE WAS MADE FOR THE WRONG REASON: the container was already
-    being parsed and filtered, so the data was to hand. Convenience is
-    not a source-selection argument, and the write path and the read
-    path now disagree about where the truth lives.
-
-    @jouwdan's validation run confirms the dedicated endpoint answers on
-    a real Prime account, which removes the one excuse for not using it.
-    Left as it is for now because switching sources is a behaviour
-    change and this shipped an hour ago -- but the endpoint is the
-    better source, and `status` in particular is a field this has no
-    equivalent for.
-
-    NAMED "In quiet hours", NOT "Quiet hours", BECAUSE THE SWITCH
-    EXISTS. `switch.*_prime_quiet_hours_active` is Do Not Disturb as an
-    ad-hoc control; this is whether a SCHEDULED window covers right now.
-    They answer different questions and can legitimately disagree -- the
-    switch on, this off, because no window covers the moment.
-
-    The first names were "Quiet hours" and "Quiet hours active", which
-    a user would reasonably read as one thing and its state. A
-    contradiction between two entities is confusing; a contradiction
-    between two entities with near-identical names is a bug report.
+    The switch for quiet hours is something else: quiet now, without a window. A Prime robot
+    has cleaned within its quiet hours, so an automation has to see to them.
     """
 
     _attr_translation_key = "prime_quiet_hours"
@@ -1675,28 +1204,14 @@ class PrimeQuietHoursSensor(IRobotEntity, BinarySensorEntity):
 
     @property
     def _windows(self) -> list[dict[str, Any]]:
-        """The household's quiet-hours windows (prime_quiet_hours_windows)."""
+        """The windows of the household."""
         return prime_quiet_hours_windows(self._config_entry)
 
     @property
     def is_on(self) -> bool | None:
-        """Inside an enabled window, by local clock.
+        """Inside a window that is not switched off, by local time, across midnight too.
 
-        A DISABLED WINDOW IS NOT A WINDOW. The user switched it off in
-        the app; reporting quiet hours for it would be reporting a
-        setting rather than a state.
-
-        `enabled is None` COUNTS AS ACTIVE, and that is a decision
-        rather than a fall-through. The schedule switches treat None as
-        "unanswered" and build no switch, because writing back a
-        schedule we never saw would overwrite it. Here nothing is
-        written, so the question is only which way to be wrong.
-        Reporting quiet hours that may not apply costs a missed cleaning
-        window; reporting none that do costs a robot running at night.
-
-        Windows that cross midnight are the normal case for quiet hours
-        and are handled by comparing against both ends rather than
-        assuming start < end.
+        A window that does not say counts as on: a missed cleaning is better than one at night.
         """
         windows = self._windows
         if not windows:

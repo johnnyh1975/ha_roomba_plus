@@ -1,27 +1,6 @@
-"""A Classic robot that rejects its stored password gets the account's (4.9.2).
+"""A robot that rejects its stored password gets the account's.
 
-A ROBOT GETS A NEW PASSWORD when it is reset or added to an iRobot
-account again. The stored one is then refused for good, and Roomba+ said
-no more than "Cannot connect to the robot": the same words as for a
-robot that is switched off. The iRobot account names every robot's
-current password in its login, and Reconfigure has taken it from there
-since 4.4.4 -- for a user who knew that this was the cause.
-
-AT SETUP the refused password is replaced by the account's and the
-connection tried again. Without an account, or when the account has
-the same password, the entry says what is wrong and what to do.
-
-WHILE RUNNING roombapy does not try again after a refusal: it would not
-fix itself, and the robot stayed gone until somebody reloaded the entry.
-The entry is set up again after a minute, which leads to the step above.
-
-FEW LOGINS. The login an entry holds anyway is asked first. A new one is
-made at most once an hour per entry, and once a day after iRobot
-rejected the credentials (an hour when it has locked the account, and
-nobody is asked for a password then): iRobot locks an account after too
-many attempts, and Home Assistant retries a failed setup every minute or so.
-
-The password is never logged.
+Why: docs/development/account.md#a-new-local-password-comes-from-the-account
 """
 from __future__ import annotations
 

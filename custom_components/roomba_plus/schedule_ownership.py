@@ -1,14 +1,7 @@
-"""Whose a Prime schedule is (Card I30).
+"""Whose a Prime schedule is: one rule for every place that reads them.
 
-A Prime robot sees every schedule of its iRobot household, its own and
-those of another robot in it. One rule decides whose each is, for every
-place that reads them: the presence pause, the templates of a new
-schedule, GET /schedules, the schedule actions, and -- where another
-robot's schedule must not show as this robot's -- the switches, the
-calendar and `next_clean`.
-
-It imports nothing of this package's but `const`, so any of those can
-import it.
+Imports only `const`, so that any of them can import it.
+Why: docs/development/schedules.md#whose-a-schedule-is
 """
 
 from __future__ import annotations
@@ -27,26 +20,11 @@ def _asset(item: Any) -> str | None:
 
 
 def schedule_owner(schedules: Iterable[Any], blid: Any) -> Callable[[Any], str | None]:
-    """Whose each of a household's Prime schedules is (Card I30).
+    """Each schedule as `own`, `household` (names no robot) or `other`, or None: unknown.
 
-    The rule behind the presence pause and the templates of a new
-    schedule, which leave alone what may be another robot's. What shows,
-    or is refused, as another robot's -- the switches, the calendar,
-    `next_clean`, the `robot` of GET /schedules and the actions' refusal
-    -- takes the stricter `of_another_robot`, so a schedule this robot
-    shows is one it may change.
-
-    A schedule names its robot by `asset_id`. Whether that is the BLID
-    is not confirmed for every household (Card I31), so the ids only
-    COMPARE once a schedule carries this robot's id, or schedules carry
-    two robots' ids: then a schedule is `own`, `household` (no id) or
-    `other`. With one id that is not this robot's, or none, they may not
-    compare (a household of one robot whose id reads differently), and
-    every schedule is None: unknown, handled as before.
-
-    The evidence is every schedule that is not deleted, quiet hours
-    included: they name their robots too. A deleted one does not count,
-    since it may name a robot that left the household long ago.
+    The ids compare once a schedule names this robot, or two robots are named. Quiet hours count,
+    deleted schedules do not.
+    Why: docs/development/schedules.md#whose-a-schedule-is
     """
     own = str(blid).casefold() if blid else None
     assets = _evidence(schedules)
@@ -72,15 +50,9 @@ def _evidence(schedules: Iterable[Any]) -> set[str]:
 
 
 def of_another_robot(schedules: Iterable[Any], blid: Any) -> Callable[[Any], bool]:
-    """Whether a schedule is, provably, another robot's (decided 8.12.).
+    """Whether a schedule is, provably, another robot's: only when one names this robot.
 
-    Stricter than `schedule_owner`, because what follows is stronger:
-    the schedule is left out of this robot's switches, calendar and
-    `next_clean`, where `schedule_owner`'s `other` only refuses a write.
-    Only when a schedule in the household names THIS robot are the ids
-    known to be robot ids (Card I31); two ids alone may be this robot
-    under an id that reads differently, and leaving out its own
-    schedules would be far worse than showing another's.
+    Why: docs/development/schedules.md#whose-a-schedule-is
     """
     own = str(blid).casefold() if blid else None
     proven = own is not None and own in _evidence(schedules)

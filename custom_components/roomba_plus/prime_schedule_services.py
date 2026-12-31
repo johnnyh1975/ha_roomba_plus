@@ -1,32 +1,7 @@
-"""Create, update and delete Prime cleaning schedules from Home Assistant.
+"""Create, change and delete a Prime robot's schedules: the actions and the calendar.
 
-CONTRIBUTED BY @utkjmitch (issue #49), built and field-tested on a real
-Y351020 household -- three full create/update/delete cycles before it
-was offered. Taken close to as written; the changes made on integration
-are marked ON INTEGRATION in the comments. It adds the
-write half of what prime_schedule_switch.py reads: the switches sync and
-toggle schedules; these services create, reshape and remove them.
-
-WHAT IT REUSES, DELIBERATELY. All three services go through
-async_read_schedule_containers() and _container_lock() from
-prime_schedule_switch.py — the same read-modify-write-under-lock that
-toggling has used since the a18 lost-update fix. No new write pattern is
-introduced; the blast radius of any write stays one container.
-
-CREATE DERIVES FROM AN EXISTING SCHEDULE, exactly as the upstream CLI's
-schedule_create_delete does and for the same reason: a schedule built
-from literals says nothing about which robot or what to do, and the
-server 500s on it (the b7–b9 saga). A household with no schedules at all
-cannot create one here — the honest limitation, stated in the error.
-
-SERVER-ASSIGNED FIELDS ARE OMITTED, never null: schedule_id,
-created_time, is_smart_clean_fav (b9, field-confirmed).
-
-PER-ROOM padWetness IS WRITABLE because a field capture proved the
-server stores it: regions[].params.padWetness={"padPlate": N} sent on a
-disabled schedule came back exactly as sent (Y351020, 2026-08-03,
-5/5 regions). Without that capture this parameter would be gated off —
-the a20 AutoWash lesson is that this server also accepts-and-ignores.
+Why: docs/development/schedules.md#a-write-replaces-everything
+Why: docs/development/schedules.md#a-new-prime-schedule-starts-from-an-existing-one
 """
 
 from __future__ import annotations
@@ -65,18 +40,15 @@ SERVICE_CREATE_SCHEDULE = "create_schedule"
 SERVICE_UPDATE_SCHEDULE = "update_schedule"
 SERVICE_DELETE_SCHEDULE = "delete_schedule"
 
-#: iRobot's own numbering, confirmed live: 0 = Sunday.
+#: 0 is Sunday.
 _WEEKDAYS = {"sun": 0, "mon": 1, "tue": 2, "wed": 3, "thu": 4, "fri": 5, "sat": 6}
 
 _FREQUENCIES = ("WEEKLY", "BI_WEEKLY", "MONTHLY", "ONCE")
-#: The action editor offers the frequencies in lower case, so Home
-#: Assistant can translate them (selector option keys must be lower
-#: case); automations written with the upper-case names keep working.
+#: Lower case in the action editor, since option keys must be. Upper case works in older
+#: automations.
 _FREQUENCY = vol.All(cv.string, vol.Upper, vol.In(_FREQUENCIES))
 
-#: A room as a name or an id (`map1/12`, `map1/zid_3`), or as the
-#: `{"id": ...}` GET /schedules lists (4.9.0, Card I28): names are not
-#: unique (#235).
+#: A name, an id (`map1/12`, `map1/zid_3`), or the `{"id": ...}` GET /schedules lists.
 _ROOM_REF = vol.Any(
     vol.All(vol.Schema({vol.Required("id"): cv.string}, extra=vol.ALLOW_EXTRA),
             lambda room: room["id"]),
@@ -85,10 +57,8 @@ _ROOM_REF = vol.Any(
 
 _ROOMS = vol.All(cv.ensure_list, [_ROOM_REF])
 
-#: Per-room options for a room-targeted schedule, the `clean_room`
-#: `room_passes` shape: a list of `{name, two_pass, gentle}`, matched to
-#: the scheduled rooms by name. For the Classic `cleanSchedule2` writer
-#: (classic_schedule_actions); a Prime schedule refuses them.
+#: The `room_passes` of `clean_room`: a list of `{name, two_pass, gentle}`. Classic only; a
+#: Prime schedule refuses them.
 _ROOM_PASSES = vol.All(cv.ensure_list, [
     vol.Schema({
         vol.Required("name"): cv.string,
@@ -97,8 +67,6 @@ _ROOM_PASSES = vol.All(cv.ensure_list, [
     })
 ])
 
-#: At least one weekday (review K5): an empty list wrote nothing and was
-#: answered with another schedule.
 _DAYS = vol.All(cv.ensure_list, [vol.In(_WEEKDAYS)], vol.Length(min=1))
 
 _CREATE_SCHEMA = vol.Schema({
@@ -185,8 +153,7 @@ _ROOM_ID = re.compile(r"^(?:(?P<map>[^/]+)/)?(?P<zone>zid_)?(?P<rid>\d+)$")
 
 
 def command_map(command: Any) -> str | None:
-    """The map a schedule's command cleans: `p2map_id`, as the cloud
-    stores it, or `pmap_id`."""
+    """The map a schedule's command cleans."""
     inner = command.get("command") if isinstance(command, dict) and isinstance(command.get("command"), dict) else command
     if not isinstance(inner, dict):
         return None
@@ -198,42 +165,10 @@ def _resolve_rooms(
     config_entry: RoombaConfigEntry, rooms: list[str], containers: list[Any],
     own: list[Any] | None = None, *, typed_by_own: bool = True,
 ) -> tuple[list[dict[str, Any]], str | None]:
-    """Room names or ids → (region entries, the map the ids name).
+    """Room names or ids → (regions, the map the ids name). `own` holds the schedule's commands.
 
-    A NAME FIRST, then an id (4.9.0, review K1): a room may be called
-    "Kids/Guest", and before 4.9 that name worked. Names resolve through
-    the schedule coordinator's room_names (region_id → display name),
-    the source the switch labels use. An id as GET /schedules lists it
-    (`map/12`, `map/zid_3`, Card I28) names its map and its type; a bare
-    number passes for a room no map has named.
-
-    A region already in one of the household's schedules keeps its
-    stored shape (params), looked up by its map and type (review K3: a
-    zone 3 is not room 3). Rooms of two maps are refused: a schedule's
-    command cleans one map.
-
-    A NAME OR A BARE NUMBER CARRIES NO TYPE (review W1). The calendar
-    hands zones over as bare numbers, and taking every bare number for a
-    room turned a zone schedule whose time was edited into the room of
-    that number. Such a reference takes the type it has in the
-    schedule's own commands (`own`), then in the household's other
-    schedules, and is a room only where it is stored as both or neither.
-    A NEW schedule (`typed_by_own=False`) takes no type from the template
-    it starts from (review R2): which template that is should not decide
-    what a number means.
-
-    A ROOM ADDED TO A SCHEDULE (Card I33) takes the settings of the
-    schedule's first room of its kind (a zone those of its first zone),
-    not those of another schedule.
-
-    A NAME ON THE SCHEDULE'S OWN MAP FIRST (review of 4.9.0b5, C4): the
-    flat room_names keep one name per number, the newest map's, so in a
-    home of two floors a name could resolve to the other floor's number.
-
-    A NAME IS A ROOM, a zone name a zone (review R1, R8): the room names
-    hold rooms only, and a name typed from the schedule turned the room
-    "Kitchen" into zone 3. Zone names are those GET /schedules shows;
-    a room of the same name wins.
+    Rooms of two maps are refused. With `typed_by_own=False`, for a new schedule, `own` gives no type.
+    Why: docs/development/schedules.md#what-a-room-in-a-schedule-can-be-called
     """
     coordinator = config_entry.runtime_data.prime_schedule_coordinator
     room_names: dict[str, str] = dict((coordinator.room_names if coordinator is not None else None) or {})
@@ -256,9 +191,8 @@ def _resolve_rooms(
                         on_maps.setdefault((on_map, kind, rid), region)
                         anywhere.setdefault((kind, rid), region)
 
-    # THE SCHEDULE'S OWN REGIONS FIRST (review S1): a room it already
-    # cleans keeps its own settings; taken from the household's first
-    # schedule with that room, an edit changed the mode without a word.
+    # A room it already cleans keeps its settings.
+    # Why: docs/development/schedules.md#an-update-keeps-what-nobody-named
     own_regions: dict[tuple[str, str], dict[str, Any]] = {}
     for command in own or []:
         for region in _regions_of(command):
@@ -267,9 +201,7 @@ def _resolve_rooms(
             )
     own_map = next((m for m in map(command_map, own or []) if m), None)
     names_by_map = (coordinator.room_names_by_map if coordinator is not None else None) or {}
-    # A name only another floor has is that floor's room: refused as a
-    # room of another map, not taken as the number on this one (fixes
-    # review of 4.9.0b5, C3).
+    # A name only another map has: refused, not taken as the number on this one.
     elsewhere: dict[str, tuple[str, str]] = {}
     if own_map is not None and isinstance(names_by_map.get(own_map), dict):
         own_names = {
@@ -287,7 +219,6 @@ def _resolve_rooms(
     def stored(map_id: str | None, kind: str, rid: str) -> dict[str, Any] | None:
         if map_id in (None, own_map) and (kind, rid) in own_regions:
             return own_regions[(kind, rid)]
-        # A name carries no map: the schedule's own map is meant.
         look = map_id or own_map
         if look is None:
             return anywhere.get((kind, rid))
@@ -326,8 +257,7 @@ def _resolve_rooms(
             rid = text
             kind = untyped(rid)
         elif matched is not None:
-            # `zid_3` without a map too: GET lists a zone so when its
-            # command names no map (review W17).
+            # `zid_3` also comes without a map.
             rid, map_id = matched["rid"], matched["map"]
             kind = "zid" if matched["zone"] else "rid"
         else:
@@ -337,17 +267,13 @@ def _resolve_rooms(
             maps.add(map_id)
         found = stored(map_id, kind, rid)
         if typed_by_own and (kind, rid) not in own_regions:
-            # A ROOM ADDED TO A SCHEDULE TAKES THE SCHEDULE'S SETTINGS
-            # (Card I33): mode, suction, passes and wetness as its other
-            # rooms (zones as its zones). Taken from another schedule
-            # with that room, a kitchen added to a mop-only schedule came
-            # with the vacuum-only settings of some other one.
+            # Why: docs/development/schedules.md#an-update-keeps-what-nobody-named
             like = next(
                 (region for (k, _r), region in own_regions.items() if k == kind), None
             )
             if like is not None:
                 found = {**like, "region_id": rid, "type": kind}
-                # A zone's name is its own, not the one it was copied from.
+                # Not the name of the one it was copied from.
                 found.pop("region_name", None)
         resolved.append(copy.deepcopy(found) if found else {"region_id": rid, "type": kind})
     if unknown:
@@ -374,16 +300,8 @@ def _apply_wetness(commands: list[Any], wetness: int) -> list[Any]:
 
 
 def _set_operating_mode(commands: list[Any], mode: int) -> list[Any]:
-    """Template commands with every region's operating mode replaced.
-
-    APPLIED TO EVERY REGION, not just the first. A schedule with mixed
-    modes is possible on paper and has never been seen, and a user who
-    writes "mop" means the whole run -- leaving some rooms on the old
-    mode would be a schedule nobody asked for.
-
-    Regions that carry no `params` at all are given one. A region
-    without params inherits the robot's global settings, and adding a
-    mode there is exactly the intent.
+    """The commands with this mode in every region, also where one has no `params` yet: a user
+    who writes "mop" means the whole run.
     """
     import copy  # noqa: PLC0415
 
@@ -425,12 +343,10 @@ def _with_rooms(commands: list[Any]) -> list[dict[str, Any]]:
 
 
 def _check_room_commands(commands: list[Any], map_id: str | None) -> None:
-    """Refuse rooms the schedule's commands cannot carry (4.9.0).
+    """Refuse rooms in a whole-home command, which has no place for them, and rooms of a map
+    that is not the command's.
 
-    A WHOLE-HOME COMMAND HAS NO ROOMS TO REPLACE (review K8): the rooms
-    were dropped without a word, while GET /schedules says Prime takes
-    rooms. A ROOM OF ANOTHER MAP (review K4, U2) would go out as the room
-    of that number on the command's own map.
+    Why: docs/development/schedules.md#an-update-keeps-what-nobody-named
     """
     with_rooms = _with_rooms(commands)
     if not with_rooms:
@@ -447,11 +363,8 @@ def _check_room_commands(commands: list[Any], map_id: str | None) -> None:
 
 def _reshaped_options(template_options: Any, call_data: dict[str, Any], containers: list[Any],
                       config_entry: Any, *, new: bool = False) -> Any:
-    """A ScheduleOptions carrying the requested changes on top of a template.
-
-    Works for create (template = an existing schedule, all required
-    fields present in call_data) and update (template = the schedule
-    itself, only provided fields change).
+    """The template's options with the changes of the call. For an update the template is the
+    schedule itself.
     """
     from roombapy_prime.models.schedules_dnd import (  # noqa: PLC0415
         ScheduleFrequency,
@@ -484,10 +397,8 @@ def _reshaped_options(template_options: Any, call_data: dict[str, Any], containe
 
     commands = list(getattr(template_options, "commands", None) or [])
     if "rooms" in call_data and not call_data["rooms"]:
-        # NO ROOMS MEANS THE WHOLE HOME (review W2), as GET /schedules
-        # lists it. A whole-home schedule keeps its commands. A schedule
-        # with rooms is not turned into one: an empty region list was
-        # never tried against the cloud.
+        # An empty list was never tried against the cloud.
+        # Why: docs/development/schedules.md#an-update-keeps-what-nobody-named
         if _with_rooms(commands):
             raise ServiceValidationError(
                 "A schedule that cleans the whole home is created in the iRobot app.",
@@ -499,22 +410,20 @@ def _reshaped_options(template_options: Any, call_data: dict[str, Any], containe
         )
         _check_room_commands(commands, map_id)
         commands = _set_regions(commands, regions)
-    # AFTER the regions, because setting regions replaces them wholesale
-    # and would drop a mode applied first. Source order has caused real
-    # bugs in this project before.
+    # After the regions, which replace the params.
     if call_data.get("operating_mode") is not None:
         commands = _set_operating_mode(commands, call_data["operating_mode"])
     if "pad_wetness" in call_data:
         commands = _apply_wetness(commands, call_data["pad_wetness"])
     changes["commands"] = commands
 
-    # Server-assigned; must be omitted on write (b9, field-confirmed).
+    # Given by the server, so left out.
     changes["created_time"] = None
     return replace(template_options, **changes)
 
 
 async def _refresh(config_entry: RoombaConfigEntry) -> None:
-    """The user sees the result now, not at the next 15-minute tick."""
+    """Read again now, not in up to 15 minutes."""
     coordinator = config_entry.runtime_data.prime_schedule_coordinator
     if coordinator is not None:
         await coordinator.async_request_refresh()
@@ -533,12 +442,9 @@ async def _async_create_from_template(
     config_entry: RoombaConfigEntry, call_data: dict[str, Any], default_name: str,
     *, refresh: bool = True,
 ) -> Any:
-    """Create a schedule derived from the household's first existing one.
+    """Create a schedule made from an existing one, for the action and the calendar.
 
-    The cloud refuses schedules built from scratch, so a new one starts
-    from an existing schedule's options, reshaped by the call. Shared by
-    the create_schedule action and the calendar; the two used to carry
-    their own copies of this. A missing or empty name gets the default.
+    Why: docs/development/schedules.md#a-new-prime-schedule-starts-from-an-existing-one
     """
     data = config_entry.runtime_data
     containers = await _read_containers_or_error(config_entry)
@@ -550,9 +456,7 @@ async def _async_create_from_template(
             "literals is refused by the server; deriving is the only "
             "field-proven path)", translation_domain=DOMAIN, translation_key="no_schedule_template"
         )
-    # THE FIRST TEMPLATE THAT CAN CARRY THE ROOMS (4.9.0): one with rooms,
-    # on their map; for `rooms: []` one for the whole home. Without rooms
-    # in the call, the first.
+    # The first that can carry the rooms, or for `rooms: []` the whole home.
     options = None
     refusal: ServiceValidationError | None = None
     for template in templates:
@@ -579,12 +483,10 @@ async def _async_create_from_template(
 
 
 async def _read_back(config_entry: RoombaConfigEntry) -> list[Any] | None:
-    """The schedules after a write, read again (4.9.0, Card I29).
+    """The schedules after a write, also for the coordinator. None when the read failed: the
+    write stands.
 
-    Handed to the coordinator as they are, so the switches and the
-    calendar show the result now and no second read follows. None when
-    the read failed: the write stands, and the coordinator reads on its
-    next cycle.
+    Why: docs/development/schedules.md#the-answer-is-what-the-robot-stored
     """
     containers = await async_read_schedule_containers(config_entry)
     coordinator = config_entry.runtime_data.prime_schedule_coordinator
@@ -596,8 +498,7 @@ async def _read_back(config_entry: RoombaConfigEntry) -> list[Any] | None:
 def _as_stored(
     hass: HomeAssistant, config_entry: RoombaConfigEntry, schedule: Any, *, confirmed: bool
 ) -> dict[str, Any]:
-    """A schedule as GET /schedules shows it, and whether it was read
-    back (`confirmed`) or is the one sent because the read failed."""
+    """A schedule as the list shows it. `confirmed`: read back, not only sent."""
     data = config_entry.runtime_data
     coordinator = data.prime_schedule_coordinator
     room_names = dict((coordinator.room_names if coordinator is not None else None) or {})
@@ -608,7 +509,6 @@ def _as_stored(
         schedule, room_names, switch, prime_zone_names(data),
         dict((coordinator.room_names_by_map if coordinator is not None else None) or {}),
     ) or {"id": str(schedule.schedule_id)}
-    # `ids` as on Classic (review W3): a Prime write leaves one schedule.
     return {**shown, "confirmed": confirmed, "ids": [shown["id"]]}
 
 
@@ -621,14 +521,9 @@ def _find(containers: list[Any] | None, schedule_id: str) -> Any:
 
 
 def _refuse_another_robots(containers: list[Any], schedule_id: str, blid: Any) -> None:
-    """Another robot's schedule is changed through that robot (Card I30).
+    """Another robot's schedule is changed through that robot.
 
-    A Prime robot sees its household's schedules, and by its id every
-    write reached each of them: robot A's dashboard, automation, action
-    or calendar could change or delete robot B's. Refused only where
-    provably another robot's (of_another_robot), as the switches and the
-    calendar leave it out: a schedule they show as this robot's is one
-    it may change (independent review 8.12., finding 1).
+    Why: docs/development/schedules.md#whose-a-schedule-is
     """
     schedule = _find(containers, schedule_id)
     other = of_another_robot(
@@ -659,22 +554,10 @@ async def _async_create(hass: HomeAssistant, call: ServiceCall) -> dict[str, Any
         result = _as_stored(hass, config_entry, created[0], confirmed=True)
     else:
         result = {"id": None, "confirmed": False, "ids": []}
-    # The container id, as before 4.9.0.
     return {**result, "household_schedule_id": created_id}
 
 
-# THE ROBOT COUNTS FROM SUNDAY. This table counted from Monday, and a
-# Mon/Tue/Wed schedule edited on a30 came back as Tue/Wed/Thu -- every
-# day shifted by exactly one (@DaRealGuGu, confirmed in the iRobot app
-# and in his diagnostics: `days: [2, 3, 4]` for Tue/Wed/Thu).
-#
-# `_WEEKDAYS` at the top of this module already had it right, with
-# `sun: 0`. Two tables for one concept, disagreeing by one, in the same
-# file -- and the second was only reached once schedule EDITING existed,
-# which is why it survived until now.
-#
-# Derived from the correct one rather than written out again, so they
-# cannot drift apart a second time.
+# From the table above, so that the two cannot differ.
 _WEEKDAY_TO_WIRE = {value: name for name, value in _WEEKDAYS.items()}
 
 
@@ -691,20 +574,10 @@ async def async_create_schedule_from_calendar(
     note: str,
     operating_mode: int | None = None,
 ) -> None:
-    """Creates a schedule from the calendar dialog.
+    """Create a schedule from the calendar dialog, the same way as the action.
 
-    Goes through the same handler as the service rather than building a
-    second write path. That matters more than the small amount of glue
-    it costs: the create path derives from an existing schedule for a
-    reason found over four field rounds, and a parallel implementation
-    would eventually drift from it.
-
-    `note` is what the room matcher understood. It goes to the LOG, not
-    into the event -- calendar events are regenerated from the schedule
-    rather than stored, so the canonical room labels appear by
-    themselves on the next read. This is the record for anyone reading
-    the log, so a
-    mis-read is visible where the user typed it.
+    `note` says what the room matcher understood. It goes to the log only.
+    Why: docs/development/schedules.md#an-event-is-made-from-the-schedule-every-time
     """
     from datetime import time as _time  # noqa: PLC0415
 
@@ -728,38 +601,19 @@ async def async_create_schedule_from_calendar(
 def _days_for_update(
     existing: list[Any] | None, weekday: int, explicit: list[int] | None
 ) -> list[Any]:
-    """The day list a schedule should keep after an edit.
+    """The days after an edit: those of the rule, else the stored ones, else the event's.
 
-    An explicit recurrence wins. Otherwise the schedule's own days are
-    preserved -- editing one occurrence of a repeating event must not
-    silently drop the other days.
-
-    Falls back to the edited occurrence's weekday only when the schedule
-    has no days at all, which is what a brand-new entry looks like.
+    Why: docs/development/schedules.md#an-edit-is-about-the-whole-schedule
     """
     if explicit:
         return [_WEEKDAY_TO_WIRE[d] for d in explicit]
 
-    # A SINGLE-DAY SCHEDULE MOVES WITH THE EDIT.
-    #
-    # @chairstacker (#71, twice): he still could not change a weekday
-    # in a40. The preservation rule below is right for a Mon/Wed/Fri
-    # series -- editing one occurrence must not drop the others -- but
-    # Home Assistant sends no BYDAY when you simply drag an entry to
-    # another day, so `existing` won every time and the move was
-    # silently discarded.
-    #
-    # With exactly one stored day there is no series to protect. The
-    # edited occurrence's weekday IS the schedule's weekday, and
-    # keeping the old one means the edit did nothing.
+    # With one stored day there is no series to protect.
     if existing and len([d for d in existing if isinstance(d, int)]) == 1:
         return [_WEEKDAY_TO_WIRE[weekday]]
 
     if existing:
-        # The schedule stores integers; `call_data` wants the wire
-        # abbreviations. A day outside 0-6 is dropped rather than
-        # crashing the whole edit -- losing one day of a series is
-        # recoverable, losing the edit is not.
+        # A day outside 0 to 6 is left out. The edit goes on.
         wire = [
             _WEEKDAY_TO_WIRE[d] for d in existing
             if isinstance(d, int) and d in _WEEKDAY_TO_WIRE
@@ -782,79 +636,34 @@ async def async_update_schedule_from_calendar(
     room_ids: list[str],
     note: str,
     operating_mode: int | None = None,
-    #: The days an explicit recurrence rule named, when the edit
-    #: carried one. None means the edit said nothing about which days --
-    #: and then the schedule keeps its own.
+    #: None when the edit named no days.
     explicit_days: list[int] | None = None,
 ) -> None:
-    """Rewrites an existing schedule from an edited calendar event.
+    """Rewrite a schedule from an edited event.
 
-    THE EDIT IS A REPLACEMENT, NOT A PATCH, and that is the honest
-    reading of what the calendar dialog does: it hands back the whole
-    event, so every field it can express is authoritative. A user who
-    changes only the time still sends the title and description they
-    see, and those are the ones we wrote back after the last edit.
-
-    Which is why round-tripping the description matters. `Küche, Flur`
-    parses to the same two rooms it was written from, so changing the
-    time does not silently drop the room selection -- the failure mode
-    this would otherwise have.
-
-    Shares the read-modify-write discipline with everything else in this
-    file: the container is re-read INSIDE the lock, because
-    `update_schedules()` replaces the whole thing and a list built from
-    a stale read is not a smaller list, it is a deletion.
+    The event comes back whole, with the title written from the schedule, so its rooms are found again.
+    Why: docs/development/schedules.md#an-edit-is-about-the-whole-schedule
     """
     from datetime import time as _time  # noqa: PLC0415
 
     data = config_entry.runtime_data
     call_data = {
         "entity_id": "",  # supplied below; _prime_entry_for is bypassed
-        # THE WHOLE DAY LIST, NOT THE EDITED OCCURRENCE'S DAY.
-        #
-        # Home Assistant hands us one occurrence. @DaRealGuGu edited the
-        # Monday event of a Mon/Tue/Wed schedule and it became
-        # Monday-only -- the series collapsed to whichever day he
-        # happened to click.
-        #
-        # Same principle as the frequency fix one layer up: an edit that
-        # says nothing about recurrence must not change it, and the day
-        # list IS recurrence. Only an explicit rrule may replace it.
         "days": [_WEEKDAY_TO_WIRE[weekday]],  # replaced below once target is known
         "time": _time(hour=hour, minute=minute),
         "operating_mode": operating_mode,
     }
-    # Empty when neither the edit nor the stored schedule names one: the
-    # schedule keeps its own.
     if frequency:
         call_data["frequency"] = frequency
-    # ONLY WHEN THERE ARE ROOMS. The key's presence is what triggers the
-    # room rewrite, so setting it to None asked _resolve_rooms to
-    # iterate nothing -- the create path already only sets it when
-    # non-empty, and this one did not.
+    # The key alone starts the rewrite of the rooms.
     if room_ids:
         call_data["rooms"] = room_ids
 
-    # THE NAME WAS ACCEPTED AND NEVER SENT.
-    #
-    # @chairstacker (#71): editing a calendar entry in Home Assistant
-    # changed the time and nothing else -- not the summary, not the day.
-    # This function takes `name` as a parameter, `_reshaped_options`
-    # handles `call_data["name"]`, and the two were never connected.
-    #
-    # Only when it carries something: an edit that leaves the summary
-    # alone must not blank the schedule's name.
+    # An edit without a title must not blank the name.
     if name:
         call_data["name"] = name
 
-    # THE LOCK IS PER CONTAINER, and the container is not known until
-    # the schedule has been found -- so the read that finds it has to
-    # happen first, and the lock is taken around the decision and the
-    # write, exactly as the service handlers do.
-    #
-    # Calling it without a container id raised TypeError on every
-    # calendar edit (@utkjmitch). The handler existed, was reachable
-    # once events carried a uid, and could not complete.
+    # Find the container first, to know its lock.
     containers = await _read_containers_or_error(config_entry)
     target = None
     container_id = None
@@ -873,9 +682,8 @@ async def async_update_schedule_from_calendar(
     _refuse_another_robots(containers, schedule_id, config_entry.runtime_data.blid)
 
     async with _container_lock(config_entry.entry_id, container_id):
-        # RE-READ INSIDE THE LOCK. update_schedules() replaces the whole
-        # container, so the list written must come from a read nothing
-        # could have changed since.
+        # Again, inside the lock.
+        # Why: docs/development/schedules.md#a-write-replaces-everything
         containers = await _read_containers_or_error(config_entry)
         target = None
         for cid, schedules in containers:
@@ -891,26 +699,14 @@ async def async_update_schedule_from_calendar(
                 "deleted in the iRobot app. Reload the integration to catch up.", translation_domain=DOMAIN, translation_key="schedule_gone"
             )
 
-        # THE SERIES' OWN DAYS, not the edited occurrence's.
-        #
-        # Home Assistant hands us one occurrence. @DaRealGuGu edited the
-        # Monday event of a Mon/Tue/Wed schedule and it became
-        # Monday-only -- the series collapsed to whichever day he had
-        # clicked.
-        #
-        # Same principle as the frequency fix one layer up: an edit that
-        # says nothing about recurrence must not change it, and the day
-        # list IS recurrence. Only an explicit rrule may replace it.
+        # Why: docs/development/schedules.md#an-edit-is-about-the-whole-schedule
         call_data["days"] = _days_for_update(
             getattr(getattr(target.options, "start", None), "day", None),
             weekday,
             explicit_days,
         )
-        # A WHOLE-HOME SCHEDULE KEEPS ITS COMMANDS IN THE CALENDAR (review
-        # S5). The calendar finds rooms in the title too, so a schedule
-        # called "Kitchen first" could no longer be moved at all; the
-        # actions still refuse rooms there, a calendar edit drops them, as
-        # before 4.9.
+        # The title may contain the name of a room. A calendar edit drops the rooms then; refusing
+        # them would mean the event cannot be moved.
         if "rooms" in call_data and not _with_rooms(
             list(getattr(target.options, "commands", None) or [])
         ):
@@ -938,13 +734,10 @@ async def async_update_schedule_from_calendar(
 async def async_delete_schedule_by_id(
     hass: HomeAssistant, config_entry: RoombaConfigEntry, schedule_id: str
 ) -> None:
-    """Deletes a schedule by its id, for the calendar's delete action.
+    """Delete a schedule by its id, for the calendar. Decided inside the lock, as in the
+    action.
 
-    Shares the container lock and the sole-occupant decision with the
-    service handler, including the part that matters most: the decision
-    is made from a read taken INSIDE the lock, because deleting a
-    container that only LOOKED like a single occupant would take a
-    schedule added in between with it.
+    Why: docs/development/schedules.md#a-write-replaces-everything
     """
     data = config_entry.runtime_data
     containers = await _read_containers_or_error(config_entry)
@@ -980,10 +773,8 @@ async def async_delete_schedule_by_id(
 
 
 def _target_schedule_id(call: ServiceCall, entry: Any, blid: str) -> str:
-    """The schedule named by `schedule_id` (4.9.0), else by its switch.
-
-    The robot as the target without one is asked for it (review K15),
-    as on Classic: "target the schedule's switch" no longer told all.
+    """The schedule named by `schedule_id`, else by its switch. With the robot as the target,
+    the id is asked for.
     """
     given = call.data.get("schedule_id")
     if given:
@@ -1001,11 +792,9 @@ async def _async_update(hass: HomeAssistant, call: ServiceCall) -> dict[str, Any
     data = config_entry.runtime_data
     schedule_id = _target_schedule_id(call, entry, data.blid)
 
-    # Same lock discipline as toggling: the read and the write stay
-    # inseparable per container.
+    # Why: docs/development/schedules.md#a-write-replaces-everything
     containers = await _read_containers_or_error(config_entry)
-    # ONLY WHAT GET /schedules LISTS (review S2): by its id an action
-    # reached quiet hours and schedules whose on/off nobody has seen.
+    # Why: docs/development/schedules.md#quiet-hours-arrive-among-the-schedules
     container_id = next(
         (
             cid for cid, schedules in containers
@@ -1047,7 +836,6 @@ async def _async_update(hass: HomeAssistant, call: ServiceCall) -> dict[str, Any
             result = _as_stored(
                 hass, config_entry, stored or sent, confirmed=stored is not None
             )
-            # The id, as before 4.9.0.
             return {**result, "updated": schedule_id}
     raise ServiceValidationError(f"Container for {schedule_id} not found", translation_domain=DOMAIN, translation_key="schedule_container_gone", translation_placeholders={"schedule_id": str(schedule_id)})
 
@@ -1073,19 +861,7 @@ async def _async_delete(hass: HomeAssistant, call: ServiceCall) -> dict[str, Any
     _refuse_another_robots(containers, schedule_id, data.blid)
 
     async with _container_lock(config_entry.entry_id, container_id):
-        # CHANGED ON INTEGRATION: the sole-occupant decision is made from
-        # a read taken INSIDE the lock.
-        #
-        # It used the pre-lock read, and that is the one place in this
-        # file where the read and the write came apart. A schedule added
-        # to the container between the two would have been deleted along
-        # with the requested one, because the whole container goes when
-        # it looks like a single occupant.
-        #
-        # Vanishingly unlikely -- every container observed so far holds
-        # exactly one schedule -- and it is the same lost-update shape the
-        # a18 fix exists for. Update already re-read inside the lock; this
-        # brings delete in line.
+        # Whether it is alone in its container is decided inside the lock.
         fresh = await _read_containers_or_error(config_entry)
         current = [
             s
@@ -1098,15 +874,12 @@ async def _async_delete(hass: HomeAssistant, call: ServiceCall) -> dict[str, Any
                 f"Schedule {schedule_id} vanished between read and write", translation_domain=DOMAIN, translation_key="schedule_changed_meanwhile", translation_placeholders={"schedule_id": str(schedule_id)}
             )
         if len(current) == 1:
-            # Sole occupant: the per-container DELETE endpoint — the
-            # field-proven path (the CLI's create/delete round-trip).
+            # Alone in it: delete the container.
             await prime_rest(data).delete_schedule(
                 data.prime_household_id, container_id
             )
         else:
-            # Shared container: rewrite it without this schedule. Never
-            # seen in the field (containers observed 1:1 so far), handled
-            # so the first multi-schedule container isn't the first bug.
+            # Not alone: write the container without it. Not seen yet.
             remaining = [s for s in current if s.schedule_id != schedule_id]
             await prime_rest(data).update_schedules(
                 data.prime_household_id, container_id, remaining
@@ -1124,9 +897,7 @@ def _classic_target(hass: HomeAssistant, entity_id: str) -> Any:
 
 
 def _refuse_room_passes_on_prime(call: ServiceCall) -> None:
-    """Per-room passes and gentle mode reach the robot only through the
-    Classic `cleanSchedule2` writer; a Prime schedule has no field for
-    them, so accepting them would drop them in silence (review S4)."""
+    """A Prime schedule has no field for passes or gentle mode of a room."""
     if call.data.get("room_passes"):
         raise ServiceValidationError(
             "Rooms with their own settings (room_passes: two_pass / gentle) "
@@ -1138,10 +909,8 @@ def _refuse_room_passes_on_prime(call: ServiceCall) -> None:
 
 
 def async_register_schedule_services(hass: HomeAssistant) -> None:
-    """Registered from async_register_services(), removed with the rest.
-
-    BOTH GENERATIONS (4.9.0, Card I28): a Classic robot's schedule is
-    written by classic_schedule_actions, a Prime robot's here.
+    """Register the three actions. A Classic robot's schedule goes to
+    classic_schedule_actions.
     """
 
     def _classic(call: ServiceCall) -> Any:

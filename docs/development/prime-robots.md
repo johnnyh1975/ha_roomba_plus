@@ -14,6 +14,7 @@ described in roombapy-prime, in [docs/protocol](https://github.com/johnnyh1975/r
 | know why a value is old, or an entity unavailable | [The state](#the-state) |
 | know why a schedule or a part is not up to date | [What the cloud is asked for](#what-the-cloud-is-asked-for) |
 | know why an entity exists or not | [Which controls a robot gets](#which-controls-a-robot-gets) |
+| know what a value means, or why a sensor shows none | [What the values mean](#what-the-values-mean) |
 
 Its missions are in [Missions](missions.md#prime), its rooms in [Rooms](rooms.md#on-a-prime-robot), its map in
 [Map pictures](map-pictures.md#what-a-prime-map-is-made-of).
@@ -40,6 +41,7 @@ entities read it through the models of roombapy-prime, so a new entity needs no 
 | what happens when a stream ends | `_async_watch_mission_timeline`, `_async_watch_status_updates` in [`prime_coordinator.py`](../../custom_components/roomba_plus/prime_coordinator.py) | `TestAsyncWatchMissionTimeline`, `TestAsyncWatchStatusUpdatesRetryBehavior` in [`test_prime_coordinator.py`](../../tests/test_prime_coordinator.py) |
 | when a robot counts as unavailable | `PrimeAvailabilityWatcher` in [`availability.py`](../../custom_components/roomba_plus/availability.py) | [`test_availability.py`](../../tests/test_availability.py) |
 | what an entity shared with Classic reads | `prime_reported_state` in [`prime_coordinator.py`](../../custom_components/roomba_plus/prime_coordinator.py) | [`test_recorded_missions.py`](../../tests/test_recorded_missions.py), [`test_schedules.py`](../../tests/test_schedules.py) |
+| what a sensor makes of a value | the classes in [`sensor_prime.py`](../../custom_components/roomba_plus/sensor_prime.py) and [`binary_sensor.py`](../../custom_components/roomba_plus/binary_sensor.py) | [`test_sensor_prime.py`](../../tests/test_sensor_prime.py), [`test_binary_sensor.py`](../../tests/test_binary_sensor.py) |
 | which controls appear | `get_prime_capability_flags`, `add_prime_entities_when_available` in [`prime_coordinator.py`](../../custom_components/roomba_plus/prime_coordinator.py) | `TestGetPrimeCapabilityFlags`, `TestDockEntitiesArriveLate`, `TestNothingIsEverRemoved` in [`test_prime_coordinator.py`](../../tests/test_prime_coordinator.py) |
 
 ## The state
@@ -186,6 +188,120 @@ goes to false now and then and comes back by itself, which costs nothing when no
 went to false 15 times in 24,900 messages, mostly right after `dock` was sent, for up to 34 minutes.
 
 **Code:** `add_prime_entities_when_available`, `_dock_reports_itself` in [`prime_coordinator.py`](../../custom_components/roomba_plus/prime_coordinator.py).
+
+## What the values mean
+
+The rule for all of them: a value whose meaning nobody has confirmed is shown as a number or as unknown. A wrong word
+is believed, a number makes people ask.
+
+### A sensor needs its field
+
+Tank, bin and tank level are only made when the robot sends the field, whatever its value: "not there" is an answer, a
+missing field is none. The ability to mop does not say that a robot has a tank, its water can be in the dock.
+
+| Field | Says | Does not say |
+|---|---|---|
+| `tankPresent` | the robot's own tank | anything about the dock's two tanks. A 405 without a tank of its own sends true all the time |
+| `dock.tankLvl` | how full the dock's clean water is | sent by one dock of two (`fwVer` 24, not 20) |
+| `dock.error` | 650 clean water missing, 653 grey water missing, 450 refill tank missing | there is no field for "the dock's tank is in" |
+| `detectedPad` | whether the plate is on: `padPlate` or `noPad` | which of two pads is missing, or whether there is a cloth on the plate |
+
+`noPad` is also sent as `NoPad`. The other pad types are in the app's list and no robot has sent one yet.
+
+**Seen on:** a 405, whose two pads were taken off and put back one by one; a robot that went from `noPad` to `padPlate` when
+the bare plate was clicked in.
+
+**Code:** `_prime_reports_tank`, `_prime_reports_bin_presence` in [`binary_sensor.py`](../../custom_components/roomba_plus/binary_sensor.py), `PrimeDetectedPadSensor`, `PrimeDockTankLevelSensor` in [`sensor_prime.py`](../../custom_components/roomba_plus/sensor_prime.py).
+
+### The dock has a state for each of its jobs
+
+`dock.state`, `dock.pwState` (washing) and `dock.pdState` (drying) use the numbers of one list, `DockState` of
+roombapy-prime. A dock the robot does not recognise (`known` false) sends no state, and the sensor says "not reported"
+instead of unknown.
+
+671 is not in the list. It was seen as `pwState` with the clean water tank taken out, and with it empty. It went back to
+601 when the tank was in. So the text says "check the tanks" and not which. An error 671 of the robot is something else:
+the same number in another field has another meaning.
+
+**Code:** `_dock_state_label`, `_FIELD_OBSERVED_DOCK_STATE_SLUGS` in [`sensor_prime.py`](../../custom_components/roomba_plus/sensor_prime.py).
+
+### The cleaning mode is read from one field and set with other numbers
+
+`cleanMissionStatus.operatingMode` is 2 for vacuuming, 4 for mopping and 6 for both at once. It is the only field that
+tells the two halves of a mission apart, `cycle` stays `clean` through both. In a command the same name takes other
+numbers: 32 for both at once, 512 for one after the other. In the dock the field describes the last or the next mission, so the sensor
+is unknown there.
+
+**Seen on:** a Combo, in the dock, vacuuming, and in the mopping half of a schedule.
+
+**Code:** `PrimeCleaningModeSensor` in [`sensor_prime.py`](../../custom_components/roomba_plus/sensor_prime.py).
+
+### An error is a number with iRobot's words beside it
+
+The state of the error sensor is the number, the words are attributes, from
+[the robot's own app](classic-robots.md#the-robots-own-app-has-the-word). Classic's words do not fit: 46 is "Low battery"
+there, and a Prime robot sent it when it was stuck at 55 % battery.
+
+The robot keeps the last error after a mission. So the sensor shows none while no mission runs and the robot rests.
+
+A refused start leaves the error at 0 and puts its numbers in `condNotReady`. Both fields are read for
+[the four errors that keep it from starting](classic-robots.md#four-errors-keep-a-prime-robot-from-starting). Roomba+ says so and
+still sends the command. The app locks its buttons instead, and a drying it has started cannot be stopped there.
+
+**Code:** `PrimeErrorSensor` in [`sensor_prime.py`](../../custom_components/roomba_plus/sensor_prime.py), `PrimeStartBlockedSensor` in [`binary_sensor.py`](../../custom_components/roomba_plus/binary_sensor.py), `prime_blocking_faults` in [`mission_rules.py`](../../custom_components/roomba_plus/mission_rules.py).
+
+### Readiness above 10 is not decided
+
+A Prime robot refuses a start without a word, and `notReady` is the reason. On Classic a number above 10 is
+[looked up in a table](classic-robots.md#readiness-is-looked-up-never-calculated). Whether a Prime robot sends the same
+numbers is not known. The sensor looks the number up as it is, and gives both readings as attributes. Each change is
+kept for the diagnostics, together with what the robot was doing.
+
+It would be decided by one recording of a Prime robot with a number from 11 to 79 and a known reason, such as a battery too
+low to start.
+
+**Code:** `PrimeReadinessSensor`, `readiness_readings`, `readiness_observation` in [`sensor_prime.py`](../../custom_components/roomba_plus/sensor_prime.py).
+
+### A robot that charges is not cleaning
+
+A robot can freeze in `run`: it sends its battery level and nothing else, and drops every command, the app's too. Only
+switching it off and on helps. The sign is a rising battery in `run`, and the status then says "not responding". Not in the first ten
+minutes of a run: after charging in the middle of a mission, the level still rises for a moment.
+
+`charge` during a mission has its own state, "charging mid-mission". As plain charging it looked like the end.
+
+**Seen on:** a robot that stood in `run` with error 48 for 61 hours while its battery went from 75 to 96 %. Another time
+`charge` turned to `run` at 37 % and the next levels were 37 and 40.
+
+**Code:** `PrimePhaseSensor` in [`sensor_prime.py`](../../custom_components/roomba_plus/sensor_prime.py).
+
+### Who started a mission, and who sent the last command
+
+`cleanMissionStatus.initiator` says who started the mission, as on Classic. `lastCommand.initiator` belongs to the last command, and
+the two can differ: a mission from the cloud, then "stop drying" from the app. The state is the first, the second is an
+attribute.
+
+**Code:** `PrimeJobInitiatorSensor` in [`sensor_prime.py`](../../custom_components/roomba_plus/sensor_prime.py).
+
+### Three connections, three sensors
+
+| Sensor | Whose connection |
+|---|---|
+| `PrimeConnectionHealthSensor` | Roomba+ to the cloud |
+| `PrimeRobotConnectivitySensor` | the robot to the cloud, as the robot says |
+| `PrimeStreamSeenSensor` | none: the time of [the last message of a stream](#a-silent-stream-raises-no-error) |
+
+The first two can contradict each other, and both be right.
+
+### A runtime that cannot be true is hidden
+
+Some robots count from a start that is far too high. `prime_runtime_hours` rejects such a value, and the sensor hides itself, because it
+would stay unknown for good. It only shows again what it has hidden itself: a mark in the entity registry says so.
+What the user hides or shows is left alone.
+
+**Seen on:** a robot 497,000 hours ahead that counted each minute correctly.
+
+**Code:** `PrimeRuntimeHoursSensor` in [`sensor_prime.py`](../../custom_components/roomba_plus/sensor_prime.py), `prime_runtime_hours` in [`const.py`](../../custom_components/roomba_plus/const.py).
 
 ---
 

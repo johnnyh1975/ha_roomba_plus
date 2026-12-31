@@ -11,6 +11,9 @@ here go into detail.
 | [Missions](missions.md) | when a mission starts and ends, how it ended, what is stored, what the cloud adds |
 | [Rooms](rooms.md) | which room the robot is in, which rooms count as cleaned, how long a room takes |
 | [Room commands](room-commands.md) | which rooms are offered, what their ids mean, which map and version a command carries |
+| [Switches and buttons](controls.md) | which settings and commands get an entity, when it can be used, how it follows the robot |
+| [Schedules](schedules.md) | what a robot can store, whose a schedule is, how it is written, what the calendar and presence do with it |
+| [Actions](actions.md) | what an action accepts, how a command the robot ignored is noticed, what a backup holds |
 | [Positions](positions.md) | where the robot is, which positions are trusted, when a robot is asked for one |
 | [Maps](maps.md) | the grid of a robot without a map, its areas, doors and walls |
 | [Map pictures](map-pictures.md) | how maps are drawn, where the parts of a Prime map come from, when a picture is made anew |
@@ -19,9 +22,9 @@ here go into detail.
 | [Prime robots](prime-robots.md) | how their state is read and kept, what happens after an outage, what the cloud is asked for |
 | [Maintenance](maintenance.md) | how long a part lasts, when a cleaning task is due, which part an id is |
 | [Diagnostics](diagnostics.md) | what a download holds, what is taken out of it, how to read it |
-
-More topics follow, one at a time: schedules, and what the code does because of Home Assistant. Until a topic has its page, its reasons are in the
-comments of its modules.
+| [The iRobot account](account.md) | when a login is made, what a rejected one does, where a robot's local password comes from |
+| [Dialogs](dialogs.md) | which way a robot takes into Home Assistant, what a new password changes, what an option needs |
+| [Home Assistant](home-assistant.md) | how an entry is set up, reloaded and removed |
 
 What iRobot's cloud and the Prime robots send is described in roombapy-prime, in
 [docs/protocol](https://github.com/johnnyh1975/roombapy-prime/tree/main/docs/protocol). What users

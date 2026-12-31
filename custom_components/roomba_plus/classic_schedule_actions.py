@@ -1,33 +1,8 @@
-"""The schedule actions on a Classic robot (4.9.0, Card I28).
+"""The schedule actions on a Classic robot.
 
-`create_schedule`, `update_schedule` and `delete_schedule` were Prime
-only; a Classic schedule could be changed through its calendar alone. A
-Classic robot is the action's target itself, and a schedule is named by
-its id from GET /schedules (schedules.py): its days, Monday first.
-
-WHAT THE FORMAT CANNOT HOLD IS REFUSED, never approximated
-(classic_schedule_write.py): another frequency than weekly, a name, pad
-wetness, and on the legacy format a schedule that is off. Rooms go on the
-modern `cleanSchedule2` format -- a room-targeted scheduled clean, the
-regions a `clean_room` start sends -- so they are refused only on the
-legacy format, which has no room field.
-
-ONE CLEANING PER DAY, AND NEVER REPLACED SILENTLY. A day that another
-schedule already holds is refused unless the call says `replace_day`;
-then that day leaves the other schedule.
-
-A SECOND CLEANING ON A DAY, when the call says `allow_same_day`. On the
-`cleanSchedule2` format the robot keeps several cleans a day, as the
-iRobot app does; this adds one beside the others instead of refusing the
-day, provided it is at least `SCHEDULE2_MIN_GAP_MIN` from the day's other
-cleans, as the firmware wants. The legacy format holds one a day, so the
-flag does nothing there. `replace_day` still wins when both are set: it
-takes over the days gained. On a day the schedule already shares, a new
-time keeps the gap under either flag.
-
-THE ANSWER IS THE SCHEDULE AS THE ROBOT REPORTS IT BACK (Card I29),
-waited for up to CONFIRM_S. A robot that has not reported it by then
-gets the schedule as sent, marked `confirmed: false`.
+Why: docs/development/schedules.md#what-a-robot-cannot-store-is-refused
+Why: docs/development/schedules.md#no-day-is-taken-silently
+Why: docs/development/schedules.md#the-answer-is-what-the-robot-stored
 """
 
 from __future__ import annotations
@@ -69,8 +44,7 @@ from .schedules import (
 if TYPE_CHECKING:
     from .models import RoombaConfigEntry
 
-# GUARDED, as in __init__.py: a missing roombapy must reach the repair
-# that names the conflict rather than fail the import here.
+# A missing roombapy must reach the repair notice, not fail this import.
 try:
     from roombapy import RoombaConnectionError
 except ImportError:  # pragma: no cover - environment
@@ -80,15 +54,11 @@ except ImportError:  # pragma: no cover - environment
 
 _LOGGER = logging.getLogger(__name__)
 
-#: How long the robot has to report a written schedule back. Over the
-#: local connection it answers within a second or two.
+#: How long the robot has to report a schedule back. It usually takes a second or two.
 CONFIRM_S: Final = 10.0
 _POLL_S: Final = 0.25
 
-#: The least a same-day clean may be from another, in minutes: the iRobot
-#: app's three-hour gap. A `cleanSchedule2` entry closer than this to
-#: another on a day they share is refused, as the firmware would refuse
-#: it.
+#: The least a second clean on a day may be from another, in minutes: the app's three hours.
 SCHEDULE2_MIN_GAP_MIN: Final = SAME_DAY_GAP_H * 60
 
 
@@ -119,19 +89,14 @@ def _unsupported(field: str) -> ServiceValidationError:
 
 
 def _refuse_what_it_cannot_hold(key: str, call: dict[str, Any], *, enabled: bool) -> None:
-    """What the format cannot hold, each with its own message (review U5):
-    "cannot store frequency" was not true -- it stores weekly."""
+    """What the format cannot hold, each with its own message."""
     frequency = str(call.get("frequency") or "WEEKLY").upper()
     if frequency != "WEEKLY":
         raise ServiceValidationError(
             "This robot's schedule only repeats weekly.",
             translation_domain=DOMAIN, translation_key="schedule_only_weekly",
         )
-    # Rooms CAN go on the modern `cleanSchedule2` format: a room-targeted
-    # scheduled clean, the very regions a `clean_room` start sends, built
-    # through that one tested path (room_cleaning.clean_rooms). The legacy
-    # format has no room field, so it still refuses them; `name` and
-    # `pad_wetness` have a field in neither.
+    # Name and pad wetness have a field in neither format, rooms only in the modern one.
     unsupported = ["name", "pad_wetness"]
     if key != MODERN_KEY:
         unsupported.append("rooms")
@@ -156,7 +121,6 @@ def _days(call: dict[str, Any]) -> list[int]:
 
 
 def _day_names(days: set[int]) -> str:
-    # Monday first, as the ids and GET /schedules count (review W10).
     return ", ".join(DAY_KEYS[d] for d in day_numbers(list(days)))
 
 
@@ -170,10 +134,9 @@ def _day_taken(days: set[int]) -> ServiceValidationError:
 
 
 def _entry_time(entry: Any) -> int | None:
-    """An entry's start as minutes past midnight, or None for one GET
-    /schedules hides. Read through schedule2_schedules, the same parser
-    the action and the card show the time with, so a `min` the robot
-    leaves out is the zero they already read it as (review S6)."""
+    """An entry's start in minutes past midnight, None if the list hides it. Through the parser
+    the list uses, so that a missing `min` is zero here too.
+    """
     shown = schedule2_schedules([entry])
     if not shown:
         return None
@@ -182,8 +145,7 @@ def _entry_time(entry: Any) -> int | None:
 
 
 def _too_close(entries: list[Any], days: set[int], hour: int, minute: int) -> set[int]:
-    """The days in `days` whose existing clean is nearer than the minimum
-    gap to hour:minute -- the days a second clean cannot share yet."""
+    """The days in `days` with a clean nearer than the minimum gap to hour:minute."""
     want = hour * 60 + minute
     clash: set[int] = set()
     for entry in entries:
@@ -232,13 +194,9 @@ def _schedule_id(call: dict[str, Any]) -> str:
 
 def _shown(key: str, schedule: Any, config_entry: Any = None) -> list[dict[str, Any]]:
     if key == MODERN_KEY:
-        # Room names as GET /schedules gives them (review W9).
         names = classic_room_name(config_entry) if config_entry is not None else None
         return schedule2_schedules(schedule, names)
     return legacy_schedules(schedule)
-
-
-# ── Days held by other schedules ─────────────────────────────────────────
 
 
 def _legacy_days(schedule: dict[str, Any]) -> set[int]:
@@ -247,8 +205,7 @@ def _legacy_days(schedule: dict[str, Any]) -> set[int]:
 
 
 def _entry_days(entry: Any) -> set[int]:
-    """The days of an entry GET /schedules shows; none for one it does not
-    (review S6): a hidden entry neither takes a day nor is changed."""
+    """The days of an entry the list shows. A hidden one neither takes a day nor is changed."""
     if not schedule2_schedules([entry]):
         return set()
     days = entry["start"]["day"]
@@ -256,7 +213,7 @@ def _entry_days(entry: Any) -> set[int]:
 
 
 def _without_days(entries: list[Any], days: set[int]) -> list[Any]:
-    """The entries with these days removed from those GET shows."""
+    """The entries without these days. Hidden ones stay as they are."""
     kept: list[Any] = []
     for entry in entries:
         if not _entry_days(entry):
@@ -271,16 +228,11 @@ def _without_days(entries: list[Any], days: set[int]) -> list[Any]:
 
 def _check_size(entries: list[Any]) -> None:
     if len(entries) > SCHEDULE2_MAX_ENTRIES:
-        # Its own text (review W10): `schedule_change_rejected` carries
-        # an English reason into every language.
         raise ServiceValidationError(
             f"This robot holds at most {SCHEDULE2_MAX_ENTRIES} schedules.",
             translation_domain=DOMAIN, translation_key="schedule_too_many",
             translation_placeholders={"max": str(SCHEDULE2_MAX_ENTRIES)},
         )
-
-
-# ── Writing, and reading back ────────────────────────────────────────────
 
 
 async def write_schedule(config_entry: RoombaConfigEntry, key: str, schedule: Any) -> bool:
@@ -295,8 +247,7 @@ async def write_schedule(config_entry: RoombaConfigEntry, key: str, schedule: An
     try:
         await roomba.set_preference(key, schedule)
     except RoombaConnectionError as err:
-        # THE ROBOT IS OFFLINE (review K6): said in the user's language,
-        # and without the library's message, which carries its address.
+        # The library's own message carries the robot's address.
         raise HomeAssistantError(
             "Not connected to the robot.",
             translation_domain=DOMAIN, translation_key="robot_not_connected",
@@ -305,9 +256,7 @@ async def write_schedule(config_entry: RoombaConfigEntry, key: str, schedule: An
     deadline = loop.time() + CONFIRM_S
     while True:
         now = _reported(config_entry).get(key)
-        # Reported as sent, or changed at all: the robot may store a
-        # schedule in its own way (order, defaults), and the answer is
-        # what it stored.
+        # A robot may store it in its own order or with its defaults.
         if now == schedule or now != before:
             return True
         if loop.time() >= deadline:
@@ -322,12 +271,10 @@ async def write_schedule(config_entry: RoombaConfigEntry, key: str, schedule: An
 def _answer(
     config_entry: Any, key: str, sent: Any, confirmed: bool, days: list[int], clock: str,
 ) -> dict[str, Any]:
-    """The schedule holding these days, as stored, or as sent when the
-    robot has not reported it, and the ids of all of them (`ids`).
+    """The schedule with these days as stored, or as sent when nothing was reported, and all
+    `ids` on them.
 
-    A robot that stored a different time is answered with its time: the
-    card compares and shows what was stored (Card I29). Days split over
-    two schedules answer with the one holding the first day.
+    Why: docs/development/schedules.md#the-answer-is-what-the-robot-stored
     """
     source = _reported(config_entry).get(key) if confirmed else sent
     wanted = {DAY_KEYS[d] for d in days}
@@ -336,14 +283,12 @@ def _answer(
     match = (
         next((s for s in holding if s["time"] == clock), None)
         or next(iter(holding), None)
-        # The first day Monday first, as the ids count (review S15).
         or next((s for s in shown if DAY_KEYS[day_numbers(days)[0]] in s["days"]), None)
     )
     if match is None and confirmed:
-        # Not stored at all: say what was sent, unconfirmed.
+        # Not stored at all.
         return _answer(config_entry, key, sent, False, days, clock)
-    # EVERY SCHEDULE THE WRITE LEFT ON THESE DAYS (4.9.0, review K7): on
-    # `cleanSchedule` one per day, so a call with three days makes three.
+    # On `cleanSchedule` a call with three days makes three.
     ids = [s["id"] for s in shown if wanted & set(s["days"])]
     return {**(match or {"id": None}), "confirmed": confirmed, "ids": ids}
 
@@ -362,26 +307,12 @@ def _clock(call: dict[str, Any], fallback: str | None = None) -> tuple[int, int,
     return hour, minute, f"{hour:02d}:{minute:02d}"
 
 
-# ── Room-targeted schedules (modern cleanSchedule2) ──────────────────────
-
-
 def _stored_regions(
     entry: Any,
 ) -> tuple[dict[tuple[str, str], dict[str, Any]], str | None]:
-    """The whole region `params` a schedule entry already holds, keyed by
-    `(type, id)`, with the entry's map (`pmap_id`).
+    """The whole `params` of the regions an entry holds, by `(type, id)`, and their map.
 
-    Updating the rooms carries a staying room's settings over as a whole
-    (review U2.2): not only its passes and gentle mode but `noAutoPasses`
-    -- so a one-pass room does not fall back to automatic -- and
-    `operatingMode`, `swScrub` and whatever else the app put there. The key
-    is the type and id together, and the carry is gated on the same map
-    (the `pmap_id` returned here), so a zone and a room that share a number,
-    or the same number on another map, do not pass their settings to each
-    other.
-
-    Read through `schedule2_command`, so an entry that keeps its command as
-    `cmdStr` text, as an S9+ does, is read too (review U2.3, #296).
+    Why: docs/development/schedules.md#an-update-keeps-what-nobody-named
     """
     cmd = schedule2_command(entry)
     if not isinstance(cmd, dict):
@@ -405,14 +336,8 @@ def _resolve_options(
     bare_map: str | None,
     room_passes: Any,
 ) -> dict[str, dict[str, Any]]:
-    """Each `room_passes` option resolved to the scheduled room id it is
-    for, THROUGH THE SAME `match_room_names` that resolved the rooms
-    (review S1): matching by the typed name let a duplicate name, an id or
-    a slug land an option on the wrong room, or drop it without a word. An
-    option whose room is not one of the scheduled rooms is refused.
-
-    `room_passes` is the `clean_room` shape -- a list of
-    `{"name", "two_pass", "gentle"}`.
+    """Each `room_passes` option by the id of its room, through the same `match_room_names` as
+    the rooms. One for a room that is not scheduled is refused.
     """
     by_id: dict[str, dict[str, Any]] = {}
     for opt in room_passes or []:
@@ -436,9 +361,9 @@ def _resolve_options(
 def _room_options(
     by_id: dict[str, dict[str, Any]], room_ids: list[str],
 ) -> tuple[list[bool | None] | None, list[bool | None] | None]:
-    """Per-room `two_pass` and `gentle` from the resolved options, aligned
-    to `room_ids`, or None for an option no room sets (the robot, or a
-    kept region's stored params, keeps what it had)."""
+    """Per-room `two_pass` and `gentle`, aligned to `room_ids`. None where the call says
+    nothing.
+    """
     two_pass: list[bool | None] = []
     gentle: list[bool | None] = []
     for rid in room_ids:
@@ -457,15 +382,10 @@ def _carry_stored_params(
     inherit: dict[tuple[str, str], dict[str, Any]],
     inherit_pmap: str | None,
 ) -> None:
-    """Carry a staying room's whole stored `params` into the freshly built
-    command, in place, overlaying only the passes or gentle mode the call
-    named for it (review U2.2).
+    """Put the stored `params` of the rooms that stay into the new command, in place, under
+    the options the call names. The regions are in the order of `room_ids`.
 
-    Matched by `(type, id)` within the same map, so `operatingMode`,
-    `swScrub` and a one-pass `noAutoPasses` are kept, while a new room keeps
-    what was just built and a zone or another map's room with the same
-    number does not leak its settings in. The regions are built in
-    `room_ids` order, so they line up with the ids one to one.
+    Why: docs/development/schedules.md#an-update-keeps-what-nobody-named
     """
     if not (inherit and isinstance(cmd, dict)):
         return
@@ -499,19 +419,10 @@ async def _room_cmd(
     inherit: dict[tuple[str, str], dict[str, Any]] | None = None,
     inherit_pmap: str | None = None,
 ) -> dict[str, Any] | None:
-    """The region command for a room-targeted schedule, or None when the
-    call names no rooms (a whole-home clean).
+    """The command for the rooms the call names, or None: the whole home.
 
-    Resolution and command-building go through the one tested path the
-    `clean_room` action uses -- `available_rooms()` for the names,
-    `match_room_names()` to resolve them, and `clean_rooms(build_only=True)`
-    for the command -- so a scheduled room clean and an immediate one send
-    the robot exactly the same thing.
-
-    `inherit` (an update only) holds the whole stored `params` of the
-    schedule's regions, keyed by `(type, id)`, with `inherit_pmap` their
-    map; a room that stays carries them over, bar the options the call
-    names anew (review U2.2).
+    Built as `clean_room` builds it, so both send the same. `inherit` holds the stored params by
+    `(type, id)`, `inherit_pmap` their map.
     """
     rooms = call.get("rooms")
     if not rooms:
@@ -534,13 +445,11 @@ async def _room_cmd(
     bare_map = backend.bare_map
     bare_map = bare_map if isinstance(bare_map, str) else None
     names = [str(room) for room in rooms]
-    # The name->id table the rooms resolved through; per-room options
-    # resolve through this same table so they match the scheduled rooms.
+    # The options are resolved through the same table.
     lookup = available
     room_ids, unknown = room_cleaning.match_room_names(available, names, bare_map)
     if unknown:
-        # A scheduled room may be a clean zone; type it as one, as
-        # clean_room does (zones_by_name()).
+        # The name may be that of a zone.
         zones = await backend.zones_by_name()
         if zones:
             lookup = {**zones, **available}
@@ -568,13 +477,9 @@ async def _room_cmd(
         room_ids, ordered=True, two_pass=two_pass, gentle=gentle,
         build_only=True,
     )
-    # A staying room keeps its whole stored settings, the call's options on
-    # top (review U2.2); a new room keeps what was just built.
+    # Why: docs/development/schedules.md#an-update-keeps-what-nobody-named
     _carry_stored_params(cmd, room_ids, by_id, inherit or {}, inherit_pmap)
     return cmd
-
-
-# ── The three actions ────────────────────────────────────────────────────
 
 
 async def _create(hass: HomeAssistant, config_entry: Any, call: dict[str, Any]) -> dict[str, Any]:
@@ -584,10 +489,7 @@ async def _create(hass: HomeAssistant, config_entry: Any, call: dict[str, Any]) 
     _refuse_what_it_cannot_hold(key, call, enabled=enabled)
     days = _days(call)
     hour, minute, clock = _clock(call)
-    # The region command for a room-targeted schedule (None = whole home),
-    # built before the format work so a room-resolution error is reported
-    # as itself, not as a schedule-format rejection. Legacy robots never
-    # reach here with rooms (refused above), so this is None for them.
+    # First, so that an unknown room is reported as one.
     cmd = await _room_cmd(hass, config_entry, call)
     try:
         if key == LEGACY_KEY:
@@ -640,14 +542,8 @@ async def _update(hass: HomeAssistant, config_entry: Any, call: dict[str, Any]) 
     old_days = {DAY_KEYS.index(d) for d in target["days"]}
     days = _days(call) if call.get("days") else sorted(old_days)
     hour, minute, clock = _clock(call, target["time"])
-    # Rooms only when the call names them; otherwise the entry keeps the
-    # rooms (or whole-home start) it already had. `rooms: []` is a named,
-    # empty list -- it clears the rooms back to a whole-home clean (review
-    # S3); `rooms` left out is None, which keeps what was there.
+    # `rooms: []` clears them, left out they stay.
     rooms_cleared = "rooms" in call and not call.get("rooms")
-    # The whole stored params of the rooms that stay, with their map, so
-    # updating the room list does not reset a kept room (review S2, U2.2).
-    # Read in either command form, so a `cmdStr` entry is handled (U2.3).
     old_index = None if key == LEGACY_KEY else schedule2_index(current, schedule_id)
     old_entry = current[old_index] if old_index is not None else None
     inherit, inherit_pmap = _stored_regions(old_entry)
@@ -670,15 +566,11 @@ async def _update(hass: HomeAssistant, config_entry: Any, call: dict[str, Any]) 
             others = set().union(set(), *(_entry_days(e) for e in before + after))
             gained = set(days) - old_days
             shared = others & set(days)
-            # ONLY WHAT THE CALL BRINGS TOGETHER is guarded: every shared
-            # day when the time changes, else the days it gains. Two cleans
-            # the app put close together can still be switched, and a day
-            # taken out of one of them (review S7, Card I36).
+            # Only what the call brings together is checked.
+            # Why: docs/development/schedules.md#no-day-is-taken-silently
             moved = hour * 60 + minute != _entry_time(current[index])
             if call.get("replace_day"):
-                # It takes over the days gained. A day the entry already
-                # shares stays shared, so a new time keeps the gap there
-                # as it does without the flag (4.9.2).
+                # A day it already shares stays shared, and keeps the gap.
                 clash = _too_close(
                     before + after, set(days) - gained if moved else set(), hour, minute
                 )
@@ -686,8 +578,6 @@ async def _update(hass: HomeAssistant, config_entry: Any, call: dict[str, Any]) 
                     raise _too_close_error(clash)
                 same_day = False
             elif shared:
-                # Gaining a day another holds needs allow_same_day; a day the
-                # entry already had stays shared without it.
                 if (gained & others) and not call.get("allow_same_day"):
                     raise _day_taken(gained & others)
                 clash = _too_close(
@@ -703,22 +593,14 @@ async def _update(hass: HomeAssistant, config_entry: Any, call: dict[str, Any]) 
             entry["start"] = {**start, "day": days, "hour": hour, "min": minute}
             entry["enabled"] = enabled
             if cmd is not None:
-                # The call named rooms: replace the entry's command with the
-                # new region clean, "command": start kept in front. Any old
-                # `cmdStr` text goes, so the new rooms do not sit beside a
-                # stale command (review U2.3).
+                # A stale `cmdStr` must not stand beside the new rooms.
                 entry["cmd"] = {"command": "start", **cmd}
                 entry.pop("cmdStr", None)
             elif rooms_cleared:
-                # `rooms: []` -- back to a whole-home clean. The firmware
-                # refuses an entry with neither `cmd` nor `cmdStr`
-                # (schedule2_entry), so write a plain start rather than drop
-                # the command, and clear any `cmdStr` form too (review U2.1).
+                # The firmware refuses an entry without a command.
                 entry["cmd"] = {"command": "start"}
                 entry.pop("cmdStr", None)
-            # A shared day (with allow_same_day, or one already shared) keeps
-            # the other entries; the default and `replace_day` take the gained
-            # days out of them.
+            # A shared day keeps the other entries.
             strip = set() if same_day else gained
             schedule = [
                 *_without_days(before, strip), entry, *_without_days(after, strip),

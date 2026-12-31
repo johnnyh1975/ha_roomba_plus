@@ -1,28 +1,8 @@
-"""Why the iRobot cloud failed, in the user's language.
+"""Why the cloud failed, in the user's language.
 
-UNTIL 4.3 THE CAUSE REACHED THE USER IN ENGLISH. Every translated cloud
-message had an `{error}` slot, filled with the library's English text:
-a German user read "Die iRobot-Cloud hat die Anmeldung abgelehnt: Do not
-re-enter your password: this account is temporarily locked ...". The
-part that said what to do was the part nobody translated.
-
-roombapy-prime 0.4.0 names the cause instead: every CloudError carries a
-`reason` from a closed set (CloudErrorReason). The library states the
-cause and does not translate; this module turns it into a translation
-key, one per reason, and the translations say it in eight languages.
-
-TWO FAMILIES OF KEYS, both named after the reason:
-
-  * `exceptions.cloud_<reason>` for what Home Assistant shows on the
-    integration card when setup fails (ConfigEntryNotReady,
-    ConfigEntryAuthFailed). Every reason has one.
-  * `config.error.cloud_<reason>` and `options.error.cloud_<reason>`
-    for the login forms. Only the reasons a login can produce: the MQTT
-    ones cannot happen before there is a connection.
-
-A test holds both families to CloudErrorReason, so a reason added in
-the library without a text here fails the build instead of reaching a
-user as a bare key.
+`exceptions.cloud_<reason>` for a failed setup, `config.error` and `options.error` for the
+login dialogs.
+Why: docs/development/account.md#the-reason-is-a-text-not-the-librarys-words
 """
 from __future__ import annotations
 
@@ -78,14 +58,9 @@ def translation_key(exc: BaseException) -> str:
 
 
 def translation_placeholders(exc: BaseException) -> dict[str, str]:
-    """What the message for this error needs: nothing, today.
-
-    NOT THE HTTP STATUS, although two texts once named it. Login errors
-    carry the reason of a status but not the status itself, so the
-    number would have read "HTTP ?" in exactly the messages a user sees
-    at setup. The status stays in the English log message. Kept as a
-    function so a raise states its placeholders in one place, and a
-    test holds text and placeholders to each other."""
+    """What the message needs: nothing. An error does not carry the HTTP status, so no text may
+    name it.
+    """
     del exc
     return {}
 
@@ -99,16 +74,11 @@ def flow_error(exc: BaseException) -> str:
 
 
 async def async_reason_text(hass: HomeAssistant, exc: BaseException) -> str:
-    """The reason's text in Home Assistant's language, for a message that
-    says more than the reason alone.
+    """The reason as a sentence, for a message that says more than it.
 
-    A translated message cannot contain another translation, so the one
-    message that needs both -- the part-reset button's "the cloud did not
-    reset the counter, the local one is unchanged" -- gets the reason as
-    a finished sentence in its `{reason}` placeholder. Until 4.3 that
-    placeholder held the exception's class name, in every language.
-
-    Falls back to the reason's name if no text loads; never raises."""
+    A translated message cannot contain another, so it goes into the `{reason}` placeholder. The
+    reason's name when no text loads; never raises.
+    """
     key = f"component.{DOMAIN}.exceptions.{translation_key(exc)}.message"
     try:
         table = await async_get_translations(
