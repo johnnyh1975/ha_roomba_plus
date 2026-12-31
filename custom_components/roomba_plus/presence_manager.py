@@ -49,6 +49,7 @@ from .robot_log import robot_logger
 from .prime_rest import prime_rest
 from . import schedule_ownership as _ownership
 from .reported_state import loaded_data, roomba_reported_state
+from .schedule_parser import is_quiet_hours
 from .robot_settings import SCHEDULE_HOLD_KEY, RobotSettings
 
 if TYPE_CHECKING:
@@ -519,7 +520,7 @@ class PresenceManager:
                 # Deleted during the pause: forget it.
                 present = {
                     s.schedule_id for _cid, items in containers for s in items or []
-                    if getattr(getattr(s, "options", None), "deleted", None) is not True
+                    if s.options.deleted is not True
                 }
                 if self._paused_schedule_ids - present:
                     self._paused_schedule_ids &= present
@@ -539,18 +540,16 @@ class PresenceManager:
         stopped: set[str] = set()
         resumed: set[str] = set()
         for schedule in schedules:
-            options = getattr(schedule, "options", None)
-            sid = getattr(schedule, "schedule_id", None)
+            options, sid = schedule.options, schedule.schedule_id
             if (
-                options is None or getattr(options, "deleted", None)
+                options.deleted
                 # Why: docs/development/schedules.md#quiet-hours-arrive-among-the-schedules
-                or getattr(options, "end", None) is not None
-                or getattr(options, "end_commands", None)
+                or is_quiet_hours(options)
                 # Why: docs/development/schedules.md#whose-a-schedule-is
                 or (owner is not None and owner(schedule) == SCHEDULE_OWNER_OTHER)
             ):
                 written.append(schedule)
-            elif paused and getattr(options, "enabled", None) is True:
+            elif paused and options.enabled is True:
                 written.append(replace(schedule, options=replace(options, enabled=False)))
                 if sid is not None:
                     stopped.add(sid)

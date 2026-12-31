@@ -182,7 +182,7 @@ def _resolve_rooms(
     anywhere: dict[tuple[str, str], dict[str, Any]] = {}
     for _cid, schedules in containers:
         for schedule in schedules:
-            for command in getattr(schedule.options, "commands", None) or []:
+            for command in schedule.options.commands:
                 on_map = command_map(command)
                 for region in _regions_of(command):
                     rid = str(region.get("region_id", ""))
@@ -380,22 +380,21 @@ def _reshaped_options(template_options: Any, call_data: dict[str, Any], containe
         changes["frequency"] = ScheduleFrequency(call_data["frequency"])
 
     if "days" in call_data or "time" in call_data:
-        start = getattr(template_options, "start", None)
+        start = template_options.start or ScheduleTime()
         days = (
             sorted({_WEEKDAYS[d] for d in call_data["days"]})
             if "days" in call_data
-            else list(getattr(start, "day", None) or [])
+            else list(start.day)
         )
         if "time" in call_data:
             hour, minute = call_data["time"].hour, call_data["time"].minute
         else:
-            hour = getattr(start, "hour", None)
-            minute = getattr(start, "min", None)
+            hour, minute = start.hour, start.min
         if hour is None:
             raise ServiceValidationError("A time is required (template has none)", translation_domain=DOMAIN, translation_key="schedule_time_required")
         changes["start"] = ScheduleTime(day=days, hour=int(hour), min=int(minute or 0))
 
-    commands = list(getattr(template_options, "commands", None) or [])
+    commands = list(template_options.commands)
     if "rooms" in call_data and not call_data["rooms"]:
         # An empty list was never tried against the cloud.
         # Why: docs/development/schedules.md#an-update-keeps-what-nobody-named
@@ -701,14 +700,14 @@ async def async_update_schedule_from_calendar(
 
         # Why: docs/development/schedules.md#an-edit-is-about-the-whole-schedule
         call_data["days"] = _days_for_update(
-            getattr(getattr(target.options, "start", None), "day", None),
+            target.options.start.day if target.options.start else None,
             weekday,
             explicit_days,
         )
         # The title may contain the name of a room. A calendar edit drops the rooms then; refusing
         # them would mean the event cannot be moved.
         if "rooms" in call_data and not _with_rooms(
-            list(getattr(target.options, "commands", None) or [])
+            list(target.options.commands)
         ):
             del call_data["rooms"]
             _LOGGER.info(

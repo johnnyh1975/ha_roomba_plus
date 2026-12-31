@@ -8,12 +8,17 @@ import datetime
 import json
 from typing import Any
 
-from roombapy_prime.models.schedules_dnd import ScheduleFrequency
+from roombapy_prime.models.schedules_dnd import ScheduleDateEntry, ScheduleFrequency, ScheduleOptions
 from .robot_command import RobotCommand
 
 # A schedule has a start and no length.
 # Why: docs/development/schedules.md#an-event-ends-when-the-robot-does
 DEFAULT_EVENT_DURATION = datetime.timedelta(minutes=60)
+
+
+def is_quiet_hours(options: ScheduleOptions) -> bool:
+    """Why: docs/development/schedules.md#quiet-hours-arrive-among-the-schedules"""
+    return options.end is not None or bool(options.end_commands)
 
 
 def _weekly_occurrences(
@@ -203,8 +208,8 @@ def parse_prime_schedule_occurrences(
         ]
     ] = []
     for schedule in schedules:
-        options = getattr(schedule, "options", None)
-        if options is None or not options.enabled or options.deleted:
+        options = schedule.options
+        if not options.enabled or options.deleted:
             continue
         # Why: docs/development/schedules.md#only-weekly-and-once-are-shown
         if options.frequency not in (
@@ -230,10 +235,8 @@ def parse_prime_schedule_occurrences(
         once = options.frequency == ScheduleFrequency.ONCE
         once_anchor = None
         if once:
-            after = getattr(options, "after", None)
-            year = getattr(after, "year", None)
-            month = getattr(after, "month", None)
-            day = getattr(after, "day_of_month", None)
+            after = options.after or ScheduleDateEntry()
+            year, month, day = after.year, after.month, after.day_of_month
             # Compared one by one, so that mypy knows the ints below.
             if year is not None and month is not None and day is not None:
                 try:
@@ -260,7 +263,7 @@ def parse_prime_schedule_occurrences(
                 results.append((
                     occurrence, occurrence + DEFAULT_EVENT_DURATION,
                     region_ids, options.name,
-                    getattr(schedule, "schedule_id", None),
+                    schedule.schedule_id,
                     operating_mode,
                 ))
 

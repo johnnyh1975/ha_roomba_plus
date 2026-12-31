@@ -96,13 +96,13 @@ def _error_value(entity: "IRobotEntity") -> str | None:
         return None
 
     # In English: a state does not change with the language.
-    state = getattr(entity, "vacuum_state", None) or {}
+    state = entity.vacuum_state or {}
     label = error_label(
         status.error or 0,
         prime=False,
         sku=model_number(state),
         clean_base=capabilities.of_state(state).has_clean_base,
-        robot_name=getattr(getattr(entity, "_config_entry", None), "title", None),
+        robot_name=entity._config_entry.title,
     ) or (entity.vacuum.error_message or None)
     return label if label and label != "None" else None
 
@@ -132,8 +132,8 @@ def _readiness_attributes(entity: "IRobotEntity") -> dict[str, Any]:
     text = not_ready_entry(
         raw,
         hass.config.language if hass is not None else None,
-        sku=model_number(getattr(entity, "vacuum_state", None)),
-        robot_name=getattr(entry, "title", None),
+        sku=model_number(entity.vacuum_state),
+        robot_name=entry.title,
     )
     attrs: dict[str, Any] = {}
     if text:

@@ -816,7 +816,7 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
 
         state = CurrentStateShadow.from_json(raw)
         mission = state.clean_mission_status
-        if getattr(mission, "cycle", None) not in ("clean", "spot"):
+        if mission is None or mission.cycle not in ("clean", "spot"):
             return None
         dock = state.dock
         if dock is None:

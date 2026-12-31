@@ -289,7 +289,8 @@ def of(entry: RoombaConfigEntry, reported: Mapping[str, Any] | None = None) -> R
     transport = data.connection_type if data is not None else None
     if not isinstance(transport, ConnectionType):
         transport = ConnectionType.LOCAL_PUSH
-    sku = getattr(data.prime_serial_info if data is not None else None, "sku", None)
+    info = data.prime_serial_info if data is not None else None
+    sku = info.sku if info is not None else None
     cloud = bool(entry.data and entry.data.get("irobot_username"))
     return compute(transport, reported, cloud=cloud, sku=sku if isinstance(sku, str) else None)
 
@@ -411,7 +412,8 @@ def note_prime(data: RoombaData) -> None:
     """Keep the answer of a Prime robot current."""
     status = data.prime_status_coordinator
     current = ((status.data if status is not None else None) or {}).get("ro-currentstate")
-    sku = getattr(data.prime_serial_info if data is not None else None, "sku", None)
+    info = data.prime_serial_info if data is not None else None
+    sku = info.sku if info is not None else None
     fresh = compute(ConnectionType.CLOUD_ONLY, current, cloud=True, sku=sku)
     if fresh != data.capabilities:
         data.capabilities = fresh

@@ -16,6 +16,9 @@ from .entity import IRobotEntity
 from .structural_failures import record_failure, record_success
 from .robot_log import robot_logger
 from .prime_rest import prime_rest
+from roombapy_prime.models.schedules_dnd import HouseholdSchedule, ScheduleOptions, ScheduleTime
+
+from .schedule_parser import is_quiet_hours
 from .schedule_ownership import of_another_robot
 
 if TYPE_CHECKING:
@@ -36,7 +39,7 @@ def _container_lock(entry_id: str, container_id: str) -> asyncio.Lock:
 
 async def async_read_schedule_containers(
     config_entry: RoombaConfigEntry,
-) -> list[tuple[str, list[Any]]] | None:
+) -> list[tuple[str, list[HouseholdSchedule]]] | None:
     """The containers as (household_schedule_id, parsed schedules).
 
     None when the read failed, [] when there is nothing: only the second means that a schedule is gone.
@@ -56,20 +59,16 @@ async def async_read_schedule_containers(
         _LOGGER.debug("roomba_plus: get_schedules() failed", exc_info=True)
         return None
 
-    from roombapy_prime.models.schedules_dnd import (  # noqa: PLC0415
-        HouseholdSchedule,
-    )
-
-    containers: list[tuple[str, list[Any]]] = []
-    for container in getattr(response, "household_schedules", None) or []:
-        container_id = getattr(container, "household_schedule_id", None)
+    containers: list[tuple[str, list[HouseholdSchedule]]] = []
+    for container in response.household_schedules:
+        container_id = container.household_schedule_id
         if not container_id:
             continue
         containers.append((
             container_id,
             [
                 HouseholdSchedule.from_json(raw)
-                for raw in (getattr(container, "schedules", None) or [])
+                for raw in container.schedules
                 if isinstance(raw, dict)
             ],
         ))
@@ -80,12 +79,12 @@ async def async_read_schedule_containers(
 _MAX_ROOMS_IN_LABEL = 2
 
 
-def _schedule_region_ids(options: Any) -> list[str]:
+def _schedule_region_ids(options: ScheduleOptions) -> list[str]:
     """The region ids a schedule cleans, in its order. Reads the parsed command and the one
     wrapped in `command`, as the cloud sends it.
     """
     ids: list[str] = []
-    for entry in getattr(options, "commands", None) or []:
+    for entry in options.commands:
         if not isinstance(entry, dict):
             continue
         command = entry.get("command") if isinstance(entry.get("command"), dict) else entry
@@ -100,13 +99,12 @@ def _schedule_region_ids(options: Any) -> list[str]:
     return ids
 
 
-def _schedule_days(options: Any, weekday_names: dict[int, str] | None = None) -> str:
+def _schedule_days(options: ScheduleOptions, weekday_names: dict[int, str] | None = None) -> str:
     """The weekdays of a label, "Mon-Thu" or "Fri", in Home Assistant's language.
 
     Only consecutive days become a range. Sorted, since the cloud's order changes between reads.
     """
-    start = getattr(options, "start", None)
-    raw = getattr(start, "day", None) if start else None
+    raw = options.start.day if options.start else None
     # Called by a coordinator listener: an error here would harm the whole platform.
     if not raw or not isinstance(weekday_names, dict):
         return ""
@@ -123,7 +121,7 @@ def _schedule_days(options: Any, weekday_names: dict[int, str] | None = None) ->
 
 
 def _schedule_label(
-    options: Any,
+    options: ScheduleOptions,
     room_names: dict[str, str] | None = None,
     weekday_names: dict[int, str] | None = None,
 ) -> str:
@@ -132,12 +130,7 @@ def _schedule_label(
     Without names the days and the time, without a time the name.
     Why: docs/development/schedules.md#the-label-is-made-of-rooms-days-and-time
     """
-    start = getattr(options, "start", None)
-    hour = getattr(start, "hour", None) if start else None
-    stamp = (
-        f"{int(hour):02d}:{int(getattr(start, 'min', 0) or 0):02d}"
-        if hour is not None else ""
-    )
+    stamp = _clock(options.start) or ""
 
     days = _schedule_days(options, weekday_names)
 
@@ -153,12 +146,12 @@ def _schedule_label(
 
     if days or stamp:
         return " ".join(part for part in (days, stamp) if part)
-    return (getattr(options, "name", None) or "").strip()
+    return (options.name or "").strip()
 
 
 def build_prime_schedule_switches(
     config_entry: RoombaConfigEntry,
-    containers: list[tuple[str, list[Any]]],
+    containers: list[tuple[str, list[HouseholdSchedule]]],
     room_names: dict[str, str] | None = None,
     weekday_names: dict[int, str] | None = None,
 ) -> list[PrimeScheduleSwitch]:
@@ -262,7 +255,7 @@ class PrimeScheduleSwitch(IRobotEntity, SwitchEntity):
             self._apply(coordinator.data)
             self.async_write_ha_state()
 
-    def _apply(self, containers: list[tuple[str, list[Any]]]) -> None:
+    def _apply(self, containers: list[tuple[str, list[HouseholdSchedule]]]) -> None:
         """Set is_on from the containers. None stays None, which `available` reads."""
         for container_id, schedules in containers:
             if container_id != self._container_id:
@@ -376,7 +369,7 @@ class PrimeScheduleSwitch(IRobotEntity, SwitchEntity):
 
 
 def quiet_hours_windows(
-    containers: list[tuple[str, list[Any]]],
+    containers: list[tuple[str, list[HouseholdSchedule]]],
 ) -> list[dict[str, Any]]:
     """The quiet hours among the household's schedules. Read only.
 
@@ -385,19 +378,15 @@ def quiet_hours_windows(
     windows: list[dict[str, Any]] = []
     for _container_id, schedules in containers:
         for schedule in schedules:
-            options = getattr(schedule, "options", None)
-            if options is None or getattr(options, "deleted", False):
+            options = schedule.options
+            if options.deleted or not is_quiet_hours(options):
                 continue
-            end = getattr(options, "end", None)
-            if end is None and not getattr(options, "end_commands", None):
-                continue
-            start = getattr(options, "start", None)
             windows.append({
-                "start": _clock(start),
-                "end": _clock(end),
-                "enabled": getattr(options, "enabled", None),
-                "frequency": getattr(options, "frequency", None),
-                "schedule_id": str(getattr(schedule, "schedule_id", "") or ""),
+                "start": _clock(options.start),
+                "end": _clock(options.end),
+                "enabled": options.enabled,
+                "frequency": options.frequency,
+                "schedule_id": schedule.schedule_id,
             })
     return windows
 
@@ -422,8 +411,8 @@ def prime_quiet_hours_windows(config_entry: RoombaConfigEntry) -> list[dict[str,
     if coordinator is None:
         return []
     dnd = coordinator.quiet_hours
-    start = getattr(dnd, "daily_start", None)
-    end = getattr(dnd, "daily_end", None)
+    start = dnd.daily_start if dnd is not None else None
+    end = dnd.daily_end if dnd is not None else None
     if start is not None and end is not None:
         clock_start = _minutes_to_clock(start)
         clock_end = _minutes_to_clock(end)
@@ -442,16 +431,8 @@ def prime_quiet_hours_windows(config_entry: RoombaConfigEntry) -> list[dict[str,
     return quiet_hours_windows(coordinator.data)
 
 
-def _clock(value: Any) -> str | None:
-    """A schedule time as HH:MM, from fields or from text."""
-    if value is None:
+def _clock(time: ScheduleTime | None) -> str | None:
+    """A schedule time as HH:MM."""
+    if time is None or time.hour is None:
         return None
-    if isinstance(value, str):
-        return value
-    hour = getattr(value, "hour", None)
-    minute = getattr(value, "min", None)
-    if minute is None:
-        minute = getattr(value, "minute", None)
-    if hour is None:
-        return None
-    return f"{int(hour):02d}:{int(minute or 0):02d}"
+    return f"{int(time.hour):02d}:{int(time.min or 0):02d}"

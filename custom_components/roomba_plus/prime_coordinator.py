@@ -38,6 +38,7 @@ from roombapy_prime import (
 )
 from roombapy_prime.models import MissionTimelineReport, SoftwareStatusShadow
 from roombapy_prime.mqtt_client import SubscriptionRejectedError
+from roombapy_prime.models.schedules_dnd import HouseholdSchedule
 
 from .repairs import async_note_classic_on_cloud
 from .structural_failures import record_failure, record_success
@@ -998,7 +999,7 @@ def room_names_by_map(versions: list[Any], blid: str | None) -> dict[str, dict[s
     }
 
 
-class PrimeScheduleCoordinator(DataUpdateCoordinator[list[tuple[str, list[Any]]]]):
+class PrimeScheduleCoordinator(DataUpdateCoordinator[list[tuple[str, list[HouseholdSchedule]]]]):
     """Schedules, quiet hours, favorites and room names, for the calendar and the
     switches.
 
@@ -1117,7 +1118,7 @@ class PrimeScheduleCoordinator(DataUpdateCoordinator[list[tuple[str, list[Any]]]
             _LOGGER.debug("roomba_plus: could not read quiet hours", exc_info=True)
             return None
 
-    async def _async_update_data(self) -> list[tuple[str, list[Any]]]:
+    async def _async_update_data(self) -> list[tuple[str, list[HouseholdSchedule]]]:
         """(container id, schedules) per container. Kept that way because a change sends the
         whole container back.
         """

@@ -456,7 +456,7 @@ class PrimeScheduleCalendar(IRobotEntity, CalendarEntity):
         stored: dict[tuple[str | None, str], Any] = {}
         for _cid, schedules in (coordinator.data if coordinator is not None else None) or []:
             for schedule in schedules:
-                for command in getattr(schedule.options, "commands", None) or []:
+                for command in schedule.options.commands:
                     for region in _regions_of(command):
                         key = (command_map(command), str(region.get("region_id")))
                         stored.setdefault(key, region.get("type"))
@@ -488,7 +488,7 @@ class PrimeScheduleCalendar(IRobotEntity, CalendarEntity):
                 for _cid, schedules in (coordinator.data if coordinator is not None else None) or []
                 for schedule in schedules
                 if schedule_id and schedule.schedule_id == schedule_id
-                for command in getattr(schedule.options, "commands", None) or []
+                for command in schedule.options.commands
                 if (found := command_map(command))
             ),
             None,
@@ -765,10 +765,8 @@ class PrimeScheduleCalendar(IRobotEntity, CalendarEntity):
         coordinator = self._config_entry.runtime_data.prime_schedule_coordinator
         for _container_id, container in (coordinator.data if coordinator is not None else None) or []:
             for schedule in container or []:
-                if getattr(schedule, "schedule_id", None) != uid:
-                    continue
-                freq = getattr(getattr(schedule, "options", None), "frequency", None)
-                return getattr(freq, "value", freq)
+                if schedule.schedule_id == uid:
+                    return schedule.options.frequency
         return None
 
     @staticmethod

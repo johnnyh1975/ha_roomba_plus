@@ -15,6 +15,8 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 
+from roombapy_prime.models.schedules_dnd import HouseholdSchedule, ScheduleOptions, ScheduleTime
+
 from .classic_schedule_write import LEGACY_KEY, MODERN_KEY, schedule_key
 from .commands import GENTLE_PARAM_KEY
 from .const import (
@@ -32,7 +34,7 @@ from .reported_state import loaded_data, roomba_reported_state
 from .robot_command import RobotCommand
 from .robot_settings import RobotSettings
 from .room_cleaning import region_names_across_maps
-from .schedule_parser import _weekly_occurrences, parse_prime_schedule_occurrences, schedule2_command
+from .schedule_parser import _weekly_occurrences, is_quiet_hours, parse_prime_schedule_occurrences, schedule2_command
 from .zone_naming import resolve_zone_name
 
 if TYPE_CHECKING:
@@ -280,10 +282,10 @@ def _classic_rooms(entry: dict[str, Any], room_name: Any) -> list[dict[str, Any]
     return rooms
 
 
-def _prime_regions(options: Any) -> list[dict[str, Any]]:
+def _prime_regions(options: ScheduleOptions) -> list[dict[str, Any]]:
     """(command, region) pairs of a Prime schedule, as stored."""
     pairs: list[dict[str, Any]] = []
-    for command in getattr(options, "commands", None) or []:
+    for command in options.commands:
         if not isinstance(command, dict):
             continue
         inner = _dict(command.get("command")) or command
@@ -300,19 +302,18 @@ def _one(values: list[Any]) -> Any:
     return present[0] if present and all(v == present[0] for v in present) and len(present) == len(values) else None
 
 
-def is_listed(schedule: Any) -> bool:
+def is_listed(schedule: HouseholdSchedule) -> bool:
     """Whether the list shows this Prime schedule, and so whether the actions may change it.
 
     Why: docs/development/schedules.md#quiet-hours-arrive-among-the-schedules
     """
-    options = getattr(schedule, "options", None)
-    if options is None or not getattr(schedule, "schedule_id", None):
-        return False
-    if getattr(options, "deleted", False):
-        return False
-    if getattr(options, "end", None) is not None or getattr(options, "end_commands", None):
-        return False
-    return getattr(options, "enabled", None) is not None
+    options = schedule.options
+    return bool(schedule.schedule_id) and is_template(options)
+
+
+def is_template(options: ScheduleOptions) -> bool:
+    """Whether these are the options of a cleaning schedule that still exists."""
+    return not options.deleted and options.enabled is not None and not is_quiet_hours(options)
 
 
 def prime_zone_names(data: RoombaData) -> dict[str, str]:
@@ -326,7 +327,7 @@ def prime_zone_names(data: RoombaData) -> dict[str, str]:
 
 
 def prime_schedule(
-    schedule: Any, room_names: dict[str, str], switch: str | None,
+    schedule: HouseholdSchedule, room_names: dict[str, str], switch: str | None,
     zone_names: dict[str, str] | None = None,
     room_names_by_map: dict[str, dict[str, str]] | None = None,
 ) -> dict[str, Any] | None:
@@ -338,7 +339,7 @@ def prime_schedule(
         return None
     options = schedule.options
     schedule_id = schedule.schedule_id
-    start = getattr(options, "start", None)
+    start = options.start or ScheduleTime()
     rooms: list[dict[str, Any]] = []
     modes: list[Any] = []
     wetness: list[Any] = []
@@ -365,8 +366,7 @@ def prime_schedule(
         modes.append(MODE_KEYS.get(mode) if isinstance(mode, int) else None)
         pad = params.get("padWetness")
         wetness.append(pad.get("padPlate") if isinstance(pad, dict) else None)
-    frequency = getattr(options, "frequency", None)
-    frequency_key = str(getattr(frequency, "value", frequency) or "WEEKLY").lower()
+    frequency_key = str(options.frequency or "WEEKLY").lower()
     enabled = bool(options.enabled)
     next_run = None
     if enabled:
@@ -376,9 +376,9 @@ def prime_schedule(
     return {
         "id": str(schedule_id),
         "enabled": enabled,
-        "name": getattr(options, "name", None) or None,
-        "days": day_keys(getattr(start, "day", None)),
-        "time": _time(getattr(start, "hour", None), getattr(start, "min", None)),
+        "name": options.name or None,
+        "days": day_keys(start.day),
+        "time": _time(start.hour, start.min),
         "frequency": frequency_key,
         "rooms": rooms,
         "mode": _one(modes),
@@ -388,26 +388,19 @@ def prime_schedule(
     }
 
 
-def _all_schedules(containers: Iterable[tuple[str, list[Any]]]) -> list[Any]:
+def _all_schedules(containers: Iterable[tuple[str, list[HouseholdSchedule]]]) -> list[HouseholdSchedule]:
     return [item for _cid, items in containers for item in items or []]
 
 
-def schedule_templates(containers: list[tuple[str, list[Any]]], blid: str | None) -> list[Any]:
+def schedule_templates(containers: list[tuple[str, list[HouseholdSchedule]]], blid: str | None) -> list[ScheduleOptions]:
     """The schedules a new one can be made from, the robot's own first, never another robot's.
 
     Why: docs/development/schedules.md#a-new-prime-schedule-starts-from-an-existing-one
     """
-    found = []
-    for _cid, schedules in containers:
-        for schedule in schedules:
-            options = getattr(schedule, "options", None)
-            if options is None or getattr(options, "enabled", None) is None:
-                continue
-            if getattr(options, "deleted", False):
-                continue
-            if getattr(options, "end", None) is not None or getattr(options, "end_commands", None):
-                continue
-            found.append(options)
+    found = [
+        schedule.options for _cid, schedules in containers for schedule in schedules
+        if is_template(schedule.options)
+    ]
 
     # With schedules of two robots and none of this one's, the ids compare and this robot has
     # none. With one robot's id alone they may not compare, and all stay.
@@ -416,7 +409,7 @@ def schedule_templates(containers: list[tuple[str, list[Any]]], blid: str | None
     return sorted(found, key=lambda o: owner(o) != SCHEDULE_OWNER_OWN)
 
 
-def has_prime_template(containers: list[tuple[str, list[Any]]], blid: str | None = None) -> bool:
+def has_prime_template(containers: list[tuple[str, list[HouseholdSchedule]]], blid: str | None = None) -> bool:
     """Whether a schedule exists to derive a new one from."""
     return bool(schedule_templates(containers, blid))
 
@@ -497,7 +490,7 @@ def schedules_payload(hass: HomeAssistant, entry: RoombaConfigEntry) -> dict[str
         for _cid, items in containers:
             for item in items:
                 switch = _entity_id(
-                    hass, "switch", f"{data.blid}_schedule_{getattr(item, 'schedule_id', '')}"
+                    hass, "switch", f"{data.blid}_schedule_{item.schedule_id}"
                 )
                 built = prime_schedule(item, room_names, switch, zones, by_map)
                 if built is not None:
