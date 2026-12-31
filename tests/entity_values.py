@@ -18,15 +18,21 @@ from homeassistant.helpers.entity import Entity
 from tests.replay import PrimeReplay, Replay
 
 RECORDINGS = Path(__file__).parent / "fixtures" / "recordings"
-PLATFORMS = ("sensor", "binary_sensor")
+PLATFORMS = (
+    "binary_sensor", "button", "calendar", "device_tracker", "event", "image", "select", "sensor",
+    "switch", "todo", "vacuum",
+)
 
 #: The SKU a Prime recording is played with: it names only the first letter.
 PRIME_SKUS = {"g": "G282240", "f": "F155020", "x": "X185020", "n": "N185020"}
 
-#: Home Assistant adds these; they say nothing about a mission.
+#: Home Assistant adds these, or they are new in every run: they say nothing
+#: about a mission. `guide` is a signed address, and `guide_id` names the guide.
 _NOT_A_VALUE = frozenset({
-    "attribution", "device_class", "entity_picture", "friendly_name", "icon",
-    "options", "state_class", "unit_of_measurement",
+    "access_token", "attribution", "device_class", "entity_picture", "entry_id",
+    "friendly_name", "guide", "icon", "options", "state_class", "unit_of_measurement",
+    # Home Assistant's own for a tracker, not in every version.
+    "in_zones", "tracking_type",
 })
 #: The recording itself, once more.
 _LEFT_OUT = frozenset({"sensor.raw_state"})
