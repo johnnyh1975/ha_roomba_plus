@@ -21,7 +21,7 @@ What Roomba+ reads from the iRobot cloud for a Classic robot, when, and which of
 | what is read, and what a failure costs | `_async_update_data` in [`cloud_coordinator.py`](../../custom_components/roomba_plus/cloud_coordinator.py) | `TestCloudUpdate`, `TestUpdateFailureSuppression`, `TestAgainstTheFakeCloud` in [`test_cloud_coordinator.py`](../../tests/test_cloud_coordinator.py) |
 | when it is asked again | `_note_room_outlines`, `_hold_logins` in [`cloud_coordinator.py`](../../custom_components/roomba_plus/cloud_coordinator.py) | `TestPollInterval`, `TestRoomOutlinesAreAskedAgain` in [`test_cloud_coordinator.py`](../../tests/test_cloud_coordinator.py) |
 | which map is shown | `displayed_pmap` in [`cloud_coordinator.py`](../../custom_components/roomba_plus/cloud_coordinator.py) | `TestWhichMapTheFloorPlanShows` in [`test_cloud_coordinator.py`](../../tests/test_cloud_coordinator.py) |
-| which version counts | `pmap_committed_version` in [`cloud_coordinator.py`](../../custom_components/roomba_plus/cloud_coordinator.py) | `TestTheCommittedVersionIsTheActiveOne`, `TestARobotMadeVersionIsNotSent` in [`test_cloud_coordinator.py`](../../tests/test_cloud_coordinator.py) |
+| which version counts | `_committed_version` in [`robot_map.py`](../../custom_components/roomba_plus/robot_map.py) | `TestTheCommittedVersionIsTheActiveOne`, `TestARobotMadeVersionIsNotSent` in [`test_robot_map.py`](../../tests/test_robot_map.py) |
 | how requested positions are turned | `umf_position_turn` in [`cloud_coordinator.py`](../../custom_components/roomba_plus/cloud_coordinator.py) | `TestHowFarTheAppTurnedTheMap`, `TestTheRobotsOwnMapVersion` in [`test_cloud_coordinator.py`](../../tests/test_cloud_coordinator.py) |
 
 ## When it is asked
@@ -82,9 +82,14 @@ belongs to none: its room 1 could be any of theirs. Rooms and zones are kept apa
 
 A room's id is in `region_id` or in `id`, depending on the account.
 
+A record of the cloud becomes a `CloudMap` with a `MapRegion` for each room and zone; `robot_maps(state)` and
+`prime_maps(shadow)` give the lists the robots send themselves. Only `robot_map.py` knows the keys, and
+`scripts/check_package_rules.py` refuses `active_pmapv_details` and `p2maps` elsewhere.
+
 **Seen on:** S9+ with four maps, whose old missions showed numbers for rooms of the other maps. Braava with two maps.
 
-**Code:** `newest_pmap_id`, `displayed_pmap`, `ran_on_map`, `regions_by_pmap`, `region_names_by_type` in [`cloud_coordinator.py`](../../custom_components/roomba_plus/cloud_coordinator.py).
+**Code:** `newest_map` in [`robot_map.py`](../../custom_components/roomba_plus/robot_map.py),
+`displayed_pmap`, `ran_on_map`, `regions_by_pmap`, `region_names_by_type` in [`cloud_coordinator.py`](../../custom_components/roomba_plus/cloud_coordinator.py).
 
 ## Which version
 
@@ -105,7 +110,7 @@ user's version only (`user_map_versions`).
 
 **Seen on:** j7+, i-series #183, two S9+ with three maps, i7+. Each time the app and the favorites used the user's version.
 
-**Code:** `pmap_committed_version`, `committed_pmapv_id` in [`cloud_coordinator.py`](../../custom_components/roomba_plus/cloud_coordinator.py).
+**Code:** `CloudMap.version`, `cloud_map_of` in [`robot_map.py`](../../custom_components/roomba_plus/robot_map.py).
 
 ### The robot answers in the map it saved itself
 

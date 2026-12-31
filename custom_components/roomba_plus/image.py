@@ -68,7 +68,6 @@ from .const import (
 from .mission_rules import mission_scope
 from .entity import IRobotEntity
 from .geometry_utils import pose_point_to_map_mm
-from .cloud_coordinator import stored_maps
 from .umf_aligner import umf_room_layout
 from .position_room import (
     auto_position_turn,
@@ -127,6 +126,7 @@ from .image_prime import (
     _async_prime_floor_plans,
 )
 from .robot_command import RobotCommand
+from .robot_map import cloud_maps
 
 if TYPE_CHECKING:
     from .umf_aligner import UmfAligner
@@ -292,7 +292,7 @@ async def async_setup_entry(
     cloud = data.cloud_coordinator if data.has_cloud else None
     cloud_data = cloud.data if cloud is not None else None
     if data.map_capability == MapCapability.SMART and isinstance(cloud_data, dict):
-        maps = stored_maps(cloud_data)
+        maps = [(cloud_map.id, cloud_map.name or cloud_map.id) for cloud_map in cloud_maps(cloud_data)]
         entities.extend(
             RoombaFloorPlanImage(
                 data.roomba, data.blid, config_entry,

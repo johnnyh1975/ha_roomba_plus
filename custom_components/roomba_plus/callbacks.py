@@ -54,13 +54,13 @@ if TYPE_CHECKING:
     from .cloud_coordinator import IrobotCloudCoordinator
     from .models import RoombaConfigEntry, RoombaData
 
-from .cloud_coordinator import user_map_versions
 from .reported_state import loaded_data, merged_top_level
 from .robot_command import RobotCommand, tells_command
 from .room_plan import update_room_progress
 from .structural_failures import record_failure, record_success
 from .stuck import fire_stuck
 from .robot_log import robot_logger
+from .robot_map import robot_maps, user_map_versions
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -1663,18 +1663,16 @@ def make_map_retrain_callback(
 
     def _on_roomba_message(json_data: dict[str, Any]) -> None:
         reported = json_data.get("state", {}).get("reported", {})
-        pmaps: list[dict[str, Any]] = reported.get("pmaps", [])
         changed_pids: list[str] = []
-        for pmap_entry in pmaps:
-            for pid, pmapv in pmap_entry.items():
-                if last_pmapv.get(pid) not in (None, pmapv):
-                    _LOGGER.debug(
-                        "Roomba+ cloud: the robot saved a new version of pmap %s "
-                        "(%s → %s) — refreshing",
-                        pid[:12], last_pmapv[pid][:15], pmapv[:15],
-                    )
-                    changed_pids.append(pid)
-                last_pmapv[pid] = pmapv
+        for pid, pmapv in robot_maps(reported).items():
+            if last_pmapv.get(pid) not in (None, pmapv):
+                _LOGGER.debug(
+                    "Roomba+ cloud: the robot saved a new version of pmap %s "
+                    "(%s → %s) — refreshing",
+                    pid[:12], last_pmapv[pid][:15], pmapv[:15],
+                )
+                changed_pids.append(pid)
+            last_pmapv[pid] = pmapv
         if changed_pids:
             entry.async_create_task(hass, _refresh(changed_pids))
 

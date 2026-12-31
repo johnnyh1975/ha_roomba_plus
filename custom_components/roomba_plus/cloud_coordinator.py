@@ -36,6 +36,7 @@ from .mission_record import MissionRecord
 from .mission_rules import in_cloud_words
 from .reported_state import loaded_data
 from .robot_command import COMMAND_KEY, RobotCommand
+from .robot_map import CloudMap, MapRegion, cloud_map_of, cloud_maps, newest_map, read_maps, robot_maps
 
 if TYPE_CHECKING:
     from .mission_store import MissionStore
@@ -160,75 +161,8 @@ def _parse_time_estimates(raw: list[Any]) -> dict[str, int | None]:
     return result
 
 
-def pmap_committed_version(pmap: dict[str, Any]) -> str | None:
-    """The version of this map a room command must carry, as far as the map itself says.
-
-    Why: docs/development/cloud-data.md#which-version
-    """
-    details = pmap.get("active_pmapv_details") or {}
-    pmapv = details.get("active_pmapv") or {}
-    if not isinstance(pmapv, dict):
-        pmapv = {}
-    active = (
-        pmapv.get("active_pmapv_id")      # Variant A -- not seen in the field
-        or pmapv.get("pmapv_id")          # the active version (lewis, soho)
-        or pmap.get("active_pmapv_id")    # the same, at the root
-    )
-    creator = pmapv.get("creator")
-    robot_made = creator == "robot" or (
-        creator == "cloud"
-        and bool(active)
-        and active == pmap.get("robot_pmapv_id")
-    )
-    for value in (
-        None if robot_made else active,
-        pmap.get("user_pmapv_id"),
-        pmapv.get("last_user_pmapv_id"),
-        active,
-    ):
-        if value:
-            return str(value)
-    return None
-
-
-def pmap_record_id(pmap: dict[str, Any]) -> str | None:
-    """The map's id, wherever the record has it."""
-    details = pmap.get("active_pmapv_details") or {}
-    pmapv = details.get("active_pmapv") or {}
-    if not isinstance(pmapv, dict):
-        pmapv = {}
-    value = pmapv.get("pmap_id") or pmap.get("pmap_id")
-    return str(value) if value else None
-
-
 #: The robot did not find itself on the map of the command.
 _LOCALIZATION_FAILED = 224
-
-
-def newest_pmap_id(pmaps: list[dict[str, Any]]) -> str | None:
-    """The map with the newest version: edited last, not where the robot is.
-
-    Why: docs/development/cloud-data.md#which-map
-    """
-    best_pid: str | None = None
-    best_ts: str = ""
-    for pmap in pmaps:
-        if not isinstance(pmap, dict):
-            continue
-        details = pmap.get("active_pmapv_details") or {}
-        pmapv = details.get("active_pmapv") or {}
-        pid = pmapv.get("pmap_id")
-        if not pid:
-            continue
-        ts: str = (
-            pmapv.get("last_user_pmapv_id", "")   # Variant B — lewis 22.52.x
-            or pmapv.get("active_pmapv_id", "")   # Variant A
-            or pmap.get("active_pmapv_id", "")    # Variant C — root level (ia74 / older fw)
-        )
-        if ts > best_ts:
-            best_pid = pid
-            best_ts = ts
-    return best_pid
 
 
 def displayed_pmap(
@@ -238,11 +172,8 @@ def displayed_pmap(
 
     Why: docs/development/cloud-data.md#which-map
     """
-    ids: list[str] = []
-    for pmap in pmaps:
-        pid = pmap_record_id(pmap) if isinstance(pmap, dict) else None
-        if pid and pid not in ids:
-            ids.append(pid)
+    maps = read_maps(pmaps)
+    ids = [cloud_map.id for cloud_map in maps]
     if not ids:
         return None, "none"
     if len(ids) == 1:
@@ -252,31 +183,14 @@ def displayed_pmap(
     if hint is not None and hint in ids:
         if MissionStatus.of(state).error != _LOCALIZATION_FAILED:
             return hint, "last_command"
-    newest = newest_pmap_id(pmaps)
-    if newest in ids:
-        return newest, "newest_version"
+    newest = newest_map(maps)
+    if newest is not None:
+        return newest.id, "newest_version"
     return ids[0], "first_listed"
 
 
 #: A floor plan that failed is asked for again after this many seconds.
 FLOOR_PLAN_RETRY_SEC = 3600
-
-
-def stored_maps(cloud_data: Any) -> list[tuple[str, str]]:
-    """(id, name) of every map, in the cloud's order. Without a name, the id."""
-    out: list[tuple[str, str]] = []
-    if not isinstance(cloud_data, dict):
-        return out
-    for pmap in cloud_data.get("pmaps") or []:
-        if not isinstance(pmap, dict):
-            continue
-        pid = pmap_record_id(pmap)
-        if not pid or any(pid == known for known, _ in out):
-            continue
-        header = (pmap.get("active_pmapv_details") or {}).get("map_header") or {}
-        name = header.get("name") if isinstance(header, dict) else None
-        out.append((pid, str(name) if name else pid))
-    return out
 
 
 def umf_rooms(umf_raw: Any) -> dict[str, Any]:
@@ -290,90 +204,6 @@ def umf_rooms(umf_raw: Any) -> dict[str, Any]:
         points2d.extend(m.get("points2d") or [])
         regions.extend(m.get("regions") or [])
     return {"points2d": points2d, "regions": regions}
-
-
-def user_map_versions(cloud_data: Any) -> dict[str, str]:
-    """{map id: the version the user made last}.
-
-    A new one says that rooms were renamed or divided.
-    """
-    versions: dict[str, str] = {}
-    pmaps = cloud_data.get("pmaps") if isinstance(cloud_data, dict) else None
-    for pmap in pmaps or []:
-        if not isinstance(pmap, dict):
-            continue
-        pmapv = (pmap.get("active_pmapv_details") or {}).get("active_pmapv") or {}
-        version = pmap.get("user_pmapv_id") or (
-            pmapv.get("last_user_pmapv_id") if isinstance(pmapv, dict) else None
-        )
-        pmap_id = pmap_record_id(pmap)
-        if pmap_id and version:
-            versions[str(pmap_id)] = str(version)
-    return versions
-
-
-def committed_pmapv_id(cloud_data: Any, pmap_id: str | None) -> str | None:
-    """The committed version of this map, active or not. None where the cloud has none."""
-    if not pmap_id or not isinstance(cloud_data, dict):
-        return None
-    for pmap in cloud_data.get("pmaps") or []:
-        if isinstance(pmap, dict) and pmap_record_id(pmap) == pmap_id:
-            return pmap_committed_version(pmap)
-    return None
-
-
-def user_made_pmapv_id(cloud_data: Any, pmap_id: str | None) -> str | None:
-    """The same, but only where the cloud says that the user made it."""
-    committed = committed_pmapv_id(cloud_data, pmap_id)
-    if committed is None:
-        return None
-    for pmap in cloud_data["pmaps"]:
-        if isinstance(pmap, dict) and pmap_record_id(pmap) == pmap_id:
-            pmapv = (pmap.get("active_pmapv_details") or {}).get("active_pmapv")
-            pmapv = pmapv if isinstance(pmapv, dict) else {}
-            if pmapv.get("creator") == "user" or committed in (
-                pmap.get("user_pmapv_id"), pmapv.get("last_user_pmapv_id"),
-            ):
-                return committed
-            return None
-    return None
-
-
-def pmap_version_report(cloud_data: Any) -> list[dict[str, Any]]:
-    """All versions of all maps, for the diagnostics. Ids and times only."""
-    if not isinstance(cloud_data, dict):
-        return []
-    report: list[dict[str, Any]] = []
-    for pmap in cloud_data.get("pmaps") or []:
-        if not isinstance(pmap, dict):
-            continue
-        details = pmap.get("active_pmapv_details") or {}
-        pmapv = details.get("active_pmapv") or {}
-        if not isinstance(pmapv, dict):
-            pmapv = {}
-        report.append({
-            "pmap_id": pmap_record_id(pmap),
-            "state": pmap.get("state"),
-            "root": {
-                key: pmap.get(key)
-                for key in ("active_pmapv_id", "user_pmapv_id", "robot_pmapv_id", "last_pmapv_ts")
-            },
-            "active_pmapv": {
-                key: pmapv.get(key)
-                for key in (
-                    "pmapv_id", "active_pmapv_id", "last_user_pmapv_id",
-                    "last_user_ts", "proc_state", "creator", "create_time",
-                )
-            },
-            "committed_version_used": pmap_committed_version(pmap),
-            # How far the map is turned in the app.
-            # Why: docs/development/cloud-data.md#the-robot-answers-in-the-map-it-saved-itself
-            "orientation_rad": {
-                key: (details.get("map_header") or {}).get(key)
-                for key in ("user_orientation_rad", "robot_orientation_rad")
-            } if isinstance(details.get("map_header"), dict) else None,
-        })
-    return report
 
 
 #: The poses in an answer, and our names for them.
@@ -909,28 +739,14 @@ class IrobotCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 type(raw_history).__name__, self.blid,
             )
 
-        for _p in result["pmaps"]:
-            _det = _p.get("active_pmapv_details") or {}
-            _pmapv = _det.get("active_pmapv") or {}
-            _regions = _det.get("regions", [])
-            _rid_key = "region_id" if _regions and "region_id" in _regions[0] else "id"
+        for _map in read_maps(result["pmaps"]):
+            _first = _map.regions[0] if _map.regions else MapRegion()
             _LOGGER.debug(
-                "iRobot cloud: pmap_id=%s  pmapv_keys=%s  "
-                "region_count=%d  zone_count=%d  "
-                "region_id_key=%s  first_region_keys=%s  map_header_keys=%s",
-                _pmapv.get("pmap_id"),
-                sorted(_pmapv.keys()),
-                len(_regions),
-                len(_det.get("zones", [])),
-                _rid_key,
-                sorted(_regions[0].keys()) if _regions else [],
-                sorted((_det.get("map_header") or {}).keys()),
+                "iRobot cloud: pmap_id=%s version=%s region_count=%d zone_count=%d "
+                "first_region_keys=%s first_region_time_estimates=%s",
+                _map.id, _map.version, len(_map.regions), len(_map.zones),
+                sorted(_first.sent), _first.time_estimates,
             )
-            if _regions:
-                _LOGGER.debug(
-                    "iRobot cloud: first region time_estimates=%s",
-                    _regions[0].get("time_estimates"),
-                )
 
         _LOGGER.debug(
             "iRobot cloud: fetched %d pmap(s), %d favorite(s) for %s (has_pmaps=%s)",
@@ -984,14 +800,12 @@ class IrobotCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if not known.get("points2d"):
             return None
         shown, _source = displayed_pmap(pmaps, self._robot_state())
-        for pmap in pmaps:
-            if (
-                isinstance(pmap, dict)
-                and pmap_record_id(pmap) == shown == known.get("pmap_id")
-                and pmap_committed_version(pmap) == known.get("version_id")
-            ):
-                return known
-        return None
+        same = any(
+            cloud_map.id == shown == known.get("pmap_id")
+            and cloud_map.version == known.get("version_id")
+            for cloud_map in read_maps(pmaps)
+        )
+        return known if same else None
 
 
     @property
@@ -1038,10 +852,13 @@ class IrobotCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """
         if not self.data:
             return self._seeded_pmap_id
-        return (
-            newest_pmap_id(self.data.get("pmaps", []))
-            or self._seeded_pmap_id
-        )
+        newest = newest_map(cloud_maps(self.data))
+        return newest.id if newest is not None else self._seeded_pmap_id
+
+    @property
+    def _active_map(self) -> CloudMap | None:
+        """The record of the active map, None before the cloud answered."""
+        return cloud_map_of(self.data, self.active_pmap_id) if self.data else None
 
     def ran_on_map(self, record: MissionRecord, pmap_id: str | None = None) -> bool:
         """Whether the mission was on this map, by default the active one.
@@ -1072,24 +889,14 @@ class IrobotCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         Why: docs/development/cloud-data.md#which-version
         """
-        if not self.data:
-            return None
-        return committed_pmapv_id(self.data, self.active_pmap_id)
+        active = self._active_map
+        return active.version if active is not None else None
 
     @property
     def learning_percentage(self) -> int | None:
         """How complete iRobot thinks the active map is, 0 to 100."""
-        if not self.data:
-            return None
-        for pmap in self.data.get("pmaps", []):
-            details = pmap.get("active_pmapv_details") or {}
-            pct = (details.get("map_header") or {}).get("learning_percentage")
-            if pct is not None:
-                try:
-                    return int(pct)
-                except (TypeError, ValueError):
-                    pass
-        return None
+        known = (cloud_map.learned_percent for cloud_map in cloud_maps(self.data))
+        return next((percent for percent in known if percent is not None), None)
 
     def seed_pmap_id_from_local(self, reported_state: dict[str, Any]) -> None:
         """Take the newest map from the robot's own messages, until the cloud has answered.
@@ -1102,30 +909,17 @@ class IrobotCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             for key in (COMMAND_KEY, MISSION_KEY)
             if isinstance(reported_state.get(key), dict)
         }
-        pmaps: list[dict[str, Any]] = reported_state.get("pmaps") or []
-        self._seeded_map_count = len({
-            pmap_id for pmap in pmaps if isinstance(pmap, dict) for pmap_id in pmap
-        })
+        maps = robot_maps(reported_state)
+        self._seeded_map_count = len(maps)
         if self.data is not None:
             return   # cloud data already present — don't override
-        if not pmaps:
-            return
-        best_pid: str | None = None
-        best_ts: str = ""
-        for p in pmaps:
-            if not isinstance(p, dict):
-                continue
-            pid = next(iter(p), None)
-            ts  = p.get(pid, "") if pid else ""
-            if pid and ts > best_ts:
-                best_pid = pid
-                best_ts  = ts
-        if best_pid:
-            self._seeded_pmap_id = best_pid
+        newest = max(maps, key=lambda map_id: maps[map_id], default=None)
+        if newest and maps[newest]:
+            self._seeded_pmap_id = newest
             _LOGGER.debug(
                 "iRobot cloud: seeded active_pmap_id=%s from local MQTT "
                 "(pmapv=%s, %d map(s)) for %s",
-                best_pid, best_ts, len(pmaps), self.blid,
+                newest, maps[newest], len(maps), self.blid,
             )
 
     @property
@@ -1134,37 +928,17 @@ class IrobotCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         Why: docs/development/cloud-data.md#which-map
         """
-        if not self.data:
-            return []
-        active_id = self.active_pmap_id
-        if not active_id:
-            return []
-        for pmap in self.data.get("pmaps", []):
-            details = pmap.get("active_pmapv_details") or {}
-            pmapv = details.get("active_pmapv") or {}
-            if pmapv.get("pmap_id") != active_id:
-                continue  # skip disabled / inactive maps
-            regions_raw = details.get("regions", [])
-            if not regions_raw:
-                return []
-            # Depends on the account.
-            def _rid(r: dict[str, Any]) -> str:
-                return str(r.get("region_id") or r.get("id") or "")
-
-            return [
-                {
-                    "id":             _rid(region),
-                    "name":           region.get("name", ""),
-                    "region_type":    region.get("region_type", "default"),
-                    "pmap_id":        active_id,
-                    "time_estimates": _parse_time_estimates(
-                        region.get("time_estimates") or []
-                    ),
-                }
-                for region in regions_raw
-                if _rid(region)   # skip entries with no resolvable ID
-            ]
-        return []
+        active = self._active_map
+        return [
+            {
+                "id": region.id,
+                "name": region.name,
+                "region_type": region.kind,
+                "pmap_id": active.id,
+                "time_estimates": _parse_time_estimates(list(region.time_estimates)),
+            }
+            for region in active.regions if region.id
+        ] if active is not None else []
 
     @property
     def regions_by_pmap(self) -> dict[str, dict[str, str]]:
@@ -1174,88 +948,37 @@ class IrobotCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         Why: docs/development/cloud-data.md#which-map
         """
         result: dict[str, dict[str, str]] = {}
-        if not self.data:
-            return result
-        for pmap in self.data.get("pmaps", []):
-            details = pmap.get("active_pmapv_details") or {}
-            pmapv = details.get("active_pmapv") or {}
-            pmap_id = pmapv.get("pmap_id")
-            if not pmap_id:
-                continue
+        for cloud_map in cloud_maps(self.data):
             names: dict[str, str] = {}
-            for source in ("regions", "zones"):
-                for region in details.get(source) or []:
-                    if not isinstance(region, dict):
-                        continue
-                    # Depends on the account.
-                    rid = str(region.get("region_id") or region.get("id") or "")
-                    name = region.get("name") or ""
-                    if rid and name:
-                        names.setdefault(rid, str(name))
+            for region in (*cloud_map.regions, *cloud_map.zones):
+                if region.id and region.name:
+                    names.setdefault(region.id, region.name)
             if names:
-                result[str(pmap_id)] = names
+                result[cloud_map.id] = names
         return result
 
     @property
     def region_names_by_type(self) -> dict[str, dict[str, dict[str, str]]]:
         """{map: {"rid": {id: name}, "zid": {id: name}}} of all maps."""
         result: dict[str, dict[str, dict[str, str]]] = {}
-        if not self.data:
-            return result
-        for pmap in self.data.get("pmaps", []):
-            details = pmap.get("active_pmapv_details") or {}
-            pmapv = details.get("active_pmapv") or {}
-            pmap_id = pmapv.get("pmap_id")
-            if not pmap_id:
-                continue
+        for cloud_map in cloud_maps(self.data):
             by_type: dict[str, dict[str, str]] = {"rid": {}, "zid": {}}
-            for source, kind, keys in (
-                ("regions", "rid", ("region_id", "id")),
-                ("zones", "zid", ("zone_id", "id")),
-            ):
-                for region in details.get(source) or []:
-                    if not isinstance(region, dict):
-                        continue
-                    rid = str(next((region[k] for k in keys if region.get(k)), "") or "")
-                    name = region.get("name") or ""
-                    if rid and name:
-                        by_type[kind].setdefault(rid, str(name))
+            for kind, regions in (("rid", cloud_map.regions), ("zid", cloud_map.zones)):
+                for region in regions:
+                    if region.id and region.name:
+                        by_type[kind].setdefault(region.id, region.name)
             if by_type["rid"] or by_type["zid"]:
-                result[str(pmap_id)] = by_type
+                result[cloud_map.id] = by_type
         return result
 
     @property
     def zones(self) -> list[dict[str, Any]]:
         """The zones of the active map only."""
-        if not self.data:
-            return []
-        active_id = self.active_pmap_id
-        if not active_id:
-            return []
-        for pmap in self.data.get("pmaps", []):
-            details = pmap.get("active_pmapv_details") or {}
-            pmapv = details.get("active_pmapv") or {}
-            if pmapv.get("pmap_id") != active_id:
-                continue
-            zones_raw = details.get("zones", [])
-            if not zones_raw:
-                return []
-
-            def _zid(z: dict[str, Any]) -> str:
-                return str(z.get("zone_id") or z.get("id") or "")
-
-            return [
-                {
-                    "id":        _zid(zone),
-                    "name":      zone.get("name", ""),
-                    "zone_type": zone.get("zone_type", "default"),
-                    "pmap_id":   active_id,
-                }
-                for zone in zones_raw
-                if _zid(zone)
-            ]
-        return []
-
+        active = self._active_map
+        return [
+            {"id": zone.id, "name": zone.name, "zone_type": zone.kind, "pmap_id": active.id}
+            for zone in active.zones if zone.id
+        ] if active is not None else []
 
     @property
     def zone_counts(self) -> dict[str, int]:
@@ -1268,8 +991,7 @@ class IrobotCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     async def _robot_version_orientation(
         self,
-        pmap: dict[str, Any],
-        pmap_id: str,
+        cloud_map: CloudMap,
         committed_version: str,
         committed_angles: Any,
     ) -> dict[str, Any] | None:
@@ -1278,16 +1000,16 @@ class IrobotCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         A failure is kept as well: the version that is drawn counts then.
         Why: docs/development/cloud-data.md#the-robot-answers-in-the-map-it-saved-itself
         """
-        version = pmap.get("robot_pmapv_id")
-        if not isinstance(version, str) or not version:
+        version = cloud_map.robot_version
+        if version is None:
             return None
         if version == committed_version:
             return {"version_id": version, "orientation_rad": committed_angles}
-        key = (pmap_id, version)
+        key = (cloud_map.id, version)
         if key not in self._robot_version_angles:
             angles: dict[str, Any] | None = None
             try:
-                raw = await self.api.get_pmap_umf(self.blid, pmap_id, version)
+                raw = await self.api.get_pmap_umf(self.blid, cloud_map.id, version)
             except Exception as exc:  # noqa: BLE001
                 _LOGGER.debug(
                     "iRobot cloud: UMF of the robot's map version failed for %s "
@@ -1332,10 +1054,8 @@ class IrobotCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     def floor_plan_version(self, pmap_id: str) -> str | None:
         """The version of this map that is drawn, None where the account does not have it."""
-        for pmap in (self.data or {}).get("pmaps") or []:
-            if isinstance(pmap, dict) and pmap_record_id(pmap) == pmap_id:
-                return pmap_committed_version(pmap)
-        return None
+        cloud_map = cloud_map_of(self.data, pmap_id)
+        return cloud_map.version if cloud_map is not None else None
 
     async def async_floor_plan(self, pmap_id: str) -> dict[str, Any] | None:
         """Wall points, regions and version of any map, None where there is nothing to draw.
@@ -1410,21 +1130,17 @@ class IrobotCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             )
             return None
 
-        for pmap in pmaps:
-            details = pmap.get("active_pmapv_details") or {}
-            pmapv   = details.get("active_pmapv") or {}
-
-            pmap_id_candidate = pmapv.get("pmap_id") or pmap.get("pmap_id")
-            if pmap_id_candidate != active_id:
+        for cloud_map in read_maps(pmaps):
+            if cloud_map.id != active_id:
                 continue
 
             # The one a room command carries.
-            version_id = pmap_committed_version(pmap)
+            version_id = cloud_map.version
             if not version_id:
                 _LOGGER.debug(
                     "iRobot cloud: UMF fetch skipped for %s — "
-                    "could not resolve version_id (pmapv keys: %s)",
-                    self.blid, list(pmapv.keys()),
+                    "could not resolve version_id of map %s",
+                    self.blid, active_id,
                 )
                 return None
             try:
@@ -1505,7 +1221,7 @@ class IrobotCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 "poses":      poses,
                 # Why: docs/development/cloud-data.md#the-robot-answers-in-the-map-it-saved-itself
                 "robot_version": await self._robot_version_orientation(
-                    pmap, active_id, version_id, poses.get("orientation_rad")
+                    cloud_map, version_id, poses.get("orientation_rad")
                 ),
             }
         return None

@@ -8,6 +8,7 @@ test files; see git history for provenance.
 from __future__ import annotations
 
 
+from custom_components.roomba_plus.robot_map import cloud_maps, newest_map, read_maps
 from tests.runtime_data import let_robot_report, runtime_data, set_cloud
 from tests.config_entries import make_entry
 import pytest
@@ -1552,14 +1553,11 @@ class TestWhichMapTheFloorPlanShows:
     def test_without_a_command_it_is_the_map_the_room_list_uses(self):
         """Listed oldest first, the fetch took the old map while the room
         names came from the newest one."""
-        from custom_components.roomba_plus.cloud_coordinator import (
-            displayed_pmap,
-            newest_pmap_id,
-        )
+        from custom_components.roomba_plus.cloud_coordinator import displayed_pmap
 
         pmaps = [self._OLD, self._NEW]
         assert displayed_pmap(pmaps, {}) == ("new-map", "newest_version")
-        assert newest_pmap_id(pmaps) == "new-map"
+        assert newest_map(read_maps(pmaps)).id == "new-map"
 
     def test_the_last_command_decides(self):
         from custom_components.roomba_plus.cloud_coordinator import displayed_pmap
@@ -1647,11 +1645,9 @@ class TestTheFloorPlanOfAnyMap:
     ]}
 
     def test_the_stored_maps_with_their_app_names(self):
-        from custom_components.roomba_plus.cloud_coordinator import stored_maps
-
         data = {"pmaps": [self._UP, self._DOWN, self._UP, "junk"]}
-        assert stored_maps(data) == [("map-up", "Upstairs"), ("map-down", "map-down")]
-        assert stored_maps(None) == []
+        assert [(m.id, m.name) for m in cloud_maps(data)] == [("map-up", "Upstairs"), ("map-down", None)]
+        assert cloud_maps(None) == []
 
     @pytest.mark.asyncio
     async def test_fetched_once_per_version(self, hass):
@@ -2517,114 +2513,15 @@ class TestCoordinatorSmart:
         assert len(result["favorites"]) == 1
 
 
-class TestTheCommittedVersionIsTheActiveOne:
-    """#183. A room command must carry the version of the map the robot
-    localises against. The cloud record holds several: the active one
-    (`active_pmapv.pmapv_id`, and the root `active_pmapv_id`) and the last
-    one the user made (`last_user_pmapv_id`).
-
-    The order read was "Variant A, B, C" -- `active_pmapv.active_pmapv_id`,
-    a key no record we hold contains, then `last_user_pmapv_id`. So the
-    intended "active first" fell through to the last user version every
-    time, and when the two differed the robot got a version it could not
-    localise against: error 224, never left the dock, on every room clean.
-    """
-
-    _MAP = "ejhUEjqiTK2h2KedgFwzqQ"
-
-    def _record(self, **pmapv):
-        return {"active_pmapv_details": {"active_pmapv": {"pmap_id": self._MAP, **pmapv}}}
-
-    def test_the_active_version_wins_over_the_last_user_version(self):
-        from custom_components.roomba_plus.cloud_coordinator import pmap_committed_version
-
-        record = self._record(pmapv_id="250610T143229", last_user_pmapv_id="260913T011853")
-        assert pmap_committed_version(record) == "250610T143229"
-
-    def test_the_root_active_version_also_wins_over_the_last_user_version(self):
-        from custom_components.roomba_plus.cloud_coordinator import pmap_committed_version
-
-        record = self._record(last_user_pmapv_id="260913T011853")
-        record["active_pmapv_id"] = "250610T143229"
-        assert pmap_committed_version(record) == "250610T143229"
-
-    def test_the_last_user_version_is_the_last_resort(self):
-        """Every record the field has shown carries it, so it must still
-        answer where nothing else does."""
-        from custom_components.roomba_plus.cloud_coordinator import pmap_committed_version
-
-        assert pmap_committed_version(self._record(last_user_pmapv_id="v")) == "v"
-        assert pmap_committed_version(self._record()) is None
-        assert pmap_committed_version({"active_pmapv_details": None}) is None
-        assert pmap_committed_version(
-            {"active_pmapv_details": {"active_pmapv": "junk"}, "active_pmapv_id": "r"}
-        ) == "r"
-
+class TestTheActiveMapsVersion:
     def test_the_active_user_pmapv_id_property_reads_the_same_way(self):
         cc = IrobotCloudCoordinator.__new__(IrobotCloudCoordinator)
         cc.blid = "TEST"
-        cc.data = {"pmaps": [self._record(
+        cc.data = {"pmaps": [{"active_pmapv_details": {"active_pmapv": dict(
+            pmap_id="map1",
             pmapv_id="250610T143229", last_user_pmapv_id="260913T011853"
-        )]}
+        )}}]}
         assert cc.active_user_pmapv_id == "250610T143229"
-
-    def test_the_real_i3_record_is_unchanged(self):
-        """Where the fields agree -- every record held before #183 --
-        nothing changes."""
-        import json
-
-        from custom_components.roomba_plus.cloud_coordinator import pmap_committed_version
-
-        from pathlib import Path
-
-        fixture = Path(__file__).parent / "fixtures" / "irobot_pmaps_i3plus.json"
-        (record,) = json.loads(fixture.read_text())
-        pmapv = record["active_pmapv_details"]["active_pmapv"]
-        assert pmap_committed_version(record) == pmapv["last_user_pmapv_id"] == "251229T165154"
-
-    def test_any_map_is_looked_up_not_only_the_active_one(self):
-        from custom_components.roomba_plus.cloud_coordinator import committed_pmapv_id
-
-        data = {"pmaps": [
-            {"active_pmapv_details": {"active_pmapv": {"pmap_id": "A", "pmapv_id": "vA"}}},
-            {"pmap_id": "B", "active_pmapv_id": "vB"},
-            "junk",
-        ]}
-        assert committed_pmapv_id(data, "A") == "vA"
-        assert committed_pmapv_id(data, "B") == "vB"
-        assert committed_pmapv_id(data, "C") is None
-        assert committed_pmapv_id(None, "A") is None
-        assert committed_pmapv_id(data, None) is None
-        assert committed_pmapv_id(MagicMock(), "A") is None
-
-    def test_the_version_report_survives_junk(self):
-        from custom_components.roomba_plus.cloud_coordinator import pmap_version_report
-
-        assert pmap_version_report(None) == []
-        assert pmap_version_report({"pmaps": ["junk", {"active_pmapv_details": {"active_pmapv": 1}}]}) == [{
-            "pmap_id": None, "state": None,
-            "root": {"active_pmapv_id": None, "user_pmapv_id": None,
-                     "robot_pmapv_id": None, "last_pmapv_ts": None},
-            "active_pmapv": {k: None for k in (
-                "pmapv_id", "active_pmapv_id", "last_user_pmapv_id",
-                "last_user_ts", "proc_state", "creator", "create_time")},
-            "committed_version_used": None,
-            "orientation_rad": None,
-        }]
-
-    def test_the_report_carries_the_maps_turn(self):
-        """4.3.2, @frnchfrgg: the app turns a Smart Map by the user's angle;
-        the diagnostics now say which angles the map carries."""
-        import json
-        from pathlib import Path
-
-        from custom_components.roomba_plus.cloud_coordinator import pmap_version_report
-
-        pmaps = json.loads(Path("tests/fixtures/irobot_pmaps_i3plus.json").read_text())
-        report = pmap_version_report({"pmaps": pmaps if isinstance(pmaps, list) else [pmaps]})
-        assert report[0]["orientation_rad"] == {
-            "user_orientation_rad": 3.2012, "robot_orientation_rad": 3.2012,
-        }
 
 
 class TestWhereTheRobotsFrameSitsInTheMap:
@@ -2811,84 +2708,7 @@ class TestUpdateFailureSuppression:
         assert elapsed >= _MIN_UNAVAILABLE
 
 
-# ── 4.2.14: a version the robot made is not a room-command version ─────────
-#
-# Field records, verbatim where it matters (ids shortened, BLIDs out).
-
-from custom_components.roomba_plus.cloud_coordinator import pmap_committed_version  # noqa: E402
 from tests.mission_records import cloud_missions, cloud_with_maps, iso, record_of
-
-
-def _field_pmap(pmap_id, *, active, creator, user, last_user, robot=None):
-    return {
-        "pmap_id": pmap_id,
-        "state": "active",
-        "active_pmapv_id": active,
-        "user_pmapv_id": user,
-        "robot_pmapv_id": robot or active,
-        "active_pmapv_details": {"active_pmapv": {
-            "pmap_id": pmap_id, "pmapv_id": active, "last_user_pmapv_id": last_user,
-            "proc_state": "OK_Processed", "creator": creator,
-        }},
-    }
-
-
-class TestARobotMadeVersionIsNotSent:
-    """@FJSoninC's j7+ and @ScenicSystemsLLC's two S9+: the cloud made
-    the robot's own end-of-mission version the active one, and a room
-    command carrying it failed with error 224 every time. The app, the
-    favourites and every command that worked carried the root
-    `user_pmapv_id`."""
-
-    @pytest.mark.parametrize("record,working", [
-        # @FJSoninC, j7+, one map
-        (_field_pmap("j7map", active="260926T064058", creator="robot",
-                     user="260925T175356", last_user="260925T175356"), "260925T175356"),
-        # @ScenicSystemsLLC, Walle (S9+)
-        (_field_pmap("9HqCcpz", active="260918T205534", creator="robot",
-                     user="260901T160723", last_user="260901T160723"), "260901T160723"),
-        # @ScenicSystemsLLC, Robby (S9+), both maps -- the first has no favourite
-        (_field_pmap("4jlhiuj", active="260909T163820", creator="robot",
-                     user="260816T105241", last_user="260816T105241"), "260816T105241"),
-        (_field_pmap("R-xavAh", active="260106T141943", creator="robot",
-                     user="251217T181058", last_user="251217T181058"), "251217T181058"),
-    ], ids=["j7+", "walle", "robby_map1", "robby_map2"])
-    def test_the_committed_user_version_is_used(self, record, working):
-        assert pmap_committed_version(record) == working
-
-    def test_a_user_made_active_version_is_still_first(self):
-        """#183: the active version was the app's, `last_user_pmapv_id`
-        an edit that never became active."""
-        record = _field_pmap("p", active="250610T143229", creator="user",
-                             user="250610T143229", last_user="260913T011853")
-        assert pmap_committed_version(record) == "250610T143229"
-
-    def test_a_record_without_creator_keeps_the_4_2_13_answer(self):
-        record = _field_pmap("p", active="250610T143229", creator=None,
-                             user=None, last_user="260913T011853")
-        del record["active_pmapv_details"]["active_pmapv"]["creator"]
-        assert pmap_committed_version(record) == "250610T143229"
-
-    def test_the_clouds_processing_of_the_robots_upload_is_not_used(self):
-        """4.5.0, @pk-1966 (i7+): the active version after a mission was
-        the cloud's processing of the robot's upload -- `creator: "cloud"`,
-        the same id as the root `robot_pmapv_id` -- and its map had no
-        rooms. His rooms, his schedule and the room commands are on the
-        user version."""
-        record = _field_pmap("DJkG17m", active="261022T082426", creator="cloud",
-                             user="261006T122751", last_user="261006T122751")
-        assert pmap_committed_version(record) == "261006T122751"
-
-    def test_a_cloud_version_that_is_not_the_robots_upload_stays_first(self):
-        record = _field_pmap("p", active="261022T082426", creator="cloud",
-                             user="261006T122751", last_user="261006T122751",
-                             robot="261021T191500")
-        assert pmap_committed_version(record) == "261022T082426"
-
-    def test_with_nothing_else_the_robots_version_is_sent_rather_than_none(self):
-        record = _field_pmap("p", active="260918T205534", creator="robot",
-                             user=None, last_user=None)
-        assert pmap_committed_version(record) == "260918T205534"
 
 
 class TestHowFarTheAppTurnedTheMap:
@@ -3253,30 +3073,3 @@ class TestAgainstTheFakeCloud:
         assert c.umf_data["points2d"]
         c.data = await c._async_update_data()
         assert not c.umf_data
-
-
-class TestUserMapVersions:
-    """The version the USER made last (#286): the retrain events follow it."""
-
-    def test_the_record_s_own_else_the_one_the_active_version_names(self):
-        """Never the active version itself: after a mission it is the
-        robot's (`creator: robot`), and each would read as a changed map."""
-        from custom_components.roomba_plus.cloud_coordinator import user_map_versions
-
-        def _pmap(pmap_id, **root):
-            return {"pmap_id": pmap_id, **root, "active_pmapv_details": {"active_pmapv": {
-                "pmap_id": pmap_id, "pmapv_id": "260106T090000", "creator": "robot",
-                "last_user_pmapv_id": "251229T165154",
-            }}}
-
-        only_robot = _pmap("robot-only")
-        del only_robot["active_pmapv_details"]["active_pmapv"]["last_user_pmapv_id"]
-        assert user_map_versions({"pmaps": [
-            None, only_robot, _pmap("root", user_pmapv_id="260106T100000"), _pmap("nested"),
-        ]}) == {"root": "260106T100000", "nested": "251229T165154"}
-
-    @pytest.mark.parametrize("data", [None, {}, {"pmaps": None}])
-    def test_no_cloud_data_is_no_version(self, data):
-        from custom_components.roomba_plus.cloud_coordinator import user_map_versions
-
-        assert user_map_versions(data) == {}

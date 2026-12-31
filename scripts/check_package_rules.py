@@ -531,6 +531,8 @@ def in_one_place(modules: Modules) -> list[str]:
 ONE_READER: dict[str, str] = {
     "cleanMissionStatus": "mission_status.py",
     "lastCommand": "robot_command.py",
+    "active_pmapv_details": "robot_map.py",
+    "p2maps": "robot_map.py",
 }
 
 

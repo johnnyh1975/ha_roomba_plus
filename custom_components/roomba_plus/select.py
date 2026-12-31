@@ -25,6 +25,7 @@ from .entity import IRobotEntity, forget_withheld_entity
 from .entity_cleanup import async_remove_entities_by_suffix
 from .models import ConnectionType, RoombaConfigEntry
 from .robot_command import command_with_map, tells_regions
+from .robot_map import CloudMap, cloud_map_of, cloud_maps
 from .zone_naming import (
     classic_zone_name, collect_region_ids, resolve_zone_name, unlabelled_zone_ids,
 )
@@ -187,22 +188,12 @@ async def async_setup_entry(
         if data.has_cloud:
             cc = data.cloud_coordinator
             active_pmap_id = cc.active_pmap_id  # type: ignore[union-attr]
-            for pmap in cc.data.get("pmaps", []):  # type: ignore[union-attr]
-                details = pmap.get("active_pmapv_details") or {}
-                pmap_id = (details.get("active_pmapv") or {}).get("pmap_id", "")
-                map_name = (details.get("map_header") or {}).get("name", "Map")
-                regions = details.get("regions", [])
-                zones = details.get("zones", [])
-                is_active = (pmap_id == active_pmap_id)
-                if regions or zones:
+            for cloud_map in cloud_maps(cc.data):  # type: ignore[union-attr]
+                if cloud_map.regions or cloud_map.zones:
                     entities.append(
                         CloudSmartZoneSelect(
-                            roomba, blid, config_entry,
-                            pmap_id=pmap_id,
-                            map_name=map_name,
-                            regions=regions,
-                            zones=zones,
-                            is_active_map=is_active,
+                            roomba, blid, config_entry, cloud_map,
+                            is_active_map=cloud_map.id == active_pmap_id,
                         )
                     )
         else:
@@ -673,24 +664,22 @@ class CloudSmartZoneSelect(IRobotEntity, SelectEntity):
         roomba: Any,
         blid: str,
         config_entry: RoombaConfigEntry,
+        cloud_map: CloudMap,
         *,
-        pmap_id: str,
-        map_name: str,
-        regions: list[dict[str, Any]],
-        zones: list[dict[str, Any]],
         is_active_map: bool = True,
     ) -> None:
         super().__init__(roomba, blid, config_entry)
-        self._pmap_id = pmap_id
-        self._regions = regions   # list of {id, name, region_type}
-        self._zones = zones       # list of {id, name, zone_type}
+        self._pmap_id = cloud_map.id
+        self._regions = cloud_map.regions
+        self._zones = cloud_map.zones
         self._is_active_map = is_active_map
         self._selected: str | None = None
 
-        self._attr_unique_id = f"{self.robot_unique_id}_cloud_zone_{pmap_id}"
+        self._attr_unique_id = f"{self.robot_unique_id}_cloud_zone_{cloud_map.id}"
         self._attr_translation_key = "cloud_smart_zone_select"
 
         # Other maps than the active one are off by default, and say so in their name.
+        map_name = cloud_map.name or "Map"
         self._map_name = map_name if is_active_map else f"{map_name} (inactive)"
         self._attr_entity_registry_enabled_default = is_active_map
 
@@ -704,24 +693,22 @@ class CloudSmartZoneSelect(IRobotEntity, SelectEntity):
         labels: dict[str, Any] = options.get("smart_zone_labels", {})
         zone_data: dict[str, Any] = options.get("smart_zone_data", {})
 
-        # The account has the id as `id`, `region_id` or `zone_id`. The kind has to go along: a
-        # zone sent as a room is not cleaned.
+        # The kind has to go along: a zone sent as a room is not cleaned.
         items = []
         for r in self._regions:
-            rid = str(r.get("id") or r.get("region_id") or "")
+            rid = r.id
             if not rid or rid in hidden_ids:
                 continue
-            cloud_name = r.get("name")
             local_name = zone_data.get(rid, {}).get("name") if rid in zone_data else None
-            name = resolve_zone_name(rid, aliases, cloud_name, local_name, labels)
+            name = resolve_zone_name(rid, aliases, r.name, local_name, labels)
             items.append({"id": rid, "name": name, "pmap_id": self._pmap_id, "type": "rid"})
-        room_ids = [str(r.get("id") or r.get("region_id") or "") for r in self._regions]
+        room_ids = [r.id for r in self._regions]
         for z in self._zones:
-            zid = str(z.get("zone_id") or z.get("id") or "")
+            zid = z.id
             if not zid:
                 continue
             # Rooms and zones are numbered apart: see classic_zone_name().
-            zone_name = classic_zone_name(zid, z.get("name"), options, room_ids)
+            zone_name = classic_zone_name(zid, z.name, options, room_ids)
             if zone_name is None:
                 continue
             items.append({"id": zid, "name": zone_name, "pmap_id": self._pmap_id, "type": "zid"})
@@ -781,9 +768,8 @@ class CloudSmartZoneSelect(IRobotEntity, SelectEntity):
         from .const import REGION_TYPE_ICONS
         current = self._selected
         for r in self._regions:
-            if r.get("name") == current or str(r.get("id")) == current:
-                region_type = r.get("region_type", "default")
-                return REGION_TYPE_ICONS.get(region_type, REGION_TYPE_ICONS["default"])
+            if current in (r.name, r.id):
+                return REGION_TYPE_ICONS.get(r.kind, REGION_TYPE_ICONS["default"])
         return REGION_TYPE_ICONS["default"]
 
     @property
@@ -796,12 +782,8 @@ class CloudSmartZoneSelect(IRobotEntity, SelectEntity):
 
         region_icons: dict[str, str] = {}
         for r in self._regions:
-            region_type = r.get("region_type", "default")
-            icon = REGION_TYPE_ICONS.get(region_type, REGION_TYPE_ICONS["default"])
-            name = next(
-                (i["name"] for i in items if str(i.get("id")) == str(r.get("id"))),
-                r.get("name", ""),
-            )
+            icon = REGION_TYPE_ICONS.get(r.kind, REGION_TYPE_ICONS["default"])
+            name = next((i["name"] for i in items if i["id"] == r.id), r.name)
             if name:
                 region_icons[name] = icon
 
@@ -809,11 +791,8 @@ class CloudSmartZoneSelect(IRobotEntity, SelectEntity):
         try:
             cc = self._config_entry.runtime_data.cloud_coordinator
             if cc and cc.data:
-                for pmap in cc.data.get("pmaps", []):
-                    details = pmap.get("active_pmapv_details") or {}
-                    if (details.get("active_pmapv") or {}).get("pmap_id") == self._pmap_id:
-                        learning_pct = (details.get("map_header") or {}).get("learning_percentage")
-                        break
+                cloud_map = cloud_map_of(cc.data, self._pmap_id)
+                learning_pct = cloud_map.learned_percent if cloud_map is not None else None
         except Exception:  # noqa: BLE001
             pass
 
@@ -824,15 +803,11 @@ class CloudSmartZoneSelect(IRobotEntity, SelectEntity):
             if aligner is not None:
                 areas_by_rid = aligner.room_areas_m2
                 for r in self._regions:
-                    rid = str(r.get("id", ""))
-                    if rid not in areas_by_rid:
+                    if r.id not in areas_by_rid:
                         continue
-                    name = next(
-                        (i["name"] for i in items if str(i.get("id")) == rid),
-                        r.get("name", ""),
-                    )
+                    name = next((i["name"] for i in items if i["id"] == r.id), r.name)
                     if name:
-                        region_areas_m2[name] = areas_by_rid[rid]
+                        region_areas_m2[name] = areas_by_rid[r.id]
         except Exception:  # noqa: BLE001
             pass
 

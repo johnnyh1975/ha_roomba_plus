@@ -78,6 +78,7 @@ from .room_layout import (
 )
 from .structural_failures import record_failure, record_success
 from .prime_rest import prime_rest
+from .robot_map import prime_maps
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -1504,26 +1505,14 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
         if coordinator is not None and coordinator.data:
             current = coordinator.data.get("ro-currentstate") or {}
             reported = MissionStatus.of(current).map_id
-            p2maps = current.get("p2maps") or []
-            if isinstance(p2maps, list) and p2maps:
-                entries = [e for e in p2maps if isinstance(e, dict)]
-                # The same order as in _async_refresh_rooms().
-                selected = self._config_entry.runtime_data.prime_selected_map_id
-                chosen = next(
-                    (e for e in entries if e.get("p2map_id") == selected),
-                    None,
-                ) or next(
-                    (e for e in entries if e.get("p2map_id") == reported),
-                    entries[0] if entries else None,
-                )
-                if chosen is not None:
-                    map_id = chosen.get("p2map_id")
-                    # `p2mapv_id` in what the robot sends, `active_p2mapv_id` in the cloud's list.
-                    version = (
-                        chosen.get("p2mapv_id")
-                        or chosen.get("active_p2mapv_id")
-                        or chosen.get("last_p2mapv_ts")
-                    )
+            listed = prime_maps(current) or []
+            by_id = {listed_map.id: listed_map for listed_map in reversed(listed)}
+            # The same order as in _async_refresh_rooms().
+            selected = self._config_entry.runtime_data.prime_selected_map_id
+            chosen = by_id.get(selected or "") or by_id.get(reported or "") or next(iter(listed), None)
+            if chosen is not None:
+                map_id = chosen.id or None
+                version = chosen.version or chosen.active_version
 
         unchanged = (
             version is not None

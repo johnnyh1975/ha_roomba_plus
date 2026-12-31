@@ -235,7 +235,7 @@ again because nothing better was known.
 **Seen on:** #183; i7+ with two maps; j8+, #294: a room with a version from October failed every time, without
 one it started.
 
-**Code:** `resolve_user_pmapv_id`, `refresh_command_version` in [`room_cleaning.py`](../../custom_components/roomba_plus/room_cleaning.py), `committed_pmapv_id` in [`cloud_coordinator.py`](../../custom_components/roomba_plus/cloud_coordinator.py).
+**Code:** `resolve_user_pmapv_id`, `refresh_command_version` in [`room_cleaning.py`](../../custom_components/roomba_plus/room_cleaning.py), `CloudMap.version` in [`robot_map.py`](../../custom_components/roomba_plus/robot_map.py).
 
 ### A robot that works on its map takes no rooms
 

@@ -45,6 +45,7 @@ from .prime_start_choice import (
     start_marker,
 )
 from .robot_command import RobotCommand
+from .robot_map import prime_maps
 
 if TYPE_CHECKING:
     from .models import RoombaConfigEntry
@@ -928,18 +929,10 @@ _ZONE_LIST_READ_EVERY = 15 * 60
 
 def _map_signature(data: Any) -> tuple[tuple[str, str], ...] | None:
     """(map, version) for each map the robot reports, None for none. An edited map has a new version."""
-    current = (data or {}).get("ro-currentstate") if isinstance(data, dict) else None
-    p2maps = (current or {}).get("p2maps") if isinstance(current, dict) else None
-    if not isinstance(p2maps, list):
+    listed = prime_maps(data.get("ro-currentstate") if isinstance(data, dict) else None)
+    if listed is None:
         return None
-    return tuple(sorted(
-        (
-            str(entry.get("p2map_id") or ""),
-            str(entry.get("active_p2mapv_id") or entry.get("last_p2mapv_ts") or ""),
-        )
-        for entry in p2maps
-        if isinstance(entry, dict)
-    ))
+    return tuple(sorted((listed_map.id, listed_map.active_version or "") for listed_map in listed))
 
 
 class PrimeZoneSelect(IRobotEntity, SelectEntity):

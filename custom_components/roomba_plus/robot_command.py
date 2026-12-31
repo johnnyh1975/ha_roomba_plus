@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Any, Final
 
 from .const import extract_region_id
 from .reported_state import merged_top_level
+from .robot_map import robot_maps
 
 if TYPE_CHECKING:
     from .models import RoombaConfigEntry, RoombaData
@@ -195,5 +196,4 @@ def map_in_use(state: Mapping[str, Any]) -> str:
     command = command_with_map(state)
     if command is not None and command.map_id:
         return command.map_id
-    pmaps = state.get("pmaps") or []
-    return next(iter(pmaps[0]), "") if pmaps else ""
+    return next(iter(robot_maps(state)), "")
