@@ -11,6 +11,7 @@ from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.typing import StateType
 from homeassistant.util import dt as dt_util
 
+from .mission_status import MissionStatus
 from . import capabilities, mission_statistics
 from .const import (
     lifetime_hours,
@@ -31,8 +32,7 @@ from .const import (
     not_ready_entry,
 )
 from .mission_record import FINISHED_RESULTS, MissionRecord
-from .mission_rules import error_is_stale
-from .entity import IRobotEntity, mission_in_progress
+from .entity import IRobotEntity
 from .parts_catalog import help_url_for, not_ready_help_url_for
 from .reported_state import loaded_data
 
@@ -46,7 +46,7 @@ def _not_ready_value(entity: "IRobotEntity") -> str:
 
     Why: docs/development/classic-robots.md#readiness-is-looked-up-never-calculated
     """
-    raw = entity.clean_mission_status.get("notReady", 0)
+    raw = entity.mission_status.not_ready
     index = decode_not_ready(raw)
     if index is None:
         return "ready" if not raw else f"not_ready_{raw}"
@@ -86,16 +86,14 @@ def recent_pause_reasons(entity: "IRobotEntity") -> list[int]:
 
 def _error_value(entity: "IRobotEntity") -> str | None:
     """The error in words. None on a robot at rest, which still sends the last one."""
-    status = entity.clean_mission_status
-    error = status.get("error", 0)
-
-    if error_is_stale(status):
+    status = entity.mission_status
+    if status.error_is_stale:
         return None
 
     # In English: a state does not change with the language.
     state = getattr(entity, "vacuum_state", None) or {}
     label = error_label(
-        error,
+        status.error or 0,
         prime=False,
         sku=state.get("sku"),
         clean_base=capabilities.of_state(state).has_clean_base,
@@ -108,8 +106,8 @@ def _error_help_attributes(entity: "IRobotEntity") -> dict[str, Any]:
     """iRobot's article for the error, while the state shows one."""
     if _error_value(entity) is None:
         return {}
-    code = entity.clean_mission_status.get("error", 0)
-    if isinstance(code, bool) or not isinstance(code, int) or code <= 0:
+    code = entity.mission_status.error
+    if code is None or code <= 0:
         return {}
     url = help_url_for(
         loaded_data(getattr(entity, "_config_entry", None)),
@@ -121,8 +119,8 @@ def _error_help_attributes(entity: "IRobotEntity") -> dict[str, Any]:
 
 def _readiness_attributes(entity: "IRobotEntity") -> dict[str, Any]:
     """The app's words for it and what to do, in Home Assistant's language, and iRobot's article."""
-    raw = entity.clean_mission_status.get("notReady", 0)
-    if isinstance(raw, bool) or not isinstance(raw, int) or raw <= 0:
+    raw = entity.mission_status.not_ready
+    if raw is None or raw <= 0:
         return {}
     entry = getattr(entity, "_config_entry", None)
     hass = getattr(entity, "hass", None)
@@ -167,9 +165,8 @@ def gone_silent(data: "RoombaData", phase: str) -> bool:
 def _phase_value(entity: "IRobotEntity") -> str:
     """What the robot does, also idle, stopped and silent."""
     data = loaded_data(getattr(entity, "_config_entry", None))
-    status = entity.clean_mission_status
-    phase = status.get("phase", "")
-    cycle = status.get("cycle", "")
+    status = entity.mission_status
+    phase, cycle = status.phase, status.cycle
     battery = entity.vacuum_state.get("batPct")
     # Emptying the bin changes the phase to `run`, but the robot stands still.
     if cycle == "evac":
@@ -190,10 +187,10 @@ def _phase_value(entity: "IRobotEntity") -> str:
 
 def _mission_elapsed_value(entity: "IRobotEntity") -> float | None:
     """Minutes since the start of the mission, None without one."""
-    status = entity.clean_mission_status
-    if not mission_in_progress(status):
+    status = entity.mission_status
+    if not status.in_progress:
         return None
-    ts = status.get("mssnStrtTm")
+    ts = status.started_ts
     if not ts:
         return None
     try:
@@ -213,13 +210,13 @@ def _ts_or_none(ts: int | None) -> "datetime.datetime | None":
         return None
 
 
-def _recharge_minutes_remaining(mission: dict[str, Any]) -> StateType:
+def _recharge_minutes_remaining(mission: MissionStatus) -> StateType:
     """Minutes until it goes on, None when it is not charging in a mission.
 
     From the point in time, `rechrgTm`. The minutes in `rechrgM` stand still on a 900 and are 0 on
     a lewis robot. Old firmware has only those.
     """
-    recharge_ts: int = int(mission.get("rechrgTm", 0) or 0)
+    recharge_ts = mission.recharge_ts or 0
     if recharge_ts > 0:
         remaining = recharge_ts - int(dt_util.utcnow().timestamp())
         if remaining > 0:
@@ -227,27 +224,19 @@ def _recharge_minutes_remaining(mission: dict[str, Any]) -> StateType:
         # Over, but the robot has not said so yet.
         return None
 
-    recharge_m: int = int(mission.get("rechrgM", 0) or 0)
-    if recharge_m > 0:
-        return recharge_m
-
-    return None
+    return mission.recharge_minutes or None
 
 
-def _expire_minutes_remaining(mission: dict[str, Any]) -> StateType:
+def _expire_minutes_remaining(mission: MissionStatus) -> StateType:
     """Minutes until a paused mission is given up, in the same way."""
-    expire_ts: int = int(mission.get("expireTm", 0) or 0)
+    expire_ts = mission.expire_ts or 0
     if expire_ts > 0:
         remaining = expire_ts - int(dt_util.utcnow().timestamp())
         if remaining > 0:
             return max(1, round(remaining / 60))
         return None
 
-    expire_m: int = int(mission.get("expireM", 0) or 0)
-    if expire_m > 0:
-        return expire_m
-
-    return None
+    return mission.expire_minutes or None
 
 
 def _consumable_wear_rate(entity: "IRobotEntity", role: str) -> float | None:
@@ -370,9 +359,8 @@ def _area_cleaned_today(store: MissionStore) -> StateType:
 
 def _last_error_code_value(entity: "IRobotEntity") -> StateType:
     """The last error, from the robot first, then from the missions."""
-    live = (entity.vacuum_state.get("cleanMissionStatus") or {}).get("error", 0)
-    if live:
-        return cast('str | int | float | None', live)
+    if live := entity.mission_status.error:
+        return live
     stored = entity._config_entry.runtime_data.last_error_code
     if stored is not None:
         return stored

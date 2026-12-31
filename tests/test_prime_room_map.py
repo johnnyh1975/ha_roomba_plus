@@ -880,7 +880,7 @@ class TestTheTrailIsClearedPerMission:
 
     def test_a_new_mission_clears_the_trail(self):
         positions = [(0.0, 0.0, 0.0), (1.0, 1.0, 0.0)]
-        coordinator, shadows = self._coordinator("m2", positions, previous="m1")
+        coordinator, shadows = self._coordinator(2, positions, previous="1")
 
         coordinator._note_phase_for_timer(shadows)
 
@@ -891,7 +891,7 @@ class TestTheTrailIsClearedPerMission:
         mission id. Clearing on phase rather than on id would erase the
         trail every time somebody picked the robot up."""
         positions = [(0.0, 0.0, 0.0), (1.0, 1.0, 0.0)]
-        coordinator, shadows = self._coordinator("m1", positions, previous="m1")
+        coordinator, shadows = self._coordinator(1, positions, previous="1")
 
         coordinator._note_phase_for_timer(shadows)
 
@@ -902,7 +902,7 @@ class TestTheTrailIsClearedPerMission:
         which is right: whatever is in the list came from before the
         reload and belongs to no mission this coordinator knows."""
         positions = [(0.0, 0.0, 0.0), (1.0, 1.0, 0.0)]
-        coordinator, shadows = self._coordinator("m1", positions, previous=None)
+        coordinator, shadows = self._coordinator(1, positions, previous=None)
 
         coordinator._note_phase_for_timer(shadows)
 

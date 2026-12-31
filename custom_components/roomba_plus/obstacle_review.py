@@ -22,6 +22,7 @@ from homeassistant.util import dt as dt_util
 from roombapy_prime import CloudError
 from roombapy_prime.models import MissionImageReview, ReviewStatus
 
+from .mission_status import MissionStatus
 from .const import CONF_OBSTACLE_REVIEW, DEFAULT_OBSTACLE_REVIEW, EVENT_MISSION_COMPLETED
 from .entity import IRobotEntity
 from .reported_state import roomba_reported_state
@@ -179,9 +180,7 @@ class ObstacleReviewChecker:
         number = _as_mission_number(record.number if record is not None else None)
         if number is not None:
             return number
-        reported = roomba_reported_state(runtime.roomba)
-        status = reported.get("cleanMissionStatus") if isinstance(reported, dict) else None
-        return _as_mission_number(status.get("nMssn") if isinstance(status, dict) else None)
+        return _as_mission_number(MissionStatus.of(roomba_reported_state(runtime.roomba)).number)
 
     @callback
     def _check_later(self, number: int, _now: Any) -> None:

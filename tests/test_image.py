@@ -1058,7 +1058,7 @@ def _wire_mission_flow(entity) -> None:
 def _record_mission_now(_hass, entry, mission, *_args, **_kwargs) -> None:
     """The record a mission end writes, written at once (map tests)."""
     entry.runtime_data.mission_store._records.append(record_of({
-        "id": f"m_{mission.get('mssnStrtTm') or 0}", "result": "completed",
+        "id": f"m_{mission.started_ts or 0}", "result": "completed",
         "ended_at": dt_util.utcnow().isoformat(),
     }))
 

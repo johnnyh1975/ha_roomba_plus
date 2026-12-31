@@ -37,6 +37,7 @@ from custom_components.roomba_plus.mission_timer_store import MissionTimerStore
 from custom_components.roomba_plus.maintenance_store import MaintenanceStore
 import time
 from tests.runtime_data import let_robot_report, prime_data, runtime_data
+from tests.mission_statuses import status_of
 
 
 _selector = types.ModuleType("homeassistant.helpers.selector")
@@ -876,7 +877,7 @@ class TestRecordCleanEventWiring:
         _handle_mission_start(
             _MissionState(), hass, entry,
             phase="run", reported={"cleanMissionStatus": mission, "bbrun": {"nStuck": 0}},
-            mission=mission, candidate_cycle="clean", candidate_mission_start_ts=1700000000,
+            mission=status_of(mission), candidate_cycle="clean", candidate_mission_start_ts=1700000000,
         )
         pm.record_clean_event.assert_called_once_with(
             datetime.datetime.fromtimestamp(1700000000, tz=datetime.timezone.utc)

@@ -1115,11 +1115,11 @@ class TestRoomEstimatesTwoPassFromLastCommand:
         })
         assert sensor._room_estimates(["Corridoio"]) == [300]
 
-    def test_falls_back_to_cleanmissionstatus_when_no_region_params(self):
-        """No per-region params → cleanMissionStatus global is used."""
+    def test_falls_back_to_the_robots_settings_when_no_region_params(self):
+        """No per-region params: the robot's own settings count."""
         sensor = self._make_sensor({
             "lastCommand": {"regions": [{"rid": "21"}]},   # no params key
-            "cleanMissionStatus": {"noAutoPasses": True, "twoPass": True},
+            "noAutoPasses": True, "twoPass": True,
         })
         assert sensor._room_estimates(["Corridoio"]) == [660]
 

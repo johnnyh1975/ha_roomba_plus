@@ -441,28 +441,6 @@ class TestEntityEdges:
         registry.async_update_device.assert_not_called()
 
 
-class TestMissionInProgress:
-    """One definition for Mission active and the two mission-time sensors."""
-
-    @pytest.mark.parametrize(
-        ("status", "expected"),
-        [
-            ({"cycle": "clean", "phase": "run"}, True),
-            ({"cycle": "clean", "phase": "charge"}, True),  # mid-mission recharge
-            ({"cycle": "clean", "phase": "stuck"}, True),
-            ({"cycle": "none", "phase": "charge", "mssnStrtTm": 1_700_000_000}, False),
-            ({"cycle": "clean", "phase": "stop"}, False),
-            ({"cycle": "clean", "phase": "cancelled"}, False),
-            ({"cycle": "none", "phase": "run"}, False),
-            ({}, False),
-        ],
-    )
-    def test_cycle_and_phase_decide_not_the_start_time(self, status, expected):
-        from custom_components.roomba_plus.entity import mission_in_progress
-
-        assert mission_in_progress(status) is expected
-
-
 class TestPrimeOnlyEntitiesGoWhenTheRobotMovesLocal:
     """4.5.0: an entry Reconfigure moved from cloud-only to the local
     connection keeps what both paths create and loses only what the

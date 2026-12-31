@@ -20,6 +20,7 @@ from types import SimpleNamespace
 from custom_components.roomba_plus import sensor_core as sc
 from custom_components.roomba_plus.const import CONSUMABLE_ROLES
 from custom_components.roomba_plus.entity import IRobotEntity
+from tests.mission_statuses import status_of
 
 class TestAreaSensorsCanBeConverted:
     """@chairstacker (#69): his Home Assistant is on imperial and his
@@ -529,7 +530,7 @@ class TestClassicStatusReportsTheSameTwoStates:
         from custom_components.roomba_plus.sensor_helpers import _phase_value
 
         entity = MagicMock()
-        entity.clean_mission_status = {"phase": phase, "cycle": cycle}
+        entity.mission_status = status_of({"phase": phase, "cycle": cycle})
         entity.vacuum_state = {"batPct": battery}
         _ts = time.time() if last_ts is None else last_ts
         entity._config_entry.runtime_data.last_mqtt_message_ts = _ts
@@ -578,7 +579,7 @@ class TestErrorValueReturnsRealNone:
         from custom_components.roomba_plus.sensor_helpers import _error_value
 
         entity = MagicMock()
-        entity.clean_mission_status = {"cycle": cycle, "phase": phase, "error": error}
+        entity.mission_status = status_of({"cycle": cycle, "phase": phase, "error": error})
         entity.vacuum.error_message = error_message
         return _error_value(entity)
 
@@ -597,19 +598,19 @@ class TestErrorValueReturnsRealNone:
         from custom_components.roomba_plus.sensor_helpers import _error_value
 
         entity = MagicMock()
-        entity.clean_mission_status = {"cycle": "clean", "phase": "stuck", "error": 2}
+        entity.mission_status = status_of({"cycle": "clean", "phase": "stuck", "error": 2})
         entity.vacuum_state = {"sku": "R694020"}
         entity.vacuum.error_message = "roombapy's own"
         assert _error_value(entity) == "Main Brushes stuck"
         entity.vacuum_state = {"sku": "j755020"}
         assert _error_value(entity) == "Brushes need cleaning"
-        entity.clean_mission_status["error"] = 9999
+        entity.mission_status = status_of({"cycle": "clean", "phase": "stuck", "error": 9999})
         assert _error_value(entity) == "roombapy's own"
 
 class _FakeEntity:
-    def __init__(self, vacuum_state=None, clean_mission_status=None):
+    def __init__(self, vacuum_state=None, mission_status=None):
         self.vacuum_state = vacuum_state or {}
-        self.clean_mission_status = clean_mission_status or {}
+        self.mission_status = status_of(mission_status or {})
 
 
 def _descriptor(key):
@@ -628,10 +629,10 @@ class TestEnumSensorsReturnTranslationReadySlugs:
     def test_job_initiator_maps_known_and_unknown_values(self):
         value_fn = _descriptor("job_initiator").value_fn
 
-        assert value_fn(_FakeEntity(clean_mission_status={"initiator": "schedule"})) == "schedule"
-        assert value_fn(_FakeEntity(clean_mission_status={"initiator": "rmtApp"})) == "remote_app"
-        assert value_fn(_FakeEntity(clean_mission_status={"initiator": "dockBtn"})) == "dock_button"
-        assert value_fn(_FakeEntity(clean_mission_status={})) == "none"
+        assert value_fn(_FakeEntity(mission_status={"initiator": "schedule"})) == "schedule"
+        assert value_fn(_FakeEntity(mission_status={"initiator": "rmtApp"})) == "remote_app"
+        assert value_fn(_FakeEntity(mission_status={"initiator": "dockBtn"})) == "dock_button"
+        assert value_fn(_FakeEntity(mission_status={})) == "none"
 
     def test_clean_base_status_maps_dock_state_codes(self):
         value_fn = _descriptor("clean_base_status").value_fn
@@ -801,7 +802,7 @@ class TestLiveMissionSensorsAreUnknownNotUnavailableWhenIdle:
     def test_both_sensors_yield_no_value_while_idle(self):
         for key in ("mission_start_time", "mission_elapsed_time"):
             value = _descriptor(key).value_fn(
-                _FakeEntity(clean_mission_status=dict(self.IDLE))
+                _FakeEntity(mission_status=dict(self.IDLE))
             )
             assert value is None, (
                 f"{key} returned {value!r} while idle; the completed-mission "
@@ -813,7 +814,7 @@ class TestLiveMissionSensorsAreUnknownNotUnavailableWhenIdle:
         """The mission is not over while the robot tops up on the dock."""
         import datetime as _dt
 
-        entity = _FakeEntity(clean_mission_status=dict(self.MID_MISSION_RECHARGE))
+        entity = _FakeEntity(mission_status=dict(self.MID_MISSION_RECHARGE))
         entity.last_mission = _dt.datetime.fromtimestamp(
             1_700_000_000, _dt.timezone.utc
         )

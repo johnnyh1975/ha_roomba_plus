@@ -30,6 +30,7 @@ try:
 except ImportError:  # pragma: no cover - environment
     CloudError = Exception  # type: ignore[assignment,misc]
 
+from .mission_status import MissionStatus
 from .const import (
     CLEANING_PHASES,
     CONF_AWAY_DELAY_MIN,
@@ -45,7 +46,6 @@ from .const import (
     SCHEDULE_OWNER_OTHER,
 )
 from .robot_log import robot_logger
-from .prime_coordinator import prime_current_state
 from .prime_rest import prime_rest
 from . import schedule_ownership as _ownership
 from .reported_state import loaded_data
@@ -228,14 +228,9 @@ class PresenceManager:
 
     def _is_cleaning(self) -> bool:
         """Whether the robot is on a mission and cleans, Classic or Prime."""
-        data = self._entry.runtime_data
-        # Empty for a Prime robot, whose state comes from the cloud.
-        mission = data.roomba_reported_state().get("cleanMissionStatus") or {}
-        status = getattr(prime_current_state(data), "clean_mission_status", None)
-        phase = mission.get("phase") or getattr(status, "phase", None)
-        cycle = mission.get("cycle") or getattr(status, "cycle", None)
+        mission = MissionStatus.now(self._entry.runtime_data)
         # The dock empties the bin after the mission too.
-        return phase in _ACTIVE_CLEANING_PHASES and cycle not in ("none", "evac")
+        return mission.phase in _ACTIVE_CLEANING_PHASES and mission.cycle not in ("none", "evac")
 
     def _note_arrival(self, all_away: bool) -> None:
         """Tell when the first person comes home while the robot cleans.

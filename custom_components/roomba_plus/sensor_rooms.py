@@ -25,6 +25,7 @@ from homeassistant.helpers.typing import StateType
 
 from homeassistant.util import dt as dt_util
 
+from .mission_status import MissionStatus, tells_mission
 from .mission_record import MissionRecord
 from .area_resolver import async_room_area_fields
 from .const import CONF_ROOM_SCHEDULE, prime_room_outlines_signal
@@ -36,7 +37,7 @@ from .prime_room_map import SIGNAL_PRIME_ROOM_NAMES
 from .models import RoombaConfigEntry, prime_names_for_history, prime_rooms_gone
 from .reported_state import roomba_reported_state
 from .robot_profile_store import RobotProfileStore
-from .prime_coordinator import prime_current_state, prime_last_command
+from .prime_coordinator import prime_last_command
 from .room_times import (
     STAT_SUFFIXES,
     current_cleaning_mode,
@@ -115,7 +116,7 @@ class RoombaEdgeCoverageSensor(IRobotEntity, SensorEntity):
         return "pose" in new_state
 
 
-def _mission_elapsed_wall_sec(status: dict[str, Any] | None) -> float | None:
+def _mission_elapsed_wall_sec(status: MissionStatus) -> float | None:
     """Seconds since the start the robot itself reports (`mssnStrtTm`), or None.
 
     None in the future as well: with a clock that is off, the progress would
@@ -123,12 +124,9 @@ def _mission_elapsed_wall_sec(status: dict[str, Any] | None) -> float | None:
     """
     import time  # noqa: PLC0415
 
-    if not isinstance(status, dict):
+    if not status.started_ts:
         return None
-    started = status.get("mssnStrtTm")
-    if not isinstance(started, (int, float)) or started <= 0:
-        return None
-    elapsed = time.time() - float(started)
+    elapsed = time.time() - status.started_ts
     # A day is longer than any mission; past that the timestamp is
     # stale rather than a running mission.
     return elapsed if 0 <= elapsed < 86400 else None
@@ -157,7 +155,7 @@ def _get_planned_room_order(data: RoombaData) -> list[str]:
     region_ids = [
         _MS.extract_rid(r)
         for r in mission_command_regions(
-            reported.get("cleanMissionStatus"), last_cmd,
+            MissionStatus.of(reported), last_cmd,
             data.mission_command,
         )
         if _MS.extract_rid(r)
@@ -180,7 +178,7 @@ def _get_planned_room_order(data: RoombaData) -> list[str]:
     _lookup = CommandRegionNames(cc, str(_pmap) if _pmap else last_cmd.get("pmap_id"))
     _regions = [
         r for r in mission_command_regions(
-            reported.get("cleanMissionStatus"), last_cmd,
+            MissionStatus.of(reported), last_cmd,
             data.mission_command,
         )
         if _MS.extract_rid(r)
@@ -410,7 +408,7 @@ def why_no_room_estimates(config_entry: RoombaConfigEntry) -> str:
         )
         last_regions = [
             r for r in mission_command_regions(
-                reported.get("cleanMissionStatus"), reported.get("lastCommand"),
+                MissionStatus.of(reported), reported.get("lastCommand"),
                 data.mission_command,
             )
             if isinstance(r, dict) and r.get("params")
@@ -461,12 +459,11 @@ def _compute_room_time_estimates(
         else:
             pass_key = "one_pass_sec"
     else:
-        # The robot's own settings. They are at the top level of its state; no
-        # recording has them in `cleanMissionStatus`.
-        _cms = (reported.get("cleanMissionStatus") or {}) or _prime_pass_settings(
-            config_entry.runtime_data
+        # The robot's own settings, at the top level of a Classic robot's state.
+        _passes = (
+            reported if "noAutoPasses" in reported
+            else _prime_pass_settings(config_entry.runtime_data)
         )
-        _passes = reported if "noAutoPasses" in reported else _cms
         noap = _passes.get("noAutoPasses", True)
         two_pass = _passes.get("twoPass", False)
         if not noap:
@@ -550,9 +547,8 @@ def whole_home_estimate_sec(config_entry: RoombaConfigEntry) -> float | None:
 
 
 def _prime_pass_settings(data: RoombaData) -> dict[str, Any]:
-    """`noAutoPasses` and `twoPass` as the robot sends them in `rw-settings`;
-    its `cleanMissionStatus` does not have them.
-    """
+    """`noAutoPasses` and `twoPass` as the robot sends them in `rw-settings`,
+    not with its mission."""
     coordinator = data.prime_status_coordinator
     if coordinator is None or coordinator.data is None:
         return {}
@@ -567,21 +563,6 @@ def _prime_pass_settings(data: RoombaData) -> dict[str, Any]:
         for key in ("noAutoPasses", "twoPass")
         if key in reported
     }
-
-
-def _mission_phase(data: RoombaData) -> str:
-    """The phase of the mission, for both generations.
-
-    `roomba_reported_state()` is empty for a Prime robot, whose phase is in
-    `ro-currentstate`. Read there alone, anything that waits for a phase never
-    runs on Prime.
-    """
-    state = data.roomba_reported_state()
-    phase = (state.get("cleanMissionStatus") or {}).get("phase", "")
-    if phase:
-        return str(phase)
-    status = getattr(prime_current_state(data), "clean_mission_status", None)
-    return str(getattr(status, "phase", None) or "")
 
 
 def shown_room_index(config_entry: RoombaConfigEntry) -> int | None:
@@ -607,7 +588,7 @@ def _resolve_smart_tier_room_state(config_entry: RoombaConfigEntry) -> dict[str,
     Why: docs/development/rooms.md#every-display-asks-the-same-place-for-the-room
     """
     data = config_entry.runtime_data
-    phase = _mission_phase(data)
+    phase = MissionStatus.now(data).phase
     mts = data.mission_timer_store
     if mts is None or mts.mission_id is None:
         return {}
@@ -829,7 +810,7 @@ class RoombaMissionProgress(IRobotEntity, SensorEntity):
     def native_value(self) -> StateType:
         """Percent, or None before the first mission."""
         data = self._config_entry.runtime_data
-        phase = _mission_phase(data)
+        phase = MissionStatus.now(data).phase
         mts = data.mission_timer_store
 
         # Why: docs/development/rooms.md#a-finished-mission-shows-100-percent
@@ -837,9 +818,7 @@ class RoombaMissionProgress(IRobotEntity, SensorEntity):
         _terminal = phase in ("charge", "hmPostMsn", "stop", "cancelled")
         _mission_active = mts is not None and mts.mission_id is not None
         # Charging with the cycle still running is a recharge: the value waits.
-        _cms = self.clean_mission_status
-        _cycle = _cms.get("cycle") if isinstance(_cms, dict) else None
-        if phase == "charge" and _mission_active and _cycle not in (None, "", "none"):
+        if phase == "charge" and _mission_active and self.mission_status.is_open:
             return self._last_progress
         if _terminal or (
             not _mission_active and phase not in ("run", "hmMidMsn", "evac")
@@ -860,9 +839,7 @@ class RoombaMissionProgress(IRobotEntity, SensorEntity):
 
         # The robot's start time, without recharges and standing still.
         # Why: docs/development/rooms.md#the-progress-uses-the-robots-own-start-time
-        _elapsed_wall = _mission_elapsed_wall_sec(
-            self.clean_mission_status
-        )
+        _elapsed_wall = _mission_elapsed_wall_sec(self.mission_status)
         if _elapsed_wall is not None:
             _recharged = mts.recharge_min or 0
             if isinstance(_recharged, (int, float)) and not isinstance(_recharged, bool):
@@ -982,7 +959,7 @@ class RoombaMissionProgress(IRobotEntity, SensorEntity):
         return _resolve_smart_tier_room_state(self._config_entry)
 
     def new_state_filter(self, new_state: dict[str, Any]) -> bool:
-        return "cleanMissionStatus" in new_state
+        return tells_mission(new_state)
 
 
 
@@ -1058,7 +1035,7 @@ class _RunningMissionSensor(IRobotEntity, SensorEntity):
             )
 
     def new_state_filter(self, new_state: dict[str, Any]) -> bool:
-        return "cleanMissionStatus" in new_state
+        return tells_mission(new_state)
 
 
 class RoombaCurrentRoomSensor(_RunningMissionSensor):

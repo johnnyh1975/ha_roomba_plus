@@ -11,7 +11,7 @@ TWO KINDS OF TEST.
 - `TestWhatTheTestersSaw`, `TestWhatTheCloudHolds`: expectations from the
   testers' accounts, the robot's own counters and the cloud's figures,
   never from a run of the code.
-- `TestNothingChangedUnnoticed`: every value as it is today, per
+- `TestNothingChangedUnnoticed`: every value of every platform as it is today, per
   recording (tests/fixtures/entity_values). It says nothing about right
   or wrong. A change that is meant is written with
 
@@ -248,6 +248,8 @@ def _never_filled() -> list[str]:
         snapshot = json.loads(path.read_text(encoding="utf-8"))
         for values in snapshot.values():
             for key, value in values.items():
+                if key.startswith("button."):
+                    continue   # its state is when it was last pressed
                 seen.add(key)
                 if value is not None and value["state"] not in NO_VALUE:
                     filled.add(key)

@@ -14,12 +14,14 @@ from custom_components.roomba_plus.sensor_helpers import (
 )
 from tests.clients import classic_client
 from tests.mission_records import archived, cloud_missions, record_of
+from tests.mission_statuses import status_of
+from custom_components.roomba_plus.mission_status import MissionStatus
 
 def _make_entity(mission_status: dict):
     class _FakeEntity:
         @property
-        def clean_mission_status(self):
-            return mission_status
+        def mission_status(self):
+            return status_of(mission_status)
         @property
         def vacuum_state(self):
             return {"cleanMissionStatus": mission_status}
@@ -38,8 +40,8 @@ class _FakeEntity:
         self._vac = type("V", (), {"error_message": None, "error_code": 0})()
 
     @property
-    def clean_mission_status(self):
-        return self._state.get("cleanMissionStatus", {})
+    def mission_status(self):
+        return MissionStatus.of(self._state)
 
     @property
     def vacuum(self):
@@ -78,7 +80,7 @@ class TestReadinessStateDecoding:
         )
 
         entity = MagicMock()
-        entity.clean_mission_status = {"notReady": not_ready}
+        entity.mission_status = status_of({"notReady": not_ready})
         return _not_ready_value(entity)
 
     def test_ready(self):
@@ -395,7 +397,7 @@ class TestRechargeMinutesRemainingHelper:
     def _call(self, mission: dict, now_ts: int = 1780150000) -> int | None:
         from custom_components.roomba_plus.sensor import _recharge_minutes_remaining
         with _utcnow_returning(now_ts):
-            return _recharge_minutes_remaining(mission)
+            return _recharge_minutes_remaining(status_of(mission))
 
     # ── i7 / lewis firmware path (Thonno's robot) ────────────────────────────
     # rechrgM=0, rechrgTm set — this was already handled in v2.0.0.
@@ -474,7 +476,7 @@ class TestExpireMinutesRemainingHelper:
     def _call(self, mission: dict, now_ts: int = 1780150000) -> int | None:
         from custom_components.roomba_plus.sensor import _expire_minutes_remaining
         with _utcnow_returning(now_ts):
-            return _expire_minutes_remaining(mission)
+            return _expire_minutes_remaining(status_of(mission))
 
     def test_prefers_expireTm_over_expireM(self):
         result = self._call({"expireM": 30, "expireTm": 1780150600}, now_ts=1780150000)
@@ -963,7 +965,7 @@ def self_value_is(not_ready, expected):
     )
 
     entity = MagicMock()
-    entity.clean_mission_status = {"notReady": not_ready}
+    entity.mission_status = status_of({"notReady": not_ready})
     return _not_ready_value(entity) == expected
 
 
@@ -1189,7 +1191,7 @@ class TestIrobotsArticleAndTheAppsWordsOnTheStatusSensors:
 
     def _entity(self, status, *, language="de"):
         entity = MagicMock()
-        entity.clean_mission_status = status
+        entity.mission_status = status_of(status)
         entity.vacuum_state = {"sku": "R980020"}
         entity.vacuum.error_message = None
         entity._config_entry.title = "Robbie"

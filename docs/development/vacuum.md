@@ -94,7 +94,7 @@ More on positions: [Positions](positions.md).
 ### An old error is not shown
 
 The robot keeps its last error after the mission. The vacuum hides it by the same rule as the error sensor
-(`error_is_stale`).
+(`MissionStatus.error_is_stale`).
 
 ## The commands
 

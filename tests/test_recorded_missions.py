@@ -1087,7 +1087,7 @@ class TestARoombaMini:
         """@tmendo on 4.9.0, 24 December 2026: three minutes after the end
         he sent the robot home. The drive reports what the one at the end
         of the recorded mission did, with that mission's number and id."""
-        from custom_components.roomba_plus.entity import mission_in_progress
+        from custom_components.roomba_plus.mission_status import MissionStatus
         from custom_components.roomba_plus.prime_coordinator import prime_reported_state
 
         recording = json.loads((RECORDINGS / self.NAME).read_text(encoding="utf-8"))
@@ -1101,7 +1101,7 @@ class TestARoombaMini:
         hass.bus.async_listen("roomba_plus_mission_started", started.append)
         coordinator.async_add_listener(lambda: active.append((
             coordinator.data["ro-currentstate"]["cleanMissionStatus"]["cycle"],
-            mission_in_progress(prime_reported_state(entry.runtime_data)["cleanMissionStatus"]),
+            MissionStatus.of(prime_reported_state(entry.runtime_data)).in_progress,
         )))
         try:
             await replay.play(recording, freezer=freezer)

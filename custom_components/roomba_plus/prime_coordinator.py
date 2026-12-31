@@ -20,6 +20,7 @@ from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
+from .mission_status import MissionStatus, without_a_mission
 from . import cloud_errors
 from . import mission_battery, mission_recorder
 from .mission_estimate import overhead_sec
@@ -680,16 +681,16 @@ class PrimeStatusCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
 
         Why: docs/development/missions.md#start-and-end-are-read-from-the-robots-state
         """
-        status = (shadows.get("ro-currentstate") or {}).get("cleanMissionStatus") or {}
-        cycle = status.get("cycle")
-        if not isinstance(cycle, str):
+        status = MissionStatus.of(shadows.get("ro-currentstate"))
+        cycle = status.cycle
+        if not cycle:
             return
         self.driving_home_only = cycle == "dock" and self._previous_cycle == "none"
         if self.driving_home_only:
             return
         previous, self._previous_cycle = self._previous_cycle, cycle
         data = self.entry.runtime_data
-        level = (shadows.get("ro-currentstate") or {}).get("batPct")
+        level = status.battery
         if previous not in (None, "none") and cycle != "none":
             mission_battery.note_level(data, level)
             # The timer store forgets the estimate when the mission ends.
@@ -700,7 +701,7 @@ class PrimeStatusCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
             running = data.mission_battery
             number = (
                 running.get("number") if isinstance(running, dict) else None
-            ) or status.get("nMssn")
+            ) or status.number
             fields = mission_battery.finish(data, level)
             if self._mission_estimate_sec:
                 fields["estimated_duration_min"] = round(
@@ -713,12 +714,12 @@ class PrimeStatusCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
             self._forget_the_finished_mission()
         if previous != "none" or cycle in ("none", "evac", ""):
             return
-        mission_battery.note_start(data, level, status.get("nMssn"))
+        mission_battery.note_start(data, level, status.number)
         initiator, scope, rooms = prime_start_details(self.entry.runtime_data)
         fire_mission_started(
             self.hass, self.entry,
             initiator=initiator, scope=scope, rooms=rooms,
-            mission_number=status.get("nMssn"),
+            mission_number=status.number,
         )
         capture_snapshot(self.hass, self.entry)
         manager = self.entry.runtime_data.presence_manager
@@ -742,9 +743,9 @@ class PrimeStatusCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
         """Fire `roomba_plus_stuck` when the phase becomes `stuck`. Not for the first message
         after setup: nobody saw that robot get stuck. What Prime does not send is None.
         """
-        status = (shadows.get("ro-currentstate") or {}).get("cleanMissionStatus") or {}
-        phase = status.get("phase")
-        if not isinstance(phase, str):
+        status = MissionStatus.of(shadows.get("ro-currentstate"))
+        phase = status.phase
+        if not phase:
             return
         previous, self._previous_phase = self._previous_phase, phase
         if phase != "stuck" or previous in (None, "stuck"):
@@ -755,14 +756,14 @@ class PrimeStatusCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
             "name": self.entry.title,
             "last_room": (timer.current_room if timer is not None else None),
             "phase": phase,
-            "error": status.get("error") or None,
+            "error": status.error or None,
             "stuck_count": None,
             "minutes_stuck": None,
             "last_known_position": None,
         })
 
     def _plan_new_mission(
-        self, store: MissionTimerStore, mission_id: str, status: dict[str, Any], *, keep: bool
+        self, store: MissionTimerStore, mission_id: str, status: MissionStatus, *, keep: bool
     ) -> None:
         """The plan of a mission that has just started. `keep`: Home Assistant has just
         written one, which stays unless the command says otherwise.
@@ -798,13 +799,11 @@ class PrimeStatusCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
             store = data.mission_timer_store
             if store is None:
                 return
-            status = (
-                (shadows.get("ro-currentstate") or {}).get("cleanMissionStatus") or {}
-            )
-            phase = status.get("phase")
-            if phase is None:
+            status = MissionStatus.of(shadows.get("ro-currentstate"))
+            phase = status.phase
+            if not phase:
                 return
-            if phase == "run" and status.get("cycle") not in (None, "", "none", "evac"):
+            if phase == "run" and status.is_open and status.cycle != "evac":
                 self._watched_a_mission = True
             # Before the path is cleared below. Newer than the dock in the map, which stays
             # where it stood when the map was made.
@@ -814,15 +813,15 @@ class PrimeStatusCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
                 self._schedule_mission_history_sync()
 
             # A new number too: the message with `charge` can get lost.
-            mission_number = status.get("nMssn")
-            if isinstance(mission_number, int):
+            mission_number = status.number
+            if mission_number is not None:
                 last_number = self._last_seen_nmssn
                 if last_number is not None and mission_number != last_number:
                     self._schedule_mission_history_sync()
                 self._last_seen_nmssn = mission_number
 
             # "prime" never changes: without a number the path is never cleared.
-            mission_id = str(status.get("nMssn") or status.get("mssnM") or "prime")
+            mission_id = str(status.number or status.minutes or "prime")
             if mission_id != self._trail_mission_id:
                 previous = self._trail_mission_id
                 self._trail_mission_id = mission_id
@@ -1189,9 +1188,8 @@ def prime_reported_state(data: RoombaData) -> dict[str, Any]:
         ):
             merged.pop(key, None)
     # A drive home on its own is no mission.
-    status = merged.get("cleanMissionStatus")
-    if isinstance(status, dict) and (coordinator.driving_home_only if coordinator is not None else False) is True:
-        merged["cleanMissionStatus"] = {**status, "cycle": "none"}
+    if (coordinator.driving_home_only if coordinator is not None else False) is True:
+        return without_a_mission(merged)
     return merged
 
 
@@ -1209,16 +1207,6 @@ def prime_current_state(data: RoombaData) -> Any | None:
     from roombapy_prime.models import CurrentStateShadow  # noqa: PLC0415
 
     return CurrentStateShadow.from_json(raw)
-
-
-def prime_mission_cycle(data: RoombaData) -> str:
-    """The mission cycle of either kind of robot."""
-    state = data.roomba_reported_state()
-    cycle = (state.get("cleanMissionStatus") or {}).get("cycle", "")
-    if cycle:
-        return str(cycle)
-    status = getattr(prime_current_state(data), "clean_mission_status", None)
-    return str(getattr(status, "cycle", None) or "")
 
 
 def prime_region_names_from_command(data: RoombaData) -> dict[str, str]:
@@ -1253,7 +1241,7 @@ _COMMAND_START_SLACK_SECONDS = 600
 
 
 def _regions_of_start(
-    last: dict[str, Any], status: dict[str, Any]
+    last: dict[str, Any], status: MissionStatus
 ) -> list[str] | None:
     """The regions of the command that started this mission. [] for the whole home, None
     when the last command did not start it.
@@ -1261,12 +1249,11 @@ def _regions_of_start(
     if not isinstance(last, dict) or last.get("command") not in ("start", "clean"):
         return None
     sent = last.get("time")
-    started = status.get("mssnStrtTm") if isinstance(status, dict) else None
+    started = status.started_ts
     if (
         isinstance(sent, (int, float)) and not isinstance(sent, bool)
-        and isinstance(started, (int, float)) and not isinstance(started, bool)
-        and started > 0
-        and abs(float(sent) - float(started)) > _COMMAND_START_SLACK_SECONDS
+        and started
+        and abs(float(sent) - started) > _COMMAND_START_SLACK_SECONDS
     ):
         return None
     ids: list[str] = []

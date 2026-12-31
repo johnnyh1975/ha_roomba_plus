@@ -854,34 +854,6 @@ class TestClassicShapedReadsOnPrime:
         data.prime_status_coordinator = SimpleNamespace(data=shadows)
         return data
 
-    def test_the_cycle_gate_no_longer_passes_while_cleaning(self):
-        """`dirt_threshold`'s "robot must be docked" gate compared
-        `cycle` against `"none"` and always matched on Prime — a gate
-        that opens for a cleaning robot is worse than none."""
-        from custom_components.roomba_plus.prime_coordinator import (
-            prime_mission_cycle,
-        )
-
-        data = self._prime_entry(
-            **{"ro-currentstate": {"cleanMissionStatus": {"cycle": "clean"}}}
-        )
-
-        assert prime_mission_cycle(data) == "clean"
-
-    def test_classic_still_wins_and_the_fallback_is_untouched(self):
-
-        from custom_components.roomba_plus.prime_coordinator import (
-            prime_mission_cycle,
-        )
-
-        data = runtime_data()
-        let_robot_report(data, {
-            "cleanMissionStatus": {"cycle": "quick"}
-        })
-        data.prime_status_coordinator = None
-
-        assert prime_mission_cycle(data) == "quick"
-
     def test_the_last_command_comes_from_rw_software_on_prime(self):
         """Prime carries it on a different shadow — confirmed from a
         real dump: `{"command": "stoppaddry", "initiator": "rmtApp"}`."""

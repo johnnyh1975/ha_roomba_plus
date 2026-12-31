@@ -14,6 +14,7 @@ Each section says which one it is about.
 | see what a robot really sends | [One mission, message by message](#one-mission-message-by-message) |
 | know why a mission did not start or end when you expected | [Start and end](#start-and-end) |
 | know why a mission has this result | [The result](#the-result) |
+| know what the robot does now | [What the robot does now](#what-the-robot-does-now) |
 | know what a stored mission says, and what its gaps mean | [What is stored](#what-is-stored) |
 | know what changes minutes after the mission | [What the cloud adds](#what-the-cloud-adds) |
 | know how a Prime mission gets here | [Prime](#prime) |
@@ -307,6 +308,31 @@ start is stored if it cleaned something: a real mission ends with its area.
 **Seen on:** two 980; eleven of the sixteen missions stored for one of them were such runs.
 
 **Code:** `async_record_mission` in [`mission_end.py`](../../custom_components/roomba_plus/mission_end.py).
+
+## What the robot does now
+
+**Applies to:** all robots.
+
+### What runs now is a MissionStatus
+
+A Classic robot sends `cleanMissionStatus` in its messages, a Prime robot in the shadow `ro-currentstate`, with the
+same names. Both become a `MissionStatus`, and whoever wants to know what the robot does reads its attributes. Only
+`mission_status.py` knows the robot's names, and `scripts/check_package_rules.py` refuses them elsewhere.
+
+| You have … | Read |
+|---|---|
+| a state or a message | `MissionStatus.of(state)` |
+| the runtime data, of either kind of robot | `MissionStatus.now(data)` |
+| a message that may lack the mission, where an empty value would stay wrong | `MissionStatus.merged(entry, message)` |
+| a message, and only want to know whether it is about the mission | `tells_mission(message)` |
+
+What the robot has not said is None, or empty for `phase` and `cycle`. That is not the same as 0 or `none`: an error
+is over when the cycle is `none`, not when it is unknown.
+
+**Tried before:** reading the dictionary in each place. Forty modules did, in several ways to ask whether a mission is
+open, and a misspelt key looked like a robot that had said nothing.
+
+**Code:** `MissionStatus` in [`mission_status.py`](../../custom_components/roomba_plus/mission_status.py).
 
 ## What is stored
 

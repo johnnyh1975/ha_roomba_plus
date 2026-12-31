@@ -791,7 +791,7 @@ class TestDirtThresholdGate:
 
 class TestDirtThresholdPrime:
     """Each test also checks the log line of its own branch: with a mocked
-    runtime, `prime_mission_cycle` reported the robot busy and every test
+    runtime, `MissionStatus.now` reported the robot busy and every test
     stopped at the gate — passing for the wrong reason."""
 
     @pytest.fixture(autouse=True)
@@ -799,8 +799,9 @@ class TestDirtThresholdPrime:
         import logging
 
         from custom_components.roomba_plus import dirt_threshold_manager as dtm
+        from custom_components.roomba_plus.mission_status import MissionStatus
 
-        monkeypatch.setattr(dtm, "prime_mission_cycle", lambda _d: None)
+        monkeypatch.setattr(dtm.MissionStatus, "now", lambda _d: MissionStatus())
         # And on its dock (4.5.0: an unattended start needs that too).
         monkeypatch.setattr(dtm, "prime_robot_docked", lambda _d: True)
         caplog.set_level(logging.DEBUG)

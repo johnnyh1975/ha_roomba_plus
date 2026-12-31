@@ -13,6 +13,7 @@ from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.event import async_call_later
 from homeassistant.util import dt as dt_util
 
+from .mission_status import MissionStatus, tells_mission
 from .capabilities import cap_number
 from .const import CONF_MAP_ENABLED, DEFAULT_MAP_ENABLED, DOMAIN
 from .models import MapCapability
@@ -119,16 +120,13 @@ def make_refused_room_clean_callback(
     def _on_message(decoded: Any) -> None:
         nonlocal last_counted, refused
         delta = (decoded.get("state") or {}).get("reported") if isinstance(decoded, dict) else None
-        if not isinstance(delta, Mapping) or "cleanMissionStatus" not in delta:
+        if not isinstance(delta, Mapping) or not tells_mission(delta):
             return
         reported = roomba_reported_state(entry.runtime_data.roomba)
-        status, command = reported.get("cleanMissionStatus"), reported.get("lastCommand")
-        if not (
-            isinstance(status, Mapping) and isinstance(command, Mapping)
-            and command.get("pmap_id")
-        ):
+        status, command = MissionStatus.of(reported), reported.get("lastCommand")
+        if not (isinstance(command, Mapping) and command.get("pmap_id")):
             return
-        if status.get("error") == _ERROR_LOCALIZATION_FAILED:
+        if status.error == _ERROR_LOCALIZATION_FAILED:
             this = (command.get("time"), command.get("pmap_id"))
             if this == last_counted:
                 return
@@ -150,13 +148,11 @@ def make_refused_room_clean_callback(
     return _on_message
 
 
-def _found_its_place(status: Mapping[str, Any]) -> bool:
+def _found_its_place(status: MissionStatus) -> bool:
     """The robot has been cleaning for longer than a refused clean lasts."""
-    started = status.get("mssnStrtTm")
+    started = status.started_ts or 0
     return (
-        status.get("phase") == "run"
-        and not status.get("error")
-        and isinstance(started, int | float) and started > 0
+        status.phase == "run" and not status.error and started > 0
         and dt_util.utcnow().timestamp() - started >= _LOCALISED_AFTER_SEC
     )
 

@@ -23,6 +23,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.event import async_call_later, async_track_time_interval
 from homeassistant.util import dt as dt_util
 
+from .mission_status import MISSION_KEY, MissionStatus, tells_mission
 from .reported_state import roomba_reported_state
 from . import capabilities
 from .const import (
@@ -35,7 +36,7 @@ from .const import (
     MQTT_WATCHDOG_SECONDS,
     MQTT_WATCHDOG_START_GRACE_SECONDS,
 )
-from .entity import IRobotEntity, forget_withheld_entity, mission_in_progress
+from .entity import IRobotEntity, forget_withheld_entity
 from .mission_handoff import NOT_READY_MAP_WORK, ReadyForMission
 from .models import ConnectionType, RoombaConfigEntry
 from .prime_coordinator import prime_reported_state
@@ -228,7 +229,7 @@ def _mop_ready(state: dict[str, Any]) -> dict[str, Any]:
 
 
 def _not_ready(state: dict[str, Any]) -> int:
-    return (state.get("cleanMissionStatus") or {}).get("notReady") or 0
+    return MissionStatus.of(state).not_ready or 0
 
 
 # Bin and tank have no device class: "presence" is for people, and Home
@@ -292,7 +293,7 @@ REPORTED_STATE_SENSORS: tuple[ReportedStateDescription, ...] = (
         name="Smart Map saving",
         translation_key="map_saving",
         device_class=BinarySensorDeviceClass.UPDATE,
-        state_key="cleanMissionStatus",
+        state_key=MISSION_KEY,
         exists=lambda state: capabilities.of_state(state).has_smart_map,
         is_on=lambda state: _not_ready(state) in NOT_READY_MAP_WORK,
         attributes=lambda state: {"not_ready_bitmask": _not_ready(state)},
@@ -588,14 +589,10 @@ class RoombaMidMissionRecharge(_FollowsPrimeShadows, BinarySensorEntity):
 
     @property
     def is_on(self) -> bool:
-        status = _reported(self).get("cleanMissionStatus") or {}
-        return bool(
-            status.get("phase") == "charge"
-            and status.get("cycle", "none") != "none"
-        )
+        return MissionStatus.of(_reported(self)).is_recharging
 
     def new_state_filter(self, new_state: dict[str, Any]) -> bool:
-        return "cleanMissionStatus" in new_state
+        return tells_mission(new_state)
 
 
 class RoombaMissionActive(_FollowsPrimeShadows, BinarySensorEntity):
@@ -618,10 +615,10 @@ class RoombaMissionActive(_FollowsPrimeShadows, BinarySensorEntity):
 
     @property
     def is_on(self) -> bool:
-        return mission_in_progress(_reported(self).get("cleanMissionStatus") or {})
+        return MissionStatus.of(_reported(self)).in_progress
 
     def new_state_filter(self, new_state: dict[str, Any]) -> bool:
-        return "cleanMissionStatus" in new_state
+        return tells_mission(new_state)
 
 
 class RoombaReadyForMission(IRobotEntity, BinarySensorEntity):
@@ -658,7 +655,7 @@ class RoombaReadyForMission(IRobotEntity, BinarySensorEntity):
         return {"waiting_for": self._ready.waiting_for(_time_mod.monotonic())}
 
     def new_state_filter(self, new_state: dict[str, Any]) -> bool:
-        return "cleanMissionStatus" in new_state or "pmaps" in new_state
+        return tells_mission(new_state) or "pmaps" in new_state
 
     def on_message(self, json_data: dict[str, Any]) -> None:
         if not self.enabled:
@@ -726,7 +723,7 @@ class RoombaDemandCleanBlocked(_FollowsPrimeShadows, BinarySensorEntity):
         return bool(blocked)
 
     def new_state_filter(self, new_state: dict[str, Any]) -> bool:
-        return "cleanMissionStatus" in new_state
+        return tells_mission(new_state)
 
 
 class RoombaCloudConnected(IRobotEntity, BinarySensorEntity):
@@ -814,11 +811,7 @@ class RoombaMqttStale(IRobotEntity, BinarySensorEntity):
         now_stale = bool(self.is_on)
         if now_stale and not self._was_stale:
             data = self._entry.runtime_data
-            last_phase = (
-                roomba_reported_state(self.vacuum)
-                .get("cleanMissionStatus", {})
-                .get("phase", "")
-            ) or "unbekannt"
+            last_phase = MissionStatus.of(roomba_reported_state(self.vacuum)).phase or "unbekannt"
             silence_min = int((_time_mod.time() - data.last_mqtt_message_ts) / 60)
 
             # The robot's own connection, one notice text for each answer, so that every text is
@@ -872,15 +865,11 @@ class RoombaMqttStale(IRobotEntity, BinarySensorEntity):
         ts = data.last_mqtt_message_ts
         if ts == 0.0:
             return False  # No message received yet since HA startup
-        clean_mission_status = roomba_reported_state(self.vacuum).get(
-            "cleanMissionStatus", {}
-        )
-        phase = clean_mission_status.get("phase", "")
-        if phase not in self._MISSION_ACTIVE_PHASES:
+        mission = MissionStatus.of(roomba_reported_state(self.vacuum))
+        if mission.phase not in self._MISSION_ACTIVE_PHASES:
             return False
-        mission_start_ts = clean_mission_status.get("mssnStrtTm") or 0
-        if mission_start_ts:
-            mission_age_sec = _time_mod.time() - mission_start_ts
+        if mission.started_ts:
+            mission_age_sec = _time_mod.time() - mission.started_ts
             if mission_age_sec < MQTT_WATCHDOG_START_GRACE_SECONDS:
                 return False
         # After charging the start of the mission is long ago. 0.0: no change to `run` seen.
@@ -892,7 +881,7 @@ class RoombaMqttStale(IRobotEntity, BinarySensorEntity):
         return (_time_mod.time() - ts) > MQTT_WATCHDOG_SECONDS
 
     def new_state_filter(self, new_state: dict[str, Any]) -> bool:
-        return "cleanMissionStatus" in new_state
+        return tells_mission(new_state)
 
 
 class RoombaFirmwareUpdated(_FollowsPrimeShadows, BinarySensorEntity):

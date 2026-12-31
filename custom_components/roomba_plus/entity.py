@@ -12,10 +12,10 @@ from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity import Entity
 
+from .mission_status import MissionStatus
 from .reported_state import roomba_reported_state
 from .availability import is_locally_available, local_availability_signal
 from .const import (
-    MISSION_STOPPED_PHASES,
     DOMAIN,
     neutral_object_id,
     maintenance_changed_signal,
@@ -49,16 +49,6 @@ def _device_info(fields: Mapping[str, Any]) -> DeviceInfo:
     """
     factory: Any = DeviceInfo
     return cast("DeviceInfo", factory(**fields))
-
-
-def mission_in_progress(status: Mapping[str, Any]) -> bool:
-    """Whether a mission runs: `cycle` is not "none", charging in between included.
-
-    Not by `mssnStrtTm`, which the robot keeps after the mission.
-    """
-    if status.get("cycle", "none") == "none":
-        return False
-    return status.get("phase", "") not in MISSION_STOPPED_PHASES
 
 
 class IRobotEntity(Entity):
@@ -196,9 +186,9 @@ class IRobotEntity(Entity):
         return self.vacuum_state.get("bbchg") or {}
 
     @property
-    def clean_mission_status(self) -> dict[str, Any]:
-        """The running mission, `cleanMissionStatus`."""
-        return dict(self.vacuum_state.get("cleanMissionStatus", {}))
+    def mission_status(self) -> MissionStatus:
+        """What the robot does now."""
+        return MissionStatus.of(self.vacuum_state)
 
     @property
     def tank_level(self) -> int | None:
@@ -216,8 +206,8 @@ class IRobotEntity(Entity):
 
         The Last mission sensor asks the MissionStore instead.
         """
-        ts = self.clean_mission_status.get("mssnStrtTm")
-        if ts is None or ts == 0:
+        ts = self.mission_status.started_ts
+        if not ts:
             return None
         return datetime.datetime.fromtimestamp(ts, datetime.timezone.utc)
 

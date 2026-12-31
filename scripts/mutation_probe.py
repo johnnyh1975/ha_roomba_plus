@@ -249,8 +249,8 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         "O2", "the obstacle review waits for a mission number the cloud brings later (#271)",
         "obstacle_review.py",
-        "        if number is not None:\n            return number\n        reported",
-        "        if True:\n            return number\n        reported",
+        "        if number is not None:\n            return number\n        return _as_mission_number(",
+        "        if True:\n            return number\n        return _as_mission_number(",
         ("tests/test_obstacle_review.py",),
     ),
     Mutation(
@@ -1467,7 +1467,7 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X161', 'a mission does not hold back the Clean Base reload (#286)',
         'capabilities.py',
-        '    return status.get("cycle") in (None, "", "none") and status.get("phase") in DOCKED_PHASES\n',
+        '    return not status.is_open and status.phase in DOCKED_PHASES\n',
         '    return True\n',
         ('tests/test_capabilities.py',),
     ),
@@ -1488,8 +1488,8 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X165', 'the Clean Base reload waits off the dock too (review of 4.8.7)',
         'capabilities.py',
-        '    return status.get("cycle") in (None, "", "none") and status.get("phase") in DOCKED_PHASES\n',
-        '    return status.get("cycle") in (None, "", "none")\n',
+        '    return not status.is_open and status.phase in DOCKED_PHASES\n',
+        '    return not status.is_open\n',
         ('tests/test_capabilities.py',),
     ),
     Mutation(
@@ -1585,7 +1585,7 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X177', 'a stop in charge without rechrgTm counts as a recharge (4.9-1, S3)',
         'callbacks.py',
-        "        if mission.get(\"rechrgTm\"):\n"
+        "        if mission.recharge_ts:\n"
         "            ms.charge_stretch_recharging = True\n",
         "        ms.charge_stretch_recharging = True\n",
         ('tests/test_recorded_missions.py',),
@@ -1630,7 +1630,7 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X183', 'the start does not remember who started the mission (@tankdeer, #286)',
         'callbacks.py',
-        '        ms.start_initiator = mission.get("initiator") or None\n',
+        '        ms.start_initiator = mission.initiator or None\n',
         '',
         ('tests/test_recorded_missions.py', 'tests/test_callbacks.py'),
     ),
@@ -1666,8 +1666,8 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X188', 'a quick clean does not time its recharge (review of S3, C3)',
         'callbacks.py',
-        '_cycle_open = mission.get("cycle") in ("clean", "quick")',
-        '_cycle_open = mission.get("cycle") in ("clean",)',
+        '_cycle_open = mission.cycle in ("clean", "quick")',
+        '_cycle_open = mission.cycle in ("clean",)',
         ('tests/test_callbacks.py',),
     ),
     Mutation(
@@ -1757,8 +1757,8 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X201', 'the last room\'s time is learned in the end message\'s mode (review of 0800efd, C5)',
         'callbacks.py',
-        'cleaning_mode(ms.operating_mode or (mission or {}).get("operatingMode"))',
-        'cleaning_mode((mission or {}).get("operatingMode"))',
+        'cleaning_mode(ms.operating_mode or mission.operating_mode)',
+        'cleaning_mode(mission.operating_mode)',
         ('tests/test_callbacks.py',),
     ),
     Mutation(
@@ -1827,7 +1827,7 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X211', 'a docked robot is drawn where its odometry drifted to (#291)',
         'vacuum.py',
-        '                if phase in DOCKED_PHASES:\n                    pos_x = pos_y = 0.0\n',
+        '                if MissionStatus.of(state).phase in DOCKED_PHASES:\n                    pos_x = pos_y = 0.0\n',
         '',
         ('tests/test_vacuum.py',),
     ),
@@ -2043,7 +2043,7 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X242', 'a robot sent home to empty its bin and on the dock is taken for the battery (review of 4.9.0b5, S2)',
         'callbacks.py',
-        "    elif phase == \"charge\" and cycle_open and mission.get(\"notReady\") == 16:\n"
+        "    elif phase == \"charge\" and cycle_open and mission.not_ready == 16:\n"
         "        ms.home_for_battery = False\n",
         "",
         ('tests/test_recorded_missions.py',),
@@ -2051,7 +2051,7 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X243', 'a recharge on the way home after a full bin is not the battery (fixes review of 4.9.0b5, S2)',
         'callbacks.py',
-        "    elif phase == \"charge\" and cycle_open and mission.get(\"rechrgTm\"):\n",
+        "    elif phase == \"charge\" and cycle_open and mission.recharge_ts:\n",
         "    elif False:\n",
         ('tests/test_recorded_missions.py',),
     ),
@@ -2353,8 +2353,8 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X286', "a J9+'s drive home overwrites the mode it cleaned in (@msva17, #286)",
         'callbacks.py',
-        "        if isinstance(_reported_mode, int) and cleaning_mode(_reported_mode):\n",
-        "        if isinstance(_reported_mode, int) and _reported_mode > 0:\n",
+        "        if _reported_mode is not None and cleaning_mode(_reported_mode):\n",
+        "        if _reported_mode is not None and _reported_mode > 0:\n",
         ('tests/test_callbacks.py',),
     ),
     Mutation(
@@ -3044,14 +3044,14 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X384', 'a robot that reports but not its name fails the setup (#295)',
         "__init__.py",
-        '                if not (roomba.connected\n                        and roomba_reported_state(roomba).get("cleanMissionStatus")):\n',
+        '                if not (roomba.connected\n                        and tells_mission(roomba_reported_state(roomba))):\n',
         '                if True:\n',
         ("tests/test_init.py",),
     ),
     Mutation(
         'X385', 'a robot that reports nothing at all is set up under the fallback name (#295)',
         "__init__.py",
-        '                if not (roomba.connected\n                        and roomba_reported_state(roomba).get("cleanMissionStatus")):\n',
+        '                if not (roomba.connected\n                        and tells_mission(roomba_reported_state(roomba))):\n',
         '                if not roomba.connected:\n',
         ("tests/test_init.py",),
     ),
@@ -3107,8 +3107,8 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X393', 'home for the battery hides an error code the mission recorded',
         "callbacks.py",
-        '            and ms.home_for_battery\n            and not _battery_abort\n            and not ((mission.get("error", 0) or 0) or ms.mission_error_code)\n',
-        '            and ms.home_for_battery\n            and not _battery_abort\n            and not (mission.get("error", 0) or 0)\n',
+        '            and ms.home_for_battery\n            and not _battery_abort\n            and not (mission.error or ms.mission_error_code)\n',
+        '            and ms.home_for_battery\n            and not _battery_abort\n            and not mission.error\n',
         ("tests/test_callbacks.py",),
     ),
     Mutation(
@@ -3426,7 +3426,7 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         "Y5", "a recharge in the middle of a mission reads 100 % (rc2, #286)",
         "sensor_rooms.py",
-        '        if phase == "charge" and _mission_active and _cycle not in (None, "", "none"):\n',
+        '        if phase == "charge" and _mission_active and self.mission_status.is_open:\n',
         "        if False:\n",
         ("tests/test_sensor_rooms.py",),
     ),
@@ -3490,8 +3490,8 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         "Y14", "the waiting start reads the stale reported battery (rc3, #286)",
         "battery_wait.py",
-        "        if estimate is not None:\n            return estimate\n        status = mission_status(self._entry) or {}",
-        "        status = mission_status(self._entry) or {}",
+        "        if estimate is not None:\n            return estimate\n        status = mission_status(self._entry)",
+        "        status = mission_status(self._entry)",
         ("tests/test_battery_wait.py",),
     ),
     Mutation(
@@ -3655,7 +3655,7 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         "AA10", "the stuck event on Prime loses the error code (4.9.1, #307)",
         "prime_coordinator.py",
-        '"error": status.get("error") or None,',
+        '"error": status.error or None,',
         '"error": None,',
         ("tests/test_prime_coordinator.py",),
     ),
@@ -3746,7 +3746,7 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         "AA23", "the skip button on Prime can be pressed on a mapping run (4.9.1, I37)",
         "button_prime.py",
-        ' and status.get("cycle") == "clean"',
+        ' and status.cycle == "clean"',
         '',
         ("tests/test_button_prime.py",),
     ),
@@ -4294,7 +4294,7 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         "D494-3", "a Classic robot that fell silent off its dock still reads as driving",
         "sensor_core.py",
-        '        if data is not None and gone_silent(data, self.clean_mission_status.get("phase", "")):\n',
+        '        if data is not None and gone_silent(data, self.mission_status.phase):\n',
         "        if False:\n",
         ("tests/test_sensor.py",),
     ),
@@ -4332,6 +4332,27 @@ MUTATIONS: tuple[Mutation, ...] = (
         "        last_seen = getattr(self, \"last_seen_segments\", None)\n",
         "        last_seen = self.last_seen_segments\n",
         ("tests/test_vacuum.py",),
+    ),
+    Mutation(
+        "AC01", "a robot that has not named its cycle loses its error (#352)",
+        "mission_status.py",
+        "return self.cycle == \"none\" and self.phase in _AT_REST",
+        "return not self.is_open and self.phase in _AT_REST",
+        ("tests/test_mission_status.py",),
+    ),
+    Mutation(
+        "AC02", "what a Prime robot does now is not read (#352)",
+        "mission_status.py",
+        "return cls.of(state) if tells_mission(state) else cls.of_prime(data)",
+        "return cls.of(state)",
+        ("tests/test_mission_status.py",),
+    ),
+    Mutation(
+        "AC03", "a message without the mission empties it at the start and the end (#352)",
+        "mission_status.py",
+        "return cls.of({MISSION_KEY: merged_top_level(entry, message, MISSION_KEY)})",
+        "return cls.of(message)",
+        ("tests/test_mission_status.py",),
     ),
 )
 

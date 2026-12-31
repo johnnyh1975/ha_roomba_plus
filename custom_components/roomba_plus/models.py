@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Any
 
 from homeassistant.config_entries import ConfigEntry
 
+from .mission_status import MissionStatus
 from .battery_estimate import BatteryClock
 from .command_watch import FrozenStateDetector
 from .position_room import PathTurnLearner, PositionRoomTracker
@@ -356,11 +357,10 @@ def prime_reported_map(data: RoombaData | None) -> str | None:
     shadows = coordinator.data if coordinator is not None else None
     if not isinstance(shadows, dict) or not shadows:
         return None
-    mission = (shadows.get("ro-currentstate") or {}).get("cleanMissionStatus") or {}
-    live = mission.get("p2mapId") or mission.get("p2map_id")
-    if live:
-        return str(live)
-    if int(mission.get("error") or 0) in (224, 225):
+    mission = MissionStatus.of(shadows.get("ro-currentstate"))
+    if mission.map_id:
+        return mission.map_id
+    if mission.error in (224, 225):
         return None
     last = (shadows.get("rw-software") or {}).get("lastCommand") or {}
     parked = (last.get("pmap_id") or last.get("p2map_id")) if isinstance(last, dict) else None

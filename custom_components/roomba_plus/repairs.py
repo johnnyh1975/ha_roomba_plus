@@ -60,6 +60,7 @@ from .care_guides import (
 from .care_guides import guide_id as care_guide_id
 from .geometry_utils import raw_pose_mm_to_map
 from .parts_catalog import help_url_for
+from .mission_status import MissionStatus
 from .robot_log import robot_logger
 from .reported_state import loaded_data, roomba_reported_state
 from .room_seg_store import area_field, area_number
@@ -668,7 +669,7 @@ async def async_check_battery_contact_issue(
     data: RoombaData = config_entry.runtime_data
     state = data.roomba_reported_state()
     batpct = state.get("batPct")
-    phase = (state.get("cleanMissionStatus") or {}).get("phase", "")
+    phase = MissionStatus.of(state).phase
 
     if batpct is None:
         return

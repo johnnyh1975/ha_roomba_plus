@@ -32,6 +32,7 @@ import datetime as dt_stdlib
 
 from homeassistant.util import dt as dt_util
 
+from .mission_status import MissionStatus, tells_mission
 from .parts_catalog import guide_url_for, help_url_for
 from . import capabilities
 from .mission_record import FINISHED_RESULTS
@@ -58,7 +59,7 @@ from .const import (
     error_label,
     get_localized_error_entry,
 )
-from .entity import IRobotEntity, mission_in_progress
+from .entity import IRobotEntity
 from .models import RoombaConfigEntry
 from .schedule_parser import (
     parse_schedule_occurrences,
@@ -281,7 +282,7 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
         name="Status – Started by",
         entity_category=EntityCategory.DIAGNOSTIC,
         value_fn=lambda e: JOB_INITIATOR_SLUGS.get(
-            e.clean_mission_status.get("initiator", "none"), "none"
+            e.mission_status.initiator or "none", "none"
         ),
     ),
     RoombaSensorDescription(
@@ -632,7 +633,7 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
         # Between missions the robot can be reached: unknown.
         value_fn=lambda e: (
             e.last_mission
-            if mission_in_progress(e.clean_mission_status)
+            if e.mission_status.in_progress
             else None
         ),
     ),
@@ -657,7 +658,7 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
         device_class=SensorDeviceClass.TIMESTAMP,
         entity_category=EntityCategory.DIAGNOSTIC,
         entity_registry_enabled_default=False,  # set only during a mid-mission recharge
-        value_fn=lambda e: _ts_or_none(e.clean_mission_status.get("rechrgTm")),
+        value_fn=lambda e: _ts_or_none(e.mission_status.recharge_ts),
     ),
     RoombaSensorDescription(
         key="mission_expire_time",
@@ -665,7 +666,7 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
         translation_key="mission_expire_time",
         device_class=SensorDeviceClass.TIMESTAMP,
         entity_category=EntityCategory.DIAGNOSTIC,
-        value_fn=lambda e: _ts_or_none(e.clean_mission_status.get("expireTm")),
+        value_fn=lambda e: _ts_or_none(e.mission_status.expire_ts),
     ),
     RoombaSensorDescription(
         key="mission_recharge_minutes",
@@ -679,10 +680,9 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
         # Off by default: `mission_recharge_time` shows the same.
         entity_registry_enabled_default=False,
         # A 900 sends the minutes, a lewis robot the point in time and 0 minutes.
-        value_fn=lambda e: _recharge_minutes_remaining(e.clean_mission_status),
+        value_fn=lambda e: _recharge_minutes_remaining(e.mission_status),
         available_fn=lambda e: bool(
-            e.clean_mission_status.get("rechrgTm")
-            or e.clean_mission_status.get("rechrgM")
+            e.mission_status.recharge_ts or e.mission_status.recharge_minutes
         ),
     ),
     RoombaSensorDescription(
@@ -696,10 +696,9 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
         entity_category=EntityCategory.DIAGNOSTIC,
         # On a 900 this is the same as the recharge, so it is off by default.
         entity_registry_enabled_default=False,
-        value_fn=lambda e: _expire_minutes_remaining(e.clean_mission_status),
+        value_fn=lambda e: _expire_minutes_remaining(e.mission_status),
         available_fn=lambda e: bool(
-            e.clean_mission_status.get("expireTm")
-            or e.clean_mission_status.get("expireM")
+            e.mission_status.expire_ts or e.mission_status.expire_minutes
         ),
     ),
     RoombaSensorDescription(
@@ -710,8 +709,8 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
         entity_category=EntityCategory.DIAGNOSTIC,
         entity_registry_enabled_default=False,
         # The same through all charging. Older firmware does not send it.
-        filter_fn=lambda s: "missionId" in (s.get("cleanMissionStatus") or {}),
-        value_fn=lambda e: e.clean_mission_status.get("missionId") or None,
+        filter_fn=lambda s: MissionStatus.of(s).mission_id is not None,
+        value_fn=lambda e: e.mission_status.mission_id or None,
     ),
     RoombaSensorDescription(
         key="next_clean",
@@ -1585,7 +1584,7 @@ class RoombaSensor(IRobotEntity, RestoreSensor):
     @callback
     def _async_look_for_silence(self, _now: dt_stdlib.datetime) -> None:
         data = loaded_data(self._config_entry)
-        if data is not None and gone_silent(data, self.clean_mission_status.get("phase", "")):
+        if data is not None and gone_silent(data, self.mission_status.phase):
             self.async_write_ha_state()
 
     @callback
@@ -1762,11 +1761,11 @@ class RoombaSensor(IRobotEntity, RestoreSensor):
             return "netinfo" in new_state
         if key in ("mission_start_time", "mission_elapsed_time",
                    "mission_recharge_time", "mission_expire_time"):
-            return "cleanMissionStatus" in new_state
+            return tells_mission(new_state)
         if key in ("phase", "error", "readiness", "job_initiator",
                    "mission_recharge_minutes", "mission_expire_minutes",
                    "mission_id"):
-            return "cleanMissionStatus" in new_state or "error" in new_state
+            return tells_mission(new_state) or "error" in new_state
         if key in ("clean_base_status", "dock_tank_level"):
             return "dock" in new_state
         if key in ("mop_pad", "mop_behavior", "mop_tank_level", "tank_level"):
@@ -1791,14 +1790,14 @@ class RoombaSensor(IRobotEntity, RestoreSensor):
             return any(k in new_state for k in ("cleanSchedule2", "cleanSchedule", "schedHold"))
         if key in ("clean_streak", "missions_last_30d", "completion_rate_30d",
                    "area_cleaned_today", "last_mission_result", "last_mission_duration"):
-            return "cleanMissionStatus" in new_state
+            return tells_mission(new_state)
         if key in ("last_error_code", "last_error_at", "last_error_zone"):
-            return "cleanMissionStatus" in new_state or "error" in new_state
+            return tells_mission(new_state) or "error" in new_state
         if key in ("stuck_count_30d", "problem_zone"):
-            return "cleanMissionStatus" in new_state
+            return tells_mission(new_state)
         if key in ("presence_clean_opportunities_7d", "presence_clean_utilisation_7d",
                    "next_likely_clean_window"):
-            return "schedHold" in new_state or "cleanMissionStatus" in new_state
+            return "schedHold" in new_state or tells_mission(new_state)
         if key in ("battery_capacity_mah",):
             return "bbchg3" in new_state
         if key in ("nav_panics", "cliff_events_front", "cliff_events_rear"):
@@ -1811,7 +1810,7 @@ class RoombaSensor(IRobotEntity, RestoreSensor):
             return (
                 "bbrun" in new_state
                 or "runtimeStats" in new_state
-                or "cleanMissionStatus" in new_state
+                or tells_mission(new_state)
             )
 
         return len(new_state) > 1 or "signal" not in new_state

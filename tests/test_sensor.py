@@ -69,6 +69,8 @@ from tests.clients import classic_client
 from tests.entities import built
 from tests.mission_records import archive_of, archived, cloud_missions, record_of
 from tests.runtime_data import runtime_data, set_cloud
+from tests.mission_statuses import status_of
+from custom_components.roomba_plus.mission_status import MissionStatus
 
 
 ROOT = os.path.join(os.path.dirname(__file__), "..")
@@ -125,8 +127,8 @@ def _get_sensor(key: str):
 def _make_entity(mission_status: dict):
     class _FakeEntity:
         @property
-        def clean_mission_status(self):
-            return mission_status
+        def mission_status(self):
+            return status_of(mission_status)
         @property
         def vacuum_state(self):
             return {"cleanMissionStatus": mission_status}
@@ -581,7 +583,7 @@ class TestSensorDescriptionsUseHelpers:
         desc = next(s for s in SENSORS if s.key == "mission_recharge_minutes")
 
         class _FakeEntity:
-            clean_mission_status = {"rechrgM": 0, "rechrgTm": 1780150300}
+            mission_status = status_of({"rechrgM": 0, "rechrgTm": 1780150300})
 
         with _utcnow_returning(1780150000):
             result = desc.value_fn(_FakeEntity())
@@ -593,7 +595,7 @@ class TestSensorDescriptionsUseHelpers:
         desc = next(s for s in SENSORS if s.key == "mission_recharge_minutes")
 
         class _FakeEntity:
-            clean_mission_status = {"rechrgM": 78, "rechrgTm": 1780150600}
+            mission_status = status_of({"rechrgM": 78, "rechrgTm": 1780150600})
 
         with _utcnow_returning(1780150000):
             result = desc.value_fn(_FakeEntity())
@@ -604,7 +606,7 @@ class TestSensorDescriptionsUseHelpers:
         desc = next(s for s in SENSORS if s.key == "mission_expire_minutes")
 
         class _FakeEntity:
-            clean_mission_status = {"expireM": 30, "expireTm": 1780150600}
+            mission_status = status_of({"expireM": 30, "expireTm": 1780150600})
 
         with _utcnow_returning(1780150000):
             result = desc.value_fn(_FakeEntity())
@@ -1006,7 +1008,7 @@ class TestJobInitiatorStates:
 
     def _make_entity(self, initiator: str) -> MagicMock:
         e = MagicMock()
-        e.clean_mission_status = {"initiator": initiator}
+        e.mission_status = status_of({"initiator": initiator})
         return e
 
     def test_demand_has_its_own_state(self):
@@ -1258,8 +1260,8 @@ class _FakeEntity:
         self._vac = type("V", (), {"error_message": None, "error_code": 0})()
 
     @property
-    def clean_mission_status(self):
-        return self._state.get("cleanMissionStatus", {})
+    def mission_status(self):
+        return MissionStatus.of(self._state)
 
     @property
     def vacuum(self):
@@ -2786,16 +2788,16 @@ class TestSharedSensorsOnPrime:
     }
 
     def test_every_key_is_a_real_description(self):
-        from custom_components.roomba_plus.sensor import _PRIME_SHADOW_SENSOR_FIELDS
+        from custom_components.roomba_plus.sensor import _PRIME_MISSION_SENSORS, _PRIME_SHADOW_SENSOR_FIELDS
         from custom_components.roomba_plus.sensor_core import SENSORS
 
-        assert set(_PRIME_SHADOW_SENSOR_FIELDS) <= {d.key for d in SENSORS}
+        assert {*_PRIME_MISSION_SENSORS, *_PRIME_SHADOW_SENSOR_FIELDS} <= {d.key for d in SENSORS}
 
     def test_values_come_from_the_shadows(self):
-        from custom_components.roomba_plus.sensor import _PRIME_SHADOW_SENSOR_FIELDS
+        from custom_components.roomba_plus.sensor import _PRIME_MISSION_SENSORS, _PRIME_SHADOW_SENSOR_FIELDS
 
         created, _, _ = self._created(self.FULL)
-        assert set(created) == set(_PRIME_SHADOW_SENSOR_FIELDS)
+        assert set(created) == {*_PRIME_MISSION_SENSORS, *_PRIME_SHADOW_SENSOR_FIELDS}
         assert created["mission_id"].native_value == "M7"
         assert created["average_mission_time"].native_value == 54
         assert created["lifetime_completion_rate"].native_value == round(247 / 276 * 100, 1)

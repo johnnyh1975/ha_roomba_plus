@@ -15,6 +15,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.storage import Store
 
+from .mission_status import MissionStatus
 from .const import (
     CLEAN_BASE_SEEN_KEY,
     CONF_MAP_ENABLED,
@@ -422,10 +423,8 @@ CLEAN_BASE_RELOAD_QUIET_SEC = 900
 
 def _idle_on_the_dock(reported: Mapping[str, Any]) -> bool:
     """Whether it stands on the dock without a mission."""
-    status = reported.get("cleanMissionStatus")
-    if not isinstance(status, Mapping):
-        return False
-    return status.get("cycle") in (None, "", "none") and status.get("phase") in DOCKED_PHASES
+    status = MissionStatus.of(reported)
+    return not status.is_open and status.phase in DOCKED_PHASES
 
 
 async def _async_note(hass: HomeAssistant, entry_id: str) -> None:

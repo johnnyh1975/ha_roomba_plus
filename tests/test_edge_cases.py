@@ -47,6 +47,7 @@ from custom_components.roomba_plus.const import has_pose
 from custom_components.roomba_plus.sensor import SENSORS
 from custom_components.roomba_plus.cloud_coordinator import IrobotCloudCoordinator
 from custom_components.roomba_plus.repairs import _smberr_elevated
+from tests.mission_statuses import status_of
 
 
 def _make_entry(mts: MissionTimerStore) -> MagicMock:
@@ -562,7 +563,7 @@ class TestExpectedRoomSecTypeSafety:
         mts.room_estimates_sec = ["bad", 400.0]
         mts.run_sec = 350.0
         # Must not raise TypeError
-        result = _room_transition_confidence_ok({"cycle": "clean", "error": 0}, mts)
+        result = _room_transition_confidence_ok(status_of({"cycle": "clean", "error": 0}), mts)
         assert isinstance(result, bool)
 
 

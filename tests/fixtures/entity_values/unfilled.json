@@ -1,5 +1,8 @@
 [
   "binary_sensor.firmware_updated",
+  "image.prime_cleaning_map",
+  "select.prime_pad_wetness",
+  "select.prime_zone_select",
   "sensor.battery_capacity_retention",
   "sensor.battery_last_replaced",
   "sensor.bin_last_cleaned",
@@ -47,5 +50,6 @@
   "sensor.wheel_last_cleaned",
   "sensor.wifi_channel_stability",
   "sensor.wifi_health",
-  "sensor.wifi_last_channel"
+  "sensor.wifi_last_channel",
+  "switch.prime_quiet_hours_active"
 ]

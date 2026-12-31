@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, Any
 
 from homeassistant.core import HomeAssistant, callback
 
+from .mission_status import MissionStatus
 from .const import EVENT_STUCK, POSE_POINT_CM_TO_MM
 from .geometry_utils import pose_point_to_map_mm
 
@@ -58,7 +59,7 @@ def fire_stuck(
         "name": entry.title,
         "last_room": timer.current_room if timer is not None else None,
         "phase": phase,
-        "error": (reported.get("cleanMissionStatus") or {}).get("error") or None,
+        "error": MissionStatus.of(reported).error or None,
         "stuck_count": (reported.get("bbrun") or {}).get("nStuck"),
         "minutes_stuck": minutes,
         "last_known_position": _last_known_position(reported),

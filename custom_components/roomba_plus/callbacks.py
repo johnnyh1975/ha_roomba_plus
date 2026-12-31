@@ -9,11 +9,13 @@ from time import monotonic
 
 import datetime
 import logging
+from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.util import dt as dt_util
 from homeassistant.core import HomeAssistant, callback
 
+from .mission_status import MissionStatus, tells_mission
 from .const import (
     lifetime_hours,
 )
@@ -163,7 +165,7 @@ def _the_last_room(entry: RoombaConfigEntry, ms: _MissionState) -> tuple[str, in
     return room, idx, float(seconds)
 
 
-def _learn_the_last_room(entry: RoombaConfigEntry, ms: _MissionState, mission: dict[str, Any] | None = None) -> None:
+def _learn_the_last_room(entry: RoombaConfigEntry, ms: _MissionState, mission: MissionStatus) -> None:
     """Learn the time of the last room, which no next one ends. Before the record is written.
 
     The mode is the last one that cleaned: the end message says 0.
@@ -182,7 +184,7 @@ def _learn_the_last_room(entry: RoombaConfigEntry, ms: _MissionState, mission: d
     _remember_measured_room_time(
         entry, room, seconds,
         mode=(
-            cleaning_mode(ms.operating_mode or (mission or {}).get("operatingMode"))
+            cleaning_mode(ms.operating_mode or mission.operating_mode)
             or current_cleaning_mode(_reported)
             or robot_default_mode(_reported)
         ),
@@ -307,7 +309,7 @@ def _remember_measured_room_time(
 
 
 def _room_transition_confidence_ok(
-    mission: dict[str, Any],
+    mission: MissionStatus,
     mts: MissionTimerStore,
     *,
     from_travel: bool = False,
@@ -317,7 +319,7 @@ def _room_transition_confidence_ok(
 
     Why: docs/development/rooms.md#a-phase-between-rooms-counts-only-after-half-the-expected-time
     """
-    error_code = mission.get("error", 0) or 0
+    error_code = mission.error or 0
     if error_code:
         _LOGGER.debug(
             "AUTO-ADVANCE-ROOM: confidence check failed — "
@@ -326,7 +328,7 @@ def _room_transition_confidence_ok(
         )
         return False
 
-    cycle = mission.get("cycle", "")
+    cycle = mission.cycle
     if cycle not in ("clean", "quick"):
         _LOGGER.debug(
             "AUTO-ADVANCE-ROOM: confidence check failed — "
@@ -364,7 +366,7 @@ def _room_transition_confidence_ok(
 
 
 def _mission_recovered_after_stuck(
-    entry: RoombaConfigEntry, mission: dict[str, Any], stuck_at: float
+    entry: RoombaConfigEntry, mission: MissionStatus, stuck_at: float
 ) -> bool | None:
     """Whether the cloud's record says that the mission carried on after
     `stuck_at` (wall clock). None when there is no record, or no time.
@@ -376,7 +378,7 @@ def _mission_recovered_after_stuck(
     cc = entry.runtime_data.cloud_coordinator
     if cc is None:
         return None
-    mission_id = mission.get("missionId") or mission.get("mission_id")
+    mission_id = mission.mission_id
     if not mission_id:
         return None
 
@@ -431,20 +433,20 @@ def make_mqtt_stamp_callback(entry: RoombaConfigEntry) -> Any:
         nonlocal last_seen_phase
         entry.runtime_data.last_mqtt_message_ts = _time_mod.time()
         reported = json_data.get("state", {}).get("reported", {})
-        mission = reported.get("cleanMissionStatus")
+        mission = MissionStatus.of(reported) if tells_mission(reported) else None
         # Every level and phase, to carry the level forward between reports
         # (battery_estimate.py).
         clock = entry.runtime_data.battery_clock
         if clock is not None and isinstance(reported, dict):
             clock.note(
                 _time_mod.time(), level=reported.get("batPct"),
-                phase=mission.get("phase") if isinstance(mission, dict) else None,
+                phase=mission.phase if mission is not None else None,
             )
             if "batPct" in reported:
                 _keep_battery_clock(entry, clock)
-        if not isinstance(mission, dict):
+        if mission is None:
             return
-        phase = mission.get("phase", "")
+        phase = mission.phase
         if phase == "run" and last_seen_phase != "run":
             entry.runtime_data.last_run_transition_ts = _time_mod.time()
         last_seen_phase = phase
@@ -569,10 +571,10 @@ def _handle_mission_start(
     *,
     phase: str,
     reported: dict[str, Any],
-    mission: dict[str, Any],
+    mission: MissionStatus,
     candidate_cycle: Any,
     candidate_mission_start_ts: Any,
-) -> dict[str, Any]:
+) -> MissionStatus:
     """Begin a new mission and set up its state.
 
     Returns `mission`, changed when Roomba+ itself started it for the dirt: the
@@ -601,7 +603,7 @@ def _handle_mission_start(
         ms.npicks_at_start = bbrun.get("nPicks", 0)
         # The battery at the start, for what the mission used.
         mission_battery.note_start(
-            entry.runtime_data, mission_battery.level_now(entry, reported), mission.get("nMssn"),
+            entry.runtime_data, mission_battery.level_now(entry, reported), mission.number,
         )
         ms.recharge_min_accumulator = 0
         ms.charge_stretch_started = 0.0
@@ -683,26 +685,25 @@ def _handle_mission_start(
         if isinstance(_demand_ts, float):
             import time as _t_mod
             if _t_mod.monotonic() - _demand_ts <= 30.0:
-                mission = dict(mission)  # copy to avoid mutating reported state
-                mission["initiator"] = "demand"
+                mission = replace(mission, initiator="demand")
                 entry.runtime_data.demand_triggered_ts = None
                 _LOGGER.info("MissionStore: mission initiator overridden → demand")
 
         # After the override above, so the event names the same initiator.
-        ms.start_initiator = mission.get("initiator") or None
+        ms.start_initiator = mission.initiator or None
         fire_mission_started(
             hass, entry,
-            initiator=mission.get("initiator"),
+            initiator=mission.initiator,
             scope=ms.current_mission_scope,
             rooms=list(ms.current_mission_zones),
-            mission_number=mission.get("nMssn"),
+            mission_number=mission.number,
         )
         _announce(entry, MissionStarted(
             start_ts=ms.mission_start_ts,
-            initiator=mission.get("initiator"),
+            initiator=mission.initiator,
             scope=ms.current_mission_scope,
             rooms=tuple(ms.current_mission_zones),
-            mission_number=mission.get("nMssn"),
+            mission_number=mission.number,
             phase=phase,
         ))
     return mission
@@ -726,7 +727,7 @@ def _resume_kept_mission(
     entry: "RoombaConfigEntry",
     *,
     phase: str,
-    mission: dict[str, Any],
+    mission: MissionStatus,
     candidate_cycle: Any,
     candidate_mission_start_ts: int,
 ) -> None:
@@ -742,7 +743,7 @@ def _resume_kept_mission(
     if flow is None:
         return
     over = candidate_cycle in (None, "", "none") or candidate_cycle in _NON_MISSION_CYCLES
-    kept = flow.resumable(candidate_mission_start_ts, mission.get("nMssn"), over=over)
+    kept = flow.resumable(candidate_mission_start_ts, mission.number, over=over)
     if kept is None:
         return
     if _mission_already_terminal(entry, kept.get("mission_start_ts") or candidate_mission_start_ts):
@@ -785,7 +786,7 @@ def _resume_kept_mission(
         initiator=ms.start_initiator,
         scope=ms.current_mission_scope,
         rooms=tuple(ms.current_mission_zones),
-        mission_number=mission.get("nMssn"),
+        mission_number=mission.number,
         phase=phase,
     ))
 
@@ -797,7 +798,7 @@ def _confirm_mission_end(
     *,
     end_gate_passes: bool,
     looks_like_end: bool,
-    mission: dict[str, Any],
+    mission: MissionStatus,
     phase: str,
     reported: dict[str, Any],
     counters: MissionCounters | None = None,
@@ -823,7 +824,7 @@ def _confirm_mission_end(
 
         # The robot counts giving up on an empty battery as a stuck.
         # Why: docs/development/missions.md#an-empty-battery-is-not-being-stuck
-        _battery_abort = (mission.get("error") == 46)
+        _battery_abort = mission.error == 46
 
         result_override: str | None = None
         if _battery_abort and ms.had_stuck_event and nstuck_delta > 0:
@@ -834,7 +835,7 @@ def _confirm_mission_end(
             # Why: docs/development/missions.md#stuck-carried-on-or-gave-up
             _resumed = (
                 False if counters is not None
-                and counters.finished(mission.get("nMssn") or 0) is False
+                and counters.finished(mission.number or 0) is False
                 else True if ms.finished_by_robot
                 else _mission_recovered_after_stuck(entry, mission, ms.stuck_at)
             )
@@ -864,7 +865,7 @@ def _confirm_mission_end(
             result_override is None
             and ms.home_for_battery
             and not _battery_abort
-            and not ((mission.get("error", 0) or 0) or ms.mission_error_code)
+            and not (mission.error or ms.mission_error_code)
         ):
             result_override = "cancelled"
             _ended_by = "low_battery"
@@ -872,9 +873,9 @@ def _confirm_mission_end(
         if (
             result_override is None
             and nstuck_delta <= 0
-            and not ((mission.get("error", 0) or 0) or ms.mission_error_code)
+            and not (mission.error or ms.mission_error_code)
             and counters is not None
-            and counters.finished(mission.get("nMssn") or 0) is False
+            and counters.finished(mission.number or 0) is False
         ):
             result_override = "cancelled"
 
@@ -884,7 +885,7 @@ def _confirm_mission_end(
         # After the record is scheduled: an event must never cost the record.
         _last_room_finished = (
             ms.finished_by_robot
-            and not ((mission.get("error", 0) or 0) or ms.mission_error_code)
+            and not (mission.error or ms.mission_error_code)
             and result_override not in ("error", "stuck_and_abandoned", "cancelled")
             # A stuck counted only after the end: the record says `stuck`, and a
             # room is not done where the mission is not.
@@ -900,7 +901,7 @@ def _confirm_mission_end(
                 )
         if ms.start_initiator:
             # From the start: a 600-series clears `initiator` at the end.
-            mission = {**mission, "initiator": ms.start_initiator}
+            mission = replace(mission, initiator=ms.start_initiator)
         _announce(entry, MissionEnded(
             start_ts=ms.mission_start_ts, phase=phase, result_override=result_override,
         ))
@@ -1031,7 +1032,7 @@ def _advance_room_on_drive_end(
     *,
     mts_upd: MissionTimerStore | None,
     returned_from_travel: bool,
-    mission: dict[str, Any],
+    mission: MissionStatus,
     phase: str,
 ) -> None:
     """Show the next planned room when a drive ends or a phase between rooms
@@ -1073,7 +1074,7 @@ def _advance_room_on_drive_end(
                 _remember_measured_room_time(
                     entry, _finished_room, _measured,
                     mode=(
-                        cleaning_mode(mission.get("operatingMode"))
+                        cleaning_mode(mission.operating_mode)
                         or current_cleaning_mode(_reported)
                         or robot_default_mode(_reported)
                     ),
@@ -1178,7 +1179,7 @@ def _has_unvisited_planned_rooms(
     _master = getattr(entry.runtime_data.roomba, "master_state", None) or {}
     _reported = (_master.get("state") or {}).get("reported") or {}
     _planned_regions = mission_command_regions(
-        _reported.get("cleanMissionStatus"), _reported.get("lastCommand"),
+        MissionStatus.of(_reported), _reported.get("lastCommand"),
         entry.runtime_data.mission_command,
     )
     from .mission_store import MissionStore as _MS2
@@ -1227,10 +1228,10 @@ def _note_reported_recharge(ms: _MissionState, reported: dict[str, Any], phase: 
         # Whether the robot counts the minutes is open again for each recharge.
         ms.recharge_counted_by_robot = False
     if phase == "hmMidMsn":
-        rechrgM = reported.get("cleanMissionStatus", {}).get("rechrgM")
+        rechrgM = MissionStatus.of(reported).recharge_minutes
         if rechrgM is not None:
             # It counts up within one recharge: set, not added.
-            ms.current_leg_rechrgM = int(rechrgM)
+            ms.current_leg_rechrgM = rechrgM
         elif ms.last_recharge_phase_ts == 0.0:
             ms.last_recharge_phase_ts = _time_mod.monotonic()
 
@@ -1248,7 +1249,7 @@ def _note_reported_recharge(ms: _MissionState, reported: dict[str, Any], phase: 
 
 
 def _note_recharge_on_dock(
-    ms: _MissionState, entry: RoombaConfigEntry, reported: dict[str, Any], mission: dict[str, Any], phase: str,
+    ms: _MissionState, entry: RoombaConfigEntry, reported: dict[str, Any], mission: MissionStatus, phase: str,
     *, cycle_open: bool,
 ) -> None:
     """The minutes of a recharge in `charge`; and start time and mode as the
@@ -1257,20 +1258,19 @@ def _note_recharge_on_dock(
     # Why: docs/development/missions.md#recharging-is-counted-once
     if cycle_open and ms.had_cleaning_phase:
         # As the robot reports it now, to find the mission after a restart.
-        _reported_start = mission.get("mssnStrtTm")
-        if isinstance(_reported_start, int) and _reported_start > 0:
-            ms.robot_start_ts = _reported_start
+        if mission.started_ts:
+            ms.robot_start_ts = mission.started_ts
         # Only a mode that cleans: between rooms and on the way home a J9+
         # reports 1, travel.
-        _reported_mode = mission.get("operatingMode")
-        if isinstance(_reported_mode, int) and cleaning_mode(_reported_mode):
+        _reported_mode = mission.operating_mode
+        if _reported_mode is not None and cleaning_mode(_reported_mode):
             ms.operating_mode = _reported_mode
     if phase == "charge" and cycle_open and ms.had_cleaning_phase:
         if ms.charge_stretch_started == 0.0:
             ms.charge_stretch_started = _time_mod.time()
             # The level it docked at, for the use of each leg.
             mission_battery.note_dock(entry.runtime_data, mission_battery.level_now(entry, reported))
-        if mission.get("rechrgTm"):
+        if mission.recharge_ts:
             ms.charge_stretch_recharging = True
     elif ms.charge_stretch_started > 0.0:
         if ms.charge_stretch_recharging:
@@ -1284,7 +1284,7 @@ def _note_recharge_on_dock(
 
 
 def _note_who_ends_it(
-    ms: _MissionState, entry: RoombaConfigEntry, reported: dict[str, Any], mission: dict[str, Any], phase: str,
+    ms: _MissionState, entry: RoombaConfigEntry, reported: dict[str, Any], mission: MissionStatus, phase: str,
     *, cycle_open: bool,
 ) -> None:
     """Whether the robot finished by itself, and whether it drove home for
@@ -1294,10 +1294,10 @@ def _note_who_ends_it(
     # is read at each message. On the dock `notReady` 16 says the bin.
     if phase == "hmMidMsn" and ms.had_cleaning_phase:
         ms.home_for_battery = not merged_top_level(entry, reported, "bin").get("full")
-    elif phase == "charge" and cycle_open and mission.get("rechrgTm"):
+    elif phase == "charge" and cycle_open and mission.recharge_ts:
         # It recharges: the battery, whether or not the bin was full too.
         ms.home_for_battery = ms.had_cleaning_phase
-    elif phase == "charge" and cycle_open and mission.get("notReady") == 16:
+    elif phase == "charge" and cycle_open and mission.not_ready == 16:
         ms.home_for_battery = False
     elif phase in ("run", "stuck", "hmUsrDock", "hmPostMsn") or (
         phase == "stop" and cycle_open
@@ -1344,14 +1344,13 @@ def _show_recharge_and_standstill(
 
 def _note_trouble(
     ms: _MissionState, hass: HomeAssistant, entry: RoombaConfigEntry,
-    reported: dict[str, Any], mission: dict[str, Any], phase: str,
+    reported: dict[str, Any], mission: MissionStatus, phase: str,
 ) -> None:
     """The mission's error, and whether and when the robot got stuck."""
     # The error, whenever it comes.
     # Why: docs/development/missions.md#an-error-counts-for-the-whole-mission
-    _err = mission.get("error") or 0
-    if isinstance(_err, int) and _err > 0:
-        ms.mission_error_code = _err
+    if mission.error:
+        ms.mission_error_code = mission.error
 
     if phase == "stuck" and ms.had_cleaning_phase and not ms.stuck_phase_at:
         ms.stuck_phase_at = _time_mod.time()
@@ -1380,12 +1379,12 @@ def _note_trouble(
 
 
 def _read_end_signal(
-    ms: _MissionState, entry: RoombaConfigEntry, mission: dict[str, Any], phase: str,
+    ms: _MissionState, entry: RoombaConfigEntry, mission: MissionStatus, phase: str,
 ) -> tuple[bool, bool]:
     """Whether this message looks like the mission's end, and whether the
     gate lets an end through: held long enough, no planned room to go."""
     # Why: docs/development/missions.md#a-pause-between-rooms-is-not-the-end
-    _cycle = mission.get("cycle", "")
+    _cycle = mission.cycle
     _is_inter_room_transition = _cycle in ("clean", "quick")
     _looks_like_end = phase in _MISSION_END_PHASES and not _is_inter_room_transition
     _ambiguous_end_phase = phase in _ROOM_TRANSITION_CANDIDATE_PHASES
@@ -1456,19 +1455,19 @@ def _read_end_signal(
 
 
 def _note_driving(
-    ms: _MissionState, entry: RoombaConfigEntry, mission: dict[str, Any], phase: str,
+    ms: _MissionState, entry: RoombaConfigEntry, mission: MissionStatus, phase: str,
 ) -> bool:
     """Whether the robot drives or cleans; True when a drive just ended."""
     # Read whatever the phase, since a robot drives during `run`. Bit 0 is
     # `Traveling` on Classic robots only; Prime tells it in its timeline.
     # Why: docs/development/rooms.md#a-drive-that-ends-is-a-room-change
     _mode = (
-        mission.get("operatingMode")
+        mission.operating_mode
         if entry.runtime_data.prime_status_coordinator
         is None
         else None
     )
-    _travelling = bool(_mode & 1) if isinstance(_mode, int) else None
+    _travelling = bool(_mode & 1) if _mode is not None else None
 
     _returned_from_travel = _evaluate_travel_edge(ms, _travelling)
 
@@ -1536,7 +1535,7 @@ def make_mission_callback(
             hold_command(entry, cached_last_command(entry))
         # Before the end is read below: one message may have both.
         counters.note(reported.get("bbmssn"))
-        if "cleanMissionStatus" not in reported:
+        if not tells_mission(reported):
             # The hours can come in a message of their own, as from a 600 on its
             # dock.
             if "bbrun" in reported or "runtimeStats" in reported:
@@ -1548,13 +1547,13 @@ def make_mission_callback(
 
         _note_firmware(entry, reported)
 
-        mission = reported["cleanMissionStatus"]
-        phase = mission.get("phase", "")
+        mission = MissionStatus.of(reported)
+        phase = mission.phase
 
-        _candidate_mission_start_ts = mission.get("mssnStrtTm") or 0
+        _candidate_mission_start_ts = mission.started_ts or 0
 
         # Why: docs/development/missions.md#a-start-needs-a-cleaning-phase-and-a-cycle-that-is-not-evac
-        _candidate_cycle = mission.get("cycle")
+        _candidate_cycle = mission.cycle
         _resume_kept_mission(
             ms, entry,
             phase=phase, mission=mission,
@@ -1570,7 +1569,7 @@ def make_mission_callback(
 
         _note_way_home(ms, hass, entry, phase)
         _note_reported_recharge(ms, reported, phase)
-        _cycle_open = mission.get("cycle") in ("clean", "quick")
+        _cycle_open = mission.cycle in ("clean", "quick")
         _note_recharge_on_dock(ms, entry, reported, mission, phase, cycle_open=_cycle_open)
         _note_who_ends_it(ms, entry, reported, mission, phase, cycle_open=_cycle_open)
         _show_recharge_and_standstill(ms, hass, entry, phase, cycle_open=_cycle_open)
@@ -1609,7 +1608,7 @@ def make_mission_callback(
         if not ms.had_cleaning_phase:
             return
         cached_state = entry.runtime_data.roomba_reported_state()
-        if "cleanMissionStatus" not in cached_state:
+        if not tells_mission(cached_state):
             return
         _on_mission_message({"state": {"reported": cached_state}}, _synthetic=True)
 
@@ -1628,7 +1627,7 @@ def make_mission_callback(
         if ms.had_cleaning_phase or flow is None or flow.kept is None:
             return
         cached_state = entry.runtime_data.roomba_reported_state()
-        if "cleanMissionStatus" not in cached_state:
+        if not tells_mission(cached_state):
             return
         _on_mission_message({"state": {"reported": cached_state}}, _synthetic=True)
 
@@ -1730,11 +1729,9 @@ def make_map_updating_callback(
 
     def _on_roomba_message(json_data: dict[str, Any]) -> None:
         reported = json_data.get("state", {}).get("reported", {})
-        mission = reported.get("cleanMissionStatus")
-        if mission is None:
+        if not tells_mission(reported):
             return
-        not_ready = mission.get("notReady", 0) or 0
-        map_updating = not_ready in NOT_READY_MAP_WORK
+        map_updating = MissionStatus.of(reported).not_ready in NOT_READY_MAP_WORK
 
         from .repairs import async_check_map_retrain_workflow
         async_check_map_retrain_workflow(hass, entry, map_updating)

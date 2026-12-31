@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING, Any, Final
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.event import async_call_later
 
+from .mission_status import MissionStatus
 from .const import MAX_PLAUSIBLE_STEP_MM
 from .const import MOVING_PHASES
 from .const import reports_local_pose
@@ -193,9 +194,8 @@ class LivePositionStream:
             self._cancel_soon()
             return
         state = self._state()
-        mission = state.get("cleanMissionStatus") or {}
-        cycle = mission.get("cycle") or "none"
-        phase = mission.get("phase") or ""
+        mission = MissionStatus.of(state)
+        cycle, phase = mission.cycle or "none", mission.phase
 
         if cycle == "none" and phase not in MOVING_PHASES:
             # The next mission starts afresh: the robot may have been updated, and asking

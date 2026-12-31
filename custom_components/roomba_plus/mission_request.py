@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Any
 
 from homeassistant.util import dt as dt_util
 
+from .mission_status import MissionStatus
 from .const import IN_MISSION_COMMANDS
 from .mission_rules import mission_command, mission_command_regions, mission_scope
 from .reported_state import loaded_data, merged_top_level
@@ -38,7 +39,7 @@ def requested_room_names(
         # Not from a start at the robot's buttons (mission_command_regions).
         regions = [
             r for r in mission_command_regions(
-                merged_top_level(entry, reported, "cleanMissionStatus"), last_cmd, held,
+                MissionStatus.merged(entry, reported), last_cmd, held,
             )
             if isinstance(r, dict) and r.get("region_id")
         ]
@@ -59,7 +60,7 @@ def requested_map(entry: RoombaConfigEntry, reported: dict[str, Any]) -> str | N
     last_cmd = merged_top_level(entry, reported, "lastCommand")
     held = entry.runtime_data.mission_command
     if not mission_command_regions(
-        merged_top_level(entry, reported, "cleanMissionStatus"), last_cmd, held,
+        MissionStatus.merged(entry, reported), last_cmd, held,
     ):
         return None
     command = mission_command(last_cmd, held)
@@ -74,7 +75,7 @@ def requested_scope(entry: RoombaConfigEntry, reported: dict[str, Any]) -> str:
     data: RoombaData = entry.runtime_data
     return mission_scope(
         data.map_capability == MapCapability.SMART,
-        merged_top_level(entry, reported, "cleanMissionStatus"),
+        MissionStatus.merged(entry, reported),
         merged_top_level(entry, reported, "lastCommand"),
         data.mission_command,
     )
@@ -107,23 +108,23 @@ def note_start_command(
     Why: docs/development/missions.md#the-last-command-may-not-be-the-missions
     """
     log = entry.runtime_data.mission_start_commands
-    mission = merged_top_level(entry, reported, "cleanMissionStatus")
+    mission = MissionStatus.merged(entry, reported)
     command = merged_top_level(entry, reported, "lastCommand")
-    started = mission.get("mssnStrtTm")
+    started = mission.started_ts
     sent = command.get("time")
     log.append({
         "at": dt_util.utcnow().isoformat(timespec="seconds"),
         "mission": {
-            "initiator": mission.get("initiator"),
-            "cycle": mission.get("cycle"),
-            "phase": mission.get("phase"),
-            "nMssn": mission.get("nMssn"),
+            "initiator": mission.initiator,
+            "cycle": mission.cycle or None,
+            "phase": mission.phase or None,
+            "nMssn": mission.number,
         },
         "last_command": _command_summary(command),
         "in_this_message": "lastCommand" in reported,
         "command_age_sec": (
-            int(started) - int(sent)
-            if isinstance(started, (int, float)) and isinstance(sent, (int, float))
+            started - int(sent)
+            if isinstance(sent, (int, float))
             and started and sent
             else None
         ),

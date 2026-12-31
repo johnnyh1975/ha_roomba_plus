@@ -18,6 +18,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers import issue_registry as ir  # noqa: F401 — for the tests
 from homeassistant.util import dt as dt_util  # noqa: F401 — for the tests
 
+from .mission_status import MissionStatus
 from .reported_state import roomba_reported_state
 from .entity_cleanup import async_remove_stale_entities
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
@@ -447,14 +448,17 @@ _PRIME_MISSION_SENSOR_KEYS: frozenset[str] = frozenset({
 
 #: {sensor: (block, field)}: made when the field has arrived.
 #: Why: docs/development/sensors.md#a-prime-sensor-is-on-a-list
+_PRIME_MISSION_SENSORS: dict[str, Callable[[MissionStatus], Any]] = {
+    "mission_start_time": lambda m: m.started_ts,
+    "mission_elapsed_time": lambda m: m.started_ts,
+    "mission_recharge_time": lambda m: m.recharge_ts,
+    "mission_recharge_minutes": lambda m: m.recharge_ts,
+    "mission_expire_time": lambda m: m.expire_ts,
+    "mission_expire_minutes": lambda m: m.expire_ts,
+    "mission_id": lambda m: m.mission_id,
+}
+
 _PRIME_SHADOW_SENSOR_FIELDS: dict[str, tuple[str, str]] = {
-    "mission_start_time": ("cleanMissionStatus", "mssnStrtTm"),
-    "mission_elapsed_time": ("cleanMissionStatus", "mssnStrtTm"),
-    "mission_recharge_time": ("cleanMissionStatus", "rechrgTm"),
-    "mission_recharge_minutes": ("cleanMissionStatus", "rechrgTm"),
-    "mission_expire_time": ("cleanMissionStatus", "expireTm"),
-    "mission_expire_minutes": ("cleanMissionStatus", "expireTm"),
-    "mission_id": ("cleanMissionStatus", "missionId"),
     "lifetime_completion_rate": ("bbmssn", "nMssnOk"),
     "average_mission_time": ("bbmssn", "aMssnM"),
     "dock_contact_chatters": ("bbchg", "nChatters"),
@@ -480,6 +484,8 @@ def _add_prime_shared_sensors(
             if (fields := _PRIME_SHADOW_SENSOR_FIELDS.get(description.key)) is not None
             and isinstance(state.get(fields[0]), dict)
             and fields[1] in state[fields[0]]
+            or (of_mission := _PRIME_MISSION_SENSORS.get(description.key)) is not None
+            and of_mission(MissionStatus.of(state)) is not None
         ]
 
     add_prime_entities_when_available(config_entry, async_add_entities, _build)

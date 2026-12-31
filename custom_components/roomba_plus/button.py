@@ -19,6 +19,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
+from .mission_status import tells_mission
 from .reported_state import roomba_reported_state
 from .entity_cleanup import async_remove_stale_entities
 from .command_record import record_command
@@ -570,8 +571,7 @@ class SkipRoomButton(IRobotEntity, ButtonEntity):
 
     @property
     def _cleaning(self) -> bool:
-        status = self.vacuum_state.get("cleanMissionStatus") or {}
-        return status.get("phase") == "run"
+        return self.mission_status.phase == "run"
 
     @property
     def available(self) -> bool:
@@ -594,7 +594,7 @@ class SkipRoomButton(IRobotEntity, ButtonEntity):
         )
 
     def new_state_filter(self, new_state: dict[str, Any]) -> bool:
-        return "cleanMissionStatus" in new_state
+        return tells_mission(new_state)
 
 
 class RecordDockButton(IRobotEntity, ButtonEntity):
@@ -613,8 +613,7 @@ class RecordDockButton(IRobotEntity, ButtonEntity):
         self._config_entry = config_entry
 
     async def async_press(self) -> None:
-        phase = (self.vacuum_state.get("cleanMissionStatus") or {}).get("phase")
-        if phase not in DOCKED_PHASES:
+        if self.mission_status.phase not in DOCKED_PHASES:
             raise ServiceValidationError(
                 translation_domain=DOMAIN, translation_key="record_dock_not_docked",
             )
@@ -709,9 +708,7 @@ class SmartZoneButton(IRobotEntity, ButtonEntity):
             )
 
         # Why: docs/development/room-commands.md#a-robot-that-works-on-its-map-takes-no-rooms
-        not_ready: int = self.vacuum_state.get(
-            "cleanMissionStatus", {}
-        ).get("notReady", 0)
+        not_ready = self.mission_status.not_ready
         if not_ready in NOT_READY_MAP_WORK:
             robot_logger(_LOGGER, self._config_entry).warning(
                 "SmartZoneButton: robot works on its Smart Map (notReady=%s) — "

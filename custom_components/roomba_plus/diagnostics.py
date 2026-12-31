@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING, Any, Final
 from homeassistant.components.diagnostics import async_redact_data
 from homeassistant.core import HomeAssistant
 
+from .mission_status import MissionStatus, as_reported
 from . import travel_rooms
 from .prime_coordinator import prime_reported_state as _state_from_shadows
 from .redaction import _MAC_PATTERN, _SECRET_SUBSTRINGS, _is_secret_key  # noqa: F401 - re-exported
@@ -763,7 +764,7 @@ def _nav_stats_with_provenance(state: dict[str, Any]) -> dict[str, Any] | None:
     stats = state.get("mssnNavStats")
     if not isinstance(stats, dict):
         return None
-    running = (state.get("cleanMissionStatus") or {}).get("nMssn")
+    running = MissionStatus.of(state).number
     return {
         **stats,
         "belongs_to_running_mission": (
@@ -1249,7 +1250,7 @@ def _prime_mission_status(config_entry: RoombaConfigEntry) -> dict[str, Any] | N
         "cond_not_ready": [
             RobotReadinessState.name_for(c) if isinstance(c, int) else c for c in cond
         ],
-        "regions_left": (raw.get("cleanMissionStatus") or {}).get("regions_left"),
+        "regions_left": as_reported(raw).get("regions_left"),
         "detected_pad": CurrentStateShadow.from_json(raw).detected_pad,
     }
 
@@ -1335,9 +1336,7 @@ def _prime_robot_state(data: RoombaData, _shadow_state: dict[str, Any]) -> dict[
     """What the robot last said about itself, by its shadows."""
     return {
         "mission": {
-            k: v for k, v in (
-                (_shadow_state.get("cleanMissionStatus") or {})
-            ).items()
+            k: v for k, v in as_reported(_shadow_state).items()
             if k in ("phase", "cycle", "error", "notReady",
                      "operatingMode", "nMssn", "mssnM", "mssnStrtTm",
                      "initiator", "sqft")
@@ -1348,7 +1347,7 @@ def _prime_robot_state(data: RoombaData, _shadow_state: dict[str, Any]) -> dict[
         },
         "lifetime_stats": _shadow_state.get("bbmssn") or {},
         "error": _decoded_error(
-            (_shadow_state.get("cleanMissionStatus") or {}).get("error"),
+            MissionStatus.of(_shadow_state).error,
             prime=data.prime_robot is not None,
         ),
         "bin": _shadow_state.get("bin") or {},
@@ -1464,7 +1463,7 @@ def _classic_smart_map(data: RoombaData, state: dict[str, Any]) -> dict[str, Any
     return {
         "map_upload_allowed": state.get("mapUploadAllowed"),
         "pmap_learning_allowed": state.get("pmapLearningAllowed"),
-        "not_ready_raw": state.get("cleanMissionStatus", {}).get("notReady"),
+        "not_ready_raw": MissionStatus.of(state).not_ready,
         # Read nowhere else: whether a robot reports its own progress here is open.
         "mission_telemetry": state.get("missionTelemetry"),
         "mssn_nav_stats": _nav_stats_with_provenance(state),
@@ -1746,7 +1745,7 @@ async def _classic_diagnostics(
             "sub_module_sw_versions": state.get("subModSwVer"),
         },
 
-        "mission": state.get("cleanMissionStatus", {}),
+        "mission": as_reported(state),
 
         "smart_map": _classic_smart_map(data, state),
 

@@ -46,6 +46,7 @@ from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.util import dt as dt_util
 
+from .mission_status import tells_mission
 from .cloud_catch_up import make_mission_complete_callback
 from .cloud_refresh import (
     async_align,
@@ -2167,7 +2168,7 @@ async def async_connect_or_timeout(
                         await asyncio.sleep(1)
             except TimeoutError:
                 if not (roomba.connected
-                        and roomba_reported_state(roomba).get("cleanMissionStatus")):
+                        and tells_mission(roomba_reported_state(roomba))):
                     raise
                 name = _FALLBACK_NAME
                 _LOGGER.debug(

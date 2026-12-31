@@ -1303,6 +1303,8 @@ class TestTheRulesOfThePackage:
          "_LOGGER.debug('%s', self.login_result.reason)\n"),
         ("in_one_place", "v = resolve_user_pmapv_id(state, cloud, pmap)\n", "v = refresh_command_version(entry, pmap)\n"),
         ("in_one_place", "v = cloud.active_user_pmapv_id\n", "v = cloud.regions\n"),
+        ("state_blocks_have_one_reader", "phase = state['cleanMissionStatus'].get('phase')\n",
+         "phase = MissionStatus.of(state).phase\n"),
         ("room_names_through_the_helper", "names = {r['id']: r['name'] for r in rooms}\n",
          "names = {r['id']: r['type'] for r in rooms}\n"),
         ("parts_are_reset_to_zero", "client.set_robot_part_counter(blid, part, 5)\n",

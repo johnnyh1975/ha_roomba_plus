@@ -69,7 +69,7 @@ def _catch_ups_after(phases, *, timeline=None, repeat=2, rechecks=0):
 
     async def _record(_hass, _entry, mission, *_args, **_kwargs):
         store._records.append(record_of({
-            "id": f"m_{mission.get('mssnStrtTm')}", "result": "completed",
+            "id": f"m_{mission.started_ts}", "result": "completed",
             "ended_at": dt_util.utcnow().isoformat(), "timeline": timeline,
         }))
 

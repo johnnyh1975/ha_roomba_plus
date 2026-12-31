@@ -25,6 +25,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.storage import Store
 from homeassistant.loader import async_get_integration
 
+from .mission_status import MissionStatus
 from .mission_record import MissionRecord
 from .command_record import record_command
 from .favorites import async_run_classic_favorite, async_run_favorite
@@ -118,7 +119,6 @@ from .models import (
     prime_names_on_map,
     prime_rooms_gone,
 )
-from .prime_coordinator import prime_current_state
 from .robot_log import robot_logger
 from .reported_state import loaded_data, roomba_reported_state
 from .prime_rest import prime_rest
@@ -217,19 +217,18 @@ def _modes_for_backend(backend: Any) -> dict[str, int]:
     )
 
 
-#: What is kept of it. No position.
-_OPEN_CYCLE_STATUS_KEYS = (
-    "cycle", "phase", "nMssn", "notReady", "error", "mssnM", "sqft",
-    "rechrgM", "initiator",
-)
-
-
 def _mission_snapshot(entry: RoombaConfigEntry) -> dict[str, Any] | None:
     """The robot's mission state and, on Classic, its last command; or None."""
     status = command_watch.mission_status(entry)
     if status is None:
         return None
-    snapshot: dict[str, Any] = {k: status.get(k) for k in _OPEN_CYCLE_STATUS_KEYS}
+    # No position.
+    snapshot: dict[str, Any] = {
+        "cycle": status.cycle or None, "phase": status.phase or None,
+        "nMssn": status.number, "notReady": status.not_ready, "error": status.error,
+        "mssnM": status.minutes, "sqft": status.sqft, "rechrgM": status.recharge_minutes,
+        "initiator": status.initiator,
+    }
     data = loaded_data(entry)
     roomba = data.roomba if data is not None else None
     if roomba is not None:
@@ -268,7 +267,7 @@ async def _async_warn_if_swallowed(
     grace = _PRIME_SWALLOWED_COMMAND_GRACE_SEC if prime else _SWALLOWED_COMMAND_GRACE_SEC
 
     waited = 0.0
-    status: dict[str, Any] | None = None
+    status: MissionStatus | None = None
     log = data.command_watches if data is not None else None
 
     def _record(outcome: str) -> None:
@@ -280,9 +279,9 @@ async def _async_warn_if_swallowed(
                 "outcome": outcome,
                 "waited_sec": round(waited, 1),
                 "resent": resent,
-                "phase": (status or {}).get("phase"),
-                "not_ready": (status or {}).get("notReady"),
-                "error": (status or {}).get("error"),
+                "phase": status.phase or None if status is not None else None,
+                "not_ready": status.not_ready if status is not None else None,
+                "error": status.error if status is not None else None,
             })
 
     while True:
@@ -300,10 +299,10 @@ async def _async_warn_if_swallowed(
                     "unknown; the entry reloads.", what,
                 )
             return
-        if command_watch.cycle_is_open(status) or waited >= grace:
+        if status.is_open or waited >= grace:
             break
 
-    if command_watch.cycle_is_open(status):
+    if status.is_open:
         if _in_open_cycle(before):
             _record("open_mission")
             _record_open_cycle_start(entry, what, before)
@@ -313,8 +312,8 @@ async def _async_warn_if_swallowed(
 
     # Why: docs/development/actions.md#in-an-open-mission-nobody-can-tell
 
-    not_ready = status.get("notReady") if status else None
-    err = status.get("error") if status else None
+    not_ready = status.not_ready
+    err = status.error
 
     if (
         resend is not None
@@ -369,7 +368,7 @@ async def _async_warn_if_swallowed(
         what,
         round(waited),
         ", also after sending it again" if resent else "",
-        status.get("phase") if status else None,
+        status.phase or None,
         not_ready,
         err,
         _detail,
@@ -386,7 +385,7 @@ async def _async_warn_if_swallowed(
         late = command_watch.mission_status(entry)
         if late is None:
             return
-        if command_watch.cycle_is_open(late):
+        if late.is_open:
             status = late
             _record("started_late")
             _LOGGER.info(
@@ -2755,12 +2754,7 @@ async def async_handle_advance_room(call: ServiceCall) -> None:
             continue
 
         # Why: docs/development/prime-robots.md#shared-entities-read-one-translated-state
-        state = data.roomba_reported_state()
-        phase = (state.get("cleanMissionStatus") or {}).get("phase", "")
-        if not phase:
-            status = getattr(prime_current_state(data), "clean_mission_status", None)
-            phase = str(getattr(status, "phase", None) or "")
-        if phase == "run":
+        if MissionStatus.now(data).phase == "run":
             _LOGGER.debug(
                 "advance_room: robot in phase=run for %s — ignored (advance "
                 "during transition phase only)",

@@ -17,6 +17,7 @@ from homeassistant.core import callback
 
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 
+from .mission_status import MissionStatus
 from .mission_record import MissionRecord
 from .const import (
     CONF_PRIME_FAVORITE_BUTTONS,
@@ -264,10 +265,8 @@ class PrimeSkipRoomButton(SkipRoomButton):
     @property
     def _cleaning(self) -> bool:
         """`run` in a cleaning. A mapping run has the same phase and no room to skip."""
-        coordinator = self._config_entry.runtime_data.prime_status_coordinator
-        state = ((coordinator.data if coordinator is not None else None) or {}).get("ro-currentstate") or {}
-        status = state.get("cleanMissionStatus") or {}
-        return status.get("phase") == "run" and status.get("cycle") == "clean"
+        status = MissionStatus.of_prime(self._config_entry.runtime_data)
+        return status.phase == "run" and status.cycle == "clean"
 
     async def async_added_to_hass(self) -> None:
         """Follow the status coordinator, so that it comes and goes with the mission."""
