@@ -11,10 +11,11 @@ How Roomba+ knows how long a part lasts, and which part a number of the cloud st
 | change something: which function, which tests | [Before you change something](#before-you-change-something) |
 | know where an interval comes from | [How long a part lasts](#how-long-a-part-lasts) |
 | know what counts before the first change | [Counting starts today](#counting-starts-today) |
+| know why a learned interval is odd | [A learned life needs two real changes](#a-learned-life-needs-two-real-changes) |
 | know when a cleaning task is due | [Cleaning goes by the calendar](#cleaning-goes-by-the-calendar) |
 | know which part an id is | [The cloud's parts have numbers only](#the-clouds-parts-have-numbers-only) |
 
-More is still in the comments of [`maintenance_store.py`](../../custom_components/roomba_plus/maintenance_store.py) and [`maintenance_model.py`](../../custom_components/roomba_plus/maintenance_model.py).
+More is still in the comments of [`maintenance_model.py`](../../custom_components/roomba_plus/maintenance_model.py).
 
 ## Before you change something
 
@@ -63,6 +64,44 @@ newer. Neither is entered as a change, because the learned interval is made of c
 
 **Code:** `_phase_data`, `_phase_cloud` in [`__init__.py`](../../custom_components/roomba_plus/__init__.py), `hydrate_from_cloud_parts` in [`maintenance_store.py`](../../custom_components/roomba_plus/maintenance_store.py).
 
+### A learned life needs two real changes
+
+It is the median of the hours between changes the user recorded. Two kinds of intervals are left out, when they are read, so that
+what is stored already is right too:
+
+- one that began at hour 0: the robot's hours were not known then
+- one shorter than a quarter of the series' interval: a second press, or a trial. Taught as a life, it makes the next part due after
+  hours, and its early change teaches the next
+
+**Seen on:** j9+: 1,556 hours learned for filter, side brush and bag. i7: a filter due after 4 hours.
+
+**Code:** `_learned_hours`, `LEARNED_MIN_SHARE` in [`maintenance_store.py`](../../custom_components/roomba_plus/maintenance_store.py).
+
+### Which report of the cloud counts
+
+The counter is minutes used when it was read, so the hours the robot has run since are added. It gives the start of the part:
+the robot's hours less the hours used.
+
+| The report … | |
+|---|---|
+| has no remaining minutes | is left out. The cloud sends the old part's used minutes for a while after a reset. The part's whole life is kept from the last full report |
+| is older than a change recorded here | is left out. Sending the reset to iRobot may have failed |
+| has a unit other than minutes | is shown, but not counted with |
+| has an id nobody knows | gets its sensor and touches nothing else |
+
+**Seen on:** a new filter with nothing left, minutes after its reset.
+
+**Code:** `hydrate_from_cloud_parts`, `used_hours`, `cloud_full_life_hours` in [`maintenance_store.py`](../../custom_components/roomba_plus/maintenance_store.py).
+
+### 0 hours is not a reading
+
+Until the robot sends its hours, they are unknown, and the last ones seen count. A 600 sends them with the next mission only, not
+when Home Assistant connects. A lower number than before is a reading: an update can reset the counter.
+
+**Tried before:** counting with 0. Each part was new after a restart, and a part reset then was as old as the robot afterwards.
+
+**Code:** `hours`, `note_hours` in [`maintenance_store.py`](../../custom_components/roomba_plus/maintenance_store.py).
+
 ## Cleaning goes by the calendar
 
 Hair winds around a brush whether the robot ran three hours or ten, and iRobot gives these tasks in days too. With pets
@@ -71,7 +110,10 @@ the filter and brushes are due twice as often. For Prime robots iRobot has other
 The reminders are off until the user wants them, and then add their entities. The bin has none: iRobot says "after each
 use", and a reminder after every mission would be noise.
 
-**Code:** `CARE_TASKS`, `CareTask` in [`const.py`](../../custom_components/roomba_plus/const.py).
+A task nobody has marked as done counts from the day the reminders were switched on, and so does one last done before that day.
+Otherwise all of them would be overdue at once. A new part is also a clean one.
+
+**Code:** `care_due`, `seed_care` in [`maintenance_store.py`](../../custom_components/roomba_plus/maintenance_store.py), `CARE_TASKS`, `CareTask` in [`const.py`](../../custom_components/roomba_plus/const.py).
 
 ## The cloud's parts have numbers only
 

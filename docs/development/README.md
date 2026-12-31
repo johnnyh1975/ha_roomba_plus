@@ -23,6 +23,8 @@ here go into detail.
 | [Classic robots](classic-robots.md) | what their phases, numbers and fields mean, what they can do, whose error texts are shown |
 | [Prime robots](prime-robots.md) | how their state is read and kept, what happens after an outage, what the cloud is asked for |
 | [Maintenance](maintenance.md) | how long a part lasts, when a cleaning task is due, which part an id is |
+| [Learned figures](figures.md) | what is learned about one robot, the battery's state, the two health scores |
+| [The REST API](rest-api.md) | why the endpoints answer as they do, when the version goes up |
 | [Diagnostics](diagnostics.md) | what a download holds, what is taken out of it, how to read it |
 | [Data from the cloud](cloud-data.md) | when the cloud is asked for a Classic robot, which of its maps and versions count |
 | [Notices and events](notices.md) | when a notice comes, when only an event, what the notices about contacts and furniture look at |

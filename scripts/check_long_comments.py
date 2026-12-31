@@ -42,7 +42,6 @@ class Counts(NamedTuple):
 #: What each module still has. Lower a number when you shorten one; a
 #: module without a long comment or docstring leaves the table.
 KNOWN: dict[str, Counts] = {
-    "api_views.py": Counts(17, 18),
     "area_resolver.py": Counts(1, 7),
     "battery_wait.py": Counts(0, 1),
     "blocking_manager.py": Counts(3, 2),
@@ -74,7 +73,6 @@ KNOWN: dict[str, Counts] = {
     "log_ring.py": Counts(0, 1),
     "logbook.py": Counts(1, 1),
     "maintenance_model.py": Counts(6, 6),
-    "maintenance_store.py": Counts(18, 17),
     "merge.py": Counts(0, 1),
     "migrations.py": Counts(22, 3),
     "mission_archive.py": Counts(0, 1),
@@ -116,7 +114,6 @@ KNOWN: dict[str, Counts] = {
     "reported_state.py": Counts(0, 3),
     "robot_log.py": Counts(0, 1),
     "robot_on_map.py": Counts(0, 2),
-    "robot_profile_store.py": Counts(24, 21),
     "room_cleaning.py": Counts(0, 3),
     "room_dirt.py": Counts(0, 1),
     "room_plan.py": Counts(0, 1),
@@ -127,7 +124,6 @@ KNOWN: dict[str, Counts] = {
     "sensor_areas.py": Counts(0, 1),
     "sensor_cloud.py": Counts(2, 9),
     "sensor_diagnostics.py": Counts(0, 7),
-    "sensor_helpers.py": Counts(14, 24),
     "sensor_prime_analytics.py": Counts(0, 1),
     "service_guard.py": Counts(1, 2),
     "setup_hints.py": Counts(0, 1),
