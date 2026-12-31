@@ -59,8 +59,10 @@ class TestDockButtonAvailability:
     """
 
     def _button(self, key, *, dock=None, cycle=None):
-        from types import SimpleNamespace
         from unittest.mock import MagicMock, PropertyMock, patch
+
+        from roombapy_prime.models import CurrentStateShadow
+        from roombapy_prime.models.shadow_state import CleanMissionStatus, DockStatus
 
         from custom_components.roomba_plus.button_prime import (
             PRIME_DOCK_COMMANDS,
@@ -71,9 +73,9 @@ class TestDockButtonAvailability:
         button = PrimeDockButton.__new__(PrimeDockButton)
         button._command = command
         button._config_entry = MagicMock()
-        state = SimpleNamespace(
-            dock=SimpleNamespace(**dock) if dock is not None else None,
-            mission=SimpleNamespace(cycle=cycle),
+        state = CurrentStateShadow(
+            dock=DockStatus(**dock) if dock is not None else None,
+            clean_mission_status=CleanMissionStatus(cycle=cycle),
         )
         with patch.object(
             PrimeDockButton, "_current_state", new_callable=PropertyMock
