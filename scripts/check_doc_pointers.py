@@ -9,8 +9,8 @@ either side pointing at nothing, and no test runs a comment.
 
 WHAT IS CHECKED.
 
-- Every page under docs/ named in the integration and the scripts exists,
-  and so does the heading after its `#`.
+- Every page under docs/ named in the integration, the scripts and the tests
+  exists, and so does the heading after its `#`.
 - Every module, function, class and constant a `**Code:**` paragraph or the
   table "Before you change something" on a page of docs/development/ names
   exists, tests included, and so does every module and
@@ -36,13 +36,17 @@ _CODE = re.compile(r"^\*\*Code:\*\*(.*?)(?:\n\s*\n|\Z)", re.MULTILINE | re.DOTAL
 #: The table from an intention to its function, tests and recording.
 _CHANGE = re.compile(r"^## Before you change something\n(.*?)(?=^## |\Z)", re.MULTILINE | re.DOTALL)
 _NAME = re.compile(r"`([^`]+)`")
+#: Its test hands this check pages that do not exist.
+_OWN_TEST = "test_guards_can_fail.py"
 
 
 def broken_pointers(root: Path) -> list[str]:
     found: list[str] = []
     slugs: dict[Path, set[str]] = {}
-    for folder in ("custom_components", "scripts"):
+    for folder in ("custom_components", "scripts", "tests"):
         for source in sorted((root / folder).rglob("*.py")):
+            if source.name == _OWN_TEST:
+                continue
             text = source.read_text(encoding="utf-8")
             for match in _POINTER.finditer(text):
                 page, _, heading = match.group().partition("#")

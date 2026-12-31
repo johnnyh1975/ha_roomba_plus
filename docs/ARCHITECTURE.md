@@ -308,7 +308,7 @@ because each covers a class of mistake that leaves every test passing.
 | `check_text_code_match.py` | An error or repair text with a placeholder the code does not pass, or a Configure menu path the dialog does not have, in any language. Found on its first run: the unnamed-zones notice named a menu entry that seven translations call something else. |
 | `check_text_use.py` | An error raised without a text of ours, an entity without a name or an icon, a class whose fixed name hides its translation, a menu entry without a label, and a text or icon nothing uses any more. |
 | `check_doc_pointers.py` | A comment that points to a page or heading that does not exist, and a page of `docs/development/` that names a function, module or recording that does not. |
-| `check_long_comments.py` | A comment of more than three lines or docstring of more than six: a long reason goes on a page of `docs/development/`. |
+| `check_long_comments.py` | A comment of more than three lines or docstring of more than six, in the integration or its tests: a long reason goes on a page of `docs/development/`. |
 | `check_doc_names.py`, `check_markdown_links.py` | A name, menu path or link in the docs that the code does not have. |
 | `check_private_data.py` | A real address, MAC, robot id or account in an added line. |
 | `check_coverage_per_module.py` | A module below 95 % line coverage, counted exactly rather than rounded. |

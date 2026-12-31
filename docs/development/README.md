@@ -35,6 +35,7 @@ here go into detail.
 | [Dialogs](dialogs.md) | which way a robot takes into Home Assistant, what a new password changes, what an option needs |
 | [Home Assistant](home-assistant.md) | how an entry is set up, reloaded and removed |
 | [Migrations](migrations.md) | what an update does with an existing entry and its entities |
+| [Tests](tests.md) | what stands in for a robot and for the cloud in the tests, and what each can prove |
 
 What iRobot's cloud and the Prime robots send is described in roombapy-prime, in
 [docs/protocol](https://github.com/johnnyh1975/roombapy-prime/tree/main/docs/protocol). What users

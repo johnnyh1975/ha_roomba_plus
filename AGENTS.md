@@ -135,8 +135,8 @@ versions, the supported minimum (2025.5, Python 3.13) and a current one
    the comment points to it
    ([what goes where](docs/development/README.md#what-goes-where)). No
    versions, dates or names of testers: they are in the commit and the
-   release notes. `scripts/check_long_comments.py` refuses
-   longer ones.
+   release notes. This holds for tests too.
+   `scripts/check_long_comments.py` refuses longer ones.
 
 ## Pull requests
 

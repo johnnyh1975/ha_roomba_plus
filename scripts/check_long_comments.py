@@ -1,4 +1,5 @@
-"""No comment of more than three lines, no docstring of more than six.
+"""No comment of more than three lines, no docstring of more than six, in the
+integration and in its tests.
 
 A longer reason, or one that holds in several places, belongs on a page of
 docs/development/, where it stands once and is found
@@ -15,6 +16,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 PACKAGE = ROOT / "custom_components" / "roomba_plus"
+TESTS = ROOT / "tests"
 
 #: Up to this many lines are fine.
 COMMENT_LINES = 3
@@ -63,7 +65,7 @@ def problems(package: Path) -> list[str]:
 
 
 def main() -> int:
-    found = problems(PACKAGE)
+    found = problems(PACKAGE) + problems(TESTS)
     if not found:
         print("No long comment.")
         return 0
