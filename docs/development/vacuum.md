@@ -216,9 +216,9 @@ threw every open dashboard out.
 
 ### What Home Assistant owns is not set here
 
-`last_seen_segments` is Home Assistant's own property, which it shows from a certain version on and which cannot be
-assigned. Our type checker runs against an older version and does not know it. It is read with a `type: ignore`,
-never declared.
+`last_seen_segments` is Home Assistant's own property and cannot be assigned. Home Assistant has it only since 2026.3, so
+it is read with a default and never declared. Read plainly on an older version, it stops the whole cloud refresh there:
+the entities after the vacuum are not told.
 
 **Tried before:** declaring it. No vacuum could be set up any more.
 
