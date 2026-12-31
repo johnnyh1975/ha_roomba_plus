@@ -483,6 +483,37 @@ class TestGetTwoPass:
         assert v._get_two_pass() is True
 
 
+class TestAnOlderHomeAssistant:
+
+    async def test_a_cloud_refresh_reaches_who_listens_after_the_vacuum(
+        self, hass, monkeypatch, freezer, caplog, enable_custom_integrations
+    ):
+        """Before 2026.3 the vacuum entity has no `last_seen_segments`. Reading it
+        ended every cloud refresh in an AttributeError, halfway through."""
+        from datetime import UTC, datetime
+
+        from homeassistant.components.vacuum import StateVacuumEntity
+
+        from tests.entity_values import load_recording
+        from tests.replay import Replay
+
+        monkeypatch.delattr(StateVacuumEntity, "last_seen_segments", raising=False)
+        recording = load_recording("classic_j7_zone_app.json")
+        freezer.move_to(datetime.fromisoformat(recording["started_at"]).astimezone(UTC))
+        robot = Replay(hass, monkeypatch)
+        entry = await robot.setup_from(recording, platforms=("vacuum",))
+        cloud = entry.runtime_data.cloud_coordinator
+        told = []
+        cloud.async_add_listener(lambda: told.append(True))
+
+        await cloud.async_refresh()
+
+        assert told == [True]
+        # A newer Home Assistant catches the error and only logs it.
+        assert "AttributeError" not in caplog.text
+        await robot.unload()
+
+
 class TestChangeDetection:
 
     def test_no_issue_when_last_seen_none(self):

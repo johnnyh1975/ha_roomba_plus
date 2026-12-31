@@ -2083,15 +2083,10 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
         if not data or not data.has_cloud or data.cloud_coordinator is None:
             return
 
-        # `type: ignore` RATHER THAN A DECLARATION. Declaring this is
-        # what broke a38: on HA 2026.7+ it is a `@final @property` with
-        # no setter, and assigning raised `property has no setter`,
-        # taking vacuum setup down on every robot.
-        #
-        # The pinned HA here (2025.1.4, newest installable on Python
-        # 3.12) does not have it, so mypy cannot see it. Suppressing the
-        # lookup is the only option that is both honest and harmless.
-        last_seen = self.last_seen_segments  # type: ignore[attr-defined]
+        # Home Assistant has the property only since 2026.3. Reading it plainly
+        # on an older one stops the whole cloud refresh here: the entities after
+        # the vacuum are not told. It is read, never declared (see `__init__`).
+        last_seen = getattr(self, "last_seen_segments", None)
         if last_seen is None:
             return  # never configured — suppress Repair Issue
 
@@ -2108,8 +2103,7 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
         if current_ids != saved_ids:
             self._segment_mismatch_streak += 1
             if self._segment_mismatch_streak >= self._SEGMENT_MISMATCH_DEBOUNCE:
-                # Same as above: Home Assistant's, absent from the
-                # pinned version, and not ours to define.
+                # Home Assistant's too, and there wherever the property is.
                 self.async_create_segments_issue()  # type: ignore[attr-defined]
         else:
             self._segment_mismatch_streak = 0
