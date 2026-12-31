@@ -67,6 +67,10 @@ What you may notice:
 - **The first setup dialog and the messages of a busy dock** are in your
   language. A dialog that adds a robot has a list to tap instead of a
   drop-down.
+- **Add integration opens at once.** The network is searched only when you choose
+  "Find a robot on my network"; before, everybody waited half a minute for it.
+- **`vacuum.send_command` with a room name in `regions`** is refused with a message.
+  It left the name out, and cleaned the other rooms only.
 
 ---
 ## v4.9.3 — from v4.9.2

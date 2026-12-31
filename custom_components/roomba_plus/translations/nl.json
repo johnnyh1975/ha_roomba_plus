@@ -17,7 +17,19 @@
           "host": "Instelmethode"
         },
         "data_description": {
-          "host": "Een iRobot-account vindt al je robots zonder op HOME te drukken. Lokale robots hebben een IP-adres nodig; we vragen erom als het niet gevonden wordt. Kies handmatige configuratie als je robot ontbreekt."
+          "host": "Een iRobot-account vindt al je robots zonder op HOME te drukken. Zoeken in het netwerk vindt Classic-robots, die geen account nodig hebben. Bij handmatige configuratie voer je het IP-adres in."
+        }
+      },
+      "search": {
+        "title": "Een robot in mijn netwerk zoeken"
+      },
+      "robots": {
+        "title": "Kies een robot",
+        "data": {
+          "host": "Robot"
+        },
+        "data_description": {
+          "host": "Deze robots antwoordden in je netwerk. Kies handmatige configuratie als de jouwe ontbreekt."
         }
       },
       "manual": {
@@ -135,6 +147,9 @@
         "description": "{account} gebruiken voor {name} ({model})? We zoeken lokale robots op je netwerk."
       }
     },
+    "progress": {
+      "search": "Er wordt naar robots in je netwerk gezocht. Dit duurt ongeveer een halve minuut."
+    },
     "error": {
       "cannot_connect": "Kan geen verbinding maken met de robot. Controleer het IP-adres en of de robot online is. Verbreek een eventuele lokale verbinding met een andere app of dienst zoals rest980 en probeer het opnieuw.",
       "invalid_auth": "Controleer de robot-ID en het lokale wachtwoord.",
@@ -159,7 +174,8 @@
       "account_password_refused": "De robot accepteerde het wachtwoord uit je iRobot-account niet, dus moet het van de robot zelf worden opgehaald.",
       "robot_password_needed": "Deze vermelding heeft geen iRobot-account om het robotwachtwoord uit te halen. Voer het in, of houd de HOME-knop op de robot ingedrukt om het op te halen.",
       "robot_password_not_in_account": "Je iRobot-account gaf geen wachtwoord voor deze robot terug. Voer het handmatig in.",
-      "core_roomba_holds_robot": "De ingebouwde Roomba-integratie is met deze robot verbonden, en een robot accepteert lokaal maar één verbinding tegelijk. Schakel de vermelding van de robot in de ingebouwde Roomba-integratie uit (⋮ → Uitschakelen) en probeer het opnieuw."
+      "core_roomba_holds_robot": "De ingebouwde Roomba-integratie is met deze robot verbonden, en een robot accepteert lokaal maar één verbinding tegelijk. Schakel de vermelding van de robot in de ingebouwde Roomba-integratie uit (⋮ → Uitschakelen) en probeer het opnieuw.",
+      "no_robots_found": "Er antwoordde geen nieuwe robot in het netwerk. Een slapende robot antwoordt nadat je op zijn knop drukt. Of voer het adres in."
     },
     "abort": {
       "already_configured": "Deze robot is al geconfigureerd.",
@@ -569,7 +585,8 @@
       "naming_needs_account": "Roomba+ kent de kamers van deze robot alleen als nummer, en zonder kaart is niet te zien welk nummer welke kamer is. Voeg uw iRobot-account toe aan deze robot (Configureren → iRobot cloud-inloggegevens): Roomba+ neemt dan alle kamer- en zonenamen uit het account over en tekent de kamerkaart. Kent u het nummer van een kamer al, dan kunt u het invoeren onder Configureren → Kamers en zones → Smart Map-zones handmatig invoeren.",
       "account_rooms_not_loaded": "Roomba+ heeft de kamers uit uw iRobot-account nog niet gelezen. Probeer het over een minuut opnieuw; blijft dit zo, dan staat in het Home Assistant-logboek waarom het account niet gelezen kon worden.",
       "naming_needs_map": "Voor het benoemen is de kaart van de robot nodig, zodat u ziet welk nummer welke kamer is, en Roomba+ heeft nog geen kaart om te tonen. Bij een robot met Smart Map is dat de Kamerkaart uit uw iRobot-account. Bij een robot zonder Smart Map is het de kaart ‘Schoonmaakroute’: zet ‘Live kaart inschakelen’ aan onder Configureren → Kaart en laat de robot één keer schoonmaken. In beide gevallen moet de afbeeldingsentiteit van de kaart ingeschakeld zijn.",
-      "care_guides_unavailable": "De onderhoudsgidsen konden niet worden geladen. Het logboek zegt waarom."
+      "care_guides_unavailable": "De onderhoudsgidsen konden niet worden geladen. Het logboek zegt waarom.",
+      "no_zones_yet": "Nog geen zones. Zones verschijnen zodra de robot je huis heeft schoongemaakt en in kaart gebracht, of als je je iRobot-account toevoegt."
     }
   },
   "entity": {
@@ -3275,12 +3292,16 @@
     },
     "schedule_room_passes_cloud_only": {
       "message": "Kamers met eigen instellingen (room_passes: two_pass / gentle) werken alleen bij een lokaal verbonden (Classic-)robot. Het schema van deze robot staat in de cloud, die daar geen veld voor heeft."
+    },
+    "regions_need_numbers": {
+      "message": "Een start neemt regio’s aan met hun nummer, maar kreeg: {regions}. Gebruik voor namen de actie roomba_plus.clean_room."
     }
   },
   "selector": {
     "setup_method": {
       "options": {
         "account": "Instellen met mijn iRobot-account (aanbevolen)",
+        "search": "Een robot in mijn netwerk zoeken",
         "manual": "Handmatig toevoegen"
       }
     },
