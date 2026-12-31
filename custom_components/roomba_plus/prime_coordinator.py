@@ -51,6 +51,10 @@ from .robot_command import RobotCommand
 from .robot_parts import RobotDock
 
 if TYPE_CHECKING:
+    from roombapy_prime.models.shadow_state import DockCapabilities
+    from roombapy_prime.models.robot_settings import CapabilityFlags
+    from roombapy_prime.models.p2map_info import P2MapVersion
+    from roombapy_prime.models import CurrentStateShadow
     from roombapy_prime.models.mission_history import MissionTimelineEvent
     from .mission_timer_store import MissionTimerStore
     from .models import RoombaData
@@ -228,10 +232,10 @@ class PrimeCoordinator(DataUpdateCoordinator[MissionTimelineReport]):
 
         Why: docs/development/rooms.md#the-timeline-says-where-the-robot-is
         """
-        newest = next(iter(report.event or []), None)
+        newest = next(iter(report.event), None)
         if newest is not None and not _event_places_robot(newest):
             return
-        ts = getattr(newest, "start_time", None)
+        ts = newest.start_time if newest is not None else None
         started = (
             float(ts) if isinstance(ts, (int, float)) and not isinstance(ts, bool) else None
         )
@@ -245,8 +249,9 @@ class PrimeCoordinator(DataUpdateCoordinator[MissionTimelineReport]):
             return
         if started is not None:
             self._last_place_ts, self._last_place_mission = started, mission_id
-        room = getattr(newest, "room", None)
-        region_id = getattr(room or getattr(newest, "travel", None), "region_id", None)
+        room = newest.room if newest is not None else None
+        place = room or (newest.travel if newest is not None else None)
+        region_id = place.region_id if place is not None else None
         current_id = str(region_id) if region_id is not None else None
         self._last_room_id = current_id
         if current_id is not None:
@@ -302,7 +307,7 @@ class PrimeCoordinator(DataUpdateCoordinator[MissionTimelineReport]):
             if report.fin_events:
                 pass
             elif any(
-                str(getattr(entry, "event_type", "") or "").lower() == "fin"
+                str(entry.event_type or "").lower() == "fin"
                 for entry in (report.event or [])
             ):
                 pass
@@ -890,7 +895,7 @@ def _dock_reports_itself(config_entry: RoombaConfigEntry) -> bool:
     return RobotDock.of(state).known is not False
 
 
-def get_prime_capability_flags(config_entry: RoombaConfigEntry) -> tuple[Any | None, Any | None]:
+def get_prime_capability_flags(config_entry: RoombaConfigEntry) -> tuple[CapabilityFlags | None, DockCapabilities | None]:
     """(what the robot can do, what its dock can do). None means unknown, not absent.
 
     Why: docs/development/prime-robots.md#unknown-is-not-absent
@@ -974,27 +979,27 @@ class PrimePartsCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         return parts
 
 
-def room_names_by_map(versions: list[Any], blid: str | None) -> dict[str, dict[str, str]]:
+def room_names_by_map(versions: list[P2MapVersion], blid: str | None) -> dict[str, dict[str, str]]:
     """{map id: {room id: name}}, from the newest version of each map. Room numbers
     repeat across maps.
     """
-    newest: dict[str, Any] = {}
+    newest: dict[str, P2MapVersion] = {}
     for version in versions:
-        if blid is not None and getattr(version, "robot_id", None) != blid:
+        if blid is not None and version.robot_id != blid:
             continue
-        map_id = getattr(version, "p2map_id", None)
+        map_id = version.p2map_id
         if not map_id:
             continue
         held = newest.get(map_id)
-        if held is None or (getattr(version, "last_p2mapv_ts", 0) or 0) >= (
-            getattr(held, "last_p2mapv_ts", 0) or 0
+        if held is None or (version.last_p2mapv_ts or 0) >= (
+            held.last_p2mapv_ts or 0
         ):
             newest[map_id] = version
     return {
         map_id: {
             str(room.room_id): room.name
-            for room in getattr(version, "rooms_metadata", None) or []
-            if getattr(room, "name", None)
+            for room in version.rooms_metadata
+            if room.name
         }
         for map_id, version in newest.items()
     }
@@ -1183,7 +1188,7 @@ def prime_reported_state(data: RoombaData) -> dict[str, Any]:
     return merged
 
 
-def prime_current_state(data: RoombaData) -> Any | None:
+def prime_current_state(data: RoombaData) -> CurrentStateShadow | None:
     """The parsed `ro-currentstate`, or None.
 
     Why: docs/development/prime-robots.md#shared-entities-read-one-translated-state

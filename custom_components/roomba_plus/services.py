@@ -126,7 +126,7 @@ from .robot_counters import lifetime_hours
 if TYPE_CHECKING:
     from .maintenance_store import MaintenanceStore
     from .cloud_coordinator import IrobotCloudCoordinator
-    pass
+    from .room_cleaning import RoomCleaningBackend
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -206,7 +206,7 @@ def _fire_maintenance_reset_event(
     )
 
 
-def _modes_for_backend(backend: Any) -> dict[str, int]:
+def _modes_for_backend(backend: RoomCleaningBackend) -> dict[str, int]:
     """The numbers of the cleaning modes on this generation.
 
     Why: docs/development/actions.md#a-setting-per-room-else-one-for-all-else-the-robots-own
@@ -625,7 +625,7 @@ async def _rooms_to_wait_for(
 
 
 async def _matched_rooms(
-    backend: Any, entity_id: str, room_names: list[str],
+    backend: RoomCleaningBackend, entity_id: str, room_names: list[str],
 ) -> tuple[list[str], list[str], dict[str, str]]:
     """The names as asked, their ids and the robot's rooms by name, or a refusal.
 
@@ -648,9 +648,7 @@ async def _matched_rooms(
 
     room_names = _unwrap_stringified_list(room_names, set(available))
     # The map of ids that name none.
-    bare_map = getattr(backend, "bare_map", None)
-    bare_map = bare_map if isinstance(bare_map, str) else None
-    room_ids, unknown = match_room_names(available, room_names, bare_map)
+    room_ids, unknown = match_room_names(available, room_names, backend.bare_map)
     if not room_ids and not unknown:
         # An empty list would send a command that cleans nowhere.
         raise ServiceValidationError(
@@ -667,7 +665,7 @@ async def _matched_rooms(
             zones = {}
         if zones:
             available = {**zones, **available}
-            room_ids, unknown = match_room_names(available, room_names, bare_map)
+            room_ids, unknown = match_room_names(available, room_names, backend.bare_map)
 
     if unknown:
         raise ServiceValidationError(
@@ -1166,11 +1164,10 @@ async def _async_smart_start_now(
     """The start itself: through the blocking sensors where there are some."""
     data: RoombaData = config_entry.runtime_data
     if data.blocking_manager is not None:
-        if rooms and not override and data.blocking_manager.blocking_entities:
+        backend = async_get_room_cleaning_backend(config_entry)
+        if rooms and backend and not override and data.blocking_manager.blocking_entities:
             # Checked now: a start that waits must not fail on a name later.
-            await _matched_rooms(
-                async_get_room_cleaning_backend(config_entry), eid, rooms,
-            )
+            await _matched_rooms(backend, eid, rooms)
         await data.blocking_manager.check_and_start(rooms, override)
     elif rooms:
         await hass.services.async_call(

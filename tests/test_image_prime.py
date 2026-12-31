@@ -76,12 +76,12 @@ def _prime_rooms(hass, monkeypatch, *, map_ids, current=None, chosen=None, versi
     monkeypatch.setattr(room_cleaning, "async_get_room_cleaning_backend", lambda *_a: backend)
     built = []
 
-    async def _polys(_e, map_id):
+    async def _settings(_e, map_id):
         built.append(map_id)
-        return dict(polygons or {}), {k: f"R{k}" for k in (polygons or {})}, {}
+        return {}
 
-    monkeypatch.setattr(img, "async_build_prime_room_polygons", _polys)
-    fp = floor or PrimeFloorPlan(room_names={}, room_polygons={}, floor_plan=[], borders=[], carpet=[],
+    monkeypatch.setattr(img, "async_read_prime_room_settings", _settings)
+    fp = floor or PrimeFloorPlan(room_names={k: f"R{k}" for k in (polygons or {})}, room_polygons=dict(polygons or {}), floor_plan=[], borders=[], carpet=[],
                                  furniture=[], dock=None, zone_layers={}, zone_polygons={}, p2map_id="")
     monkeypatch.setattr(img, "async_build_prime_floor_plan", AsyncMock(return_value=fp))
     r = img.PrimeRoomsImage("PB", entry, hass)
@@ -965,11 +965,12 @@ class TestPrimeRoomsRefresh:
         r2._render_png.assert_not_called()
 
     @pytest.mark.asyncio
-    async def test_a_failing_version_read_still_draws_the_rooms(self, hass, monkeypatch):
+    async def test_a_failing_version_read_keeps_the_picture(self, hass, monkeypatch):
         r, _b = _prime_rooms(hass, monkeypatch, map_ids=["m1"], current="m1", polygons={"3": _square(0, 0)})
+        r._png = b"OLD"
         r._config_entry.runtime_data.prime_rest.get_active_map_versions = AsyncMock(side_effect=RuntimeError())
-        await r._async_refresh_rooms()
-        assert r._png == b"PNG"
+        assert await r._async_refresh_rooms() is False
+        assert r._png == b"OLD"
 
 
 class TestTheNamesInThePicture:
@@ -1350,14 +1351,12 @@ class TestTheFloorPlanOfEachPrimeMap:
         hass = MagicMock()
         hass.async_add_executor_job = AsyncMock(side_effect=lambda fn, *a: fn(*a))
         entity.hass = hass
-        rooms = AsyncMock(return_value=({"10": list(self.SQUARE)}, {"10": "Kitchen"}, {}))
         bundle = AsyncMock(return_value=PrimeFloorPlan(
             room_names={"10": "Küche", "11": "Hall"},
-            room_polygons={"11": [(4000.0, 0.0), (6000.0, 0.0), (6000.0, 3000.0)]},
+            room_polygons={"10": list(self.SQUARE), "11": [(4000.0, 0.0), (6000.0, 0.0), (6000.0, 3000.0)]},
             floor_plan=[], borders=[], carpet=[], furniture=[], dock=None,
         ))
-        with patch.object(img, "async_build_prime_room_polygons", rooms), \
-                patch.object(img, "async_build_prime_floor_plan", bundle):
+        with patch.object(img, "async_build_prime_floor_plan", bundle):
             png = await entity.async_image()
             again = await entity.async_image()
             entry.runtime_data.prime_map_versions = {"MAP-1": "V2"}
@@ -1365,11 +1364,10 @@ class TestTheFloorPlanOfEachPrimeMap:
         picture = Image.open(io.BytesIO(png)).convert("RGB")
         assert picture.size == (600, 600)
         assert again == png
-        assert rooms.await_count == 2
+        assert bundle.await_count == 2
         assert bundle.await_args_list[0].args[2] == "V1"
         assert bundle.await_args_list[1].args[2] == "V2"
         assert entity.extra_state_attributes["room_count"] == 2
-        # Bundle names win, bundle outlines fill in.
         assert entity._rooms[2] == {"10": "Küche", "11": "Hall"}
 
     @pytest.mark.asyncio
@@ -1431,13 +1429,13 @@ class TestPrimeRoomsMapVersion:
 
         r, built = _prime_rooms(hass, monkeypatch, map_ids=["m1"], current="m1")
         self._shadow(r)
-        build = img.async_build_prime_room_polygons
+        build = img.async_read_prime_room_settings
 
         async def slow_cloud(entry, map_id):
             await asyncio.sleep(0.01)   # the cloud answers while others ask
             return await build(entry, map_id)
 
-        monkeypatch.setattr(img, "async_build_prime_room_polygons", slow_cloud)
+        monkeypatch.setattr(img, "async_read_prime_room_settings", slow_cloud)
         await asyncio.gather(*(r._async_refresh_if_map_changed() for _ in range(4)))
         assert built == ["m1"]
 
@@ -1468,13 +1466,13 @@ class TestPrimeRoomsMapVersionReview483:
 
         r, built = _prime_rooms(hass, monkeypatch, map_ids=["m1"], current="m1",
                                 polygons={"3": _square(0, 0)})
-        build = img.async_build_prime_room_polygons
+        build = img.async_read_prime_room_settings
 
         async def slow_cloud(entry, map_id):
             await asyncio.sleep(0.01)
             return await build(entry, map_id)
 
-        monkeypatch.setattr(img, "async_build_prime_room_polygons", slow_cloud)
+        monkeypatch.setattr(img, "async_read_prime_room_settings", slow_cloud)
         await asyncio.gather(*(r._async_refresh_if_map_changed() for _ in range(4)))
         assert built == ["m1"]
 
@@ -1520,13 +1518,13 @@ async def test_each_zone_is_noted_under_the_room_it_lies_in(hass, monkeypatch):
     """Card I20: the zone select lists a zone under its room, as on
     Classic. A zone in no room is left out."""
     floor = PrimeFloorPlan(
-        room_names={"200": "Rug", "201": "Porch"}, room_polygons={}, floor_plan=[],
+        room_names={"3": "R3", "200": "Rug", "201": "Porch"}, room_polygons={"3": _square(0, 0, 4000)}, floor_plan=[],
         borders=[], carpet=[], furniture=[], dock=None, zone_layers={},
         zone_polygons={"200": _square(100, 100), "201": _square(9000, 9000)}, p2map_id="m1",
     )
     r, _b = _prime_rooms(hass, monkeypatch, map_ids=["m1"], current="m1",
                          versions=[{"p2map_id": "m1", "active_p2mapv_id": "v3"}],
-                         polygons={"3": _square(0, 0, 4000)}, floor=floor)
+                         floor=floor)
     r._config_entry.runtime_data.prime_room_names = {}
     r._config_entry.runtime_data.prime_zone_rooms = {}
 
@@ -1546,6 +1544,7 @@ class TestTheRoomsMapHandsItsOutlinesOn:
 
         square = [(0, 0), (1000, 0), (1000, 1000), (0, 1000)]
         r, _ = _prime_rooms(hass, monkeypatch, map_ids=["m1"], current="m1",
+                            versions=[{"p2map_id": "m1", "active_p2mapv_id": "v3"}],
                             polygons={"7": square})
         heard = []
         async_dispatcher_connect(hass, prime_room_outlines_signal("PB"), lambda: heard.append(1))
@@ -1597,17 +1596,17 @@ class TestTheChosenMapIsShownAtOnce:
         self.gate.set()
         ring = [(0.0, 0.0), (1000.0, 0.0), (1000.0, 1000.0)]
 
-        async def polygons(_entry, map_id):
+        async def settings(_entry, map_id):
             self.drawn.append(map_id)
             await self.gate.wait()
-            return dict.fromkeys(self.ROOMS[map_id], ring), dict(self.ROOMS[map_id]), {}
+            return {}
 
         async def plan(_entry, map_id, _version):
             return PrimeFloorPlan(
-                room_names={}, room_polygons={}, floor_plan=[], borders=[], carpet=[],
-                furniture=[], dock=None, p2map_id=map_id)
+                room_names=dict(self.ROOMS[map_id]), room_polygons=dict.fromkeys(self.ROOMS[map_id], ring),
+                floor_plan=[], borders=[], carpet=[], furniture=[], dock=None, p2map_id=map_id)
 
-        monkeypatch.setattr(ip, "async_build_prime_room_polygons", polygons)
+        monkeypatch.setattr(ip, "async_read_prime_room_settings", settings)
         monkeypatch.setattr(ip, "async_build_prime_floor_plan", plan)
         monkeypatch.setattr(IRobotEntity, "async_added_to_hass", AsyncMock())
         image = ip.PrimeRoomsImage(data.blid, entry, hass)

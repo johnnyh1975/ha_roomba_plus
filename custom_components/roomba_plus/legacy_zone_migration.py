@@ -23,9 +23,7 @@ _LEGACY_PAYLOAD_VERSION = 2
 
 @dataclass
 class LegacyZone:
-    """Just enough of the old Zone dataclass for migration purposes —
-    matches the attribute names migrate_from_zone_store() reads via
-    getattr(), so no changes were needed there."""
+    """What the migration needs of an old zone."""
 
     name: str
     confirmed: bool

@@ -14,7 +14,7 @@ from .const import CONF_LIVE_PATH_TURN, DEFAULT_LIVE_PATH_TURN, LIVE_PATH_TURN_C
 
 if TYPE_CHECKING:
     from .umf_aligner import UmfAligner
-    from .room_seg_store import RoomSegStore
+    from .room_seg_store import RoomSegStore, SegRoom
     from .models import RoombaData
 
 #: Seconds in a room before it counts.
@@ -406,10 +406,6 @@ def _seg_room_at(store: RoomSegStore | None, x_mm: float, y_mm: float) -> str | 
     return None
 
 
-def _seg_room_name(room: Any) -> str:
+def _seg_room_name(room: SegRoom) -> str:
     """An area's name, or "Area N" as the naming form shows it."""
-    name = getattr(room, "name", "")
-    if name:
-        return str(name)
-    room_id = str(getattr(room, "id", ""))
-    return f"Area {room_id.removeprefix('room_')}"
+    return room.name or f"Area {room.id.removeprefix('room_')}"

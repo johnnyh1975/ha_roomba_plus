@@ -85,7 +85,9 @@ class TestFieldMapping:
 
     def test_command_becomes_the_classic_initiator_key(self):
         """`initiator` is what the schedule sensors read."""
-        assert self._record(command="schedule").initiator == "schedule"
+        from roombapy_prime.models.mission_history import MissionCommandRecord
+
+        assert self._record(command=MissionCommandRecord(initiator="schedule")).initiator == "schedule"
 
 
 class TestResultMapping:

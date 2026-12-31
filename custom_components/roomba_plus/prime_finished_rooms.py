@@ -66,8 +66,8 @@ class FinishedRooms:
                 del self._read[old]
         read = self._read.setdefault(self._mission_id, set())
 
-        newest = next(iter(report.event or []), None)
-        ended = getattr(newest, "event_type", None) == "fin"
+        newest = next(iter(report.event), None)
+        ended = newest is not None and newest.event_type == "fin"
         events = read_timeline(report.fin_events)
         for event in events:
             if event.kind != ROOM or event.region is None:
@@ -75,9 +75,9 @@ class FinishedRooms:
             region_id, status = event.region.region_id, event.region.status
             start, end = event.start, event.end
             closed_at = end
-            if status is None and ended and _ran_to_its_end(events):
+            if status is None and newest is not None and ended and _ran_to_its_end(events):
                 # A room the robot never closed is done when the mission ran to its end.
-                status, closed_at = _ROOM_DONE, getattr(newest, "start_time", None)
+                status, closed_at = _ROOM_DONE, newest.start_time
             if status not in (_ROOM_DONE, _PASS_DONE) or (region_id, start) in read:
                 continue
             read.add((region_id, start))

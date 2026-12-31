@@ -24,7 +24,7 @@ from .prime_schedule_switch import (
     _container_lock,
     async_read_schedule_containers,
 )
-from .prime_rest import prime_rest
+from .prime_rest import the_prime_rest
 from .schedule_ownership import of_another_robot
 from .schedules import (
     is_listed,
@@ -475,7 +475,7 @@ async def _async_create_from_template(
         raise refusal
     if not call_data.get("name"):
         options = replace(options, name=default_name)
-    response = await prime_rest(data).create_schedules(data.prime_household_id, [options])
+    response = await the_prime_rest(data).create_schedules(data.prime_household_id or "", [options])
     if refresh:
         await _refresh(config_entry)
     return response
@@ -721,8 +721,8 @@ async def async_update_schedule_from_calendar(
             s for s in dict(containers)[container_id]
             if s.schedule_id != schedule_id
         ]
-        await prime_rest(data).update_schedules(
-            data.prime_household_id,
+        await the_prime_rest(data).update_schedules(
+            data.prime_household_id or "",
             container_id,
             [*rest, replace(target, options=options)],
         )
@@ -761,12 +761,12 @@ async def async_delete_schedule_by_id(
             for s in schedules if s.schedule_id != schedule_id
         ]
         if remaining:
-            await prime_rest(data).update_schedules(
-                data.prime_household_id, container_id, remaining
+            await the_prime_rest(data).update_schedules(
+                data.prime_household_id or "", container_id, remaining
             )
         else:
-            await prime_rest(data).delete_schedule(
-                data.prime_household_id, container_id
+            await the_prime_rest(data).delete_schedule(
+                data.prime_household_id or "", container_id
             )
     await _refresh(config_entry)
 
@@ -827,8 +827,8 @@ async def _async_update(hass: HomeAssistant, call: ServiceCall) -> dict[str, Any
                 raise ServiceValidationError(
                     f"Schedule {schedule_id} vanished between read and write", translation_domain=DOMAIN, translation_key="schedule_changed_meanwhile", translation_placeholders={"schedule_id": str(schedule_id)}
                 )
-            await prime_rest(data).update_schedules(
-                data.prime_household_id, container_id, updated
+            await the_prime_rest(data).update_schedules(
+                data.prime_household_id or "", container_id, updated
             )
             stored = _find(await _read_back(config_entry), schedule_id)
             sent = _find([(container_id, updated)], schedule_id)
@@ -874,14 +874,14 @@ async def _async_delete(hass: HomeAssistant, call: ServiceCall) -> dict[str, Any
             )
         if len(current) == 1:
             # Alone in it: delete the container.
-            await prime_rest(data).delete_schedule(
-                data.prime_household_id, container_id
+            await the_prime_rest(data).delete_schedule(
+                data.prime_household_id or "", container_id
             )
         else:
             # Not alone: write the container without it. Not seen yet.
             remaining = [s for s in current if s.schedule_id != schedule_id]
-            await prime_rest(data).update_schedules(
-                data.prime_household_id, container_id, remaining
+            await the_prime_rest(data).update_schedules(
+                data.prime_household_id or "", container_id, remaining
             )
     await _read_back(config_entry)
     _LOGGER.info("roomba_plus: deleted schedule %s", schedule_id)

@@ -16,6 +16,8 @@ from .reported_state import roomba_reported_state
 from .robot_command import RobotCommand
 
 if TYPE_CHECKING:
+    from .prime_rest import PrimeRest
+    from roombapy_prime.models import TimeEstimates
     from .mission_archive import MissionArchive
     from .prime_mission_archive import PrimeMissionArchive
     from roombapy import RoombaClient
@@ -89,7 +91,7 @@ class RoombaData:
     # Prime only.
     prime_robot: "PrimeRobot | None" = None
     #: For calls to the cloud, instead of the old methods of `prime_robot`.
-    prime_rest: Any = None
+    prime_rest: PrimeRest | None = None
     #: Favorites, [{id, name}], read at setup.
     prime_favorites: list[dict[str, Any]] = field(default_factory=list)
     #: What was loaded, which is what has to be unloaded.
@@ -150,7 +152,7 @@ class RoombaData:
     prime_parts_coordinator: "PrimePartsCoordinator | None" = None
 
     # The estimates of the robot, read at setup. None: not there.
-    prime_time_estimates: "Any | None" = None
+    prime_time_estimates: TimeEstimates | None = None
 
     prime_schedule_coordinator: "PrimeScheduleCoordinator | None" = None
     # Where the dock was last seen, (x_mm, y_mm): a robot in phase `charge` is there. The map only

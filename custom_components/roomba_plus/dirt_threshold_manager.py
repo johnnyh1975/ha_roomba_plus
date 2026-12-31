@@ -383,10 +383,9 @@ class DirtThresholdManager:
 
 def prime_robot_docked(data: RoombaData) -> bool:
     """Whether a Prime robot is on its dock without a mission. A recharge has one."""
-    status = getattr(prime_current_state(data), "clean_mission_status", None)
-    phase = getattr(status, "phase", None)
-    cycle = getattr(status, "cycle", None)
-    return phase == "charge" and cycle in (None, "", "none")
+    state = prime_current_state(data)
+    status = state.clean_mission_status if state is not None else None
+    return status is not None and status.phase == "charge" and status.cycle in (None, "", "none")
 
 
 def qualified_room_id(data: RoombaData, room_id: str) -> str:

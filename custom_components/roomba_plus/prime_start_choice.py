@@ -18,6 +18,7 @@ from .reported_state import loaded_data
 from .robot_command import RobotCommand
 
 if TYPE_CHECKING:
+    from roombapy_prime.models.robot_settings import CapabilityFlags
     from .models import RoombaConfigEntry
 
 __all__ = [
@@ -88,9 +89,9 @@ def suction_levels(config_entry: Any) -> dict[int, str]:
     return suction_levels_of(cap)
 
 
-def suction_levels_of(cap: Any) -> dict[int, str]:
+def suction_levels_of(cap: CapabilityFlags | None) -> dict[int, str]:
     """`suction_levels` from a capability object already read."""
-    count = getattr(cap, "suction_lvl", None) if cap is not None else None
+    count = cap.suction_lvl if cap is not None else None
     if not isinstance(count, int) or isinstance(count, bool):
         return dict(PRIME_SUCTION_LEVELS)
     if count <= 1:

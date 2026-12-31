@@ -46,7 +46,7 @@ from .const import (
     SCHEDULE_OWNER_OTHER,
 )
 from .robot_log import robot_logger
-from .prime_rest import prime_rest
+from .prime_rest import the_prime_rest
 from . import schedule_ownership as _ownership
 from .reported_state import loaded_data, roomba_reported_state
 from .schedule_parser import is_quiet_hours
@@ -560,7 +560,7 @@ class PresenceManager:
                 written.append(schedule)
         if not (stopped or resumed):
             return None
-        await prime_rest(data).update_schedules(
+        await the_prime_rest(data).update_schedules(
             data.prime_household_id or "", container_id, written
         )
         # Only now: after a failed resume they are still needed.

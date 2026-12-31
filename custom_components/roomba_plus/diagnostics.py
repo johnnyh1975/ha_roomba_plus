@@ -260,7 +260,8 @@ def _maintenance_report(data: RoombaData) -> dict[str, Any]:
 
 def _prime_reconnect_log(data: RoombaData) -> list[dict[str, Any]]:
     """The robot's last reconnects: when, why and how long each stage took."""
-    return list(data.prime_robot.reconnect_log) if data.prime_robot is not None else []
+    robot = data.prime_robot
+    return list(robot.reconnect_log) if robot else []
 
 
 def _prime_token_expiry(data: RoombaData) -> dict[str, Any]:
@@ -418,18 +419,17 @@ def _prime_time_estimates_summary(data: RoombaData) -> dict[str, Any]:
     Why: docs/development/rooms.md#the-clouds-time-is-the-one-for-this-missions-settings
     """
     estimates = data.prime_time_estimates
-    by_region = getattr(estimates, "by_region", None)
-    if not isinstance(by_region, dict):
+    if estimates is None:
         return {"available": False}
     rooms: dict[str, list[dict[str, Any]]] = {}
-    for rid, entries in by_region.items():
+    for rid, entries in estimates.by_region.items():
         rooms[str(rid)] = [
             {
-                "params": dict(getattr(entry, "params", None) or {}),
-                "seconds": getattr(entry, "seconds", None),
-                "confident": getattr(entry, "is_confident", None),
+                "params": dict(entry.params),
+                "seconds": entry.seconds,
+                "confident": entry.is_confident,
             }
-            for entry in (entries or [])
+            for entry in entries
         ]
     return {"available": True, "by_region": rooms}
 
@@ -1169,6 +1169,9 @@ def _prime_capability_report(config_entry: RoombaConfigEntry) -> dict[str, Any]:
 
     Why: docs/development/prime-robots.md#unknown-is-not-absent
     """
+    from roombapy_prime.models.robot_settings import CapabilityFlags  # noqa: PLC0415
+    from roombapy_prime.models.shadow_state import DockCapabilities  # noqa: PLC0415
+
     from .prime_coordinator import get_prime_capability_flags  # noqa: PLC0415
 
     cap, dock_cap = get_prime_capability_flags(config_entry)
@@ -1180,20 +1183,22 @@ def _prime_capability_report(config_entry: RoombaConfigEntry) -> dict[str, Any]:
             return f"suppressed ({label} == 0)"
         return f"created ({label} == {flag!r})"
 
+    flags = cap or CapabilityFlags()
+    dock_flags = dock_cap or DockCapabilities()
     return {
         "cap_flags": dataclasses.asdict(cap) if cap is not None else None,
         "dock_cap_flags": dataclasses.asdict(dock_cap) if dock_cap is not None else None,
         "entity_decisions": {
-            "detected_pad": _decision(getattr(cap, "scrub", None), "cap.scrub"),
+            "detected_pad": _decision(flags.scrub, "cap.scrub"),
             "mop_tank_present": (
                 "created (tankPresent reported)"
                 if _prime_reports_tank(config_entry)
                 else "skipped (tankPresent absent)"
             ),
-            "suction_level": _decision(getattr(cap, "suction_lvl", None), "cap.suctionLvl"),
-            "carpet_boost_switch": _decision(getattr(cap, "carpet_boost", None), "cap.carpetBoost"),
-            "pad_wash_status": _decision(getattr(dock_cap, "pad_wash", None), "dock.cap.pw"),
-            "pad_dry_status": _decision(getattr(dock_cap, "pad_dry", None), "dock.cap.pd"),
+            "suction_level": _decision(flags.suction_lvl, "cap.suctionLvl"),
+            "carpet_boost_switch": _decision(flags.carpet_boost, "cap.carpetBoost"),
+            "pad_wash_status": _decision(dock_flags.pad_wash, "dock.cap.pw"),
+            "pad_dry_status": _decision(dock_flags.pad_dry, "dock.cap.pd"),
         },
     }
 

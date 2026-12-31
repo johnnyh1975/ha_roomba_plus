@@ -12,7 +12,10 @@ import asyncio
 import pytest
 from hypothesis import given, strategies as st
 
+from roombapy_prime.models.p2map_info import P2MapData, RoomMetadataEntry
+
 from custom_components.roomba_plus import prime_room_map
+from custom_components.roomba_plus.prime_room_map import PrimeFloorPlan
 
 from tests.clients import prime_client
 from tests.entities import built
@@ -20,173 +23,29 @@ from tests.conftest import hass_mock
 from tests.runtime_data import prime_data, runtime_data
 
 
-def _geometry(ring):
-    return MagicMock(coordinates=[ring])
-
-
-def _room(room_id, name, ring, simplified=None):
-    room = MagicMock(
-        room_id=room_id,
-        properties=MagicMock(
-            simplified_geometry=_geometry(simplified) if simplified else None,
-            geometry=_geometry(ring),
-        ),
-    )
-    room.name = name
-    return room
-
-
-def _entry(rooms=None, raises=False):
+def _entry(rooms=(), raises=False):
     entry = make_entry(runtime_data=prime_data())
-    robot = entry.runtime_data.prime_robot
-    entry.runtime_data.prime_rest = robot
-    if raises:
-        robot.get_map_metadata = AsyncMock(side_effect=RuntimeError("boom"))
-    else:
-        robot.get_map_metadata = AsyncMock(
-            return_value=MagicMock(rooms_metadata=rooms or [])
-        )
+    entry.runtime_data.prime_rest = entry.runtime_data.prime_robot
+    entry.runtime_data.prime_robot.get_map_metadata = AsyncMock(
+        return_value=P2MapData(rooms_metadata=list(rooms)),
+        side_effect=RuntimeError("boom") if raises else None,
+    )
     return entry
 
 
-class TestPolygonsAndNamesAreSeparate:
-    """The room polygons are in the picture, the names in the attributes: the map card
-    draws its own labels from them. Fill colours in turn tell neighbouring rooms
-    apart."""
+class TestTheSettingsOfTheRooms:
+    async def test_they_come_from_the_maps_metadata(self):
+        room = RoomMetadataEntry.from_json({"room_id": "1", "room_metadata": {
+            "last_operating_mode": 2, "operating_mode_defaults": {"2": {"suctionLevel": 3}},
+        }})
+        assert await prime_room_map.async_read_prime_room_settings(_entry([room]), "MAP-1") == {
+            "1": {"suction_level": 3, "operating_mode": 2}}
 
-    _KITCHEN = [(0.0, 0.0), (3.0, 0.0), (3.0, 4.0), (0.0, 4.0)]
-
-    @pytest.mark.asyncio
-    async def test_polygons_and_names_come_back_keyed_alike(self):
-        from custom_components.roomba_plus.prime_room_map import (
-            async_build_prime_room_polygons,
-        )
-
-        polygons, names, _prefs = await async_build_prime_room_polygons(
-            _entry([_room("1", "Kitchen", self._KITCHEN)]), "MAP-1"
-        )
-
-        assert set(polygons) == set(names) == {"1"}
-        assert names["1"] == "Kitchen"
-
-    @pytest.mark.asyncio
-    async def test_coordinates_are_converted_to_millimetres(self):
-        """THE conversion worth a test of its own: Prime reports metres,
-        the renderer works in millimetres. Getting it wrong collapses
-        every room into a few pixels -- a map that looks broken rather
-        than empty, which is harder to attribute."""
-        from custom_components.roomba_plus.prime_room_map import (
-            async_build_prime_room_polygons,
-        )
-
-        polygons, _, _p = await async_build_prime_room_polygons(
-            _entry([_room("1", "Kitchen", self._KITCHEN)]), "MAP-1"
-        )
-
-        xs = [x for x, _ in polygons["1"]]
-        assert max(xs) == 3000.0
-
-    @pytest.mark.asyncio
-    async def test_simplified_geometry_is_preferred(self):
-        """The app's own reduced outline: fewer points, and it keeps our
-        rendering closer to what the user sees in the iRobot app."""
-        from custom_components.roomba_plus.prime_room_map import (
-            async_build_prime_room_polygons,
-        )
-
-        polygons, _, _p = await async_build_prime_room_polygons(
-            _entry([_room(
-                "1", "Kitchen",
-                ring=[(0.0, 0.0), (9.0, 0.0), (9.0, 9.0), (0.0, 9.0)],
-                simplified=[(0.0, 0.0), (2.0, 0.0), (2.0, 2.0), (0.0, 2.0)],
-            )]),
-            "MAP-1",
-        )
-
-        assert max(x for x, _ in polygons["1"]) == 2000.0
-
-    @pytest.mark.asyncio
-    async def test_a_concave_room_keeps_all_its_vertices(self):
-        """L-shaped and open-plan rooms are ordinary. Polygons are drawn
-        as given, so unlike the cell-based path there is nothing to get
-        wrong about concavity -- but a silent vertex loss would still
-        square off the room."""
-        from custom_components.roomba_plus.prime_room_map import (
-            async_build_prime_room_polygons,
-        )
-
-        ell = [(0.0, 0.0), (4.0, 0.0), (4.0, 2.0), (2.0, 2.0), (2.0, 4.0), (0.0, 4.0)]
-        polygons, _, _p = await async_build_prime_room_polygons(
-            _entry([_room("1", "L-room", ell)]), "MAP-1"
-        )
-
-        assert len(polygons["1"]) == 6
-
-    @pytest.mark.asyncio
-    async def test_negative_coordinates_survive(self):
-        """A Prime map's origin is wherever the robot first docked, so
-        roughly half of a typical map is negative."""
-        from custom_components.roomba_plus.prime_room_map import (
-            async_build_prime_room_polygons,
-        )
-
-        polygons, _, _p = await async_build_prime_room_polygons(
-            _entry([_room("1", "Salon", [(-2.0, -2.0), (0.0, -2.0), (0.0, 0.0), (-2.0, 0.0)])]),
-            "MAP-1",
-        )
-
-        assert min(x for x, _ in polygons["1"]) == -2000.0
-
-
-class TestRoomsThatCannotBeDrawn:
-    """Omitted rather than kept: an entry with no outline would appear
-    in the card's room list with nothing to highlight."""
-
-    @pytest.mark.asyncio
-    async def test_a_two_point_ring_is_omitted(self):
-        from custom_components.roomba_plus.prime_room_map import (
-            async_build_prime_room_polygons,
-        )
-
-        polygons, names, _prefs = await async_build_prime_room_polygons(
-            _entry([_room("1", "Broken", [(0.0, 0.0), (1.0, 1.0)])]), "MAP-1"
-        )
-
-        assert polygons == {} and names == {}
-
-    @pytest.mark.asyncio
-    async def test_a_room_without_an_id_is_omitted(self):
-        from custom_components.roomba_plus.prime_room_map import (
-            async_build_prime_room_polygons,
-        )
-
-        room = _room(None, "Nameless", [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0)])
-        polygons, _, _p = await async_build_prime_room_polygons(_entry([room]), "MAP-1")
-
-        assert polygons == {}
-
-    @pytest.mark.asyncio
     async def test_a_failing_cloud_call_yields_nothing(self):
-        """A map is enrichment, not a hard dependency."""
-        from custom_components.roomba_plus.prime_room_map import (
-            async_build_prime_room_polygons,
-        )
+        assert await prime_room_map.async_read_prime_room_settings(_entry(raises=True), "M") == {}
 
-        assert await async_build_prime_room_polygons(_entry(raises=True), "M") == ({}, {}, {})
-
-    @pytest.mark.asyncio
     async def test_a_classic_entry_yields_nothing(self):
-        """There is no prime_robot on a Classic entry, and this must not
-        raise -- it is reachable from shared code paths."""
-        from custom_components.roomba_plus.prime_room_map import (
-            async_build_prime_room_polygons,
-        )
-
-        entry = make_entry()
-        entry.runtime_data.prime_robot = None
-        entry.runtime_data.prime_rest = entry.runtime_data.prime_robot
-
-        assert await async_build_prime_room_polygons(entry, "M") == ({}, {}, {})
+        assert await prime_room_map.async_read_prime_room_settings(make_entry(), "M") == {}
 
 
 class TestXvmcAttributes:
@@ -331,7 +190,7 @@ class TestTheRoomMapIsRefreshedOnlyWhenItChanges:
         entity._polygons = {"room": [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0)]}
         entity._names = {"room": "Kitchen"}
         entity._last_settings = {"room": {"suction_level": 2}}
-        entity._floor_plan = SimpleNamespace(borders=[[(0.0, 0.0)]])
+        entity._floor_plan = PrimeFloorPlan(borders=[[(0.0, 0.0)]])
         entity._config_entry = make_entry()
         entity._config_entry.runtime_data.prime_rest = prime_client()
         entity._config_entry.runtime_data.prime_rest.get_active_map_versions = AsyncMock(
@@ -345,75 +204,14 @@ class TestTheRoomMapIsRefreshedOnlyWhenItChanges:
             "custom_components.roomba_plus.room_cleaning.async_get_room_cleaning_backend",
             return_value=backend,
         ), patch(
-            "custom_components.roomba_plus.prime_room_map.async_build_prime_room_polygons",
-            new=AsyncMock(return_value=({}, {}, {})),
+            "custom_components.roomba_plus.prime_room_map.async_read_prime_room_settings",
+            new=AsyncMock(return_value={}),
         ):
             await entity._async_refresh_rooms()
 
         assert entity._polygons == {"room": [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0)]}
 
 
-
-
-class TestRoomsWithoutNames:
-    """Some robots give no name for a room in the map's metadata. The room is then
-    "Room 15" and not an empty label."""
-
-    @pytest.mark.asyncio
-    async def test_a_room_without_a_name_falls_back_to_its_id(self):
-        from unittest.mock import MagicMock
-
-        from custom_components.roomba_plus.prime_room_map import (
-            async_build_prime_room_polygons,
-        )
-
-        room = MagicMock(
-            room_id="15",
-            properties=MagicMock(
-                simplified_geometry=None,
-                geometry=_geometry([(0.0, 0.0), (3.0, 0.0), (3.0, 3.0)]),
-            ),
-        )
-        # A capture without the field: getattr returns "" rather than a
-        # name. Set explicitly, because a MagicMock would happily invent
-        # one and hide the case.
-        room.name = ""
-
-        _polygons, names, _prefs = await async_build_prime_room_polygons(
-            _entry([room]), "MAP-1"
-        )
-
-        assert names["15"] == "Room 15"
-
-    @pytest.mark.asyncio
-    async def test_a_named_room_keeps_its_name(self):
-        """Verbatim from the other capture."""
-        from custom_components.roomba_plus.prime_room_map import (
-            async_build_prime_room_polygons,
-        )
-
-        _polygons, names, _prefs = await async_build_prime_room_polygons(
-            _entry([_room("10", "Salon", [(0.0, 0.0), (3.0, 0.0), (3.0, 3.0)])]),
-            "MAP-1",
-        )
-
-        assert names["10"] == "Salon"
-
-    @pytest.mark.asyncio
-    async def test_accented_names_survive(self):
-        """"Salle d'eau" and "Mattéo " came back in a real capture --
-        including the trailing space, which is the user's own typing and
-        not ours to trim."""
-        from custom_components.roomba_plus.prime_room_map import (
-            async_build_prime_room_polygons,
-        )
-
-        _polygons, names, _prefs = await async_build_prime_room_polygons(
-            _entry([_room("11", "Mattéo ", [(0.0, 0.0), (3.0, 0.0), (3.0, 3.0)])]),
-            "MAP-1",
-        )
-
-        assert names["11"] == "Mattéo "
 
 
 class TestFloorPlanFromTheMapBundle:
@@ -856,7 +654,7 @@ class TestLiveBundleUpdatesTheRoomsMap:
                 (0.0, 2000.0),
             ]
         }
-        entity._floor_plan = SimpleNamespace(carpet=[], borders=[], dock=None)
+        entity._floor_plan = PrimeFloorPlan(carpet=[], borders=[], dock=None)
         entity._live_bundle = {
             "coverage": {
                 "features": [{
@@ -1024,7 +822,7 @@ class TestTheRobotMarkerIsActuallyVisible:
         entity._names = {}
         entity._live_bundle = None
         positions = [(500.0 + i * 30, 1500.0, 0.0) for i in range(100)]
-        entity._floor_plan = SimpleNamespace(
+        entity._floor_plan = PrimeFloorPlan(
             carpet=[], borders=[],
             dock=(*positions[-1][:2], 0.0) if dock_at_end else None,
             room_names={}, room_polygons={},
@@ -1539,7 +1337,7 @@ class TestTheDockIsDrawnWhereItWasSeen:
         entry = make_entry()
         entry.runtime_data = runtime_data(prime_observed_dock=observed)
         entity._config_entry = entry
-        entity._floor_plan = SimpleNamespace(dock=bundle)
+        entity._floor_plan = PrimeFloorPlan(dock=bundle)
         return entity
 
     def test_an_observation_wins_over_the_bundle(self):
@@ -1642,7 +1440,7 @@ class TestStaticPrimeRoomsMap:
         entity._polygons = {
             "room": [(0.0, 0.0), (2000.0, 0.0), (2000.0, 2000.0), (0.0, 2000.0)]
         }
-        entity._floor_plan = SimpleNamespace(
+        entity._floor_plan = PrimeFloorPlan(
             floor_plan=[], furniture=[], carpet=[], borders=[], dock=None
         )
         entity._live_bundle = {
@@ -1724,7 +1522,7 @@ class TestTheRobotIsDrawnOnlyOnItsOwnMap:
         from custom_components.roomba_plus.image import PrimeRoomsImage
 
         image = built(PrimeRoomsImage)
-        image._floor_plan = SimpleNamespace(p2map_id=plan_id)
+        image._floor_plan = PrimeFloorPlan(p2map_id=plan_id)
         image._config_entry = make_entry()
         # On the entity: nothing writes a live bundle to runtime_data.
         image._live_bundle = (
@@ -1990,12 +1788,6 @@ def _feature(fid, name=None, coords=None, kind="Polygon", props=None):
 
 
 class TestMapBundleParsing:
-
-    def test_a_ring_that_is_not_coordinates_is_empty(self):
-        from custom_components.roomba_plus.prime_room_map import _ring_mm
-
-        assert _ring_mm(SimpleNamespace(coordinates=[["a", "b"]])) == []
-        assert _ring_mm(SimpleNamespace(coordinates=[[1, 2, 3]])) == []
 
     def test_a_bare_feature_is_read_like_a_collection(self):
         from custom_components.roomba_plus import prime_room_map as prm
@@ -2529,16 +2321,11 @@ class TestTwoMapsWithTheSameNumbers:
             {"p2map_id": "MAP-1", "p2mapv_id": "V1"}, {"p2map_id": "MAP-2", "p2mapv_id": "V1"}]}})
         ring = [(0.0, 0.0), (1000.0, 0.0), (1000.0, 1000.0)]
 
-        async def polygons(_entry, map_id):
-            names = self.FIRST if map_id == "MAP-1" else self.SECOND
-            return dict.fromkeys(names, ring), dict(names), {}
-
         async def plan(_entry, map_id, _version):
+            names = self.FIRST if map_id == "MAP-1" else self.SECOND
             return ip.PrimeFloorPlan(
-                room_names={}, room_polygons={}, floor_plan=[], borders=[], carpet=[],
-                furniture=[], dock=None, p2map_id=map_id)
+                room_names=dict(names), room_polygons=dict.fromkeys(names, ring), p2map_id=map_id)
 
-        monkeypatch.setattr(ip, "async_build_prime_room_polygons", polygons)
         monkeypatch.setattr(ip, "async_build_prime_floor_plan", plan)
         entity = ip.PrimeRoomsImage("0123456789ABCDEF", entry, hass)
         entity.hass = hass

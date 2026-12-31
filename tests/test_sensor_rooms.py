@@ -65,6 +65,8 @@ from custom_components.roomba_plus.sensor_rooms import (  # noqa: E402
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 import pytest
+from roombapy_prime.models import TimeEstimates
+from roombapy_prime.models.time_estimates import TimeEstimate
 from custom_components.roomba_plus import sensor_rooms as sr
 import inspect
 from homeassistant.components.sensor import SensorEntity
@@ -1505,9 +1507,8 @@ class TestWhyNoRoomEstimates:
 
     @pytest.mark.parametrize("estimates,text", [
         (None, "no time-estimates response cached"),
-        (SimpleNamespace(by_region="odd"), "no time-estimates response cached"),
-        (SimpleNamespace(by_region={}), "response was empty"),
-        (SimpleNamespace(by_region={"3": 600}), "no confident estimate"),
+        (TimeEstimates(), "response was empty"),
+        (TimeEstimates(by_region={"3": [TimeEstimate()]}), "no confident estimate"),
     ])
     def test_prime_reasons(self, estimates, text):
         assert text in sr.why_no_room_estimates(_entry(cloud=False, estimates=estimates))

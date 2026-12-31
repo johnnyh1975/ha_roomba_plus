@@ -368,7 +368,7 @@ async def async_build_prime_buttons(
 
     # The app asks for `cap.mc` above 0. Unknown is yes.
     cap, _dock_cap = get_prime_capability_flags(config_entry)
-    if getattr(cap, "mc", None) != 0:
+    if cap is None or cap.mc != 0:
         entities.append(PrimeSkipRoomButton(data.blid, config_entry))
 
 

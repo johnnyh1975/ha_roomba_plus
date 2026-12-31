@@ -10,7 +10,12 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from roombapy_prime.models.schedules_dnd import SchedulesResponse
+from roombapy_prime.models.schedules_dnd import (
+    HouseholdSchedule,
+    ScheduleOptions,
+    SchedulesResponse,
+    ScheduleTime,
+)
 from types import SimpleNamespace
 from tests.clients import prime_client
 from tests.runtime_data import prime_data, runtime_data
@@ -1142,10 +1147,7 @@ class TestScheduleReaders:
 
     @pytest.mark.parametrize("value,erwartet", [
         (None, None),
-        ("07:30", "07:30"),
-        (SimpleNamespace(hour=7, min=5), "07:05"),
-        (SimpleNamespace(hour=22, minute=0), "22:00"),
-        (SimpleNamespace(minute=10), None),     # no hour: no time
+        (ScheduleTime(day=[], hour=7, min=5), "07:05"),
     ])
     def test_clock_formatting(self, value, erwartet):
         from custom_components.roomba_plus.prime_schedule_switch import _clock
@@ -1156,14 +1158,14 @@ class TestScheduleReaders:
         from custom_components.roomba_plus.prime_schedule_switch import quiet_hours_windows
 
         def sched(**opts):
-            return SimpleNamespace(options=SimpleNamespace(**opts) if opts else None)
+            return HouseholdSchedule(schedule_id="s", options=ScheduleOptions(**opts))
 
+        evening, morning = ScheduleTime(day=[], hour=22, min=30), ScheduleTime(day=[], hour=7, min=0)
         schedules = [
-            sched(),                                               # no options
-            sched(deleted=True, end="08:00", start="22:00"),
-            sched(deleted=False, end=None, end_commands=None, start="10:00"),  # no end
-            sched(deleted=False, end=SimpleNamespace(hour=7, min=0),
-                  start=SimpleNamespace(hour=22, min=30), enabled=True),
+            sched(),
+            sched(deleted=True, end=morning, start=evening),
+            sched(deleted=False, end=None, start=evening),  # no end
+            sched(deleted=False, end=morning, start=evening, enabled=True),
         ]
         windows = quiet_hours_windows([("c1", schedules)])
         assert len(windows) == 1

@@ -527,16 +527,16 @@ def context_for(data: RoombaData | None) -> RobotContext:
     return robot_context(sku, prime, dock)
 
 
-def guide_entry(items: Iterable[Any], guide: str) -> Any:
+def guide_entry(items: Iterable[MaintenanceItem], guide: str) -> MaintenanceItem | None:
     """The entry of the list a guide belongs to: the task before the replacement."""
-    entries = [i for i in items if getattr(i, "guide_id", None) == guide]
+    entries = [i for i in items if i.guide_id == guide]
     return next(
-        (i for i in entries if getattr(i, "action", None) != "replace"),
+        (i for i in entries if i.action != "replace"),
         entries[0] if entries else None,
     )
 
 
-def _entry_item(hass: HomeAssistant, entry_id: str, guide: str) -> Any:
+def _entry_item(hass: HomeAssistant, entry_id: str, guide: str) -> MaintenanceItem | None:
     """The entry of this robot for the guide, or None."""
     entry = hass.config_entries.async_get_entry(entry_id)
     data = loaded_data(entry) if entry is not None and entry.domain == DOMAIN else None
@@ -694,16 +694,16 @@ def when_text(item: MaintenanceItem | None, wording: Mapping[str, str]) -> str |
     return " · ".join(lines) or None
 
 
-def irobot_link(items: Iterable[Any], guide: str) -> str | None:
+def irobot_link(items: Iterable[MaintenanceItem], guide: str) -> str | None:
     """iRobot's link for the guide or its replacement. https only."""
     wanted = [guide, *([_TWINS[guide]] if guide in _TWINS else [])]
     entries = list(items)
     for key in wanted:
         for item in entries:
-            url = getattr(item, "guide_url", None)
+            url = item.guide_url
             if (
-                getattr(item, "guide_id", None) == key
-                and isinstance(url, str)
+                item.guide_id == key
+                and url
                 and url.startswith("https://")
             ):
                 return url

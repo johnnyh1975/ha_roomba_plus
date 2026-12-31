@@ -343,10 +343,10 @@ class PrimeCleaningModeSensor(_PrimeCurrentStateSensorBase):
         status = state.clean_mission_status if state else None
         if status is None:
             return None
-        cycle = getattr(status, "cycle", None)
+        cycle = status.cycle
         if cycle in (None, "none"):
             return None
-        return self._MODES.get(getattr(status, "operating_mode", None) or 0)
+        return self._MODES.get(status.operating_mode or 0)
 
 
 class PrimeDetectedPadSensor(_PrimeCurrentStateSensorBase):

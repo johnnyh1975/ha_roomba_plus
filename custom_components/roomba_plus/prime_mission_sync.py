@@ -173,9 +173,8 @@ def prime_entry_to_record(entry: MissionHistoryEntry) -> MissionRecord | None:
         record.area_sqft = 0
 
     # Kept in the archive and out of the store (_async_sync_locked).
-    cmd = entry.command
-    if (getattr(cmd, "command", None) == "evac"
-            and not (entry.minutes_running or 0) > 0):
+    command = entry.command
+    if command is not None and command.command == "evac" and not (entry.minutes_running or 0) > 0:
         record.result = RESULT_EVAC_ONLY
 
     for target, source in (
@@ -189,21 +188,14 @@ def prime_entry_to_record(entry: MissionHistoryEntry) -> MissionRecord | None:
         if value is not None:
             record.take(target, value)
 
-    command = entry.command
-    # The command is a record of its own; its `initiator` is the word. The text
-    # of the whole record would show the ids of the robot and the map.
-    if isinstance(command, str):
-        if command:
-            record.initiator = command
-    elif command is not None:
-        initiator = getattr(command, "initiator", None)
-        if initiator:
-            record.initiator = str(initiator)
+    if command is not None:
+        if command.initiator:
+            record.initiator = str(command.initiator)
         # The rooms asked for, in the ids the timeline uses, to tell what the
         # mission left out.
         region_ids = [
-            str(rid) for region in (getattr(command, "regions", None) or [])
-            if (rid := getattr(region, "region_id", None)) not in (None, "")
+            str(region.region_id) for region in command.regions
+            if region.region_id not in (None, "")
         ]
         if region_ids:
             record.requested_region_ids = region_ids
@@ -211,23 +203,21 @@ def prime_entry_to_record(entry: MissionHistoryEntry) -> MissionRecord | None:
             # To repeat it: a zone sent as a room cleans the room of its number.
             zones = [
                 str(region.region_id) for region in command.regions
-                if str(getattr(region, "region_type", "")).lower().endswith("zid")
+                if str(region.region_type).lower().endswith("zid")
             ]
             if zones:
                 record.requested_zone_ids = zones
-            map_id = getattr(command, "map_id", None)
-            if map_id:
-                record.requested_map_id = str(map_id)
-        elif getattr(command, "command", None) == "start":
+            if command.map_id:
+                record.requested_map_id = str(command.map_id)
+        elif command.command == "start":
             record.scope = "whole_home"
         # Vacuum or mop, in the shape of a Classic record, so that
         # room_times.record_cleaning_mode() reads both.
-        mode = getattr(getattr(command, "params", None), "operating_mode", None)
-        if mode is None:
-            mode = next((
-                m for region in (getattr(command, "regions", None) or [])
-                if (m := getattr(getattr(region, "params", None), "operating_mode", None)) is not None
-            ), None)
+        mode = next((
+            params.operating_mode
+            for params in (command.params, *(region.params for region in command.regions))
+            if params is not None and params.operating_mode is not None
+        ), None)
         if isinstance(mode, int) and not isinstance(mode, bool):
             record.command = {"operatingMode": mode}
 

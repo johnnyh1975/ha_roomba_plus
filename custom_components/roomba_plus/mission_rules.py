@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 import logging
-from typing import Any, Final
+from typing import TYPE_CHECKING, Any, Final
 
 from .mission_status import MissionStatus
 from .mission_record import MissionRecord
@@ -19,6 +19,9 @@ from .const import (
 )
 from .robot_command import Region, RobotCommand
 
+
+if TYPE_CHECKING:
+    from roombapy_prime.models.shadow_state import CleanMissionStatus
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -146,7 +149,7 @@ def mission_scope(
     return MISSION_SCOPE_WHOLE_HOME
 
 
-def prime_blocking_faults(status: Any) -> dict[int, frozenset[str]]:
+def prime_blocking_faults(status: CleanMissionStatus | None) -> dict[int, frozenset[str]]:
     """The faults reported now that block a start, with what each still allows.
 
     They come as `error` or in `cond_not_ready`, so both are read. Empty means
@@ -155,10 +158,10 @@ def prime_blocking_faults(status: Any) -> dict[int, frozenset[str]]:
     if status is None:
         return {}
     codes: set[int] = set()
-    error = getattr(status, "error", None)
+    error = status.error
     if isinstance(error, int) and error:
         codes.add(error)
-    for reason in getattr(status, "cond_not_ready", None) or []:
+    for reason in status.cond_not_ready or []:
         if isinstance(reason, int):
             codes.add(reason)
         elif isinstance(reason, str) and reason.isdigit():
@@ -178,7 +181,7 @@ _MODE_NEEDS: Final[dict[int, frozenset[str]]] = {
 }
 
 
-def prime_start_refusal(status: Any, modes: list[int | None]) -> list[int]:
+def prime_start_refusal(status: CleanMissionStatus | None, modes: list[int | None]) -> list[int]:
     """The faults that rule out starting in `modes`, or [].
 
     Only what the fault itself rules out: without the pad plate (290) mopping is

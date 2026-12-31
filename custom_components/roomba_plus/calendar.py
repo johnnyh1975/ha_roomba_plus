@@ -414,8 +414,8 @@ class PrimeScheduleCalendar(IRobotEntity, CalendarEntity):
             return
         self.async_write_ha_state()
 
-    async def _fetch_room_names(self) -> dict[str, str]:
-        """Room names from every source: the schedule coordinator, the drawn map, then all maps.
+    def _fetch_room_names(self) -> dict[str, str]:
+        """Room names from every source: the schedule coordinator, then the drawn map.
 
         The earlier one wins. A region without a name shows its number.
         """
@@ -426,9 +426,6 @@ class PrimeScheduleCalendar(IRobotEntity, CalendarEntity):
             if name and str(rid) not in names:
                 names[str(rid)] = name
 
-        # The drawn map knows only its own rooms.
-        for rid, name in (await self._names_from_all_maps()).items():
-            names.setdefault(rid, name)
         return {**names, **self._names_with_map()}
 
     def _names_with_map(self) -> dict[str, str]:
@@ -498,39 +495,6 @@ class PrimeScheduleCalendar(IRobotEntity, CalendarEntity):
             for rid in region_ids
         ]
 
-    async def _names_from_all_maps(self) -> dict[str, str]:
-        """Room names from every map. One that does not load leaves its rooms as numbers."""
-        from .prime_room_map import (  # noqa: PLC0415
-            async_build_prime_room_polygons,
-        )
-        from .room_cleaning import (  # noqa: PLC0415
-            async_get_room_cleaning_backend,
-        )
-
-        backend = async_get_room_cleaning_backend(
-            self._config_entry, self.hass
-        )
-        if backend is None:
-            return {}
-        try:
-            map_ids = await backend._all_map_ids()  # noqa: SLF001
-        except Exception:  # noqa: BLE001 -- the rooms stay numbers
-            _LOGGER.debug("roomba_plus: could not list the maps for room names", exc_info=True)
-            return {}
-        found: dict[str, str] = {}
-        for map_id in map_ids or []:
-            try:
-                _polys, names, _prefs = await async_build_prime_room_polygons(
-                    self._config_entry, map_id
-                )
-            except Exception:  # noqa: BLE001 -- the other maps still name theirs
-                _LOGGER.debug("roomba_plus: could not read the rooms of map %s", map_id, exc_info=True)
-                continue
-            for rid, name in (names or {}).items():
-                if name:
-                    found.setdefault(str(rid), name)
-        return found
-
     async def _fetch_occurrences(
         self, start: dt_stdlib.datetime, end: dt_stdlib.datetime,
     ) -> list[
@@ -565,7 +529,7 @@ class PrimeScheduleCalendar(IRobotEntity, CalendarEntity):
         Why: docs/development/schedules.md#an-event-ends-when-the-robot-does
         """
         now = dt_util.now()
-        self._cached_room_names = await self._fetch_room_names()
+        self._cached_room_names = self._fetch_room_names()
         self._cached_occurrences = await self._fetch_occurrences(
             now - DEFAULT_EVENT_DURATION, now + _NEXT_EVENT_LOOKAHEAD
         )
@@ -580,8 +544,7 @@ class PrimeScheduleCalendar(IRobotEntity, CalendarEntity):
         start, end = occurrence[0], occurrence[1]
         region_ids = occurrence[2] if len(occurrence) > 2 else None
         estimates = self._config_entry.runtime_data.prime_time_estimates
-        # By shape: anything without a mapping of regions is no estimate.
-        if not isinstance(getattr(estimates, "by_region", None), dict):
+        if estimates is None:
             return end
 
         from roombapy_prime.models import TimeEstimates  # noqa: PLC0415
@@ -593,8 +556,7 @@ class PrimeScheduleCalendar(IRobotEntity, CalendarEntity):
             params = {"operatingMode": mode} if mode is not None else {}
             for rid in region_ids:
                 best = TimeEstimates.best(
-                    (estimates.by_region.get(str(rid)) if estimates else None)
-                    or [],
+                    estimates.by_region.get(str(rid)) or [],
                     **params,
                 )
                 # A sum without one room would be too short.
@@ -876,7 +838,7 @@ class PrimeScheduleCalendar(IRobotEntity, CalendarEntity):
         start_date: dt_stdlib.datetime,
         end_date: dt_stdlib.datetime,
     ) -> list[CalendarEvent]:
-        room_names = await self._fetch_room_names()
+        room_names = self._fetch_room_names()
         occurrences = await self._fetch_occurrences(start_date, end_date)
         return [
             _to_calendar_event(

@@ -57,7 +57,7 @@ from .models import (
     prime_reported_map,
 )
 from .robot_log import robot_logger
-from .prime_rest import prime_rest
+from .prime_rest import prime_rest, the_prime_rest
 from .prime_start_choice import prime_suction_pick_level, prime_wetness_pick_level
 from .reported_state import loaded_data
 from .robot_command import Region, RobotCommand, scheduled_commands
@@ -65,6 +65,7 @@ from .robot_map import CloudMap, cloud_map_of, cloud_maps, robot_maps
 from .robot_settings import RobotSettings
 
 if TYPE_CHECKING:
+    from roombapy_prime.models.p2map_info import P2MapData, RoomMetadataEntry
     from .cloud_coordinator import IrobotCloudCoordinator
     from .models import RoombaConfigEntry, RoombaData
 
@@ -230,11 +231,9 @@ async def _maps_to_offer(backend: Any, all_map_ids: list[str]) -> list[str]:
     return all_map_ids
 
 
-def _is_zone_entry(entry: Any) -> bool:
+def _is_zone_entry(entry: RoomMetadataEntry) -> bool:
     """Whether the robot says that this region is a zone."""
-    region_type = getattr(entry, "region_type", None)
-    region_type = getattr(region_type, "value", region_type)
-    return str(region_type or "").lower() == "zid"
+    return str(entry.region_type or "").lower() == "zid"
 
 
 class RoomCleaningBackend(ABC):
@@ -392,7 +391,7 @@ class PrimeRoomCleaning(RoomCleaningBackend):
             )
         self._robot = data.prime_robot
         #: Map documents of one get_segments() run, filled by _map_metadata().
-        self._map_meta_cache: dict[str, Any] = {}
+        self._map_meta_cache: dict[str, P2MapData] = {}
         self._last_known_rooms: dict[str, str] = {}
         # Only for the mission plan; listing rooms needs neither.
         self._config_entry = config_entry
@@ -401,7 +400,7 @@ class PrimeRoomCleaning(RoomCleaningBackend):
     async def _all_map_ids(self) -> list[str]:
         """Every visible map; the order means nothing."""
         try:
-            versions = await prime_rest(self._data).get_active_map_versions()
+            versions = await the_prime_rest(self._data).get_active_map_versions()
         except Exception:  # noqa: BLE001
             _LOGGER.warning(
                 "roomba_plus: could not read map versions for %s",
@@ -497,9 +496,7 @@ class PrimeRoomCleaning(RoomCleaningBackend):
             return []
         ids: list[str] = []
         for room in await self._current_rooms(current, map_data):
-            region_type = getattr(room, "region_type", None)
-            region_type = getattr(region_type, "value", region_type)
-            if not room.room_id or (region_type and str(region_type).lower() == "zid"):
+            if not room.room_id or _is_zone_entry(room):
                 continue
             rid = f"{current}/{room.room_id}"
             if rid not in ids:
@@ -547,9 +544,7 @@ class PrimeRoomCleaning(RoomCleaningBackend):
                     continue
 
                 # Why: docs/development/room-commands.md#a-zone-goes-out-as-a-zone
-                _rt = getattr(room, "region_type", None)
-                _rt = getattr(_rt, "value", _rt)
-                _is_zone = bool(_rt) and str(_rt).lower() == "zid"
+                _is_zone = _is_zone_entry(room)
                 if _is_zone:
                     zone_ids.add(str(room.room_id))
                 room_name = str(_name)
@@ -687,9 +682,9 @@ class PrimeRoomCleaning(RoomCleaningBackend):
             if map_data is None:
                 continue
             version = (
-                getattr(map_data, "active_p2mapv_id", None)
-                or getattr(map_data, "user_p2mapv_id", None)
-                or getattr(map_data, "p2mapv_id", None)
+                map_data.active_p2mapv_id
+                or map_data.user_p2mapv_id
+                or map_data.p2mapv_id
             )
             if not version:
                 _LOGGER.warning(
@@ -719,32 +714,32 @@ class PrimeRoomCleaning(RoomCleaningBackend):
                     self._region_map_ids.setdefault(str(region_id), p2map_id)
         return names
 
-    async def _map_metadata(self, p2map_id: str) -> Any:
+    async def _map_metadata(self, p2map_id: str) -> P2MapData:
         """The map's document, fetched once per listing."""
         if p2map_id not in self._map_meta_cache:
-            self._map_meta_cache[p2map_id] = await prime_rest(self._data).get_map_metadata(p2map_id)
+            self._map_meta_cache[p2map_id] = await the_prime_rest(self._data).get_map_metadata(p2map_id)
         return self._map_meta_cache[p2map_id]
 
     async def _version_regions(self, p2map_id: str, version: str) -> dict[str, str]:
         """Region id to name of one map version; PrimeRest keeps the document."""
-        return dict(await prime_rest(self._data).get_map_region_names(p2map_id, version) or {})
+        return dict(await the_prime_rest(self._data).get_map_region_names(p2map_id, version) or {})
 
     async def _version_region_ids(self, p2map_id: str, version: str) -> set[str]:
         """Every region id of one map version, named or not."""
-        found = await prime_rest(self._data).get_map_region_ids(p2map_id, version)
+        found = await the_prime_rest(self._data).get_map_region_ids(p2map_id, version)
         return {str(rid) for rid in found or []}
 
-    async def _current_rooms(self, p2map_id: str, map_data: Any) -> list[Any]:
+    async def _current_rooms(self, p2map_id: str, map_data: P2MapData) -> list[RoomMetadataEntry]:
         """`rooms_metadata` without the rooms the map's version does not have; zones
         stay. Unchanged where the version cannot be read.
 
         Why: docs/development/room-commands.md#a-prime-map-lists-its-regions-in-two-places
         """
-        entries = list(getattr(map_data, "rooms_metadata", None) or [])
+        entries = list(map_data.rooms_metadata)
         version = (
-            getattr(map_data, "active_p2mapv_id", None)
-            or getattr(map_data, "user_p2mapv_id", None)
-            or getattr(map_data, "p2mapv_id", None)
+            map_data.active_p2mapv_id
+            or map_data.user_p2mapv_id
+            or map_data.p2mapv_id
         )
         if not entries or not isinstance(version, str) or not version:
             return entries
@@ -760,7 +755,7 @@ class PrimeRoomCleaning(RoomCleaningBackend):
             return entries
         return [
             e for e in entries
-            if _is_zone_entry(e) or str(getattr(e, "room_id", "")) in current
+            if _is_zone_entry(e) or str(e.room_id) in current
         ]
 
     async def map_names(self) -> dict[str, str]:

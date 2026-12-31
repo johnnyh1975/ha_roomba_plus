@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.components.switch import SwitchEntity, SwitchEntityDescription
 from homeassistant.const import EntityCategory, Platform
@@ -24,6 +24,10 @@ from .const import DOMAIN, neutral_object_id
 from .prime_commands import _send_confirmed
 from .robot_settings import SCHEDULE_HOLD_KEY
 from .select_prime import _settings_keys
+
+if TYPE_CHECKING:
+    from roombapy_prime.models.robot_settings import CapabilityFlags
+    from roombapy_prime.models.shadow_state import DockCapabilities
 
 _LOGGER = logging.getLogger(__name__)
 PARALLEL_UPDATES = 0
@@ -98,7 +102,7 @@ async def _async_add_prime_schedule_switches(
     config_entry.async_on_unload(coordinator.async_add_listener(_sync_entities))
 
 
-def _capability_permits(description: Any, cap: Any, dock_cap: Any) -> bool:
+def _capability_permits(description: Any, cap: CapabilityFlags | None, dock_cap: DockCapabilities | None) -> bool:
     """Whether a setting gets its switch: unknown is yes, only an explicit 0 is no.
 
     Asks the robot's abilities or the dock's, as the description says.
@@ -148,7 +152,7 @@ async def async_setup_entry(
                 if not _dock_reports_itself(config_entry):
                     return []
                 if (live_dock_cap is not None
-                        and getattr(live_dock_cap, "pad_dry", None) == 0):
+                        and live_dock_cap.pad_dry == 0):
                     return []
                 return [PrimePadDrySwitch(data.blid, config_entry)]
 
