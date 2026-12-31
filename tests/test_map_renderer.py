@@ -9,43 +9,19 @@ from __future__ import annotations
 
 
 
-from tests.runtime_data import runtime_data
-import struct
-import sys
+from tests.builders import pixels_of
 import pytest
 from pathlib import Path
 from custom_components.roomba_plus.map_renderer import MapRenderer
 from custom_components.roomba_plus.map_renderer import RendererConfig
 from custom_components.roomba_plus.map_renderer import _STATE_VERSION
 from custom_components.roomba_plus.map_renderer import CLEANED_COLOUR
-import os
-import types
-import math
-from unittest.mock import MagicMock
 from custom_components.roomba_plus.geometry_store import GeometryStore
 from custom_components.roomba_plus.geometry_store import DoorMarker
 from custom_components.roomba_plus.geometry_store import UserWall
-from custom_components.roomba_plus.geometry_store import UserDoor
-from custom_components.roomba_plus.geometry_store import UserObstacle
-from unittest.mock import AsyncMock
-from unittest.mock import patch
-from custom_components.roomba_plus.umf_aligner import UmfAligner
 
 
 PNG_MAGIC = b"\x89PNG"
-ROOT = os.path.join(os.path.dirname(__file__), "..")
-
-
-def _pixels(img):
-    """Every pixel of an image, without Pillow 12's deprecation warning.
-
-    `getdata()` goes in Pillow 14 (October 2027); `get_flattened_data()`
-    only exists from Pillow 12, and Home Assistant 2025.5 ships 11.
-    """
-    flat = getattr(img, "get_flattened_data", None)
-    return list(flat() if flat is not None else img.getdata())
-
-
 def _make_renderer(**kwargs) -> MapRenderer:
     cfg = RendererConfig(**kwargs)
     return MapRenderer(cfg)
@@ -77,55 +53,6 @@ def _room_seg_store_with_room(x_min, x_max, y_min, y_max, room_id="room_1",
 def _render_is_valid_png(renderer) -> bool:
     result = renderer.render()
     return isinstance(result, bytes) and result[:4] == PNG_MAGIC
-
-
-def _pixel_at(png_bytes: bytes, x: int, y: int, size: int = 600) -> tuple:
-    """Extract RGBA pixel at (x,y) from a raw PNG rendered by our renderer."""
-    from PIL import Image
-    import io
-    img = Image.open(io.BytesIO(png_bytes)).convert("RGBA")
-    return img.getpixel((x, y))
-
-
-def _make_aligner(aligned: bool = True, confidence: float = 0.85) -> UmfAligner:
-    """Return a minimal UmfAligner with controlled aligned/confidence state."""
-    a = UmfAligner([], [], MagicMock())
-    a._aligned    = aligned
-    a._confidence = confidence
-    a._transform  = (0.0, 0.0, 0.0)
-    a.pmap_version_id = "v1"
-    return a
-
-
-def _make_runtime_data(
-    *,
-    aligner: UmfAligner | None = None,
-    has_cloud: bool = True,
-    regions: list | None = None,
-    keepout_zones: list | None = None,
-    mission_store=None,
-    grid_store=None,
-    map_capability=None,
-    geometry_store=None,
-):
-    data = runtime_data()
-    data.umf_aligner    = aligner
-    data.has_cloud      = has_cloud
-    data.mission_store  = mission_store
-    data.grid_store     = grid_store
-    data.geometry_store = geometry_store
-
-    cc = MagicMock()
-    cc.regions      = regions or []
-    cc.keepout_zones = keepout_zones or []
-    cc.observed_zone_centroids = []
-    cc.last_update_success = True
-    data.cloud_coordinator = cc if has_cloud else None
-
-    if map_capability is not None:
-        data.map_capability = map_capability
-
-    return data
 
 
 class TestMapRendererReset:
@@ -748,11 +675,11 @@ class TestInferenceSuggestionsLayer:
         import io
         img = Image.open(io.BytesIO(png)).convert("RGBA")
         # `getdata()` is deprecated and goes away in Pillow 14
-        # (2027-10-15). `_pixels()` uses `get_flattened_data()` where it
+        # (2027-10-15). `pixels_of()` uses `get_flattened_data()` where it
         # exists. Both paths are tested now: the Home Assistant 2026 run
         # has Pillow 12, the 2025.5 run Pillow 11 (4.3.6). An untested
         # call written from a deprecation notice is what broke 4.1.3.
-        pixels = _pixels(img)
+        pixels = pixels_of(img)
         white_pixel = (255, 255, 255, 255)
         all_white = all(p == white_pixel for p in pixels)
         assert not all_white
@@ -1721,7 +1648,7 @@ class TestTheFloorPlanUnderThePath:
         r, img = self._rendered([])
         assert r.floor_plan == []
         r2, img2 = self._rendered([(None, [(0.0, 0.0), (1.0, 1.0)])])
-        assert _pixels(img) == _pixels(img2)
+        assert pixels_of(img) == pixels_of(img2)
 
 
 class TestTheCleanedAreaIsSeenThrough:

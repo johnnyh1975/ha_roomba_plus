@@ -851,15 +851,11 @@ class TestPersistenceRoundTrip:
 # ── Merged from test_room_segmentation.py (TEST-REORG v3.0.0) ─────────────────
 import math
 from custom_components.roomba_plus.edt import distance_transform_edt
-from custom_components.roomba_plus.smooth import gaussian_blur
 from custom_components.roomba_plus.peaks import find_peaks
 from custom_components.roomba_plus.watershed import watershed
 from custom_components.roomba_plus.merge import merge_regions
 from custom_components.roomba_plus.room_segmentation import segment_rooms
 
-
-def _rect_cells(x0, x1, y0, y1):
-    return {(x, y): 1.0 for x in range(x0, x1) for y in range(y0, y1)}
 
 class TestEDT:
     def test_rectangle_peak_at_center(self):
@@ -914,8 +910,8 @@ class TestPeaks:
 class TestWatershed:
     def test_two_rooms_split_by_narrow_corridor(self):
         # Two 5x5 rooms connected by a 1-cell-wide, 3-cell-long corridor.
-        cells = _rect_cells(0, 5, 0, 5)
-        cells.update(_rect_cells(8, 13, 0, 5))
+        cells = _rect(0, 5, 0, 5)
+        cells.update(_rect(8, 13, 0, 5))
         for x in range(5, 8):
             cells[(x, 2)] = 1.0
         xs = [c[0] for c in cells]; ys = [c[1] for c in cells]
@@ -940,7 +936,7 @@ class TestMergeRegions:
         # boundary down the middle -- the "saddle" between them (deep in
         # the blob interior) should NOT be a real constriction, so they
         # must merge back into one region.
-        cells = _rect_cells(0, 10, 0, 10)
+        cells = _rect(0, 10, 0, 10)
         xs = [c[0] for c in cells]; ys = [c[1] for c in cells]
         mask_2d = [[True]*10 for _ in range(10)]
         dist_2d = distance_transform_edt(mask_2d)
@@ -950,8 +946,8 @@ class TestMergeRegions:
         assert len(set(merged.values())) == 1
 
     def test_genuine_narrow_corridor_not_merged(self):
-        cells = _rect_cells(0, 5, 0, 5)
-        cells.update(_rect_cells(8, 13, 0, 5))
+        cells = _rect(0, 5, 0, 5)
+        cells.update(_rect(8, 13, 0, 5))
         for x in range(5, 8):
             cells[(x, 2)] = 1.0
         xs = [c[0] for c in cells]; ys = [c[1] for c in cells]
@@ -969,8 +965,8 @@ class TestMergeRegions:
 
 class TestSegmentRoomsEndToEnd:
     def test_two_rooms_one_door(self):
-        cells = _rect_cells(0, 6, 0, 6)
-        cells.update(_rect_cells(9, 15, 0, 6))
+        cells = _rect(0, 6, 0, 6)
+        cells.update(_rect(9, 15, 0, 6))
         for x in range(6, 9):
             cells[(x, 3)] = 1.0
         result = segment_rooms(cells, min_distance_cells=3.0)
@@ -987,15 +983,15 @@ class TestSegmentRoomsEndToEnd:
         boundary) implementation reported exactly 150.0mm (1 cell) for
         both, since any boundary touch point at the mask edge wins
         regardless of true corridor width."""
-        narrow = _rect_cells(0, 6, 0, 6)
-        narrow.update(_rect_cells(9, 15, 0, 6))
+        narrow = _rect(0, 6, 0, 6)
+        narrow.update(_rect(9, 15, 0, 6))
         for x in range(6, 9):
             narrow[(x, 3)] = 1.0
         narrow_result = segment_rooms(narrow, min_distance_cells=3.0)
         assert len(narrow_result.doors) == 1
 
-        wide = _rect_cells(0, 6, 0, 6)
-        wide.update(_rect_cells(9, 15, 0, 6))
+        wide = _rect(0, 6, 0, 6)
+        wide.update(_rect(9, 15, 0, 6))
         for x in range(6, 9):
             for y in (2, 3, 4):
                 wide[(x, y)] = 1.0
@@ -1577,8 +1573,8 @@ class TestTheOpeningIsMeasuredAtItsWidest:
 
     @staticmethod
     def _rooms_joined_by(gap_rows):
-        cells = _rect_cells(0, 20, 0, 20)
-        cells.update(_rect_cells(26, 46, 0, 20))
+        cells = _rect(0, 20, 0, 20)
+        cells.update(_rect(26, 46, 0, 20))
         for x in range(20, 26):
             for y in gap_rows:
                 cells[(x, y)] = 1.0

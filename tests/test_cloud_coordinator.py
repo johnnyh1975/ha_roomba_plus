@@ -10,9 +10,6 @@ from __future__ import annotations
 
 from tests.runtime_data import let_robot_report, runtime_data, set_cloud
 from tests.config_entries import make_entry
-import sys
-import os
-import types
 import pytest
 
 from tests.clients import classic_client, cloud_client
@@ -30,25 +27,17 @@ from custom_components.roomba_plus.cloud_coordinator import _MIN_UNAVAILABLE
 from roombapy_prime import CloudError as CloudApiError
 from homeassistant.helpers.update_coordinator import UpdateFailed
 from custom_components.roomba_plus.cloud_coordinator import _CLOUD_POLL_IDLE
-from custom_components.roomba_plus.dirt_threshold_manager import MIN_GAP_HOURS
 from custom_components.roomba_plus.dirt_threshold_manager import MIN_RECORDS
-from custom_components.roomba_plus.dirt_threshold_manager import TRIGGER_MULTIPLIER_DEFAULT
 from custom_components.roomba_plus.dirt_threshold_manager import DirtThresholdManager
 from custom_components.roomba_plus.const import CONF_DEMAND_CLEANING_ENABLED
-from custom_components.roomba_plus.const import CONF_DEMAND_MULTIPLIER
 from custom_components.roomba_plus.cloud_coordinator import _compute_daily_dirt_density
 from custom_components.roomba_plus.cloud_coordinator import _parse_time_estimates
-import asyncio
-import time
-from types import SimpleNamespace
 from homeassistant.exceptions import ConfigEntryAuthFailed
 from roombapy_prime import AuthCredentialsError as AuthenticationError
-import tests.conftest
 from custom_components.roomba_plus.cloud_coordinator import _normalize_mission_history
 from custom_components.roomba_plus.cloud_coordinator import _aggregate_history
 
 
-ROOT = os.path.join(os.path.dirname(__file__), "..")
 _GOOD_DATA = {
     "pmaps": [],
     "mission_history": {},
@@ -892,7 +881,6 @@ class TestCleanRoomPmapSelection:
 
     def _make_call(self, entity_id: str, room_name: str, pmap_a: str, pmap_b: str):
         """Build a minimal ServiceCall mock with two-map robot state."""
-        from homeassistant.const import ATTR_ENTITY_ID
         from custom_components.roomba_plus.const import (
             ATTR_ROOM_NAME, ATTR_ORDERED, CONF_SMART_ZONE_DATA,
         )
@@ -2726,16 +2714,6 @@ class TestWhereTheRobotsFrameSitsInTheMap:
 # The grace period lives in the coordinator, so its tests moved here.
 
 
-def _make_grace_coordinator() -> IrobotCloudCoordinator:
-    """A coordinator on a mock Home Assistant."""
-    coord = IrobotCloudCoordinator(
-        hass_mock(), MagicMock(), "TEST_BLID", "user@example.com", "secret")
-    coord._api = cloud_client()
-    coord.api.get_mission_history = AsyncMock(return_value=[])
-    coord.api.get_automations = AsyncMock(return_value={})
-    return coord
-
-
 class TestUpdateFailureSuppression:
 
     def test_min_unavailable_is_two_minutes(self):
@@ -2744,7 +2722,7 @@ class TestUpdateFailureSuppression:
 
     def test_last_success_time_initialises_to_none(self):
         """_last_success_time must be None before any successful update."""
-        coord = _make_grace_coordinator()
+        coord = _make_coordinator_v240_coordinator()
         assert coord._last_success_time is None
 
     @pytest.mark.asyncio
@@ -2761,7 +2739,7 @@ class TestUpdateFailureSuppression:
         regression here would silently change how long stale data is
         served after the cloud goes away.
         """
-        coord = _make_grace_coordinator()
+        coord = _make_coordinator_v240_coordinator()
         coord._last_success_time = None
         with patch(
             "custom_components.roomba_plus.cloud_coordinator.asyncio.timeout"
@@ -2777,7 +2755,7 @@ class TestUpdateFailureSuppression:
     @pytest.mark.asyncio
     async def test_cloud_error_within_grace_period_returns_last_data(self):
         """CloudError within grace period → return last data, no UpdateFailed."""
-        coord = _make_grace_coordinator()
+        coord = _make_coordinator_v240_coordinator()
         coord._last_success_time = datetime.now(UTC) - timedelta(seconds=30)
         coord.data = _GOOD_DATA.copy()
         coord.api.get_mission_history = AsyncMock(side_effect=CloudApiError("timeout"))
@@ -2790,7 +2768,7 @@ class TestUpdateFailureSuppression:
     @pytest.mark.asyncio
     async def test_cloud_error_after_grace_period_raises_update_failed(self):
         """CloudError after grace period expires → raises UpdateFailed."""
-        coord = _make_grace_coordinator()
+        coord = _make_coordinator_v240_coordinator()
         coord._last_success_time = datetime.now(UTC) - timedelta(minutes=5)
         coord.data = _GOOD_DATA.copy()
         coord.api.get_mission_history = AsyncMock(side_effect=CloudApiError("timeout"))
@@ -2802,7 +2780,7 @@ class TestUpdateFailureSuppression:
     @pytest.mark.asyncio
     async def test_cloud_error_with_no_prior_success_raises_update_failed(self):
         """CloudError with _last_success_time=None → UpdateFailed immediately."""
-        coord = _make_grace_coordinator()
+        coord = _make_coordinator_v240_coordinator()
         assert coord._last_success_time is None
         coord.api.get_mission_history = AsyncMock(side_effect=CloudApiError("network error"))
 
@@ -2816,7 +2794,7 @@ class TestUpdateFailureSuppression:
 
         Must not return None — if there is nothing safe to return, propagate.
         """
-        coord = _make_grace_coordinator()
+        coord = _make_coordinator_v240_coordinator()
         coord._last_success_time = datetime.now(UTC) - timedelta(seconds=10)
         coord.data = None
         coord.api.get_mission_history = AsyncMock(side_effect=CloudApiError("error"))
@@ -2827,7 +2805,7 @@ class TestUpdateFailureSuppression:
 
     def test_grace_period_boundary_exactly_two_minutes(self):
         """Exactly 2 minutes elapsed = outside grace period."""
-        coord = _make_grace_coordinator()
+        coord = _make_coordinator_v240_coordinator()
         coord._last_success_time = datetime.now(UTC) - timedelta(minutes=2, seconds=1)
         elapsed = datetime.now(UTC) - coord._last_success_time
         assert elapsed >= _MIN_UNAVAILABLE
@@ -2838,7 +2816,7 @@ class TestUpdateFailureSuppression:
 # Field records, verbatim where it matters (ids shortened, BLIDs out).
 
 from custom_components.roomba_plus.cloud_coordinator import pmap_committed_version  # noqa: E402
-from tests.mission_records import cloud_mission, cloud_missions, cloud_with_maps, iso, record_of
+from tests.mission_records import cloud_missions, cloud_with_maps, iso, record_of
 
 
 def _field_pmap(pmap_id, *, active, creator, user, last_user, robot=None):

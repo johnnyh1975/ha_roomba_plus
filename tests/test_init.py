@@ -1,3 +1,4 @@
+from tests.builders import archive_with, derived
 from tests.config_entries import make_entry
 from dataclasses import replace
 import asyncio
@@ -24,7 +25,7 @@ from custom_components.roomba_plus import _SetupContext
 from custom_components.roomba_plus import _phase_spatial
 from custom_components.roomba_plus.models import MapCapability
 from tests.clients import classic_client, prime_client
-from tests.mission_records import archive_of, cloud_missions, cloud_with_maps, iso, record_of
+from tests.mission_records import cloud_missions, cloud_with_maps, iso, record_of
 from tests.replay import Replay
 from tests.runtime_data import runtime_data
 
@@ -1112,40 +1113,8 @@ class TestAsyncRemoveEntry:
 SQFT_TO_M2 = 0.092903  # from const.py
 
 
-def _derived(
-    n_mssn: int,
-    duration_min: int = 45,
-    sqft: float = 300.0,
-    dirt: int = 5,
-    result: str = "completed",
-    rooms: dict | None = None,
-) -> dict:
-    return {
-        "nMssn": n_mssn,
-        "duration_min": duration_min,
-        "sqft": sqft,
-        "dirt": dirt,
-        "result": result,
-        "rooms_completed": rooms or {},
-    }
-
-
-def _make_archive(
-    records: list[dict],
-    initial_load_done: bool = True,
-) -> MissionArchive:
-    return archive_of(records, loaded=initial_load_done)
-
-
 def _make_ms() -> MissionStore:
     return MissionStore()
-
-
-def _make_archive_v280_l5_arc(
-    records: list[dict],
-    initial_load_done: bool = True,
-) -> MissionArchive:
-    return archive_of(records, loaded=initial_load_done)
 
 
 def _derived_v280_l5_arc(
@@ -1228,30 +1197,30 @@ class TestSeedL3FromArchive:
 
     @pytest.mark.asyncio
     async def test_injects_baseline(self):
-        records = [_derived(i) for i in range(1, 25)]
-        archive = _make_archive(records)
+        records = [derived(i) for i in range(1, 25)]
+        archive = archive_with(records)
         ms = await self._seed(archive)
         assert ms.archive_baseline is not None
         assert "duration_mean" in ms.archive_baseline
 
     @pytest.mark.asyncio
     async def test_guard_initial_load_not_done(self):
-        records = [_derived(i) for i in range(1, 25)]
-        archive = _make_archive(records, initial_load_done=False)
+        records = [derived(i) for i in range(1, 25)]
+        archive = archive_with(records, initial_load_done=False)
         ms = await self._seed(archive)
         assert ms.archive_baseline is None
 
     @pytest.mark.asyncio
     async def test_guard_too_few_records(self):
-        records = [_derived(i) for i in range(1, 15)]
-        archive = _make_archive(records)
+        records = [derived(i) for i in range(1, 15)]
+        archive = archive_with(records)
         ms = await self._seed(archive)
         assert ms.archive_baseline is None
 
     @pytest.mark.asyncio
     async def test_baseline_stats_correct(self):
-        records = [_derived(i, duration_min=50, sqft=400.0) for i in range(1, 25)]
-        archive = _make_archive(records)
+        records = [derived(i, duration_min=50, sqft=400.0) for i in range(1, 25)]
+        archive = archive_with(records)
         ms = await self._seed(archive)
         assert ms.archive_baseline is not None
         assert abs(ms.archive_baseline["duration_mean"] - 50.0) < 0.01
@@ -1286,7 +1255,7 @@ class TestSeedL5FromArchive:
 
     @pytest.mark.asyncio
     async def test_seeds_room_dirt_index(self):
-        archive = _make_archive_v280_l5_arc([
+        archive = archive_with([
             _derived_v280_l5_arc(1, rooms={"19": {"passes": 1, "area": 150.0}}),
             _derived_v280_l5_arc(2, rooms={"19": {"passes": 2, "area": 150.0}}),
         ])
@@ -1302,11 +1271,11 @@ class TestSeedL5FromArchive:
         area = 100.0 * SQFT_TO_M2  # convert: area in sqft in archive
 
         # Low: only 1 pass
-        archive_low = _make_archive_v280_l5_arc([
+        archive_low = archive_with([
             _derived_v280_l5_arc(1, rooms={"19": {"passes": 1, "area": 100.0}}),
         ])
         # High: 1 pass then 3 passes (recent high-pass mission dominates)
-        archive_high = _make_archive_v280_l5_arc([
+        archive_high = archive_with([
             _derived_v280_l5_arc(1, rooms={"19": {"passes": 1, "area": 100.0}}),
             _derived_v280_l5_arc(2, rooms={"19": {"passes": 3, "area": 100.0}}),
         ])
@@ -1330,7 +1299,7 @@ class TestSeedL5FromArchive:
         rps.room_dirt = RoomDirt.from_dict({"": {"19": {"index": 1.5, "counted_until": 1}}})
         rps.room_dirt_from_archive = True
 
-        archive = _make_archive_v280_l5_arc([
+        archive = archive_with([
             _derived_v280_l5_arc(1, rooms={"21": {"passes": 2, "area": 100.0}}),
         ])
         _, store_mock = await self._seed(archive, rps)
@@ -1346,7 +1315,7 @@ class TestSeedL5FromArchive:
         rps.room_dirt = RoomDirt.from_dict(
             {"": {"19": {"index": 9.0, "counted_until": 2 * 86400}}}
         )
-        archive = _make_archive_v280_l5_arc([
+        archive = archive_with([
             _derived_v280_l5_arc(1, rooms={"21": {"passes": 1, "area": 100.0}}),
             _derived_v280_l5_arc(2, rooms={"19": {"passes": 1, "area": 100.0}}),
         ])
@@ -1361,7 +1330,7 @@ class TestSeedL5FromArchive:
         floors that name no map were all counted for the active one."""
         from custom_components.roomba_plus import _async_seed_l5_from_archive
 
-        archive = _make_archive_v280_l5_arc([
+        archive = archive_with([
             {**_derived_v280_l5_arc(1, rooms={"19": {"passes": 1, "area": 100.0}}),
              "pmaps_info": pmaps}
             for pmaps in ([{"pmap_id": "up"}], None)
@@ -1378,7 +1347,7 @@ class TestSeedL5FromArchive:
     @pytest.mark.asyncio
     async def test_guard_initial_load_not_done(self):
         """Skips when archive initial load is not complete."""
-        archive = _make_archive_v280_l5_arc(
+        archive = archive_with(
             [_derived_v280_l5_arc(1, rooms={"19": {"passes": 1, "area": 100.0}})],
             initial_load_done=False,
         )
@@ -1398,7 +1367,7 @@ class TestSeedL5FromArchive:
     @pytest.mark.asyncio
     async def test_skips_zero_area_rooms(self):
         """Rooms with area=0 must not be seeded (avoids division by zero)."""
-        archive = _make_archive_v280_l5_arc([
+        archive = archive_with([
             _derived_v280_l5_arc(1, rooms={"19": {"passes": 2, "area": 0.0}}),
         ])
         rps, _ = await self._seed(archive)
@@ -1407,7 +1376,7 @@ class TestSeedL5FromArchive:
     @pytest.mark.asyncio
     async def test_saves_when_seeded(self):
         """Store is saved when at least one room was seeded."""
-        archive = _make_archive_v280_l5_arc([
+        archive = archive_with([
             _derived_v280_l5_arc(1, rooms={"19": {"passes": 1, "area": 150.0}}),
         ])
         _, store_mock = await self._seed(archive)
@@ -1416,7 +1385,7 @@ class TestSeedL5FromArchive:
     @pytest.mark.asyncio
     async def test_multiple_rooms(self):
         """All rooms from all missions in archive are seeded."""
-        archive = _make_archive_v280_l5_arc([
+        archive = archive_with([
             _derived_v280_l5_arc(1, rooms={
                 "19": {"passes": 1, "area": 100.0},
                 "21": {"passes": 2, "area": 200.0},

@@ -8,15 +8,11 @@ test files; see git history for provenance.
 from __future__ import annotations
 
 
+from tests.conftest import hass_mock
 from tests.runtime_data import let_robot_report, runtime_data
 from tests.config_entries import make_entry
 from tests.clients import classic_client
 from tests.entities import built
-import asyncio
-from collections import defaultdict
-from datetime import datetime
-from datetime import timezone
-from datetime import timedelta
 from unittest.mock import AsyncMock
 from unittest.mock import MagicMock
 from unittest.mock import patch
@@ -25,15 +21,12 @@ import pytest
 from contextlib import contextmanager
 import tests.conftest
 
-from custom_components.roomba_plus.robot_profile_store import RobotProfileStore
 from custom_components.roomba_plus.mission_timer_store import MissionTimerStore
-from custom_components.roomba_plus.maintenance_store import MaintenanceStore
 import time
 from custom_components.roomba_plus.callbacks import _ROOM_TRANSITION_CANDIDATE_PHASES
 from custom_components.roomba_plus.callbacks import _ROOM_TRANSITION_MIN_ELAPSED_RATIO
 from custom_components.roomba_plus.callbacks import _room_transition_confidence_ok
 from custom_components.roomba_plus.callbacks import make_mission_callback
-from types import SimpleNamespace
 from tests.mission_statuses import status_of
 
 
@@ -49,10 +42,6 @@ def _patch_callbacks_time():
         tmock.monotonic.side_effect = lambda: float(next(_c)) * 10.0
         tmock.time.return_value = 1000.0
         yield tmock
-
-
-def _utcnow() -> datetime:
-    return datetime.now(timezone.utc)
 
 
 def _make_hass() -> MagicMock:
@@ -1354,70 +1343,23 @@ class TestRoomTransitionConfidenceOk:
         mts.time_in_current_room_sec = time_in_current_room_sec
         return mts
 
-    def test_false_when_error_present(self):
-        mts = self._mts(200.0, 150.0)
-        assert _room_transition_confidence_ok(
-            status_of({"cycle": "clean", "error": 224}), mts
-        ) is False
-
-    def test_false_when_cycle_none(self):
-        """cycle=none means genuine mission end — not a transition signal."""
-        mts = self._mts(200.0, 150.0)
-        assert _room_transition_confidence_ok(
-            status_of({"cycle": "none", "error": 0}), mts
-        ) is False
+    @pytest.mark.parametrize(("expected_sec", "in_room_sec", "cycle", "error", "ok"), [
+        (200.0, 150.0, "clean", 0, True),
+        (200.0, 150.0, "quick", 0, True),
+        (200.0, 150.0, "clean", 224, False),
+        (200.0, 150.0, "none", 0, False),       # the mission's end
+        (200.0, 100.0, "clean", 0, True),       # half the time is enough
+        (200.0, 50.0, "clean", 0, False),       # rather a recharge
+        (None, 150.0, "clean", 0, False),
+        (0.0, 150.0, "clean", 0, False),
+    ])
+    def test_when_a_phase_moves_the_room_on(self, expected_sec, in_room_sec, cycle, error, ok):
+        status = status_of({"cycle": cycle, "error": error})
+        assert _room_transition_confidence_ok(status, self._mts(expected_sec, in_room_sec)) is ok
 
     def test_false_when_cycle_missing(self):
         mts = self._mts(200.0, 150.0)
         assert _room_transition_confidence_ok(status_of({"error": 0}), mts) is False
-
-    def test_true_when_cycle_clean_and_time_ok(self):
-        mts = self._mts(200.0, 150.0)  # 150 >= 200*0.5=100
-        assert _room_transition_confidence_ok(
-            status_of({"cycle": "clean", "error": 0}), mts
-        ) is True
-
-    def test_true_when_cycle_quick(self):
-        mts = self._mts(200.0, 150.0)
-        assert _room_transition_confidence_ok(
-            status_of({"cycle": "quick", "error": 0}), mts
-        ) is True
-
-    def test_false_when_elapsed_below_threshold(self):
-        """Elapsed time well below expected → likely genuine recharge, not done."""
-        mts = self._mts(200.0, 50.0)  # 50 < 200*0.5=100
-        assert _room_transition_confidence_ok(
-            status_of({"cycle": "clean", "error": 0}), mts
-        ) is False
-
-    def test_false_when_expected_room_sec_none(self):
-        """KNOWN LIMITATION: expected_room_sec always None in current deployment."""
-        mts = self._mts(None, 150.0)
-        assert _room_transition_confidence_ok(
-            status_of({"cycle": "clean", "error": 0}), mts
-        ) is False
-
-    def test_false_when_expected_room_sec_zero(self):
-        mts = self._mts(0.0, 150.0)
-        assert _room_transition_confidence_ok(
-            status_of({"cycle": "clean", "error": 0}), mts
-        ) is False
-
-    def test_exactly_at_threshold_passes(self):
-        """elapsed == expected * ratio is inclusive (>=)."""
-        mts = self._mts(200.0, 100.0)  # exactly 0.5 ratio
-        assert _room_transition_confidence_ok(
-            status_of({"cycle": "clean", "error": 0}), mts
-        ) is True
-
-    def test_error_string_zero_passes(self):
-        """error='0' (string) — defensive, mission.get default handles int 0 only.
-        This test documents current behaviour with a falsy non-zero-int value."""
-        mts = self._mts(200.0, 150.0)
-        # error=0 (int) is the only falsy case handled; this just confirms int 0 works
-        assert _room_transition_confidence_ok(
-            status_of({"cycle": "clean", "error": 0}), mts
-        ) is True
 
 
 class TestMissionDurationMin:
@@ -1750,93 +1692,29 @@ class TestAutoAdvanceRoomIntegration:
         assert mts.current_room_idx == idx_before, \
             "AUTO-ADVANCE-ROOM fired despite error=224 present"
 
+    @pytest.mark.parametrize(("phase", "cycle", "run_sec"), [
+        ("charge", "none", 250.0),      # the mission's end
+        ("charge", "clean", 30.0),      # 30 s of 300: rather a recharge
+        ("stop", "clean", 250.0),       # stopped by the user
+    ])
     @pytest.mark.asyncio
-    async def test_no_advance_on_genuine_mission_end(self):
-        """cycle=none (true mission end) must never trigger auto-advance."""
+    async def test_what_does_not_move_the_room_on(self, phase, cycle, run_sec):
         mts = MissionTimerStore()
         mts.planned_rooms = ["Kitchen", "Hall", "Bedroom"]
         mts.total_estimated_sec = 900.0
         entry = _make_entry(mts)
-        hass = MagicMock()
-        def _close_coro(*args, **kwargs):
-            import asyncio as _asyncio
-            for a in args:
-                if _asyncio.iscoroutine(a):
-                    a.close()
-        hass.async_create_task = _close_coro
 
         with patch(
             "asyncio.run_coroutine_threadsafe",
             side_effect=lambda coro, loop: coro.close(),
         ):
-            cb = make_mission_callback(hass, entry)
+            cb = make_mission_callback(hass_mock(), entry)
             cb(_msg("run", cycle="clean"))
-            mts.run_sec = 250.0
-            idx_before = mts.current_room_idx
-            cb(_msg("charge", cycle="none"))
+            mts.run_sec = run_sec
+            before = mts.current_room_idx
+            cb(_msg(phase, cycle=cycle))
 
-        assert mts.current_room_idx == idx_before, \
-            "AUTO-ADVANCE-ROOM fired on genuine mission end (cycle=none)"
-
-    @pytest.mark.asyncio
-    async def test_no_advance_when_time_in_room_too_short(self):
-        """Elapsed time well below expected → likely a genuine recharge
-        interrupting the room, not a completion. Must not advance."""
-        mts = MissionTimerStore()
-        mts.planned_rooms = ["Kitchen", "Hall", "Bedroom"]
-        mts.total_estimated_sec = 900.0  # 300s/room
-        entry = _make_entry(mts)
-        hass = MagicMock()
-        def _close_coro(*args, **kwargs):
-            import asyncio as _asyncio
-            for a in args:
-                if _asyncio.iscoroutine(a):
-                    a.close()
-        hass.async_create_task = _close_coro
-
-        with patch(
-            "asyncio.run_coroutine_threadsafe",
-            side_effect=lambda coro, loop: coro.close(),
-        ):
-            cb = make_mission_callback(hass, entry)
-            cb(_msg("run", cycle="clean"))
-            mts.run_sec = 30.0  # well below 300*0.5=150
-            idx_before = mts.current_room_idx
-            cb(_msg("charge", cycle="clean"))
-
-        assert mts.current_room_idx == idx_before, (
-            "AUTO-ADVANCE-ROOM fired despite insufficient time in room "
-            "(likely a genuine mid-room recharge, not room completion)"
-        )
-
-    @pytest.mark.asyncio
-    async def test_stop_phase_never_triggers_auto_advance(self):
-        """'stop' is excluded from _ROOM_TRANSITION_CANDIDATE_PHASES — a
-        deliberate user stop must never auto-advance the room."""
-        mts = MissionTimerStore()
-        mts.planned_rooms = ["Kitchen", "Hall", "Bedroom"]
-        mts.total_estimated_sec = 900.0
-        entry = _make_entry(mts)
-        hass = MagicMock()
-        def _close_coro(*args, **kwargs):
-            import asyncio as _asyncio
-            for a in args:
-                if _asyncio.iscoroutine(a):
-                    a.close()
-        hass.async_create_task = _close_coro
-
-        with patch(
-            "asyncio.run_coroutine_threadsafe",
-            side_effect=lambda coro, loop: coro.close(),
-        ):
-            cb = make_mission_callback(hass, entry)
-            cb(_msg("run", cycle="clean"))
-            mts.run_sec = 250.0
-            idx_before = mts.current_room_idx
-            cb(_msg("stop", cycle="clean"))
-
-        assert mts.current_room_idx == idx_before, \
-            "AUTO-ADVANCE-ROOM fired on 'stop' phase (should be excluded)"
+        assert mts.current_room_idx == before
 
     def test_candidate_phases_set_contents(self):
         """Documents exactly which phases are eligible for auto-advance."""
@@ -3190,7 +3068,6 @@ class TestDelaySave:
     def test_on_phase_run_burst_goes_through_debounced_path(self):
         """The hot path: a burst of phase=run messages must route every
         save through the debounced scheduler, never the immediate write."""
-        import time as _t
         mts, store = self._mts_with_store_mock()
         hass = MagicMock()
         store.async_save = AsyncMock()

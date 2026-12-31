@@ -12,12 +12,9 @@ from tests.config_entries import make_entry
 from unittest.mock import MagicMock
 
 from custom_components.roomba_plus.sensor_diagnostics import (
-    RoombaFirmwareVersionSensor,
     RoombaResetDiagnosticsSensor,
 )
 
-import time
-from types import SimpleNamespace
 from unittest.mock import AsyncMock
 import pytest
 from tests.clients import classic_client
@@ -136,22 +133,6 @@ class TestResetDiagnosticsSensor:
         sensor = RoombaResetDiagnosticsSensor(roomba, "test_blid")
         assert sensor.unique_id == "roomba_plus_test_blid_reset_diagnostics"
         assert sensor.suggested_object_id == "reset_diagnostics"
-
-
-def _make_health_trend_sensor(rps):
-    """Return a RoombaHealthScoreTrendSensor with the given robot_profile_store
-    (or None) wired into runtime_data."""
-    from custom_components.roomba_plus.sensor import RoombaHealthScoreTrendSensor
-    roomba = classic_client()
-    roomba.master_state = {"state": {"reported": {}}}
-    entry = make_entry()
-    entry.runtime_data.robot_profile_store = rps
-    sensor = RoombaHealthScoreTrendSensor.__new__(RoombaHealthScoreTrendSensor)
-    sensor._roomba = roomba
-    sensor._blid = "test_blid"
-    sensor._config_entry = entry
-    sensor._attr_unique_id = "test_blid_health_score_trend"
-    return sensor
 
 
 # ── formerly tests/test_coverage_mid_gaps.py ────────────────────────────────────

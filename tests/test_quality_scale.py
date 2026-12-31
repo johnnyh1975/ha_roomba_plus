@@ -7,7 +7,6 @@ mypy had never been installed.
 
 import pytest
 import json
-import pathlib
 
 
 class TestTheQualityScaleFileIsTrue:

@@ -8,8 +8,8 @@ test files; see git history for provenance.
 from __future__ import annotations
 
 
+from tests.builders import make_mission_timeline_report
 from tests.config_entries import make_entry
-import math
 from unittest.mock import AsyncMock
 from unittest.mock import MagicMock
 from unittest.mock import patch
@@ -21,7 +21,6 @@ from tests.clients import classic_client, prime_client
 from tests.entities import built
 from tests.conftest import close_entry_tasks
 from custom_components.roomba_plus.robot_command import RobotCommand
-from custom_components.roomba_plus.umf_aligner import UmfAligner
 import json
 from pathlib import Path
 from custom_components.roomba_plus.vacuum import BraavaJet
@@ -36,50 +35,6 @@ from custom_components.roomba_plus import vacuum as vac
 from custom_components.roomba_plus.const import POSE_POINT_CM_TO_MM
 from homeassistant.components.vacuum import VacuumActivity
 from tests.runtime_data import let_robot_report, prime_data, runtime_data, set_cloud
-
-
-_ROOT = Path(__file__).parent.parent / "custom_components" / "roomba_plus"
-
-
-def _make_aligner(aligned: bool = True, confidence: float = 0.85) -> UmfAligner:
-    """Return a minimal UmfAligner with controlled aligned/confidence state."""
-    a = UmfAligner([], [], MagicMock())
-    a._aligned    = aligned
-    a._confidence = confidence
-    a._transform  = (0.0, 0.0, 0.0)
-    a.pmap_version_id = "v1"
-    return a
-
-
-def _make_runtime_data(
-    *,
-    aligner: UmfAligner | None = None,
-    has_cloud: bool = True,
-    regions: list | None = None,
-    keepout_zones: list | None = None,
-    mission_store=None,
-    grid_store=None,
-    map_capability=None,
-    geometry_store=None,
-):
-    data = runtime_data()
-    data.umf_aligner    = aligner
-    data.has_cloud      = has_cloud
-    data.mission_store  = mission_store
-    data.grid_store     = grid_store
-    data.geometry_store = geometry_store
-
-    cc = MagicMock()
-    cc.regions      = regions or []
-    cc.keepout_zones = keepout_zones or []
-    cc.observed_zone_centroids = []
-    cc.last_update_success = True
-    data.cloud_coordinator = cc if has_cloud else None
-
-    if map_capability is not None:
-        data.map_capability = map_capability
-
-    return data
 
 
 def _make_roomba(state: dict | None = None):
@@ -830,18 +785,8 @@ class TestGetSegmentsZones:
         assert zone_segs[0].group is not None
 
 
+@pytest.mark.usefixtures("no_command_watch")
 class TestCleanSegmentsZones:
-
-    @pytest.fixture(autouse=True)
-    def _no_command_watch(self, monkeypatch):
-        """These tests are about what is sent; the watch after it (4.6.0)
-        is tested in test_services and would leave a coroutine behind on
-        a MagicMock entry."""
-        from unittest.mock import MagicMock as _MagicMock
-
-        from custom_components.roomba_plus import services as _services
-
-        monkeypatch.setattr(_services, "watch_for_swallowed_command", _MagicMock())
 
     async def _call_clean(self, entity, segment_ids):
         from homeassistant.exceptions import ServiceValidationError
@@ -1267,15 +1212,6 @@ class TestLocalPushVacuumActionsUnaffected:
 # =========================================================================
 
 
-def _make_mission_timeline_report(event_type: str, **event_kwargs):
-    from roombapy_prime.models import MissionTimelineEvent, MissionTimelineReport
-
-    event_data = {"type": event_type, "ts": 1, **event_kwargs}
-    return MissionTimelineReport(
-        mission_id="m1", event=[MissionTimelineEvent.from_json(event_data)],
-    )
-
-
 class TestCloudOnlyActivityFromMissionTimeline:
     @pytest.mark.parametrize(
         "event_type,expected",
@@ -1298,7 +1234,7 @@ class TestCloudOnlyActivityFromMissionTimeline:
         from homeassistant.components.vacuum import VacuumActivity
 
         v = _make_prime_vacuum_entity()
-        v._config_entry.runtime_data.prime_coordinator.data = _make_mission_timeline_report(event_type)
+        v._config_entry.runtime_data.prime_coordinator.data = make_mission_timeline_report(event_type)
 
         assert v.activity == VacuumActivity(expected)
 
@@ -1311,7 +1247,7 @@ class TestCloudOnlyActivityFromMissionTimeline:
         from homeassistant.components.vacuum import VacuumActivity
 
         v = _make_prime_vacuum_entity()
-        v._config_entry.runtime_data.prime_coordinator.data = _make_mission_timeline_report("waypoint")
+        v._config_entry.runtime_data.prime_coordinator.data = make_mission_timeline_report("waypoint")
 
         assert v.activity == VacuumActivity.IDLE
 
@@ -1327,7 +1263,7 @@ class TestCloudOnlyActivityFromMissionTimeline:
 class TestCloudOnlyExtraStateAttributesFromMissionTimeline:
     def test_room_event_populates_room_attributes(self):
         v = _make_prime_vacuum_entity()
-        v._config_entry.runtime_data.prime_coordinator.data = _make_mission_timeline_report(
+        v._config_entry.runtime_data.prime_coordinator.data = make_mission_timeline_report(
             "room", room={"rid": "11", "area": 354, "passCount": 0},
         )
 
@@ -1342,7 +1278,7 @@ class TestCloudOnlyExtraStateAttributesFromMissionTimeline:
     def test_travel_event_populates_room_id_only(self):
         """TravelEvent has no area/pass_count -- only RoomEvent does."""
         v = _make_prime_vacuum_entity()
-        v._config_entry.runtime_data.prime_coordinator.data = _make_mission_timeline_report(
+        v._config_entry.runtime_data.prime_coordinator.data = make_mission_timeline_report(
             "travel", travel={"dest": "room", "rid": "11"},
         )
 
@@ -1355,7 +1291,7 @@ class TestCloudOnlyExtraStateAttributesFromMissionTimeline:
         """The "start" event carries no nested room/travel sub-object at
         all -- must not crash, must simply omit current_room_id."""
         v = _make_prime_vacuum_entity()
-        v._config_entry.runtime_data.prime_coordinator.data = _make_mission_timeline_report("start")
+        v._config_entry.runtime_data.prime_coordinator.data = make_mission_timeline_report("start")
 
         attrs = v.extra_state_attributes
 
@@ -2416,7 +2352,6 @@ class TestPrimeMissionPhases:
         cannot name would show a raw wire string like 'traversal'."""
         from custom_components.roomba_plus.const import (
             PHASE_LABELS,
-            PHASE_TO_ACTIVITY,
         )
 
         # The home/stop/pause housekeeping phases have their own labels

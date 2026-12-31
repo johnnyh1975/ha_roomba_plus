@@ -14,7 +14,6 @@ an absent button.
 from tests.config_entries import make_entry
 from unittest.mock import MagicMock, patch
 
-import pytest
 from tests.runtime_data import runtime_data
 
 

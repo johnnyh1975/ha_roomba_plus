@@ -9,23 +9,16 @@ from __future__ import annotations
 
 
 
-from tests.runtime_data import runtime_data
+from tests.builders import make_aligner
 from tests.config_entries import make_entry
 import math
 from dataclasses import dataclass
-from dataclasses import field
-from typing import Any
 from unittest.mock import MagicMock
 import pytest
 from custom_components.roomba_plus.umf_aligner import UmfAligner, aligner_from_umf
 from custom_components.roomba_plus.geometry_utils import point_in_polygon
 from custom_components.roomba_plus.umf_aligner import _DOOR_GAP_MIN
 from custom_components.roomba_plus.umf_aligner import _DOOR_GAP_MAX
-from custom_components.roomba_plus.umf_aligner import _DOOR_MATCH_TOLERANCE
-from custom_components.roomba_plus.umf_aligner import _MIN_CONFIDENCE
-from unittest.mock import AsyncMock
-from unittest.mock import patch
-import asyncio
 
 
 def _make_gs(markers: list[_FakeMarker]) -> MagicMock:
@@ -60,83 +53,12 @@ def _square_region(rid: str, id_prefix: str = "p") -> dict:
     }
 
 
-def _aligner_with_door(
-    door_x: float = 800, door_y: float = 0,
-    marker_cx: float = 800, marker_cy: float = 0,
-    n_markers: int = 2,
-) -> tuple[UmfAligner, list[_FakeMarker]]:
-    """Aligner pre-loaded with a door gap and matching GS markers."""
-    # gap and coordinates in metres (UMF units) — _build_coord_lookup multiplies
-    # by UMF_TO_MM=1000 so thresholds (_DOOR_GAP_MIN/_DOOR_GAP_MAX in mm) apply correctly.
-    gap_m = (_DOOR_GAP_MIN + _DOOR_GAP_MAX) / 2 / 1000.0  # 0.9m (= 900mm after scaling)
-    points2d = [
-        {"id": "a", "coordinates": [door_x - gap_m / 2, door_y]},
-        {"id": "b", "coordinates": [door_x + gap_m / 2, door_y]},
-        {"id": "c", "coordinates": [door_x - gap_m / 2 + 5.0, door_y + 5.0]},
-        {"id": "d", "coordinates": [door_x + gap_m / 2 + 5.0, door_y + 5.0]},
-    ]
-    regions = [
-        {
-            "id": "r1",
-            "name": "Room 1",
-            "geometry": {"ids": [["a", "b", "c", "d"]]},
-        }
-    ]
-    markers = [
-        _FakeMarker(cx=marker_cx, cy=marker_cy, mission_count=5, id=f"m{i}")
-        for i in range(n_markers)
-    ]
-    gs = _make_gs(markers)
-    return UmfAligner(points2d, regions, gs), markers
-
-
 @dataclass
 class _FakeMarker:
     cx: float
     cy: float
     mission_count: int = 5
     id: str = "m1"
-
-
-def _make_aligner(aligned: bool = True, confidence: float = 0.85) -> UmfAligner:
-    """Return a minimal UmfAligner with controlled aligned/confidence state."""
-    a = UmfAligner([], [], MagicMock())
-    a._aligned    = aligned
-    a._confidence = confidence
-    a._transform  = (0.0, 0.0, 0.0)
-    a.pmap_version_id = "v1"
-    return a
-
-
-def _make_runtime_data(
-    *,
-    aligner: UmfAligner | None = None,
-    has_cloud: bool = True,
-    regions: list | None = None,
-    keepout_zones: list | None = None,
-    mission_store=None,
-    grid_store=None,
-    map_capability=None,
-    geometry_store=None,
-):
-    data = runtime_data()
-    data.umf_aligner    = aligner
-    data.has_cloud      = has_cloud
-    data.mission_store  = mission_store
-    data.grid_store     = grid_store
-    data.geometry_store = geometry_store
-
-    cc = MagicMock()
-    cc.regions      = regions or []
-    cc.keepout_zones = keepout_zones or []
-    cc.observed_zone_centroids = []
-    cc.last_update_success = True
-    data.cloud_coordinator = cc if has_cloud else None
-
-    if map_capability is not None:
-        data.map_capability = map_capability
-
-    return data
 
 
 class TestPointInPolygon:
@@ -673,7 +595,6 @@ class TestCalibrationPoints:
         S9+ scenario: rooms at x=[200,2000] mm, y=[150,1800] mm.
         Dock at (0,0) would map to negative pixels under the old code.
         """
-        import math
         # Build an aligner whose rooms are entirely in positive quadrant
         # (dock in corner — all room vertices have x > 0 and y > 0).
         size_m = 1.8          # UMF room square: 1.8 × 1.8 metres
@@ -784,14 +705,14 @@ class TestUmfVersionChanged:
         coord = MagicMock()
         coord.umf_data = {"version_id": "v1"}
         entry = make_entry()
-        entry.runtime_data.umf_aligner = _make_aligner()
+        entry.runtime_data.umf_aligner = make_aligner()
         assert self._fn()(coord, entry) is False
 
     def test_different_version_returns_true(self):
         coord = MagicMock()
         coord.umf_data = {"version_id": "v2"}
         entry = make_entry()
-        entry.runtime_data.umf_aligner = _make_aligner()
+        entry.runtime_data.umf_aligner = make_aligner()
         assert self._fn()(coord, entry) is True
 
     def test_no_aligner_returns_true(self):
@@ -807,7 +728,7 @@ class TestUmfVersionChanged:
         coord = MagicMock()
         coord.umf_data = {"version_id": "v1", "pmap_id": "map-b"}
         entry = make_entry()
-        aligner = _make_aligner()
+        aligner = make_aligner()
         aligner.pmap_id = "map-a"
         entry.runtime_data.umf_aligner = aligner
         assert self._fn()(coord, entry) is True
@@ -816,7 +737,7 @@ class TestUmfVersionChanged:
         coord = MagicMock()
         coord.umf_data = {"version_id": "v1", "pmap_id": "map-a"}
         entry = make_entry()
-        aligner = _make_aligner()
+        aligner = make_aligner()
         aligner.pmap_id = "map-a"
         entry.runtime_data.umf_aligner = aligner
         assert self._fn()(coord, entry) is False
@@ -828,7 +749,6 @@ class TestU1ValidateTransform:
     def test_perfect_alignment_gives_zero_residual(self):
         """When transform is identity and candidates match markers exactly,
         residual should be 0 → confidence = 1.0."""
-        import math
         from custom_components.roomba_plus.umf_aligner import UmfAligner
 
         # Build geometry: door at x=1000mm, marker at same position
@@ -893,8 +813,6 @@ class TestU1ValidateTransform:
 # ═══════════════════════════════════════════════════════════════════════
 
 from custom_components.roomba_plus.umf_aligner import _polygon_area_m2
-import time
-from types import SimpleNamespace
 
 
 class TestPolygonAreaM2Helper:

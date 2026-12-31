@@ -10,13 +10,11 @@ from __future__ import annotations
 
 from tests.config_entries import make_entry
 from tests.runtime_data import runtime_data, set_cloud
-import asyncio
 import logging
 from pathlib import Path
 from unittest.mock import AsyncMock
 from unittest.mock import MagicMock
 from unittest.mock import patch
-import inspect
 import pytest
 import voluptuous as vol
 
@@ -1034,7 +1032,6 @@ class TestTheRemovedConnectionOptions:
 from custom_components.roomba_plus.config_flow import (  # noqa: E402
     RoombaPlusOptionsFlow,
 )
-from typing import Any
 from homeassistant import config_entries
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers.service_info.dhcp import DhcpServiceInfo
@@ -1053,11 +1050,9 @@ from custom_components.roomba_plus.const import CONF_CONNECTION_TYPE
 from homeassistant.const import CONF_HOST
 from homeassistant.const import CONF_PASSWORD
 from custom_components.roomba_plus.models import ConnectionType
-from roombapy_prime import AuthConnectionError
 from roombapy_prime import AuthCredentialsError
 from roombapy_prime import AuthRateLimitedError
 from roombapy_prime import AuthSSLError
-from custom_components.roomba_plus.config_flow import REST980_DOMAIN
 from custom_components.roomba_plus.config_flow import _discover_rest980_rooms
 
 
@@ -2496,7 +2491,6 @@ class TestCloudConnectionTestStep:
 
     @pytest.mark.asyncio
     async def test_success_writes_the_entry(self, monkeypatch):
-        from unittest.mock import AsyncMock
 
         flow = self._flow()
 

@@ -23,9 +23,7 @@ from tests.clients import classic_client
 from tests.replay import PrimeReplay
 
 from custom_components.roomba_plus import availability as av
-import time
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
 
 BLID = "BLID_AVAIL"
 
@@ -242,17 +240,6 @@ EXPECTED_LIVE_CLASSES = {
     "PrimeFavoriteButton", "PrimeDockButton", "PrimeLocateButton", "PrimeZoneCleanButton",
     "PrimeRepeatMissionButton", "PrimeSkipRoomButton",
 }
-EXPECTED_LIVE_SENSOR_KEYS = {
-    "battery", "phase", "error", "readiness", "job_initiator",
-    "rssi", "snr", "signal_noise", "nav_quality",
-    "mission_start_time", "mission_elapsed_time", "mission_recharge_time",
-    "mission_expire_time", "mission_recharge_minutes", "mission_expire_minutes",
-    "mission_id",
-    "clean_base_status", "dock_tank_level", "tank_level",
-    "mop_pad", "mop_tank_level", "mop_tank_status",
-}
-
-
 def _entity_classes() -> list[type]:
     """Every class of an entity in the package."""
     import importlib

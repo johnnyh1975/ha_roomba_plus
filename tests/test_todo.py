@@ -19,9 +19,6 @@ from custom_components.roomba_plus.maintenance_model import MaintenanceItem
 from custom_components.roomba_plus.models import ConnectionType
 
 _ZONES = "custom_components.roomba_plus.todo.unlabelled_zone_ids"
-_NOW = datetime(2026, 10, 17, 12, 0, tzinfo=UTC)
-
-
 def _make_todo(items=(), *, prime=False, tracker="stub", vacuum_state=None, **options):
     from custom_components.roomba_plus.todo import RoombaMaintenanceTodo
 

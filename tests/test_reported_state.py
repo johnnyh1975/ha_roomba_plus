@@ -1,20 +1,11 @@
 """The robot's reported state (reported_state.py)."""
 from __future__ import annotations
 
+from tests.builders import set_master_state
 from custom_components.roomba_plus.reported_state import merged_top_level
 from tests.clients import classic_client
 from tests.conftest import entry_mock
 from tests.runtime_data import runtime_data
-
-
-def _set_master_state(entry, **top_level_keys) -> None:
-    """Configure entry.runtime_data.roomba.master_state with real dict
-    values for the given top-level keys (e.g. bbrun=..., lastCommand=...),
-    as if a PRIOR message had already populated the merged robot state."""
-    entry.runtime_data.roomba = classic_client()
-    entry.runtime_data.roomba.master_state = {
-        "state": {"reported": dict(top_level_keys)}
-    }
 
 
 class TestMergedTopLevelHelper:
@@ -35,7 +26,7 @@ class TestMergedTopLevelHelper:
 
     def test_falls_back_to_master_state_when_absent_from_message(self):
         entry = self._entry()
-        _set_master_state(entry, bbrun={"nStuck": 12, "hr": 250})
+        set_master_state(entry, bbrun={"nStuck": 12, "hr": 250})
         reported = {"cleanMissionStatus": {"phase": "run"}}  # no bbrun
         assert merged_top_level(entry, reported, "bbrun") == {"nStuck": 12, "hr": 250}
 

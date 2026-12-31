@@ -30,24 +30,6 @@ def _mission_sensor(cycle="none", phase=""):
     return s
 
 
-def _boost_entity(carpet_boost=None, vac_high=None):
-    """Build a minimal CarpetBoostSelect with stubbed vacuum state."""
-    from custom_components.roomba_plus.select import CarpetBoostSelect
-    state = {}
-    if carpet_boost is not None:
-        state["carpetBoost"] = carpet_boost
-    if vac_high is not None:
-        state["vacHigh"] = vac_high
-    roomba = classic_client()
-    roomba.master_state = {"state": {"reported": state}}
-    s = CarpetBoostSelect.__new__(CarpetBoostSelect)
-    s.vacuum = roomba
-    # vacuum_state is a property reading from self.vacuum — pre-compute it
-    s.vacuum_state = state
-    s._blid = "test_blid"
-    return s
-
-
 class TestMissionActiveSensor:
     """Card fix C1 — full mission lifecycle coverage."""
 

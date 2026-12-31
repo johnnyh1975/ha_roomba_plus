@@ -23,8 +23,6 @@ from custom_components.roomba_plus.outline_store import CELL_MM
 from custom_components.roomba_plus.outline_store import OutlineStore
 from custom_components.roomba_plus.outline_store import PAYLOAD_VERSION
 from custom_components.roomba_plus.outline_store import compute_boundary_points_mm
-import time
-from types import SimpleNamespace
 
 
 def _make_white_png(width: int = 100, height: int = 100) -> bytes:

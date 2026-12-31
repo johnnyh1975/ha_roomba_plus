@@ -1,5 +1,6 @@
 """Sensor helper behaviour, including readiness decoding."""
 
+from tests.builders import FakeEntity, entity_reporting, utcnow_returning
 from tests.config_entries import make_entry
 import datetime
 from unittest.mock import MagicMock, patch
@@ -15,40 +16,9 @@ from custom_components.roomba_plus.sensor_helpers import (
 from tests.clients import classic_client
 from tests.mission_records import archived, cloud_missions, record_of
 from tests.mission_statuses import status_of
-from custom_components.roomba_plus.mission_status import MissionStatus
-
-def _make_entity(mission_status: dict):
-    class _FakeEntity:
-        @property
-        def mission_status(self):
-            return status_of(mission_status)
-        @property
-        def vacuum_state(self):
-            return {"cleanMissionStatus": mission_status}
-
-    return _FakeEntity()
-
-
-
 
 # A module-level fake, not a `def` -- which is why the helper scan
 # missed it twice.
-class _FakeEntity:
-    def __init__(self, state: dict, vacuum_state: dict | None = None):
-        self._state = state
-        self.vacuum_state = vacuum_state or state
-        self._vac = type("V", (), {"error_message": None, "error_code": 0})()
-
-    @property
-    def mission_status(self):
-        return MissionStatus.of(self._state)
-
-    @property
-    def vacuum(self):
-        return self._vac
-
-
-
 class TestReadinessStateDecoding:
     """`notReady` is decoded through an explicit wire-to-index table.
 
@@ -359,7 +329,7 @@ class TestParseNetinfoAddr:
 # test plain FUNCTIONS, so only a second pass looking for `def` names
 # turned them up. Two searches, two different kinds of miss.
 #
-# `_utcnow_returning` and `_entity` are COPIED: tests elsewhere use them.
+
 # ============================================================================
 
 
@@ -373,30 +343,12 @@ from custom_components.roomba_plus.sensor_helpers import (  # noqa: E402
 )
 
 
-def _utcnow_returning(ts: int):
-    """Return a context manager that freezes dt_util.utcnow() to ts."""
-    frozen = datetime.datetime.fromtimestamp(ts, tz=datetime.timezone.utc)
-    return patch(
-        "custom_components.roomba_plus.sensor.dt_util.utcnow",
-        return_value=frozen,
-    )
-
-
-
-def _entity(state: dict) -> MagicMock:
-    """Return a fake IRobotEntity with the given vacuum_state."""
-    e = MagicMock()
-    e.vacuum_state = state
-    return e
-
-
-
 class TestRechargeMinutesRemainingHelper:
     """_recharge_minutes_remaining: timestamp-first logic for all firmware."""
 
     def _call(self, mission: dict, now_ts: int = 1780150000) -> int | None:
         from custom_components.roomba_plus.sensor import _recharge_minutes_remaining
-        with _utcnow_returning(now_ts):
+        with utcnow_returning(now_ts):
             return _recharge_minutes_remaining(status_of(mission))
 
     # ── i7 / lewis firmware path (Thonno's robot) ────────────────────────────
@@ -475,7 +427,7 @@ class TestExpireMinutesRemainingHelper:
 
     def _call(self, mission: dict, now_ts: int = 1780150000) -> int | None:
         from custom_components.roomba_plus.sensor import _expire_minutes_remaining
-        with _utcnow_returning(now_ts):
+        with utcnow_returning(now_ts):
             return _expire_minutes_remaining(status_of(mission))
 
     def test_prefers_expireTm_over_expireM(self):
@@ -510,23 +462,23 @@ class TestMopCleanMode:
     """v3.1.0 MOP-SENSOR-SLUG-FIX: lowercase slugs, was Capital-Case before."""
 
     def test_level_1_is_dry(self):
-        e = _entity({"padWetness": {"disposable": 1}})
+        e = entity_reporting({"padWetness": {"disposable": 1}})
         assert _mop_clean_mode(e) == "dry"
 
     def test_level_2_is_wet(self):
-        e = _entity({"padWetness": {"disposable": 2}})
+        e = entity_reporting({"padWetness": {"disposable": 2}})
         assert _mop_clean_mode(e) == "wet"
 
     def test_level_3_is_wet(self):
-        e = _entity({"padWetness": {"reusable": 3}})
+        e = entity_reporting({"padWetness": {"reusable": 3}})
         assert _mop_clean_mode(e) == "wet"
 
     def test_missing_padwetness_is_unknown(self):
-        e = _entity({})
+        e = entity_reporting({})
         assert _mop_clean_mode(e) == "unknown"
 
     def test_empty_dict_is_unknown(self):
-        e = _entity({"padWetness": {}})
+        e = entity_reporting({"padWetness": {}})
         assert _mop_clean_mode(e) == "unknown"
 
     def test_sensor_description_in_sensors(self):
@@ -545,27 +497,27 @@ class TestMopTankStatus:
     translation_key state keys, this was a pre-existing hassfest violation)."""
 
     def test_all_ok_is_ready(self):
-        e = _entity({"mopReady": {"tankPresent": True, "lidClosed": True, "fillRequired": False}})
+        e = entity_reporting({"mopReady": {"tankPresent": True, "lidClosed": True, "fillRequired": False}})
         assert _mop_tank_status(e) == "ready"
 
     def test_fill_required(self):
-        e = _entity({"mopReady": {"tankPresent": True, "lidClosed": True, "fillRequired": True}})
+        e = entity_reporting({"mopReady": {"tankPresent": True, "lidClosed": True, "fillRequired": True}})
         assert _mop_tank_status(e) == "fill_tank"
 
     def test_lid_open_takes_priority_over_fill(self):
-        e = _entity({"mopReady": {"tankPresent": True, "lidClosed": False, "fillRequired": True}})
+        e = entity_reporting({"mopReady": {"tankPresent": True, "lidClosed": False, "fillRequired": True}})
         assert _mop_tank_status(e) == "lid_open"
 
     def test_tank_missing_highest_priority(self):
-        e = _entity({"mopReady": {"tankPresent": False, "lidClosed": False, "fillRequired": True}})
+        e = entity_reporting({"mopReady": {"tankPresent": False, "lidClosed": False, "fillRequired": True}})
         assert _mop_tank_status(e) == "tank_missing"
 
     def test_missing_mopready_is_unknown(self):
-        e = _entity({})
+        e = entity_reporting({})
         assert _mop_tank_status(e) == "unknown"
 
     def test_non_dict_mopready_is_unknown(self):
-        e = _entity({"mopReady": 1})
+        e = entity_reporting({"mopReady": 1})
         assert _mop_tank_status(e) == "unknown"
 
     def test_sensor_description_in_sensors(self):
@@ -583,35 +535,35 @@ class TestMopBehavior:
     modes join with "_" instead of the old " + " separator."""
 
     def test_rank_15_no_mop(self):
-        e = _entity({"rankOverlap": 15})
+        e = entity_reporting({"rankOverlap": 15})
         assert _mop_behavior(e) == "no_mop"
 
     def test_rank_67_standard(self):
-        e = _entity({"rankOverlap": 67})
+        e = entity_reporting({"rankOverlap": 67})
         assert _mop_behavior(e) == "standard"
 
     def test_rank_85_deep(self):
-        e = _entity({"rankOverlap": 85})
+        e = entity_reporting({"rankOverlap": 85})
         assert _mop_behavior(e) == "deep"
 
     def test_unknown_rank(self):
-        e = _entity({"rankOverlap": 99})
+        e = entity_reporting({"rankOverlap": 99})
         assert _mop_behavior(e) == "unknown"
 
     def test_flag_combination_dry_only(self):
-        e = _entity({"padDryAllowed": 1, "padWashAllowed": 0, "padDirtyPause": 0})
+        e = entity_reporting({"padDryAllowed": 1, "padWashAllowed": 0, "padDirtyPause": 0})
         assert _mop_behavior(e) == "dry"
 
     def test_flag_combination_dirty_pause_plus_dry_plus_wash(self):
-        e = _entity({"padDirtyPause": 1, "padDryAllowed": 1, "padWashAllowed": 1})
+        e = entity_reporting({"padDirtyPause": 1, "padDryAllowed": 1, "padWashAllowed": 1})
         assert _mop_behavior(e) == "dirty_pause_dry_wash"
 
     def test_no_flags_is_unknown(self):
-        e = _entity({"padDryAllowed": 0, "padWashAllowed": 0})
+        e = entity_reporting({"padDryAllowed": 0, "padWashAllowed": 0})
         assert _mop_behavior(e) == "unknown"
 
     def test_rankOverlap_takes_precedence_over_flags(self):
-        e = _entity({"rankOverlap": 25, "padDryAllowed": 1})
+        e = entity_reporting({"rankOverlap": 25, "padDryAllowed": 1})
         assert _mop_behavior(e) == "extended"
 
     def test_sensor_description_in_sensors(self):
@@ -738,19 +690,19 @@ class TestBatteryAgeDays:
 
 class TestPhaseValue:
     def test_idle_when_charging_and_full(self):
-        e = _FakeEntity({"cleanMissionStatus": {"phase": "charge", "cycle": "none"}, "batPct": 100})
+        e = FakeEntity({"cleanMissionStatus": {"phase": "charge", "cycle": "none"}, "batPct": 100})
         assert _phase_value(e) == "idle"
 
     def test_not_idle_when_charging_not_full(self):
-        e = _FakeEntity({"cleanMissionStatus": {"phase": "charge", "cycle": "none"}, "batPct": 80})
+        e = FakeEntity({"cleanMissionStatus": {"phase": "charge", "cycle": "none"}, "batPct": 80})
         assert _phase_value(e) == "charging"
 
     def test_stopped_when_cycle_none_phase_stop(self):
-        e = _FakeEntity({"cleanMissionStatus": {"phase": "stop", "cycle": "none"}, "batPct": 50})
+        e = FakeEntity({"cleanMissionStatus": {"phase": "stop", "cycle": "none"}, "batPct": 50})
         assert _phase_value(e) == "stopped"
 
     def test_running_normal(self):
-        e = _FakeEntity({"cleanMissionStatus": {"phase": "run", "cycle": "clean"}, "batPct": 90})
+        e = FakeEntity({"cleanMissionStatus": {"phase": "run", "cycle": "clean"}, "batPct": 90})
         assert _phase_value(e) == "running"
 
     def test_a_bin_empty_on_the_dock_is_not_running(self):
@@ -758,11 +710,11 @@ class TestPhaseValue:
         `cycle` evac while `phase` alternates charge and run. Read as run
         it said Running and fired *Cleaning started*."""
         for phase in ("run", "charge"):
-            e = _FakeEntity({"cleanMissionStatus": {"phase": phase, "cycle": "evac"}, "batPct": 100})
+            e = FakeEntity({"cleanMissionStatus": {"phase": phase, "cycle": "evac"}, "batPct": 100})
             assert _phase_value(e) == "emptying_bin", phase
 
     def test_stuck(self):
-        e = _FakeEntity({"cleanMissionStatus": {"phase": "stuck", "cycle": "clean"}, "batPct": 60})
+        e = FakeEntity({"cleanMissionStatus": {"phase": "stuck", "cycle": "clean"}, "batPct": 60})
         assert _phase_value(e) == "stuck"
 
     def test_unknown_phase_returns_the_unknown_key(self):
@@ -770,15 +722,15 @@ class TestPhaseValue:
         translatable its value is a translation key, and a raw firmware
         word has none -- so an unmapped phase reports `unknown` rather
         than a string Home Assistant cannot translate."""
-        e = _FakeEntity({"cleanMissionStatus": {"phase": "mystery", "cycle": "none"}, "batPct": 50})
+        e = FakeEntity({"cleanMissionStatus": {"phase": "mystery", "cycle": "none"}, "batPct": 50})
         assert _phase_value(e) == "unknown"
 
     def test_empty_phase_returns_unknown(self):
-        e = _FakeEntity({"cleanMissionStatus": {}, "batPct": 50})
+        e = FakeEntity({"cleanMissionStatus": {}, "batPct": 50})
         assert _phase_value(e) == "unknown"
 
     def test_paused(self):
-        e = _FakeEntity({"cleanMissionStatus": {"phase": "pause", "cycle": "clean"}, "batPct": 70})
+        e = FakeEntity({"cleanMissionStatus": {"phase": "pause", "cycle": "clean"}, "batPct": 70})
         assert _phase_value(e) == "paused"
 
 
@@ -811,7 +763,6 @@ from custom_components.roomba_plus.sensor import _mission_elapsed_value
 import time
 from types import SimpleNamespace
 import pytest
-from custom_components.roomba_plus import switch as sw
 import datetime as _dt
 from homeassistant.util import dt as dt_util
 from custom_components.roomba_plus import sensor_helpers as sh
@@ -819,18 +770,18 @@ from custom_components.roomba_plus import sensor_helpers as sh
 
 class TestMissionElapsedValue:
     def test_no_timestamp_returns_none(self):
-        e = _FakeEntity({"cleanMissionStatus": {}})
+        e = FakeEntity({"cleanMissionStatus": {}})
         assert _mission_elapsed_value(e) is None
 
     def test_zero_timestamp_returns_none(self):
-        e = _FakeEntity({"cleanMissionStatus": {"mssnStrtTm": 0}})
+        e = FakeEntity({"cleanMissionStatus": {"mssnStrtTm": 0}})
         assert _mission_elapsed_value(e) is None
 
     RUNNING = {"cycle": "clean", "phase": "run"}
 
     def test_recent_start_returns_positive(self):
         ts = int(time.time()) - 300  # 5 minutes ago
-        e = _FakeEntity({"cleanMissionStatus": {**self.RUNNING, "mssnStrtTm": ts}})
+        e = FakeEntity({"cleanMissionStatus": {**self.RUNNING, "mssnStrtTm": ts}})
         result = _mission_elapsed_value(e)
         assert result is not None
         assert result >= 4.9  # at least ~5 min
@@ -838,7 +789,7 @@ class TestMissionElapsedValue:
 
     def test_returns_float(self):
         ts = int(time.time()) - 60
-        e = _FakeEntity({"cleanMissionStatus": {**self.RUNNING, "mssnStrtTm": ts}})
+        e = FakeEntity({"cleanMissionStatus": {**self.RUNNING, "mssnStrtTm": ts}})
         result = _mission_elapsed_value(e)
         assert isinstance(result, float)
 
@@ -846,7 +797,7 @@ class TestMissionElapsedValue:
         """nareso: docked after a mission, the sensor read 748 min -- the
         time since the previous start. The firmware keeps mssnStrtTm."""
         ts = int(time.time()) - 748 * 60
-        e = _FakeEntity({"cleanMissionStatus": {
+        e = FakeEntity({"cleanMissionStatus": {
             "cycle": "none", "phase": "charge", "mssnStrtTm": ts,
         }})
         assert _mission_elapsed_value(e) is None

@@ -12,9 +12,7 @@ from unittest.mock import MagicMock
 
 from custom_components.roomba_plus.const import DOMAIN, EVENT_MAINTENANCE_RESET, EVENT_MISSION_COMPLETED, EVENT_STUCK
 from custom_components.roomba_plus.logbook import async_describe_events
-import time
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
 import pytest
 
 

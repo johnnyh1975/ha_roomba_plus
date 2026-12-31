@@ -2234,40 +2234,19 @@ class TestAZoneCarriesItsMap:
         backend._data.blid = "BLID1"
         return backend
 
-    async def test_the_map_moves_in_front_of_the_prefix(self) -> None:
-        from unittest.mock import AsyncMock
-
+    @pytest.mark.parametrize(("segment", "sent"), [
+        ("zid_MAP-A/107", "MAP-A/zid_107"),
+        ("rid_MAP-A/12", "MAP-A/12"),
+        ("zid_107", "zid_107"),     # stored before zones had a map
+    ])
+    async def test_the_map_stands_in_front(self, segment, sent) -> None:
         backend = self._backend()
         backend.clean_rooms = AsyncMock()
 
-        await backend.clean_segments(["zid_MAP-A/107"])
+        await backend.clean_segments([segment])
 
-        assert backend.clean_rooms.await_args[0][0] == ["MAP-A/zid_107"]
+        assert backend.clean_rooms.await_args[0][0] == [sent]
 
-    async def test_a_room_still_loses_only_its_prefix(self) -> None:
-        """The negative control: rooms were never broken and must stay
-        exactly as they were."""
-        from unittest.mock import AsyncMock
-
-        backend = self._backend()
-        backend.clean_rooms = AsyncMock()
-
-        await backend.clean_segments(["rid_MAP-A/12"])
-
-        assert backend.clean_rooms.await_args[0][0] == ["MAP-A/12"]
-
-    async def test_an_unqualified_zone_is_left_alone(self) -> None:
-        """Stored zone data predating this has no map in it. Passing it
-        through unchanged keeps a one-map robot working rather than
-        turning a silent success into a crash."""
-        from unittest.mock import AsyncMock
-
-        backend = self._backend()
-        backend.clean_rooms = AsyncMock()
-
-        await backend.clean_segments(["zid_107"])
-
-        assert backend.clean_rooms.await_args[0][0] == ["zid_107"]
 
 
 class TestEveryRoomWasAlsoOfferedAsAZone:
@@ -4227,6 +4206,7 @@ class TestPrimeWithoutRobot:
         assert await b._named_regions_across_maps() == {}
 
 
+@pytest.mark.usefixtures("no_command_watch")
 class TestOneVersionForEveryRoomCommand:
     """#183 (@cburrell16): a single-map i-series on lewis 22.52.10 failed
     every room clean with error 224 -- "Smart Map localization failed",
@@ -4239,17 +4219,6 @@ class TestOneVersionForEveryRoomCommand:
     repeat button never asked the cloud at all and fell through to the
     robot's own `pmaps`. All of them go through resolve_user_pmapv_id now.
     """
-
-    @pytest.fixture(autouse=True)
-    def _no_command_watch(self, monkeypatch):
-        """These tests are about what is sent; the watch after it (4.6.0)
-        is tested in test_services and would leave a coroutine behind on
-        a MagicMock entry."""
-        from unittest.mock import MagicMock as _MagicMock
-
-        from custom_components.roomba_plus import services as _services
-
-        monkeypatch.setattr(_services, "watch_for_swallowed_command", _MagicMock())
 
     _MAP = "ejhUEjqiTK2h2KedgFwzqQ"
     _GOOD = "250610T143229"

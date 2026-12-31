@@ -9,21 +9,16 @@ from __future__ import annotations
 
 
 
+from tests.builders import make_config_entry
 from tests.config_entries import make_entry
 from tests.clients import classic_client, prime_client
 from tests.runtime_data import runtime_data, set_cloud
 import pytest
 
-import tests.conftest
 from custom_components.roomba_plus.select import CloudSmartZoneSelect, resolve_zone_name
-import sys
 from unittest.mock import MagicMock
-import homeassistant.helpers.entity_platform as _ep
-import math
 from unittest.mock import AsyncMock
 from unittest.mock import patch
-from custom_components.roomba_plus.umf_aligner import UmfAligner
-import asyncio
 from types import SimpleNamespace
 from homeassistant.helpers import issue_registry as ir
 from pytest_homeassistant_custom_component.common import MockConfigEntry
@@ -33,19 +28,6 @@ from custom_components.roomba_plus.const import DOMAIN
 import inspect
 from homeassistant.components.select import SelectEntity
 from custom_components.roomba_plus.entity import IRobotEntity
-from tests.mission_records import cloud_missions
-
-
-def _mission_sensor(cycle="none", phase=""):
-    """Build a minimal RoombaMissionActive with stubbed vacuum state."""
-    from custom_components.roomba_plus.binary_sensor import RoombaMissionActive
-    roomba = classic_client()
-    roomba.master_state = {"state": {"reported": {
-        "cleanMissionStatus": {"cycle": cycle, "phase": phase}
-    }}}
-    s = RoombaMissionActive.__new__(RoombaMissionActive)
-    s.vacuum = roomba
-    return s
 
 
 def _boost_entity(carpet_boost=None, vac_high=None):
@@ -65,47 +47,6 @@ def _boost_entity(carpet_boost=None, vac_high=None):
     s.vacuum_state = state
     s._blid = "test_blid"
     return s
-
-
-def _make_aligner(aligned: bool = True, confidence: float = 0.85) -> UmfAligner:
-    """Return a minimal UmfAligner with controlled aligned/confidence state."""
-    a = UmfAligner([], [], MagicMock())
-    a._aligned    = aligned
-    a._confidence = confidence
-    a._transform  = (0.0, 0.0, 0.0)
-    a.pmap_version_id = "v1"
-    return a
-
-
-def _make_runtime_data(
-    *,
-    aligner: UmfAligner | None = None,
-    has_cloud: bool = True,
-    regions: list | None = None,
-    keepout_zones: list | None = None,
-    mission_store=None,
-    grid_store=None,
-    map_capability=None,
-    geometry_store=None,
-):
-    data = runtime_data()
-    data.umf_aligner    = aligner
-    data.has_cloud      = has_cloud
-    data.mission_store  = mission_store
-    data.grid_store     = grid_store
-    data.geometry_store = geometry_store
-
-    cc = MagicMock()
-    cc.regions      = regions or []
-    cc.keepout_zones = keepout_zones or []
-    cc.observed_zone_centroids = []
-    cc.last_update_success = True
-    data.cloud_coordinator = cc if has_cloud else None
-
-    if map_capability is not None:
-        data.map_capability = map_capability
-
-    return data
 
 
 class TestResolveZoneName:
@@ -587,31 +528,10 @@ class TestActivePmapvDetailsNullRegression:
 # `select.py` sat in a file named for sensors, where nobody changing
 # select.py would look.
 #
-# `_make_config_entry` and `_make_roomba` are COPIED rather than moved:
+# `make_config_entry` and `_make_roomba` are COPIED rather than moved:
 # eight tests still in test_sensors.py use them. Two copies of a fixture
 # is the lesser evil against a cross-file import between test modules.
 # ============================================================================
-
-
-def _make_config_entry(has_cloud: bool = False, favorites=None, pmaps=None):
-    """Return a minimal mock config entry."""
-    entry = make_entry()
-    entry.unique_id = "test_blid"
-    entry.options = {}
-    entry.data = {"blid": "test_blid"}
-
-    cc = MagicMock()
-    cc.data = {
-        "pmaps": pmaps or [],
-        "favorites": favorites or [],
-        "mission_history": {},
-    }
-    cc.active_pmap_id = (pmaps[0].get("active_pmapv_details", {}).get("active_pmapv", {}).get("pmap_id") if pmaps else None)
-    runtime = runtime_data()
-    set_cloud(runtime, has_cloud)
-    runtime.cloud_coordinator = cc if has_cloud else None
-    entry.runtime_data = runtime
-    return entry
 
 
 def _make_roomba():
@@ -621,7 +541,7 @@ def _make_roomba():
 
 
 def _zone_select(regions=None, zones=None, pmap_id="map1", map_name="Ground floor"):
-    entry = _make_config_entry()
+    entry = make_config_entry()
     roomba = _make_roomba()
     return CloudSmartZoneSelect(
         roomba, "test_blid", entry,
@@ -790,7 +710,7 @@ class TestCloudSmartZoneSelectAttributes:
     # ROOM-SIZE (v2.9.1) — region_areas_m2, sourced from UmfAligner.room_areas_m2.
 
     def test_region_areas_m2_present_when_aligner_has_matching_rooms(self):
-        entry = _make_config_entry()
+        entry = make_config_entry()
         roomba = _make_roomba()
         aligner = MagicMock()
         aligner.room_areas_m2 = {"3": 20.0, "5": 12.0}
@@ -814,7 +734,7 @@ class TestCloudSmartZoneSelectAttributes:
         """Floors UmfAligner wasn't built for (inactive pmap) get no entry
         at all, not a zero — graceful degradation, same pattern as
         region_icons/learning_percentage."""
-        entry = _make_config_entry()
+        entry = make_config_entry()
         roomba = _make_roomba()
         aligner = MagicMock()
         aligner.room_areas_m2 = {}  # this pmap's rooms aren't in the aligner
@@ -830,7 +750,7 @@ class TestCloudSmartZoneSelectAttributes:
 
     def test_region_areas_m2_survives_aligner_exception(self):
         """A misbehaving mock/aligner must not break the rest of the attrs."""
-        entry = _make_config_entry()
+        entry = make_config_entry()
         roomba = _make_roomba()
         aligner = MagicMock()
         type(aligner).room_areas_m2 = property(lambda self: (_ for _ in ()).throw(RuntimeError))
@@ -855,7 +775,7 @@ class TestCloudSmartZoneSelectActiveInactive:
         assert sel._attr_entity_registry_enabled_default is True
 
     def test_inactive_map_disabled_by_default(self):
-        entry = _make_config_entry()
+        entry = make_config_entry()
         roomba = _make_roomba()
         sel = CloudSmartZoneSelect(
             roomba, "test_blid", entry,
@@ -867,7 +787,7 @@ class TestCloudSmartZoneSelectActiveInactive:
         assert sel._attr_entity_registry_enabled_default is False
 
     def test_inactive_map_name_gets_suffix(self):
-        entry = _make_config_entry()
+        entry = make_config_entry()
         roomba = _make_roomba()
         sel = CloudSmartZoneSelect(
             roomba, "test_blid", entry,
@@ -879,7 +799,7 @@ class TestCloudSmartZoneSelectActiveInactive:
         assert "(inactive)" in sel._map_name
 
     def test_active_map_name_unchanged(self):
-        entry = _make_config_entry()
+        entry = make_config_entry()
         roomba = _make_roomba()
         sel = CloudSmartZoneSelect(
             roomba, "test_blid", entry,
@@ -896,7 +816,7 @@ class TestCloudSmartZoneSelectActiveInactive:
         assert sel.extra_state_attributes["is_active_map"] is True
 
     def test_inactive_in_attributes(self):
-        entry = _make_config_entry()
+        entry = make_config_entry()
         roomba = _make_roomba()
         sel = CloudSmartZoneSelect(
             roomba, "test_blid", entry,
@@ -908,7 +828,7 @@ class TestCloudSmartZoneSelectActiveInactive:
         assert sel.extra_state_attributes["is_active_map"] is False
 
     def test_is_active_map_flag_stored(self):
-        entry = _make_config_entry()
+        entry = make_config_entry()
         roomba = _make_roomba()
         sel = CloudSmartZoneSelect(
             roomba, "test_blid", entry,
@@ -941,47 +861,10 @@ class TestCloudSmartZoneSelectNoMqttUpdate:
 # tests that lived under the sensors name. Four imports from `select`,
 # one from `sensor` -- it belongs here.
 #
-# The four `_make_history*` helpers came with it. `_make_config_entry`
+# The four `make_history*` helpers came with it. `make_config_entry`
 # and `_make_roomba` are already in this file, copied when the
 # CloudSmartZoneSelect classes moved.
 # ============================================================================
-
-
-def _make_history(sqft: int = 0, hr: int = 0, mn: int = 0, n_mssn: int = 0) -> dict:
-    """Build a fake coordinator.data["mission_history"] dict for CloudHistorySensor tests."""
-    return {
-        "runtimeStats": {"sqft": sqft, "hr": hr, "min": mn},
-        "bbmssn": {"nMssn": n_mssn},
-    }
-
-
-def _make_history_list(**kwargs) -> list:
-    """Wrap _make_history in a list — simulates the raw API response before normalisation."""
-    return [_make_history(**kwargs)]
-
-
-def _make_history_sensor(key: str, history: dict | None = None, *, success: bool = True):
-    """Return a CloudHistorySensor instance wired to a fake coordinator."""
-    from custom_components.roomba_plus.sensor import CLOUD_HISTORY_SENSORS, CloudHistorySensor
-    desc = next(d for d in CLOUD_HISTORY_SENSORS if d.key == key)
-    coordinator = MagicMock()
-    coordinator.last_update_success = success
-    coordinator.data = {"mission_history": history or {}} if success else None
-    entry = _make_config_entry(has_cloud=True)
-    entry.runtime_data.cloud_coordinator = coordinator
-    roomba = _make_roomba()
-    sensor = CloudHistorySensor(roomba, "test_blid", coordinator, desc)
-    sensor._config_entry = entry
-    return sensor
-
-
-def _make_history_coordinator(history: dict):
-    """Return a fake coordinator whose data contains mission_history."""
-    coordinator = MagicMock()
-    coordinator.last_update_success = True
-    coordinator.data = {"mission_history": history, "pmaps": [], "missions": []}
-    coordinator.missions = coordinator.cloud_missions = cloud_missions([])
-    return coordinator
 
 
 # ── 600-series cloud sensor creation (Q1 verification) ───────────────────────
@@ -1007,7 +890,7 @@ class TestSelectSetupEntryRouting:
         from custom_components.roomba_plus.models import MapCapability
 
         state = {"pmaps": [{"map1": "v1"}]}
-        entry = _make_config_entry(has_cloud=True, pmaps=[self._cloud_pmap()])
+        entry = make_config_entry(has_cloud=True, pmaps=[self._cloud_pmap()])
         entry.runtime_data.map_capability = MapCapability.SMART
         # active_pmap_id matches the pmap in _cloud_pmap()
         entry.runtime_data.cloud_coordinator.active_pmap_id = "map1"
@@ -1047,7 +930,7 @@ class TestSelectSetupEntryRouting:
             }
         }
         state = {"pmaps": [{"map1": "v1"}, {"old_map": "v2"}]}
-        entry = _make_config_entry(has_cloud=True, pmaps=[active, inactive])
+        entry = make_config_entry(has_cloud=True, pmaps=[active, inactive])
         entry.runtime_data.map_capability = MapCapability.SMART
         entry.runtime_data.cloud_coordinator.active_pmap_id = "map1"
 
@@ -1079,7 +962,7 @@ class TestSelectSetupEntryRouting:
         from custom_components.roomba_plus.models import MapCapability
 
         state = {"pmaps": [{"map1": "v1"}]}
-        entry = _make_config_entry(has_cloud=False)
+        entry = make_config_entry(has_cloud=False)
         entry.runtime_data.map_capability = MapCapability.SMART
 
         roomba = _make_roomba()
@@ -1112,7 +995,7 @@ class TestSelectSetupEntryRouting:
             "pmaps": [{"map1": "v1"}],
             "lastCommand": {"regions": [{"region_id": "3"}]},
         }
-        entry = _make_config_entry(has_cloud=False)
+        entry = make_config_entry(has_cloud=False)
         entry.runtime_data.map_capability = MapCapability.SMART
 
         roomba = _make_roomba()
@@ -1137,7 +1020,7 @@ class TestSelectSetupEntryRouting:
         from custom_components.roomba_plus.select import SmartZoneSelect
         from homeassistant.helpers import issue_registry as ir
 
-        entry = _make_config_entry(has_cloud=True)
+        entry = make_config_entry(has_cloud=True)
         sel = SmartZoneSelect.__new__(SmartZoneSelect)
         sel._config_entry = entry
         sel._known_unlabelled = set()
@@ -1154,45 +1037,6 @@ class TestSelectSetupEntryRouting:
 
 
 # ── CloudHistorySensor test helpers ──────────────────────────────────────────
-
-
-# The four helpers below shadowed identically named ones further up,
-# which differ in body. Suffixed so both sets are reachable.
-def _make_history_v2(sqft: int = 0, hr: int = 0, mn: int = 0, n_mssn: int = 0) -> dict:
-    """Build a fake coordinator.data["mission_history"] dict for CloudHistorySensor tests."""
-    return {
-        "runtimeStats": {"sqft": sqft, "hr": hr, "min": mn},
-        "bbmssn": {"nMssn": n_mssn},
-    }
-
-
-def _make_history_list_v2(**kwargs) -> list:
-    """Wrap _make_history_v2 in a list — simulates the raw API response before normalisation."""
-    return [_make_history_v2(**kwargs)]
-
-
-def _make_history_sensor_v2(key: str, history: dict | None = None, *, success: bool = True):
-    """Return a CloudHistorySensor instance wired to a fake coordinator."""
-    from custom_components.roomba_plus.sensor import CLOUD_HISTORY_SENSORS, CloudHistorySensor
-    desc = next(d for d in CLOUD_HISTORY_SENSORS if d.key == key)
-    coordinator = MagicMock()
-    coordinator.last_update_success = success
-    coordinator.data = {"mission_history": history or {}} if success else None
-    entry = _make_config_entry(has_cloud=True)
-    entry.runtime_data.cloud_coordinator = coordinator
-    roomba = _make_roomba()
-    sensor = CloudHistorySensor(roomba, "test_blid", coordinator, desc)
-    sensor._config_entry = entry
-    return sensor
-
-
-def _make_history_coordinator_v2(history: dict):
-    """Return a fake coordinator whose data contains mission_history."""
-    coordinator = MagicMock()
-    coordinator.last_update_success = True
-    coordinator.data = {"mission_history": history, "pmaps": [], "missions": []}
-    coordinator.missions = coordinator.cloud_missions = cloud_missions([])
-    return coordinator
 
 
 # ── 600-series cloud sensor creation (Q1 verification) ───────────────────────
@@ -1612,7 +1456,7 @@ class TestZonesAndTheirRooms:
     lies in. The select says which entry is which, and each zone's room."""
 
     def _select(self, zone_rids, aligner_pmap="map1"):
-        entry = _make_config_entry()
+        entry = make_config_entry()
         aligner = MagicMock()
         aligner.pmap_id = aligner_pmap
         aligner.room_areas_m2 = {}
@@ -1842,7 +1686,7 @@ class TestSettingSelectsSetup:
             ObstacleDetectionSelect, StatusLightSelect,
         )
         state = {"odoaMode": 0, "chrgLrPtrn": 1}
-        entry = _make_config_entry(has_cloud=False)
+        entry = make_config_entry(has_cloud=False)
         roomba = _make_roomba()
         roomba.master_state = {"state": {"reported": state}}
         entry.runtime_data.roomba = roomba
@@ -1861,7 +1705,7 @@ class TestSettingSelectsSetup:
             ObstacleDetectionSelect, StatusLightSelect,
         )
         state = {}
-        entry = _make_config_entry(has_cloud=False)
+        entry = make_config_entry(has_cloud=False)
         roomba = _make_roomba()
         roomba.master_state = {"state": {"reported": state}}
         entry.runtime_data.roomba = roomba

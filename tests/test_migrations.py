@@ -11,8 +11,6 @@ from __future__ import annotations
 
 
 from tests.config_entries import make_entry
-import sys
-import types
 import pytest
 
 from tests.clients import classic_client
@@ -477,26 +475,22 @@ class TestMigrationV12ToV13:
         )
         assert removed == []
 
-    def test_german_coverage_map_renamed(self):
-        """image.*_bedeckungskarte → image.*_coverage_map (DE install)."""
+    @pytest.mark.parametrize(("entity_id", "key", "sibling", "sibling_key", "renamed_to"), [
+        ("image.roomba_980_bedeckungskarte", "coverage_map",
+         "binary_sensor.roomba_980_connected", "connected", "coverage_map"),
+        ("select.roomba_980_teppich_boost", "carpet_boost_select",
+         "binary_sensor.roomba_980_connected", "connected", "carpet_boost_select"),
+        # The prefix comes from one that is in the list of renames itself.
+        ("image.roomba_980_reinigungskarte", "map",
+         "image.roomba_980_coverage_map", "coverage_map", "cleaning_map"),
+    ])
+    def test_a_german_entity_id_is_renamed(self, entity_id, key, sibling, sibling_key, renamed_to):
         blid = "TEST_BLID_000000000000000000000000"
-        entities = [
-            {
-                "entity_id": "image.roomba_980_bedeckungskarte",
-                "unique_id": f"{blid}_coverage_map",
-                "domain": "image",
-            },
-            {
-                "entity_id": "binary_sensor.roomba_980_connected",
-                "unique_id": f"{blid}_connected",
-                "domain": "binary_sensor",
-            },
-        ]
-        _, renamed, _ = self._run_from_v12_with_entities(entities)
-        renamed_eids = [new for _, new in renamed]
-        assert any("coverage_map" in eid for eid in renamed_eids), (
-            f"Expected coverage_map rename, got: {renamed_eids}"
-        )
+        _, renamed, _ = self._run_from_v12_with_entities([
+            {"entity_id": eid, "unique_id": f"{blid}_{uid}", "domain": eid.split(".")[0]}
+            for eid, uid in ((entity_id, key), (sibling, sibling_key))
+        ])
+        assert any(renamed_to in new for _, new in renamed), renamed
 
     def test_already_correct_not_renamed(self):
         """English install: entity_ids already correct — no renames."""
@@ -516,50 +510,6 @@ class TestMigrationV12ToV13:
         _, renamed, removed = self._run_from_v12_with_entities(entities)
         assert renamed == []
         assert removed == []
-
-    def test_german_carpet_boost_select_renamed(self):
-        """select.*_teppich_boost → select.*_carpet_boost_select (DE)."""
-        blid = "TEST_BLID_000000000000000000000000"
-        entities = [
-            {
-                "entity_id": "select.roomba_980_teppich_boost",
-                "unique_id": f"{blid}_carpet_boost_select",
-                "domain": "select",
-            },
-            {
-                "entity_id": "binary_sensor.roomba_980_connected",
-                "unique_id": f"{blid}_connected",
-                "domain": "binary_sensor",
-            },
-        ]
-        _, renamed, _ = self._run_from_v12_with_entities(entities)
-        renamed_eids = [new for _, new in renamed]
-        assert any("carpet_boost_select" in eid for eid in renamed_eids), (
-            f"Expected carpet_boost_select rename, got: {renamed_eids}"
-        )
-
-    def test_prefix_from_sibling_in_v13_rename_list(self):
-        """Prefix derived from a sibling that is itself in the rename list."""
-        blid = "TEST_BLID_000000000000000000000000"
-        # Both entities are in _V13_RENAMES; use each other for prefix derivation.
-        # coverage_map has correct eid → prefix derivable from it.
-        entities = [
-            {
-                "entity_id": "image.roomba_980_reinigungskarte",
-                "unique_id": f"{blid}_map",
-                "domain": "image",
-            },
-            {
-                "entity_id": "image.roomba_980_coverage_map",   # already correct
-                "unique_id": f"{blid}_coverage_map",
-                "domain": "image",
-            },
-        ]
-        _, renamed, _ = self._run_from_v12_with_entities(entities)
-        renamed_eids = [new for _, new in renamed]
-        assert any("cleaning_map" in eid for eid in renamed_eids), (
-            f"Expected cleaning_map from sibling prefix, got: {renamed_eids}"
-        )
 
     def test_no_prefix_match_is_skipped(self):
         """Entity with no derivable prefix is silently skipped (no crash)."""
@@ -584,7 +534,7 @@ class TestMigrationV13ToV14:
     def test_version_bumped(self):
         """Entry at v13 is eventually bumped to v15 (through v14)."""
         import asyncio
-        from unittest.mock import MagicMock, patch, AsyncMock
+        from unittest.mock import MagicMock, patch
         from custom_components.roomba_plus import async_migrate_entry
 
         entry = _FakeConfigEntry(version=13, options={"continuous": True})
@@ -1404,7 +1354,6 @@ class TestMigrationV23ToV24:
         import asyncio
         from unittest.mock import MagicMock, patch
         from custom_components.roomba_plus import async_migrate_entry
-        from homeassistant.helpers.entity_registry import RegistryEntryDisabler
 
         entry = _FakeConfigEntry(version=23, options={})
         hass = _FakeHass()

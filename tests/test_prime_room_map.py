@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from tests.builders import pixels_of
 from tests.config_entries import make_entry
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -17,16 +18,6 @@ from tests.clients import prime_client
 from tests.entities import built
 from tests.conftest import hass_mock
 from tests.runtime_data import prime_data, runtime_data
-
-
-def _pixels(img):
-    """Every pixel of an image, without Pillow 12's deprecation warning.
-
-    `getdata()` goes in Pillow 14 (October 2027); `get_flattened_data()`
-    only exists from Pillow 12, and Home Assistant 2025.5 ships 11.
-    """
-    flat = getattr(img, "get_flattened_data", None)
-    return list(flat() if flat is not None else img.getdata())
 
 
 def _geometry(ring):
@@ -2211,7 +2202,7 @@ class TestZonesAreActuallyDrawn:
             ]
         })
 
-        assert _pixels(without) != _pixels(with_zone)
+        assert pixels_of(without) != pixels_of(with_zone)
 
     def test_the_zone_outline_is_its_own_colour(self):
         """Blue, so it reads as a marked-out part of a room rather than
@@ -2223,13 +2214,13 @@ class TestZonesAreActuallyDrawn:
             ]
         })
 
-        assert (120, 190, 255) in set(_pixels(img))
+        assert (120, 190, 255) in set(pixels_of(img))
 
     def test_no_zones_renders_nothing_extra(self):
         """A robot with no saved zones must not gain stray lines."""
         img = self._rendered({})
 
-        assert (120, 190, 255) not in set(_pixels(img))
+        assert (120, 190, 255) not in set(pixels_of(img))
 
 
 # ── formerly tests/test_coverage_mid_gaps_2.py ──────────────────────────────────

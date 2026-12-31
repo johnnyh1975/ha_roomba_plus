@@ -24,8 +24,6 @@ from custom_components.roomba_plus.mission_archive import MissionArchive
 from custom_components.roomba_plus.mission_archive import _ts_to_iso
 from custom_components.roomba_plus.mission_archive import mission_from_history
 from custom_components.roomba_plus import mission_archive as ma
-from unittest.mock import MagicMock as _MM
-from custom_components.roomba_plus import mission_store as ms_mod
 from custom_components.roomba_plus.mission_record import MissionRecord
 from custom_components.roomba_plus.mission_store import MissionStore
 from tests.clients import cloud_client
@@ -47,9 +45,6 @@ def _histories(node: Any) -> list[dict[str, Any]]:
 
 _NOW_TS = int(datetime(2026, 6, 1, 10, 0, 0, tzinfo=UTC).timestamp())
 _WL_BARS_STRONG = [0, 0, 10, 80, 10]   # dominant bucket 3 = strong
-_WL_BARS_WEAK   = [70, 20, 10,  0,  0]  # dominant bucket 0 = weak
-
-
 def _raw(
     n_mssn: int = 1,
     done: str = "done",
@@ -99,10 +94,6 @@ def _room_done(rid: str, passes: int = 1, area: float = 150.0) -> dict:
         "type": "room",
         "room": {"rid": rid, "status": 0, "passCount": passes, "totalArea": area},
     }
-
-
-def _room_enter(rid: str) -> dict:
-    return {"type": "room", "room": {"rid": rid, "status": 1, "passCount": 0}}
 
 
 def _traversal(src: str = "19", dst: str = "21") -> dict:

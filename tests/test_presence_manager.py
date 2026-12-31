@@ -10,14 +10,11 @@ from __future__ import annotations
 
 
 from tests.config_entries import make_entry
-import asyncio
-import datetime
 import pytest
 
 from tests.clients import classic_client, prime_client
 from tests.conftest import EntryTasksViaHass, entry_tasks_via_hass
 
-import sys
 import types
 from custom_components.roomba_plus.presence_manager import PresenceManager
 from homeassistant.util import dt as dt_util
@@ -31,11 +28,7 @@ from unittest.mock import patch
 from datetime import datetime as datetime_v260_learning
 from datetime import timezone
 from unittest.mock import AsyncMock
-import tests.conftest
 from custom_components.roomba_plus.robot_profile_store import RobotProfileStore
-from custom_components.roomba_plus.mission_timer_store import MissionTimerStore
-from custom_components.roomba_plus.maintenance_store import MaintenanceStore
-import time
 from tests.runtime_data import let_robot_report, prime_data, runtime_data
 from tests.mission_statuses import status_of
 
@@ -191,10 +184,6 @@ def _make_manager_v250_presence() -> PresenceManager:
     return PresenceManager(hass, entry)
 
 
-def _utc(year: int = 2026, month: int = 1, day: int = 5, hour: int = 10) -> datetime_v250_presence:
-    return datetime_v250_presence(year, month, day, hour, 0, 0, tzinfo=UTC)
-
-
 def _recent_monday() -> datetime_v250_presence:
     """Return a Monday datetime_v250_presence that is within the last 30 days from now."""
     now = datetime_v250_presence.now(UTC)
@@ -208,13 +197,6 @@ def _recent_monday() -> datetime_v250_presence:
 
 def _utcnow() -> datetime_v260_learning:
     return datetime_v260_learning.now(timezone.utc)
-
-
-def _make_hass() -> MagicMock:
-    hass = MagicMock()
-    # `hass.async_create_task` is left to hass_mock(): it records
-    # calls AND closes the coroutine; a bare MagicMock drops it.
-    return hass
 
 
 class TestAllAwayDetection:
@@ -713,70 +695,23 @@ class TestTotalEnergyConsumed:
         assert result is not None
         assert abs(result - 3.7) < 0.01
 
-    def test_energy_formula_9series_liion_scale(self):
-        """9-series Li-ion: raw estCap ÷ 3.73 before energy calculation."""
-        from custom_components.roomba_plus.sensor import _total_energy_consumed_kwh
+    @pytest.mark.parametrize(("est_cap", "lithium", "nimh", "tolerance"), [
+        (12311, 1, 0, 0.002),       # Li-ion: the raw figure over 3.73
+        (6171, 0, 1, 0.005),        # NiMH: over 1.87
+        (6171, 163, 1, 0.005),      # NiMH after a swap: the old count stays
+    ])
+    def test_a_900_series_battery_is_scaled_by_its_kind(self, est_cap, lithium, nimh, tolerance):
+        """Each is a pack of about 3,300 mAh at 14.4 V, after one cycle."""
         from custom_components.roomba_plus.const import ROBOT_PROFILES
+        from custom_components.roomba_plus.sensor import _total_energy_consumed_kwh
+
         entity = MagicMock()
-        # raw estCap 12311 ÷ 3.73 ≈ 3300 mAh; × 14.4V × 1 cycle
-        entity.battery_stats = {
-            "estCap": 12311,
-            "nLithChrg": 1,
-            "nNimhChrg": 0,
-        }
+        entity.battery_stats = {"estCap": est_cap, "nLithChrg": lithium, "nNimhChrg": nimh}
         entity._config_entry.runtime_data.robot_profile = ROBOT_PROFILES["9"]
         entity._config_entry.runtime_data.robot_profile_store = RobotProfileStore()
         entity.hass = None  # no save task for the rise from the empty floor
-        result = _total_energy_consumed_kwh(entity)
-        assert result is not None
-        # 3300 mAh × 14.4V × 1 cycle / 1_000_000 ≈ 0.0475 kWh
-        assert abs(result - round(3300 * 14.4 * 1 / 1_000_000, 3)) < 0.002
-
-    def test_energy_formula_9series_nimh_aftermarket(self):
-        """9-series NiMH aftermarket: raw estCap ÷ 1.87."""
-        from custom_components.roomba_plus.sensor import _total_energy_consumed_kwh
-        from custom_components.roomba_plus.const import ROBOT_PROFILES
-        entity = MagicMock()
-        # raw ≈ 3300 × 1.87 = 6171 for NiMH pack
-        entity.battery_stats = {
-            "estCap": 6171,
-            "nLithChrg": 0,
-            "nNimhChrg": 1,
-        }
-        entity._config_entry.runtime_data.robot_profile = ROBOT_PROFILES["9"]
-        entity._config_entry.runtime_data.robot_profile_store = RobotProfileStore()
-        entity.hass = None  # no save task for the rise from the empty floor
-        result = _total_energy_consumed_kwh(entity)
-        assert result is not None
-        # 3300 mAh × 14.4V × 1 cycle / 1_000_000
-        assert abs(result - round(3300 * 14.4 * 1 / 1_000_000, 3)) < 0.005
-
-    def test_energy_formula_9series_nimh_after_battery_swap(self):
-        """NiMH detection must work even when nLithChrg > 0 from the OEM period.
-
-        When a user replaces OEM Li-ion with NiMH aftermarket, nLithChrg stays
-        at the OEM cycle count (lifetime counter, never resets). The old check
-        'nNimhChrg > 0 and nLithChrg == 0' always evaluated to False in this
-        case, silently applying the Li-ion scale.  Fixed in v2.5.0: use NiMH
-        scale whenever nNimhChrg > 0, regardless of nLithChrg.
-        """
-        from custom_components.roomba_plus.sensor import _total_energy_consumed_kwh
-        from custom_components.roomba_plus.const import ROBOT_PROFILES
-        entity = MagicMock()
-        # OEM had 163 Li-ion cycles; user then installed NiMH (1 cycle so far)
-        entity.battery_stats = {
-            "estCap": 6171,       # raw ≈ 3300 × 1.87 (NiMH new pack)
-            "nLithChrg": 163,     # OEM period — still > 0 after swap
-            "nNimhChrg": 1,       # first NiMH cycle
-        }
-        entity._config_entry.runtime_data.robot_profile = ROBOT_PROFILES["9"]
-        entity._config_entry.runtime_data.robot_profile_store = RobotProfileStore()
-        entity.hass = None  # no save task for the rise from the empty floor
-        result = _total_energy_consumed_kwh(entity)
-        assert result is not None
-        # Must use NiMH scale (÷ 1.87), not Li-ion (÷ 3.73)
-        # 3300 mAh × 14.4V × 1 cycle / 1_000_000
-        assert abs(result - round(3300 * 14.4 * 1 / 1_000_000, 3)) < 0.005
+        expected = round(3300 * 14.4 / 1_000_000, 3)
+        assert _total_energy_consumed_kwh(entity) == pytest.approx(expected, abs=tolerance)
 
     def test_energy_never_decreases_below_high_water_mark(self):
         from custom_components.roomba_plus.sensor import _total_energy_consumed_kwh
@@ -1008,7 +943,6 @@ class TestPresenceWindowsALG1:
 
     def test_record_clean_event_stores_tuple(self):
         """record_clean_event stores (datetime_v260_learning, was_all_away) tuples."""
-        from custom_components.roomba_plus.presence_manager import PresenceManager
         pm = self._make_manager(["person.alice"], {"person.alice": "not_home"})
         dt = _utcnow()
         pm.record_clean_event(dt)
@@ -1032,7 +966,6 @@ class TestPresenceWindowsALG1:
         # Seed 5 events: 3 away, 2 home — all in same slot
         now = _utcnow()
         slot_dt = now.replace(hour=9)
-        from homeassistant.util import dt as dt_util
         with patch("custom_components.roomba_plus.presence_manager.dt_util") as mock_dt:
             mock_dt.utcnow.return_value = now
             mock_dt.as_local.return_value = slot_dt

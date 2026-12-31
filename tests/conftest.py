@@ -605,3 +605,12 @@ def _roomba_plus_translations_fresh(translations_once):
     for loaded in cache.loaded.values():
         loaded.discard("roomba_plus")
     yield
+
+
+@pytest.fixture
+def no_command_watch(monkeypatch):
+    """For tests about what is sent. The watch after it has its own tests
+    and would leave a coroutine behind on a mock entry."""
+    from custom_components.roomba_plus import services
+
+    monkeypatch.setattr(services, "watch_for_swallowed_command", MagicMock())

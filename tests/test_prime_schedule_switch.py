@@ -28,7 +28,6 @@ import pytest
 
 from roombapy_prime.models.schedules_dnd import SchedulesResponse
 from types import SimpleNamespace
-from homeassistant.exceptions import HomeAssistantError
 from tests.clients import prime_client
 from tests.runtime_data import prime_data, runtime_data
 
@@ -728,7 +727,7 @@ class TestVanishedSchedulesLoseTheirSwitch:
         an earlier version of this test let it expire and saw no
         removals for that reason rather than a real one.
         """
-        from unittest.mock import MagicMock, patch
+        from unittest.mock import MagicMock
 
         from custom_components.roomba_plus import switch as switch_module
 

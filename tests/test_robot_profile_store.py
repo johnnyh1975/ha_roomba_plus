@@ -10,34 +10,20 @@ from __future__ import annotations
 
 
 from tests.runtime_data import runtime_data
-from dataclasses import replace
 import asyncio
-from collections import defaultdict
 from datetime import datetime
-from datetime import date
 from datetime import timezone
 from datetime import timedelta
 from unittest.mock import AsyncMock
 from unittest.mock import MagicMock
 from unittest.mock import patch
 import pytest
-import tests.conftest
 from custom_components.roomba_plus.robot_profile_store import RobotProfileStore
 from custom_components.roomba_plus.room_dirt import RoomDirt
 from custom_components.roomba_plus.sensor import SENSORS
 from custom_components.roomba_plus.button import COMMAND_BUTTONS
-from custom_components.roomba_plus.mission_timer_store import MissionTimerStore
-from custom_components.roomba_plus.maintenance_store import MaintenanceStore
-from custom_components.roomba_plus.mission_archive import MissionArchive
 from custom_components.roomba_plus.mission_store import MissionStore
-from tests.mission_records import archive_of, iso, record_of, records_of
-
-
-SQFT_TO_M2 = 0.092903  # from const.py
-
-
-def _utcnow() -> datetime:
-    return datetime.now(timezone.utc)
+from tests.mission_records import iso, record_of, records_of
 
 
 def _make_hass() -> MagicMock:
@@ -52,14 +38,6 @@ def _rps(coverage_baseline=None, coverage_mission_count=0) -> RobotProfileStore:
     rps.coverage_baseline = coverage_baseline
     rps.coverage_mission_count = coverage_mission_count
     return rps
-
-
-def _make_rps() -> RobotProfileStore:
-    return RobotProfileStore()
-
-
-def _make_hass_v280_l5_arc() -> MagicMock:
-    return MagicMock()
 
 
 class TestRobotProfileStore:
@@ -786,41 +764,7 @@ def _iso(days_ago: float = 0, hour: int = 10) -> str:
     return dt.replace(hour=hour, minute=0, second=0, microsecond=0).isoformat()
 
 
-import time as _time_mod
-from custom_components.roomba_plus import mission_archive as ma
 from unittest.mock import MagicMock as _MM
-from custom_components.roomba_plus import mission_store as ms_mod
-__make_record_seq = 0
-
-def _make_unique_id(days_ago):
-    global __make_record_seq
-    __make_record_seq += 1
-    return f"m_{days_ago}_{__make_record_seq}"
-
-def _make_record(days_ago: float = 0, bbrun_hr: int = 100) -> dict:
-    started = _iso(days_ago, hour=8)
-    ended = _iso(days_ago, hour=9)
-    return record_of({
-        "id": _make_unique_id(days_ago),
-        "started_at": started,
-        "ended_at": ended,
-        "duration_min": 60,
-        "area_sqft": 400.0,
-        "result": "completed",
-        "initiator": "schedule",
-        "zones": [],
-        "error_code": None,
-        "bbrun_hr": bbrun_hr,
-    })
-
-
-def _store_with(*records) -> MissionStore:
-    store = MissionStore()
-    for r in records:
-        store._records.append(r)
-    return store
-
-
 # ── wear_rate_since_reset() ───────────────────────────────────────────────────
 
 class TestWearRateSinceReset:

@@ -19,7 +19,7 @@ from tests.config_entries import make_entry
 from dataclasses import replace
 import datetime
 import json
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 

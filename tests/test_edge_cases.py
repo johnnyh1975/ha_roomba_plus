@@ -14,9 +14,6 @@ from __future__ import annotations
 
 from tests.runtime_data import let_robot_report, set_cloud
 from tests.config_entries import make_entry
-from datetime import UTC
-from datetime import datetime
-from datetime import timedelta
 from unittest.mock import MagicMock
 from unittest.mock import patch
 import pytest
@@ -24,13 +21,11 @@ import pytest
 from tests.clients import classic_client, cloud_client
 from tests.mission_records import archive_of, archived, cloud_missions, iso
 from custom_components.roomba_plus.mission_archive import MissionArchive
-import asyncio
 from unittest.mock import AsyncMock
 from custom_components.roomba_plus.mission_archive import _safe_float
 from custom_components.roomba_plus.mission_archive import _safe_int
 from custom_components.roomba_plus.mission_archive import mission_from_history
 from custom_components.roomba_plus.callbacks import make_mission_callback
-from custom_components.roomba_plus.cloud_catch_up import make_mission_complete_callback
 from custom_components.roomba_plus.mission_timer_store import MissionTimerStore
 from custom_components.roomba_plus.mission_timer_store import _safe_float as _safe_float_v280_bug_hunt_r4
 from custom_components.roomba_plus.sensor import _compute_room_time_estimates
@@ -46,7 +41,6 @@ from custom_components.roomba_plus.const import has_clean_base
 from custom_components.roomba_plus.const import has_pose
 from custom_components.roomba_plus.sensor import SENSORS
 from custom_components.roomba_plus.cloud_coordinator import IrobotCloudCoordinator
-from custom_components.roomba_plus.repairs import _smberr_elevated
 from tests.mission_statuses import status_of
 
 
@@ -140,12 +134,6 @@ def _make_entry_v280_bug_hunt_r6(mts: MissionTimerStore, last_command_value) -> 
         "state": {"reported": {"lastCommand": last_command_value}}
     }
     return entry
-
-
-def _run_msg_v280_bug_hunt_r6() -> dict:
-    return {"state": {"reported": {"cleanMissionStatus": {
-        "phase": "run", "cycle": "clean", "mssnStrtTm": 1, "nMssn": 1,
-    }, "bbrun": {"nStuck": 0}}}}
 
 
 def _make_call(hass: MagicMock, entity_ids: list[str]) -> MagicMock:
@@ -921,7 +909,7 @@ class TestCallbacksLastCommandNoneGuard:
             side_effect=lambda c, l: c.close(),
         ):
             cb = make_mission_callback(hass, entry)
-            cb(_run_msg_v280_bug_hunt_r6())  # must not raise
+            cb(_run_msg_v280_bug_hunt_r5())  # must not raise
 
         assert mts.mission_id is not None
         # No regions found → planned_rooms stays empty, but mission tracking
@@ -971,7 +959,7 @@ class TestCallbacksLastCommandNoneGuard:
             side_effect=lambda c, l: c.close(),
         ):
             cb = make_mission_callback(hass, entry)
-            cb(_run_msg_v280_bug_hunt_r6())
+            cb(_run_msg_v280_bug_hunt_r5())
         assert mts.planned_rooms == ["Kitchen"]
 
     @pytest.mark.asyncio
@@ -1021,7 +1009,7 @@ class TestCallbacksLastCommandNoneGuard:
             side_effect=lambda c, l: c.close(),
         ):
             cb = make_mission_callback(hass, entry)
-            cb(_run_msg_v280_bug_hunt_r6())  # must not raise
+            cb(_run_msg_v280_bug_hunt_r5())  # must not raise
         assert mts.planned_rooms == ["19"]  # falls back to region_id string
 
 
@@ -1653,7 +1641,6 @@ class TestRoombaReportedStateNullSafety:
     """
 
     def _call(self, master_state):
-        from unittest.mock import MagicMock
         from custom_components.roomba_plus import roomba_reported_state
         roomba = classic_client()
         roomba.master_state = master_state

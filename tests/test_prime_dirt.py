@@ -271,7 +271,6 @@ class TestThePrimeEvaluationPath:
 
     @pytest.mark.asyncio
     async def test_without_a_map_the_score_is_not_even_requested(self):
-        from unittest.mock import AsyncMock
 
         mgr, backend, robot, patched = self._manager(selected=None)
         with patched:

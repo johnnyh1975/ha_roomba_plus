@@ -10,6 +10,8 @@ from __future__ import annotations
 
 
 
+from types import SimpleNamespace
+from tests.builders import FakeEntity, entity_reporting, find_desc, get_sensor, make_config_entry, make_coordinator, make_history, make_history_coordinator, sensor_entry, utcnow_returning
 from tests.runtime_data import runtime_data as make_runtime_data
 from tests.config_entries import make_entry
 import datetime
@@ -17,115 +19,25 @@ import pytest
 
 import types
 import sys
-import os
-import tests.conftest
-from custom_components.roomba_plus.sensor import _area_cleaned_today
 from custom_components.roomba_plus.sensor import SENSORS
-from custom_components.roomba_plus.mission_store import MissionStore
-import time as _time_mod
-from custom_components.roomba_plus.binary_sensor import RoombaMidMissionRecharge
-from custom_components.roomba_plus.select import CloudSmartZoneSelect
-from custom_components.roomba_plus.button import FavoriteButton
 from custom_components.roomba_plus.sensor import (
-    CLOUD_HISTORY_SENSORS,
     CloudHistorySensor,
-    CloudHistorySensorDescription,
-    _mh_sqft_to_m2,
-    _mh_total_minutes,
-    _mh_total_missions,
 )
 from unittest.mock import patch
 from unittest.mock import MagicMock
-import importlib
-import unittest.mock as _mock
-from custom_components.roomba_plus.sensor import _raw_wifi_floor
-from custom_components.roomba_plus.sensor import _raw_wifi_quality_pct
-from custom_components.roomba_plus.sensor import _raw_wifi_stability
-from custom_components.roomba_plus.sensor import _mop_clean_mode
-from custom_components.roomba_plus.sensor import _mop_tank_status
-from custom_components.roomba_plus.sensor import _mop_behavior
 from custom_components.roomba_plus.sensor import SensorStateClass
 import homeassistant.helpers.entity_platform as _ep
-from homeassistant.components.sensor import SensorDeviceClass
-import asyncio
-from unittest.mock import AsyncMock
-from custom_components.roomba_plus.sensor import RoombaCleaningPerformanceSensor
-from custom_components.roomba_plus.sensor import RoombaCleaningAnalytics30dSensor
-from custom_components.roomba_plus.sensor import RoombaWifiHealthSensor
 from custom_components.roomba_plus.sensor import RoombaEventCounts30dSensor
-import time
-from datetime import UTC
-from datetime import datetime as datetime_v280_bat_arch
-from datetime import timedelta
-from custom_components.roomba_plus.mission_archive import MissionArchive
-from custom_components.roomba_plus.sensor import RoombaMissionsPerChargeSensor
-from custom_components.roomba_plus.sensor import RoombaWifiChannelStabilitySensor
-from custom_components.roomba_plus.sensor import RoombaWifiLastChannelSensor
-from custom_components.roomba_plus.sensor import _channel_to_band
-import json
-from pathlib import Path
-from custom_components.roomba_plus.sensor import _parse_netinfo_addr
 from tests.clients import classic_client
 from tests.entities import built
-from tests.mission_records import archive_of, archived, cloud_missions, record_of
+from tests.mission_records import archived, record_of
 from tests.runtime_data import runtime_data, set_cloud
 from tests.mission_statuses import status_of
-from custom_components.roomba_plus.mission_status import MissionStatus
 
 
-ROOT = os.path.join(os.path.dirname(__file__), "..")
-__make_record_seq = 0
 _ep = sys.modules.get('homeassistant.helpers.entity_platform')
-TRANSLATIONS_DIR = (
-    Path(__file__).parent.parent
-    / "custom_components" / "roomba_plus" / "translations"
-)
-
-
-def _iso(days_ago: float = 0, hour: int = 10) -> str:
-    dt = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=days_ago)
-    return dt.replace(hour=hour, minute=0, second=0, microsecond=0).isoformat()
-
-
-def _make_unique_id(days_ago):
-    global __make_record_seq
-    __make_record_seq += 1
-    return f"m_{days_ago}_{__make_record_seq}"
-
-
-def _make_record(days_ago=0, result="completed", area_sqft=200.0, bbrun_hr=100):
-    started = _iso(days_ago, hour=8)
-    ended   = _iso(days_ago, hour=9)
-    return record_of({
-        "id": _make_unique_id(days_ago),
-        "started_at": started,
-        "ended_at": ended,
-        "duration_min": 60,
-        "area_sqft": area_sqft,
-        "result": result,
-        "initiator": "schedule",
-        "zones": [],
-        "error_code": None,
-        "bbrun_hr": bbrun_hr,
-    })
-
-
-def _store_with(*records) -> MissionStore:
-    store = MissionStore()
-    for r in records:
-        store._records.append(record_of(r))
-    return store
-
-
-def _get_sensor(key: str):
-    for desc in SENSORS:
-        if desc.key == key:
-            return desc
-    raise KeyError(f"Sensor '{key}' not found")
-
-
 def _make_entity(mission_status: dict):
-    class _FakeEntity:
+    class FakeEntity:
         @property
         def mission_status(self):
             return status_of(mission_status)
@@ -133,180 +45,20 @@ def _make_entity(mission_status: dict):
         def vacuum_state(self):
             return {"cleanMissionStatus": mission_status}
 
-    return _FakeEntity()
-
-
-def _make_binary(state: dict):
-    """Create a RoombaMidMissionRecharge with fake vacuum state."""
-    import types
-
-    class _FakeVacuum:
-        def get_reported_state(self):
-            return state
-
-    sensor = object.__new__(RoombaMidMissionRecharge)
-    sensor._vacuum_state = state
-
-    # Patch roomba_reported_state to return state dict
-    import custom_components.roomba_plus.binary_sensor as bs_mod
-    original = getattr(bs_mod, 'roomba_reported_state', None)
-
-    class _Ctx:
-        def __enter__(self):
-            bs_mod.roomba_reported_state = lambda v: state
-            return sensor
-        def __exit__(self, *a):
-            if original:
-                bs_mod.roomba_reported_state = original
-
-    return _Ctx()
-
-
-def _rec(done="done", done_raw="done", pause_id=0, chrgs=0, evacs=0,
-         dirt=0, timestamp=1700000000, classified=None):
-    """Build a minimal raw record dict with classified_result pre-computed."""
-    r = {
-        "done":      done,
-        "done_raw":  done_raw,
-        "pauseId":   pause_id,
-        "chrgs":     chrgs,
-        "evacs":     evacs,
-        "dirt":      dirt,
-        "timestamp": timestamp,
-    }
-    if classified is None:
-        from custom_components.roomba_plus.mission_rules import classify_mission_result
-        classified = classify_mission_result(r)
-    r["classified_result"] = classified
-    return r
-
-
-def _utcnow_returning(ts: int):
-    """Return a context manager that freezes dt_util.utcnow() to ts."""
-    frozen = datetime.datetime.fromtimestamp(ts, tz=datetime.timezone.utc)
-    return patch(
-        "custom_components.roomba_plus.sensor.dt_util.utcnow",
-        return_value=frozen,
-    )
-
-
-def _entity(state: dict) -> MagicMock:
-    """Return a fake IRobotEntity with the given vacuum_state."""
-    e = MagicMock()
-    e.vacuum_state = state
-    return e
-
-
-def _mission_sensor(cycle="none", phase=""):
-    """Build a minimal RoombaMissionActive with stubbed vacuum state."""
-    from custom_components.roomba_plus.binary_sensor import RoombaMissionActive
-    roomba = classic_client()
-    roomba.master_state = {"state": {"reported": {
-        "cleanMissionStatus": {"cycle": cycle, "phase": phase}
-    }}}
-    s = RoombaMissionActive.__new__(RoombaMissionActive)
-    s.vacuum = roomba
-    return s
-
-
-def _boost_entity(carpet_boost=None, vac_high=None):
-    """Build a minimal CarpetBoostSelect with stubbed vacuum state."""
-    from custom_components.roomba_plus.select import CarpetBoostSelect
-    state = {}
-    if carpet_boost is not None:
-        state["carpetBoost"] = carpet_boost
-    if vac_high is not None:
-        state["vacHigh"] = vac_high
-    roomba = classic_client()
-    roomba.master_state = {"state": {"reported": state}}
-    s = CarpetBoostSelect.__new__(CarpetBoostSelect)
-    s.vacuum = roomba
-    # vacuum_state is a property reading from self.vacuum — pre-compute it
-    s.vacuum_state = state
-    s._blid = "test_blid"
-    return s
-
-
-
-
-def _make_coordinator(records=None, data=None):
-    cc = MagicMock()
-    cc.missions = cc.cloud_missions = cloud_missions(records or [])
-    cc.data = data or {}
-    cc.last_update_success = True
-    return cc
-
-
-def _make_entry(mission_store=None, cloud_coordinator=None, umf_aligner=None):
-    entry = make_entry()
-    rd = runtime_data()
-    set_cloud(rd, cloud_coordinator is not None)
-    rd.cloud_coordinator = cloud_coordinator
-    rd.umf_aligner = umf_aligner
-    rd.mission_store = mission_store
-    rd.robot_profile_store = None
-    entry.runtime_data = rd
-    return entry
+    return FakeEntity()
 
 
 def _make_sensor_v270_consolidated_sensors(cls, records=None, data=None, mission_store=None):
     roomba = classic_client()
     roomba.master_state = {"state": {"reported": {}}}
-    cc = _make_coordinator(records=records, data=data)
-    entry = _make_entry(mission_store=mission_store)
+    cc = make_coordinator(records=records, data=data)
+    entry = sensor_entry(mission_store=mission_store)
     sensor = cls.__new__(cls)
     sensor._roomba = roomba
     sensor._blid = "test_blid"
     sensor._coordinator = cc
     sensor._config_entry = entry
     sensor._attr_unique_id = f"test_{cls.entity_description.key}"
-    return sensor
-
-
-def _make_archive(
-    records: list[dict],
-    initial_load_done: bool = True,
-) -> MissionArchive:
-    return archive_of(records, loaded=initial_load_done)
-
-
-def _derived(
-    n_mssn: int,
-    wifi_channel: int | None = 6,
-    recharge_count: int = 0,
-    days_ago: int = 1,
-) -> dict:
-    ts = (datetime_v280_bat_arch.now(UTC) - timedelta(days=days_ago)).isoformat()
-    return {
-        "nMssn": n_mssn,
-        "wifi_channel": wifi_channel,
-        "recharge_count": recharge_count,
-        "result": "completed",
-        "sqft": 300.0,
-        "duration_min": 45,
-        "dirt": 5,
-        "start_ts": ts,
-    }
-
-
-def _make_sensor_v280_bat_arch(cls, archive: MissionArchive | None, available: bool = True):
-    """Create a sensor instance with mocked dependencies."""
-    sensor = object.__new__(cls)
-    # IRobotEntity needs _blid and _roomba; robot_unique_id = f"roomba_plus_{_blid}"
-    sensor._blid = "testblid"
-    sensor._roomba = classic_client()
-    sensor._attr_unique_id = f"roomba_plus_testblid_{cls.entity_description.key}"
-
-    config_entry = make_entry()
-    config_entry.runtime_data.mission_archive = archive
-    set_cloud(config_entry.runtime_data, available)
-
-    coordinator = MagicMock()
-    coordinator.last_update_success = True
-    coordinator.data = {}
-
-    sensor._config_entry = config_entry
-    sensor._coordinator = coordinator
     return sensor
 
 
@@ -322,98 +74,89 @@ def _make_entity_v280_field_sensors(vacuum_state: dict):
     return entity
 
 
-def _find_desc(key: str):
-    """Return the RoombaSensorDescription with the given key."""
-    from custom_components.roomba_plus.sensor import SENSORS
-    for desc in SENSORS:
-        if desc.key == key:
-            return desc
-    return None
-
-
 class TestMissionRechargeMinutes:
     def test_returns_none_when_zero(self):
-        desc = _get_sensor("mission_recharge_minutes")
+        desc = get_sensor("mission_recharge_minutes")
         e = _make_entity({"rechrgM": 0, "phase": "run", "cycle": "clean"})
         assert desc.value_fn(e) is None
 
     def test_returns_none_when_absent(self):
-        desc = _get_sensor("mission_recharge_minutes")
+        desc = get_sensor("mission_recharge_minutes")
         e = _make_entity({"phase": "run"})
         assert desc.value_fn(e) is None
 
     def test_returns_value_when_mid_mission_recharge(self):
-        desc = _get_sensor("mission_recharge_minutes")
+        desc = get_sensor("mission_recharge_minutes")
         e = _make_entity({"rechrgM": 45, "phase": "charge", "cycle": "clean"})
         assert desc.value_fn(e) == 45
 
     def test_returns_none_when_not_recharging(self):
-        desc = _get_sensor("mission_recharge_minutes")
+        desc = get_sensor("mission_recharge_minutes")
         e = _make_entity({"rechrgM": 0, "phase": "charge", "cycle": "none"})
         assert desc.value_fn(e) is None
 
     def test_unit_is_minutes(self):
         from homeassistant.const import UnitOfTime
-        desc = _get_sensor("mission_recharge_minutes")
+        desc = get_sensor("mission_recharge_minutes")
         assert desc.native_unit_of_measurement == UnitOfTime.MINUTES
 
 
 class TestMissionExpireMinutes:
     def test_returns_none_when_zero(self):
-        desc = _get_sensor("mission_expire_minutes")
+        desc = get_sensor("mission_expire_minutes")
         e = _make_entity({"expireM": 0})
         assert desc.value_fn(e) is None
 
     def test_returns_none_when_absent(self):
-        desc = _get_sensor("mission_expire_minutes")
+        desc = get_sensor("mission_expire_minutes")
         e = _make_entity({})
         assert desc.value_fn(e) is None
 
     def test_returns_value_when_active(self):
-        desc = _get_sensor("mission_expire_minutes")
+        desc = get_sensor("mission_expire_minutes")
         e = _make_entity({"expireM": 120})
         assert desc.value_fn(e) == 120
 
     def test_unit_is_minutes(self):
         from homeassistant.const import UnitOfTime
-        desc = _get_sensor("mission_expire_minutes")
+        desc = get_sensor("mission_expire_minutes")
         assert desc.native_unit_of_measurement == UnitOfTime.MINUTES
 
 
 class TestMissionId:
     def test_returns_mission_id_when_present(self):
-        desc = _get_sensor("mission_id")
+        desc = get_sensor("mission_id")
         e = _make_entity({"missionId": "01KSTCFX8GX27T5R8SZJ8KG0C2"})
         assert desc.value_fn(e) == "01KSTCFX8GX27T5R8SZJ8KG0C2"
 
     def test_returns_none_when_absent(self):
-        desc = _get_sensor("mission_id")
+        desc = get_sensor("mission_id")
         e = _make_entity({})
         assert desc.value_fn(e) is None
 
     def test_returns_none_when_empty_string(self):
-        desc = _get_sensor("mission_id")
+        desc = get_sensor("mission_id")
         e = _make_entity({"missionId": ""})
         assert desc.value_fn(e) is None
 
     def test_filter_fn_true_when_missionId_in_state(self):
-        desc = _get_sensor("mission_id")
+        desc = get_sensor("mission_id")
         state = {"cleanMissionStatus": {"missionId": "abc123"}}
         assert desc.filter_fn(state) is True
 
     def test_filter_fn_false_when_missionId_absent(self):
-        desc = _get_sensor("mission_id")
+        desc = get_sensor("mission_id")
         state = {"cleanMissionStatus": {"phase": "run"}}
         assert desc.filter_fn(state) is False
 
     def test_disabled_by_default(self):
-        desc = _get_sensor("mission_id")
+        desc = get_sensor("mission_id")
         assert desc.entity_registry_enabled_default is False
 
     def test_stable_across_recharge_cycles(self):
         """missionId stays the same throughout a mission including recharges."""
         mission_id = "01KSTCFX8GX27T5R8SZJ8KG0C2"
-        desc = _get_sensor("mission_id")
+        desc = get_sensor("mission_id")
         # During run
         e1 = _make_entity({"phase": "run", "cycle": "clean", "missionId": mission_id})
         # During mid-mission recharge
@@ -439,40 +182,17 @@ class TestSensorDescriptionsUseHelpers:
         desc = next((s for s in SENSORS if s.key == "mission_expire_minutes"), None)
         assert desc is not None
 
-    def test_recharge_sensor_lewis_computes_from_rechrgTm(self):
-        """End-to-end lewis path: value_fn computes from rechrgTm (Thonno's i7)."""
-        from custom_components.roomba_plus.sensor import SENSORS
-        desc = next(s for s in SENSORS if s.key == "mission_recharge_minutes")
+    @pytest.mark.parametrize(("key", "mission", "minutes"), [
+        ("mission_recharge_minutes", {"rechrgM": 0, "rechrgTm": 1780150300}, 5),
+        # The time counts, not the fixed minutes beside it.
+        ("mission_recharge_minutes", {"rechrgM": 78, "rechrgTm": 1780150600}, 10),
+        ("mission_expire_minutes", {"expireM": 30, "expireTm": 1780150600}, 10),
+    ])
+    def test_the_minutes_count_down_to_the_robots_time(self, key, mission, minutes):
+        with utcnow_returning(1780150000):
+            shown = find_desc(key).value_fn(SimpleNamespace(mission_status=status_of(mission)))
+        assert shown == minutes
 
-        class _FakeEntity:
-            mission_status = status_of({"rechrgM": 0, "rechrgTm": 1780150300})
-
-        with _utcnow_returning(1780150000):
-            result = desc.value_fn(_FakeEntity())
-        assert result == 5   # 300s → 5 min
-
-    def test_recharge_sensor_900_prefers_rechrgTm(self):
-        """End-to-end 900-series path: rechrgTm preferred over static rechrgM."""
-        from custom_components.roomba_plus.sensor import SENSORS
-        desc = next(s for s in SENSORS if s.key == "mission_recharge_minutes")
-
-        class _FakeEntity:
-            mission_status = status_of({"rechrgM": 78, "rechrgTm": 1780150600})
-
-        with _utcnow_returning(1780150000):
-            result = desc.value_fn(_FakeEntity())
-        assert result == 10   # 600s → 10 min, not 78 (static rechrgM)
-
-    def test_expire_sensor_decrements_via_expireTm(self):
-        from custom_components.roomba_plus.sensor import SENSORS
-        desc = next(s for s in SENSORS if s.key == "mission_expire_minutes")
-
-        class _FakeEntity:
-            mission_status = status_of({"expireM": 30, "expireTm": 1780150600})
-
-        with _utcnow_returning(1780150000):
-            result = desc.value_fn(_FakeEntity())
-        assert result == 10   # 600s → 10 min, not 30 (static expireM)
 
 
 class TestRoombaSensorPeriodicTick:
@@ -971,31 +691,31 @@ class TestLifetimeCompletionRate:
 
 class TestDockFirmwareVersion:
     def test_returns_fwver_when_present(self):
-        desc = _find_desc("dock_firmware_version")
+        desc = find_desc("dock_firmware_version")
         e = _make_entity_v280_field_sensors({"dock": {"fwVer": "4.8.6", "known": True}})
         assert desc.value_fn(e) == "4.8.6"
 
     def test_returns_none_when_dock_absent(self):
-        desc = _find_desc("dock_firmware_version")
+        desc = find_desc("dock_firmware_version")
         e = _make_entity_v280_field_sensors({})
         assert desc.value_fn(e) is None
 
     def test_filter_true_when_fwver_present(self):
-        desc = _find_desc("dock_firmware_version")
+        desc = find_desc("dock_firmware_version")
         assert desc.filter_fn({"dock": {"fwVer": "4.8.6"}}) is True
 
     def test_filter_false_when_dock_has_no_fwver(self):
         """Braava's minimal dock ({'known': True}) has no fwVer — no sensor."""
-        desc = _find_desc("dock_firmware_version")
+        desc = find_desc("dock_firmware_version")
         assert desc.filter_fn({"dock": {"known": True}}) is False
 
     def test_filter_false_when_dock_absent(self):
-        desc = _find_desc("dock_firmware_version")
+        desc = find_desc("dock_firmware_version")
         assert desc.filter_fn({}) is False
 
     def test_filter_false_when_fwver_is_empty(self):
         """#285: a plain dock sends `fwVer: null`; no firmware to show."""
-        desc = _find_desc("dock_firmware_version")
+        desc = find_desc("dock_firmware_version")
         assert desc.filter_fn({"dock": {"known": True, "fwVer": None}}) is False
 
 
@@ -1011,128 +731,112 @@ class TestNavStatsProperty:
 
 class TestNavLandmarkQuality:
     def test_filter_true_when_present(self):
-        desc = _find_desc("nav_landmark_quality")
+        desc = find_desc("nav_landmark_quality")
         assert desc is not None
         state = {"bbnav": {"aMtrack": 0.94}}
         assert desc.filter_fn(state) is True
 
     def test_filter_false_when_absent(self):
-        desc = _find_desc("nav_landmark_quality")
+        desc = find_desc("nav_landmark_quality")
         assert desc.filter_fn({"bbrun": {"nPanics": 3}}) is False
 
     def test_value_fn_returns_amtrack(self):
-        desc = _find_desc("nav_landmark_quality")
+        desc = find_desc("nav_landmark_quality")
         e = _make_entity_v280_field_sensors({"bbnav": {"aMtrack": 0.94, "nGoodLmrks": 1800}})
         assert desc.value_fn(e) == pytest.approx(0.94)
 
     def test_disabled_by_default(self):
-        desc = _find_desc("nav_landmark_quality")
+        desc = find_desc("nav_landmark_quality")
         assert desc.entity_registry_enabled_default is False
 
 
 class TestNavGoodLandmarks:
     def test_filter_true_when_present(self):
-        desc = _find_desc("nav_good_landmarks")
+        desc = find_desc("nav_good_landmarks")
         assert desc.filter_fn({"bbnav": {"nGoodLmrks": 1843}}) is True
 
     def test_filter_false_when_absent(self):
-        desc = _find_desc("nav_good_landmarks")
+        desc = find_desc("nav_good_landmarks")
         assert desc.filter_fn({}) is False
 
     def test_value_fn_returns_ngoodlmrks(self):
-        desc = _find_desc("nav_good_landmarks")
+        desc = find_desc("nav_good_landmarks")
         e = _make_entity_v280_field_sensors({"bbnav": {"nGoodLmrks": 1843, "aMtrack": 0.91}})
         assert desc.value_fn(e) == 1843
 
     def test_disabled_by_default(self):
-        desc = _find_desc("nav_good_landmarks")
+        desc = find_desc("nav_good_landmarks")
         assert desc.entity_registry_enabled_default is False
 
 
 class TestOpticalDirtDetections:
     def test_filter_true_via_bbrun(self):
-        desc = _find_desc("optical_dirt_detections")
+        desc = find_desc("optical_dirt_detections")
         assert desc.filter_fn({"bbrun": {"nOpticalDD": 4821}}) is True
 
     def test_filter_true_via_runtimestats(self):
-        desc = _find_desc("optical_dirt_detections")
+        desc = find_desc("optical_dirt_detections")
         assert desc.filter_fn({"runtimeStats": {"nOpticalDD": 4821}}) is True
 
     def test_filter_false_when_absent(self):
-        desc = _find_desc("optical_dirt_detections")
+        desc = find_desc("optical_dirt_detections")
         assert desc.filter_fn({"bbrun": {"nPanics": 3}}) is False
 
     def test_value_fn_from_bbrun(self):
-        desc = _find_desc("optical_dirt_detections")
+        desc = find_desc("optical_dirt_detections")
         e = _make_entity_v280_field_sensors({"bbrun": {"nOpticalDD": 4821}})
         assert desc.value_fn(e) == 4821
 
     def test_value_fn_from_runtimestats(self):
-        desc = _find_desc("optical_dirt_detections")
+        desc = find_desc("optical_dirt_detections")
         # runtimeStats wins on collision in run_stats merge
         e = _make_entity_v280_field_sensors({"bbrun": {"nOpticalDD": 100}, "runtimeStats": {"nOpticalDD": 4821}})
         assert desc.value_fn(e) == 4821
 
     def test_disabled_by_default(self):
-        desc = _find_desc("optical_dirt_detections")
+        desc = find_desc("optical_dirt_detections")
         assert desc.entity_registry_enabled_default is False
 
 
 class TestPiezoDirtDetections:
     def test_filter_true_via_bbrun(self):
-        desc = _find_desc("piezo_dirt_detections")
+        desc = find_desc("piezo_dirt_detections")
         assert desc.filter_fn({"bbrun": {"nPiezoDD": 2103}}) is True
 
     def test_value_fn(self):
-        desc = _find_desc("piezo_dirt_detections")
+        desc = find_desc("piezo_dirt_detections")
         e = _make_entity_v280_field_sensors({"bbrun": {"nPiezoDD": 2103}})
         assert desc.value_fn(e) == 2103
 
     def test_disabled_by_default(self):
-        desc = _find_desc("piezo_dirt_detections")
+        desc = find_desc("piezo_dirt_detections")
         assert desc.entity_registry_enabled_default is False
 
 
 class TestNavOrientations:
     def test_filter_true_via_bbrun(self):
-        desc = _find_desc("nav_orientations")
+        desc = find_desc("nav_orientations")
         assert desc.filter_fn({"bbrun": {"nOrients": 847}}) is True
 
     def test_filter_true_via_runtimestats(self):
-        desc = _find_desc("nav_orientations")
+        desc = find_desc("nav_orientations")
         assert desc.filter_fn({"runtimeStats": {"nOrients": 847}}) is True
 
     def test_value_fn(self):
-        desc = _find_desc("nav_orientations")
+        desc = find_desc("nav_orientations")
         e = _make_entity_v280_field_sensors({"bbrun": {"nOrients": 847}})
         assert desc.value_fn(e) == 847
 
     def test_disabled_by_default(self):
-        desc = _find_desc("nav_orientations")
+        desc = find_desc("nav_orientations")
         assert desc.entity_registry_enabled_default is False
 
 
 # TestParseNetinfoAddr moved to test_sensor_helpers.py (August 2026).
 
 
-class _FakeEntity:
-    def __init__(self, state: dict, vacuum_state: dict | None = None):
-        self._state = state
-        self.vacuum_state = vacuum_state or state
-        self._vac = type("V", (), {"error_message": None, "error_code": 0})()
-
-    @property
-    def mission_status(self):
-        return MissionStatus.of(self._state)
-
-    @property
-    def vacuum(self):
-        return self._vac
-
-
 # ── _phase_value ──────────────────────────────────────────────────────────────
 
-from custom_components.roomba_plus.sensor import _phase_value
 
 
 # Moved to test_sensor_helpers.py (August 2026).
@@ -1176,7 +880,7 @@ class TestConsecutiveMissionAnomalies:
         """Return a sensor-like entity whose MissionStore returns the given streak."""
         ms = MagicMock()
         ms.consecutive_anomalous = streak
-        entry = _make_config_entry()
+        entry = make_config_entry()
         entry.runtime_data.mission_store = ms
         return entry
 
@@ -1190,7 +894,7 @@ class TestConsecutiveMissionAnomalies:
         from custom_components.roomba_plus.sensor import SENSORS
         desc = next(d for d in SENSORS if d.key == "consecutive_mission_anomalies")
         entry = self._entity_with_streak(5)
-        e = _entity({})
+        e = entity_reporting({})
         e._config_entry = entry
         assert desc.value_fn(e) == 5
 
@@ -1207,9 +911,9 @@ class TestConsecutiveMissionAnomalies:
         desc = next(d for d in SENSORS if d.key == "consecutive_mission_anomalies")
         ms = MagicMock()
         ms.latest.return_value = record_of({"id": "m_123"})
-        entry = _make_config_entry()
+        entry = make_config_entry()
         entry.runtime_data.mission_store = ms
-        e = _entity({})
+        e = entity_reporting({})
         e._config_entry = entry
         assert desc.extra_attributes_fn(e) == {"last_mission_id": "m_123"}
 
@@ -1218,9 +922,9 @@ class TestConsecutiveMissionAnomalies:
         desc = next(d for d in SENSORS if d.key == "consecutive_mission_anomalies")
         ms = MagicMock()
         ms.latest.return_value = None
-        entry = _make_config_entry()
+        entry = make_config_entry()
         entry.runtime_data.mission_store = ms
-        e = _entity({})
+        e = entity_reporting({})
         e._config_entry = entry
         assert desc.extra_attributes_fn(e) == {}
 
@@ -1402,27 +1106,6 @@ class TestNextFromScheduleV1:
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
-def _make_config_entry(has_cloud: bool = False, favorites=None, pmaps=None):
-    """Return a minimal mock config entry."""
-    entry = make_entry()
-    entry.unique_id = "test_blid"
-    entry.options = {}
-    entry.data = {"blid": "test_blid"}
-
-    cc = MagicMock()
-    cc.data = {
-        "pmaps": pmaps or [],
-        "favorites": favorites or [],
-        "mission_history": {},
-    }
-    cc.active_pmap_id = (pmaps[0].get("active_pmapv_details", {}).get("active_pmapv", {}).get("pmap_id") if pmaps else None)
-    runtime = runtime_data()
-    set_cloud(runtime, has_cloud)
-    runtime.cloud_coordinator = cc if has_cloud else None
-    entry.runtime_data = runtime
-    return entry
-
-
 def _make_roomba():
     r = MagicMock()
     r.master_state = {"state": {"reported": {}}}
@@ -1431,7 +1114,7 @@ def _make_roomba():
 
 # The six CloudSmartZoneSelect classes that stood here moved to
 # test_select.py (August 2026) -- they tested `select.py` from a file
-# named for sensors. `_make_config_entry` and `_make_roomba` above stay:
+# named for sensors. `make_config_entry` and `_make_roomba` above stay:
 # tests in this file still use them.
 
 
@@ -1441,45 +1124,8 @@ def _make_roomba():
 
 
 # TestSelectSetupEntryRouting moved to test_select.py (August 2026).
-# The four _make_history* helpers below are COPIED there rather than
+# The four make_history* helpers below are COPIED there rather than
 # moved: the cloud-history classes in this file still use them.
-
-def _make_history(sqft: int = 0, hr: int = 0, mn: int = 0, n_mssn: int = 0) -> dict:
-    """Build a fake coordinator.data["mission_history"] dict for CloudHistorySensor tests."""
-    return {
-        "runtimeStats": {"sqft": sqft, "hr": hr, "min": mn},
-        "bbmssn": {"nMssn": n_mssn},
-    }
-
-
-def _make_history_list(**kwargs) -> list:
-    """Wrap _make_history in a list — simulates the raw API response before normalisation."""
-    return [_make_history(**kwargs)]
-
-
-def _make_history_sensor(key: str, history: dict | None = None, *, success: bool = True):
-    """Return a CloudHistorySensor instance wired to a fake coordinator."""
-    from custom_components.roomba_plus.sensor import CLOUD_HISTORY_SENSORS, CloudHistorySensor
-    desc = next(d for d in CLOUD_HISTORY_SENSORS if d.key == key)
-    coordinator = MagicMock()
-    coordinator.last_update_success = success
-    coordinator.data = {"mission_history": history or {}} if success else None
-    entry = _make_config_entry(has_cloud=True)
-    entry.runtime_data.cloud_coordinator = coordinator
-    roomba = _make_roomba()
-    sensor = CloudHistorySensor(roomba, "test_blid", coordinator, desc)
-    sensor._config_entry = entry
-    return sensor
-
-
-def _make_history_coordinator(history: dict):
-    """Return a fake coordinator whose data contains mission_history."""
-    coordinator = MagicMock()
-    coordinator.last_update_success = True
-    coordinator.data = {"mission_history": history, "pmaps": [], "missions": []}
-    coordinator.missions = coordinator.cloud_missions = cloud_missions([])
-    return coordinator
-
 
 # ── 600-series cloud sensor creation (Q1 verification) ───────────────────────
 
@@ -1487,7 +1133,7 @@ def _make_history_coordinator(history: dict):
 
 # The cloud mission-history classes that stood here moved to
 # test_sensor_cloud.py (August 2026) -- nine classes, 46 tests. The
-# _make_history* helpers above stay: TestSensorSetupEntryCloud and
+# make_history* helpers above stay: TestSensorSetupEntryCloud and
 # TestNextFromScheduleV1 still use them.
 
 
@@ -1499,7 +1145,7 @@ class TestSensorSetupEntryCloud:
         entry.options = {}
         roomba = classic_client()
         roomba.master_state = {"state": {"reported": {}}}
-        cc = _make_history_coordinator(_make_history(sqft=500, hr=10, mn=0, n_mssn=50))
+        cc = make_history_coordinator(make_history(sqft=500, hr=10, mn=0, n_mssn=50))
         runtime = runtime_data()
         runtime.roomba = roomba
         runtime.blid = "test_blid"
@@ -1605,7 +1251,7 @@ class TestCareSensorIsOptIn:
 
 # The room-sensor classes and their helpers moved to
 # test_sensor_rooms.py (August 2026) -- five classes, 31 tests.
-# `_store_with` above stays: TestSensorSetupEntryCloud uses it.
+# `mission_store_with` above stays: TestSensorSetupEntryCloud uses it.
 
 
 class TestPrimarySlim:
@@ -1614,7 +1260,7 @@ class TestPrimarySlim:
     def test_clean_streak_is_diagnostic(self):
         """clean_streak must be DIAGNOSTIC after PRIMARY-SLIM reclassification."""
         from homeassistant.helpers.entity import EntityCategory
-        desc = _get_sensor("clean_streak")
+        desc = get_sensor("clean_streak")
         assert desc.entity_category == EntityCategory.DIAGNOSTIC, (
             "clean_streak should be DIAGNOSTIC (pure statistic, not daily-use)"
         )
@@ -1622,7 +1268,7 @@ class TestPrimarySlim:
     def test_core_primary_sensors_remain_primary(self):
         """battery, phase, error, next_clean, last_mission_result must stay Primary."""
         for key in ("battery", "phase", "error", "next_clean", "last_mission_result"):
-            desc = _get_sensor(key)
+            desc = get_sensor(key)
             assert desc.entity_category is None, (
                 f"{key} should remain Primary (entity_category=None)"
             )
@@ -1631,66 +1277,6 @@ class TestPrimarySlim:
 # ─────────────────────────────────────────────────────────────────────────────
 # L9-MAP / relocalisation_rate (v3.1.0)
 # ─────────────────────────────────────────────────────────────────────────────
-
-def _make_reloc_sensor(rps=None):
-    """Return a RoombaRelocalisationRateSensor backed by the given RobotProfileStore."""
-    from custom_components.roomba_plus.sensor import RoombaRelocalisationRateSensor
-    roomba = classic_client()
-    roomba.master_state = {"state": {"reported": {}}}
-    entry = make_entry()
-    rd = runtime_data()
-    rd.robot_profile_store = rps
-    entry.runtime_data = rd
-    sensor = RoombaRelocalisationRateSensor.__new__(RoombaRelocalisationRateSensor)
-    sensor._roomba = roomba
-    sensor._blid = "test_blid"
-    sensor._entry = entry
-    sensor._attr_unique_id = "test_blid_relocalisation_rate"
-    return sensor
-
-
-# ─────────────────────────────────────────────────────────────────────────────
-# RESET-DIAGNOSTICS (v3.2.0)
-# ─────────────────────────────────────────────────────────────────────────────
-
-# Moved to a module-specific test file (August 2026).
-
-
-    def test_ready_returns_window_mean(self):
-        """Baseline established → native_value is the recent window's mean."""
-        from custom_components.roomba_plus.robot_profile_store import RobotProfileStore
-        rps = RobotProfileStore()
-        for _ in range(20):
-            rps.update_reloc_baseline(2)
-        sensor = _make_reloc_sensor(rps=rps)
-        assert sensor.native_value == pytest.approx(2.0)
-
-    def test_attributes_include_baseline_and_window(self):
-        """extra_state_attributes expose baseline, count, window, and
-        percentile_rank (v3.5.0 — replaces the old fixed-multiplier
-        alert)."""
-        from custom_components.roomba_plus.robot_profile_store import RobotProfileStore
-        rps = RobotProfileStore()
-        for _ in range(20):
-            rps.update_reloc_baseline(1)
-        sensor = _make_reloc_sensor(rps=rps)
-        attrs = sensor.extra_state_attributes
-        assert attrs["baseline"] == pytest.approx(1.0)
-        assert attrs["baseline_mission_count"] == 20
-        assert len(attrs["recent_window"]) == 10
-        assert attrs["percentile_rank"] is not None
-
-    def test_percentile_rank_attribute_reflects_elevated_window(self):
-        """A sustained spike shows up as a high percentile_rank."""
-        from custom_components.roomba_plus.robot_profile_store import RobotProfileStore
-        rps = RobotProfileStore()
-        for _ in range(100):
-            rps.update_reloc_baseline(1)
-        for _ in range(10):
-            rps.update_reloc_baseline(10)
-        sensor = _make_reloc_sensor(rps=rps)
-        assert sensor.extra_state_attributes["percentile_rank"] > 90
-
 
 class TestMopSensorSlugConsistency:
     """v3.1.0 MOP-SENSOR-SLUG-FIX: guards against the exact inconsistency
@@ -2325,33 +1911,12 @@ REAL_980_STATE = {
 }
 
 
-def _all_none_real980(state):
-    return {k: None for k in state}
-
-
-def _empty_subdicts_real980(state):
-    return {k: ({} if isinstance(v, dict) else v) for k, v in state.items()}
-
-
-def _null_subdicts_real980(state):
-    out = copy.deepcopy(state)
-    for k in ("bbrun", "bbchg3", "bbmssn", "cleanMissionStatus", "bin", "cap",
-              "pose", "signal", "wifistat", "dock", "bbchg"):
-        if k in out:
-            out[k] = None
-    return out
-
-
-def _missing_subdicts_real980(state):
-    return {k: v for k, v in state.items() if not isinstance(v, dict)}
-
-
 SHAPES = {
     "REAL": REAL_980_STATE,
-    "all-none": _all_none_real980(REAL_980_STATE),
-    "empty-subdicts": _empty_subdicts_real980(REAL_980_STATE),
-    "null-subdicts": _null_subdicts_real980(REAL_980_STATE),
-    "missing-subdicts": _missing_subdicts_real980(REAL_980_STATE),
+    "all-none": _all_none(REAL_980_STATE),
+    "empty-subdicts": _empty_subdicts(REAL_980_STATE),
+    "null-subdicts": _null_subdicts(REAL_980_STATE),
+    "missing-subdicts": _missing_subdicts(REAL_980_STATE),
     "empty-dict": {},
 }
 
@@ -2457,9 +2022,7 @@ class TestLastMissionArea:
         """He was asked and said he did not want long-term statistics.
         Adding the class later is easy; removing it breaks whatever has
         recorded against it."""
-        import inspect
 
-        from custom_components.roomba_plus import sensor_core
 
         # THE DESCRIPTION, NOT THE SOURCE TEXT. The comment above the
         # field explains why there is no state_class, so a substring
@@ -2718,5 +2281,5 @@ class TestTheWifiSensorsReadTheirField:
             "signal": {"rssi": -60, "snr": 25, "noise": -85},
             "netinfo": {"addr": "192.0.2.10", "mask": "255.255.255.0"},
         }
-        assert _find_desc(key).value_fn(_FakeEntity(reported)) == shown
-        assert _find_desc(key).value_fn(_FakeEntity({})) is None
+        assert find_desc(key).value_fn(FakeEntity(reported)) == shown
+        assert find_desc(key).value_fn(FakeEntity({})) is None

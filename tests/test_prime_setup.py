@@ -16,7 +16,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from typing import Any
-from tests.runtime_data import let_robot_report, runtime_data
+from tests.runtime_data import runtime_data
 
 from custom_components.roomba_plus import (
     _async_setup_entry_prime,

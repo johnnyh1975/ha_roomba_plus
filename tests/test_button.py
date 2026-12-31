@@ -4,6 +4,7 @@ No test_button.py existed before this; button.py had zero test coverage
 across the project. Scoped here to the one class touched by the
 ZoneStore -> RoomSegStore swap, not a full audit of every button class.
 """
+from tests.builders import make_config_entry
 from tests.config_entries import make_entry
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -14,7 +15,6 @@ from tests.clients import classic_client
 from tests.conftest import entry_tasks_via_hass
 
 from custom_components.roomba_plus.button import FavoriteButton
-from custom_components.roomba_plus.room_seg_store import RoomSegStore, SegRoom
 from types import SimpleNamespace
 from custom_components.roomba_plus import button as btn
 from custom_components.roomba_plus import room_cleaning
@@ -29,8 +29,6 @@ from custom_components.roomba_plus.models import ConnectionType
 import json
 from pathlib import Path
 from custom_components.roomba_plus.button import _optional_parts
-from custom_components.roomba_plus.const import IROBOT_PART_ROLE_CLEAN_BASE_BAG
-from custom_components.roomba_plus.const import IROBOT_PART_ROLE_SIDE_BRUSH
 from custom_components.roomba_plus.maintenance_store import MaintenanceStore
 from tests.runtime_data import runtime_data, set_cloud
 
@@ -156,31 +154,10 @@ class TestDockButtonAvailability:
 # says button.py "had zero test coverage" -- it did have some, filed
 # under sensors, where nobody looked.
 #
-# `_make_config_entry` and `_make_roomba` are COPIED, not moved: tests
+# `make_config_entry` and `_make_roomba` are COPIED, not moved: tests
 # still in test_sensors.py use them. Two copies of a fixture beats a
 # cross-file import between test modules.
 # ============================================================================
-
-
-def _make_config_entry(has_cloud: bool = False, favorites=None, pmaps=None):
-    """Return a minimal mock config entry."""
-    entry = make_entry()
-    entry.unique_id = "test_blid"
-    entry.options = {}
-    entry.data = {"blid": "test_blid"}
-
-    cc = MagicMock()
-    cc.data = {
-        "pmaps": pmaps or [],
-        "favorites": favorites or [],
-        "mission_history": {},
-    }
-    cc.active_pmap_id = (pmaps[0].get("active_pmapv_details", {}).get("active_pmapv", {}).get("pmap_id") if pmaps else None)
-    runtime = runtime_data()
-    set_cloud(runtime, has_cloud)
-    runtime.cloud_coordinator = cc if has_cloud else None
-    entry.runtime_data = runtime
-    return entry
 
 
 def _make_roomba():
@@ -191,28 +168,18 @@ def _make_roomba():
 
 # The six CloudSmartZoneSelect classes that stood here moved to
 # test_select.py (August 2026) -- they tested `select.py` from a file
-# named for sensors. `_make_config_entry` and `_make_roomba` above stay:
+# named for sensors. `make_config_entry` and `_make_roomba` above stay:
 # tests in this file still use them.
 
 
 def _fav_button(favorite):
-    entry = _make_config_entry(has_cloud=True)
+    entry = make_config_entry(has_cloud=True)
     roomba = _make_roomba()
     return FavoriteButton(roomba, "test_blid", entry, favorite)
 
 
+@pytest.mark.usefixtures("no_command_watch")
 class TestFavoriteButton:
-
-    @pytest.fixture(autouse=True)
-    def _no_command_watch(self, monkeypatch):
-        """These tests are about what is sent; the watch after it (4.6.0)
-        is tested in test_services and would leave a coroutine behind on
-        a MagicMock entry."""
-        from unittest.mock import MagicMock as _MagicMock
-
-        from custom_components.roomba_plus import services as _services
-
-        monkeypatch.setattr(_services, "watch_for_swallowed_command", _MagicMock())
 
     def test_name_from_favorite(self):
         btn = _fav_button({"favorite_id": "f1", "name": "Morning clean", "commanddefs": []})
@@ -247,7 +214,7 @@ class TestFavoriteButton:
 
     @pytest.mark.asyncio
     async def test_press_sends_command(self):
-        entry = _make_config_entry(has_cloud=True)
+        entry = make_config_entry(has_cloud=True)
         fav = {
             "favorite_id": "f1",
             "name": "Morning",
@@ -269,7 +236,7 @@ class TestFavoriteButton:
 
     @pytest.mark.asyncio
     async def test_press_no_commanddefs_logs_warning(self):
-        entry = _make_config_entry(has_cloud=True)
+        entry = make_config_entry(has_cloud=True)
         fav = {"favorite_id": "f1", "name": "Empty", "commanddefs": []}
         btn = FavoriteButton(_make_roomba(), "test_blid", entry, fav)
         btn.hass = MagicMock()
@@ -286,7 +253,7 @@ class TestFavoriteButton:
     @pytest.mark.asyncio
     async def test_press_missing_commanddefs_key(self):
         """commanddefs key absent — should not raise, should warn."""
-        entry = _make_config_entry(has_cloud=True)
+        entry = make_config_entry(has_cloud=True)
         fav = {"favorite_id": "f1", "name": "NoCmd"}
         btn = FavoriteButton(_make_roomba(), "test_blid", entry, fav)
         btn.hass = MagicMock()
@@ -301,7 +268,7 @@ class TestFavoriteButton:
     @pytest.mark.asyncio
     async def test_press_multi_entry_commanddefs_logs_warning_and_uses_first(self):
         """Multi-entry commanddefs: warn about the dropped entries, still send entry 0."""
-        entry = _make_config_entry(has_cloud=True)
+        entry = make_config_entry(has_cloud=True)
         fav = {
             "favorite_id": "f3",
             "name": "Multi",
@@ -324,7 +291,7 @@ class TestFavoriteButton:
     @pytest.mark.asyncio
     async def test_press_single_entry_commanddefs_no_warning(self):
         """Single-entry commanddefs: no warning should fire."""
-        entry = _make_config_entry(has_cloud=True)
+        entry = make_config_entry(has_cloud=True)
         fav = {
             "favorite_id": "f4",
             "name": "Single",
@@ -342,7 +309,7 @@ class TestFavoriteButton:
     @pytest.mark.asyncio
     async def test_press_extracts_params_excluding_command_key(self):
         """All keys except 'command' become params."""
-        entry = _make_config_entry(has_cloud=True)
+        entry = make_config_entry(has_cloud=True)
         fav = {
             "favorite_id": "f2",
             "name": "Kitchen",
@@ -401,19 +368,8 @@ def _sent(b):
     return params
 
 
+@pytest.mark.usefixtures("no_command_watch")
 class TestCleanZoneButton:
-
-    @pytest.fixture(autouse=True)
-    def _no_command_watch(self, monkeypatch):
-        """These tests are about what is sent; the watch after it (4.6.0)
-        is tested in test_services and would leave a coroutine behind on
-        a MagicMock entry."""
-        from unittest.mock import MagicMock as _MagicMock
-
-        from custom_components.roomba_plus import services as _services
-
-        monkeypatch.setattr(_services, "watch_for_swallowed_command", _MagicMock())
-
 
     @pytest.mark.asyncio
     async def test_the_chosen_zone_starts_on_its_map_with_the_robots_pass_setting(self, monkeypatch):
@@ -513,7 +469,7 @@ class TestSkipRoomButton:
     def _button(self, reported):
         roomba = _make_roomba()
         roomba.master_state = {"state": {"reported": reported}}
-        return btn.SkipRoomButton(roomba, "test_blid", _make_config_entry())
+        return btn.SkipRoomButton(roomba, "test_blid", make_config_entry())
 
     @pytest.mark.parametrize("cap,offered", [
         ({"mc": 2}, True), ({"mc": 3}, True), ({"mc": 1}, False), ({"mc": 0}, False),
@@ -962,21 +918,10 @@ class TestPressFailureHandling:
         await _maintenance("reset_clean_base_bag", entry).async_press()
 
 
+@pytest.mark.usefixtures("no_command_watch")
 class TestTheZoneButtonSendsAZoneAsAZone:
     """@Hardy-196 (i7+): "Esstisch" selected in the cloud zone select, the
     button pressed, nothing cleaned -- every selection went out as `rid`."""
-
-    @pytest.fixture(autouse=True)
-    def _no_command_watch(self, monkeypatch):
-        """These tests are about what is sent; the watch after it (4.6.0)
-        is tested in test_services and would leave a coroutine behind on
-        a MagicMock entry."""
-        from unittest.mock import MagicMock as _MagicMock
-
-        from custom_components.roomba_plus import services as _services
-
-        monkeypatch.setattr(_services, "watch_for_swallowed_command", _MagicMock())
-
 
     @pytest.mark.asyncio
     async def test_a_selected_zone_goes_out_as_zid(self, monkeypatch):
@@ -996,21 +941,10 @@ class TestTheZoneButtonSendsAZoneAsAZone:
         assert _sent(b)["regions"][0]["type"] == "rid"
 
 
+@pytest.mark.usefixtures("no_command_watch")
 class TestTheZoneButtonGoesOnTheRecord:
     """@Hardy-196's diagnostics showed the service's region commands and
     not the button's, so his button test could not be told apart."""
-
-    @pytest.fixture(autouse=True)
-    def _no_command_watch(self, monkeypatch):
-        """These tests are about what is sent; the watch after it (4.6.0)
-        is tested in test_services and would leave a coroutine behind on
-        a MagicMock entry."""
-        from unittest.mock import MagicMock as _MagicMock
-
-        from custom_components.roomba_plus import services as _services
-
-        monkeypatch.setattr(_services, "watch_for_swallowed_command", _MagicMock())
-
 
     @pytest.mark.asyncio
     async def test_the_press_is_recorded_with_its_type(self, monkeypatch):
@@ -1201,7 +1135,7 @@ class TestStartButtonsAreWatched:
         watched = AsyncMock(side_effect=_through)
         monkeypatch.setattr(svc, "async_send_watched", watched)
 
-        entry = _make_config_entry(has_cloud=True)
+        entry = make_config_entry(has_cloud=True)
         fav = {"favorite_id": "f1", "name": "Morning", "commanddefs": [{"command": "start"}]}
         btn = FavoriteButton(_make_roomba(), "test_blid", entry, fav)
         btn.hass = MagicMock()
@@ -1236,7 +1170,7 @@ class TestAFavouriteGetsTheMapsCurrentVersion:
 
         monkeypatch.setattr(svc, "async_send_watched", AsyncMock(side_effect=_through))
         monkeypatch.setattr(rc, "resolve_user_pmapv_id", lambda state, cloud, pmap: "current")
-        btn = FavoriteButton(_make_roomba(), "test_blid", _make_config_entry(has_cloud=True), self._FAV)
+        btn = FavoriteButton(_make_roomba(), "test_blid", make_config_entry(has_cloud=True), self._FAV)
         btn.hass = MagicMock()
         await btn.async_press()
         command, params = btn.vacuum.send_command.await_args.args
@@ -1251,7 +1185,7 @@ class TestAFavouriteGetsTheMapsCurrentVersion:
 
         monkeypatch.setattr(svc, "async_send_watched", AsyncMock(side_effect=_through))
         monkeypatch.setattr(rc, "resolve_user_pmapv_id", lambda state, cloud, pmap: None)
-        btn = FavoriteButton(_make_roomba(), "test_blid", _make_config_entry(has_cloud=True), self._FAV)
+        btn = FavoriteButton(_make_roomba(), "test_blid", make_config_entry(has_cloud=True), self._FAV)
         btn.hass = MagicMock()
         await btn.async_press()
         assert btn.vacuum.send_command.await_args.args[1]["user_pmapv_id"] == "saved"
@@ -1295,7 +1229,7 @@ class TestRecordDockButton:
         roomba.master_state = {
             "state": {"reported": {"cleanMissionStatus": {"phase": phase}}}
         }
-        entry = _make_config_entry()
+        entry = make_config_entry()
         renderer = MapRenderer(RendererConfig())
         for x, y in points:
             renderer.add_pose(x, y, 0)
