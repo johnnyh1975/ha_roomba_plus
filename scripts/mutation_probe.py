@@ -1082,7 +1082,7 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X106', 'a plain dock gets the dock firmware sensor for an empty fwVer (#285)',
         'sensor_core.py',
-        '        filter_fn=lambda s: bool(RobotDock.of(s).firmware),\n',
+        '        filter_fn=lambda s: RobotDock.of(s).firmware is not None,\n',
         '        filter_fn=lambda s: RobotDock.of(s).told,\n',
         ('tests/test_sensor.py',),
     ),
