@@ -423,7 +423,7 @@ class TestParseDerivedTypeSafety:
             ]},
         }
         d = mission_from_history(raw)
-        assert d.rooms_completed["19"]["passes"] == 0
+        assert d.rooms_completed["19"] == {"passes": None, "area": None}
 
 
 class TestDeltaUpdateNMssnTypeSafety:

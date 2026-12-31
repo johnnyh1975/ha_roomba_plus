@@ -108,6 +108,16 @@ def _normalize_mission_history(raw: dict[str, Any]) -> dict[str, Any]:
     return result
 
 
+def zone_middle(zone: dict[str, Any]) -> tuple[Any, Any] | None:
+    """(x, y) of a zone's middle, under whichever name it came. 0 is a coordinate."""
+    x, y = (
+        next((v for key in (f"c{axis}", f"centroid_{axis}", axis)
+              if (v := zone.get(key)) is not None), None)
+        for axis in "xy"
+    )
+    return (x, y) if x is not None and y is not None else None
+
+
 def _aggregate_history(missions: list[MissionRecord]) -> dict[str, Any]:
     """The totals of the cloud's missions, about 30 days, newest first.
 
@@ -1026,13 +1036,8 @@ class IrobotCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     @property
     def observed_zone_centroids(self) -> list[dict[str, Any]]:
         """The middles of obstacles the robot has learned, in the map's coordinates."""
-        centroids = []
-        for z in self.umf_data.get("observed_zones", []):
-            cx = z.get("cx") or z.get("centroid_x") or z.get("x")
-            cy = z.get("cy") or z.get("centroid_y") or z.get("y")
-            if cx is not None and cy is not None:
-                centroids.append({"x": cx, "y": cy, "space": "umf"})
-        return centroids
+        middles = (zone_middle(z) for z in self.umf_data.get("observed_zones", []))
+        return [{"x": m[0], "y": m[1], "space": "umf"} for m in middles if m is not None]
 
     def floor_plan_version(self, pmap_id: str) -> str | None:
         """The version of this map that is drawn, None where the account does not have it."""

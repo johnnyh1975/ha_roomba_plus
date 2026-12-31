@@ -31,6 +31,7 @@ from .const import (
 )
 from .room_times import learn_from_records, record_cleaning_mode, record_region_visits, seed_runs
 from .const import extract_region_id, SQFT_TO_M2
+from .maintenance_store import stored_time
 from .mission_battery import per_m2
 from .mission_timeline import ROOM, recovered_after_stuck, reports
 
@@ -177,10 +178,6 @@ def _span(record: MissionRecord) -> tuple[float, float] | None:
     end = dt_util.parse_datetime(str(record.ended_at or ""))
     if start is None or end is None:
         return None
-    if start.tzinfo is None:
-        start = start.replace(tzinfo=timezone.utc)
-    if end.tzinfo is None:
-        end = end.replace(tzinfo=timezone.utc)
     return start.timestamp(), end.timestamp()
 
 
@@ -771,9 +768,6 @@ class MissionStore:
             started = dt_util.parse_datetime(r.started_at or "")
             if started is None:
                 continue
-            # Make started timezone-aware for comparison if needed
-            if started.tzinfo is None:
-                started = started.replace(tzinfo=timezone.utc)
             if started < cutoff:
                 continue
             if result_set is not None and r.result not in result_set:
@@ -996,8 +990,6 @@ class MissionStore:
             parsed = datetime.fromisoformat(ended)
         except ValueError:
             return None
-        if parsed.tzinfo is None:
-            parsed = parsed.replace(tzinfo=timezone.utc)
         age = datetime.now(timezone.utc).timestamp() - parsed.timestamp()
         if age < ROOMS_AWAITING_CLOUD_MAX_SEC:
             return None
@@ -1458,8 +1450,6 @@ class MissionStore:
             ended_dt = dt_util.parse_datetime(ended_at)
             if ended_dt is None:
                 continue
-            if ended_dt.tzinfo is None:
-                ended_dt = ended_dt.replace(tzinfo=timezone.utc)
             if ended_dt < cutoff:
                 continue
             for room in rooms:
@@ -1474,8 +1464,6 @@ class MissionStore:
             last_dt = dt_util.parse_datetime(last_clean_iso)
             if now_dt is None or last_dt is None:
                 continue
-            if last_dt.tzinfo is None:
-                last_dt = last_dt.replace(tzinfo=timezone.utc)
             days_since_last = (now_dt - last_dt).total_seconds() / 86400.0
 
             timestamps = sorted(visits_by_room.get(room, []))
@@ -1536,11 +1524,6 @@ class MissionStore:
             next_start = dt_util.parse_datetime(next_start_str)
             if prev_end is None or next_start is None:
                 continue
-            # Make timezone-aware if needed
-            if prev_end.tzinfo is None:
-                prev_end = prev_end.replace(tzinfo=timezone.utc)
-            if next_start.tzinfo is None:
-                next_start = next_start.replace(tzinfo=timezone.utc)
             if next_start <= prev_end:
                 continue
             duration_min = int((next_start - prev_end).total_seconds() / 60)
@@ -1603,14 +1586,9 @@ class MissionStore:
         """
         if reset_at is None or current_hr <= reset_hr:
             return None
-        try:
-            reset_dt = dt_util.parse_datetime(reset_at)
-        except (ValueError, TypeError):
-            return None
+        reset_dt = stored_time(reset_at)
         if reset_dt is None:
             return None
-        if reset_dt.tzinfo is None:
-            reset_dt = reset_dt.replace(tzinfo=timezone.utc)
         days_elapsed = (dt_util.utcnow() - reset_dt).total_seconds() / 86400
         if days_elapsed < 3:
             return None
@@ -1850,8 +1828,6 @@ class MissionStore:
                 ended_dt = datetime.fromisoformat(ended_str)
             except (ValueError, TypeError):
                 continue
-            if ended_dt.tzinfo is None:
-                ended_dt = ended_dt.replace(tzinfo=timezone.utc)
             local_end_ts = int(ended_dt.timestamp())
 
             # Find nearest cloud record within tolerance
@@ -1885,8 +1861,6 @@ class MissionStore:
             old_started_str = local.started_at or ""
             try:
                 old_started = datetime.fromisoformat(old_started_str)
-                if old_started.tzinfo is None:
-                    old_started = old_started.replace(tzinfo=timezone.utc)
                 delta_start = abs((new_started - old_started).total_seconds())
             except (ValueError, TypeError):
                 delta_start = float("inf")
@@ -1963,8 +1937,6 @@ class MissionStore:
         for local in self._records:
             parsed = dt_util.parse_datetime(str(local.ended_at or ""))
             if parsed is not None:
-                if parsed.tzinfo is None:
-                    parsed = parsed.replace(tzinfo=timezone.utc)
                 local_ends.append(parsed.timestamp())
             span = _span(local)
             if span is not None and not _is_cloud_record(local):
@@ -2144,8 +2116,6 @@ class MissionStore:
                 started_dt = dt_util.parse_datetime(started_str)
                 if started_dt is None:
                     continue
-                if started_dt.tzinfo is None:
-                    started_dt = started_dt.replace(tzinfo=timezone.utc)
                 bucket = started_dt.replace(minute=0, second=0, microsecond=0)
             except (ValueError, TypeError):
                 continue

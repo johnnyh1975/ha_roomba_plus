@@ -35,8 +35,8 @@ class MissionRecord:
 
     # Which mission, and how it ended
     id: str
-    started_at: str | None = None       # ISO 8601
-    ended_at: str | None = None         # ISO 8601
+    started_at: str | None = None       # ISO 8601 in UTC, whatever it was given in
+    ended_at: str | None = None         # the same
     duration_min: float | None = None
     result: str | None = None
     initiator: str | None = None
@@ -115,6 +115,10 @@ class MissionRecord:
         default=(None, ()), init=False, repr=False, compare=False
     )
 
+    def __post_init__(self) -> None:
+        self.started_at = in_utc(self.started_at)
+        self.ended_at = in_utc(self.ended_at)
+
     @property
     def is_prime(self) -> bool:
         """Whether the mission comes from a Prime robot's history."""
@@ -122,12 +126,12 @@ class MissionRecord:
 
     @property
     def start_ts(self) -> int | None:
-        """When it started, as Unix seconds; a time without zone is UTC."""
+        """When it started, as Unix seconds."""
         return _unix_seconds(self.started_at)
 
     @property
     def end_ts(self) -> int | None:
-        """When it ended, as Unix seconds; a time without zone is UTC."""
+        """When it ended, as Unix seconds."""
         return _unix_seconds(self.ended_at)
 
     @property
@@ -194,6 +198,8 @@ class MissionRecord:
             value = int(value)      # stores from before 3.2 hold text
         if name is None or not _FITS[name](value):
             return False
+        if name in ("started_at", "ended_at") and (value := in_utc(value)) is None:
+            return False
         setattr(self, name, value)
         return True
 
@@ -246,12 +252,24 @@ class MissionRecord:
         return took
 
 
+def in_utc(iso: str | None) -> str | None:
+    """A time as ISO text in UTC, so that two of them compare as text as well. One without
+    a zone is UTC; text that is no time is None.
+    """
+    if not iso or iso.endswith("+00:00"):
+        return iso or None
+    try:
+        moment = datetime.fromisoformat(iso)
+        return (moment if moment.tzinfo else moment.replace(tzinfo=UTC)).astimezone(UTC).isoformat()
+    except (ValueError, OverflowError):
+        return None
+
+
 def _unix_seconds(iso: str | None) -> int | None:
     try:
-        moment = datetime.fromisoformat(iso or "")
+        return int(datetime.fromisoformat(iso or "").timestamp())
     except ValueError:
         return None
-    return int((moment if moment.tzinfo else moment.replace(tzinfo=UTC)).timestamp())
 
 
 def read_records(stored: Any) -> list[MissionRecord]:

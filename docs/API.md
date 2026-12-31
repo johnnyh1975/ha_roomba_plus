@@ -194,7 +194,7 @@ Per-mission unified records. Source is cloud when credentials are configured and
 |---|---|---|---|
 | `id` | string | `"c_{startTime}"` | `"m_{started_at_ts}"` |
 | `started_at` | string (ISO UTC) | From `startTime` (unix) | From `started_at` |
-| `duration_min` | int | `durationM` or `doneM` | `duration_min` |
+| `duration_min` | int / null | `durationM` or `doneM` | `duration_min` |
 | `run_min` | int / null | `runM` | Always null |
 | `area_sqft` | float / null | `sqft` | `area_sqft` |
 | `result` | string | From `done`, `done_raw` and `pauseId` | `result` |

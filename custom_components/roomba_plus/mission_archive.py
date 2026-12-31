@@ -140,7 +140,7 @@ def _rooms_completed(events: tuple[TimelineEvent, ...]) -> dict[str, dict[str, A
     """The passes and the size of each finished room, by region id. The
     dirt index divides by the size, not by the floor of every pass."""
     return {
-        room.region_id: {"passes": room.passes or 0, "area": room.size or 0.0}
+        room.region_id: {"passes": room.passes, "area": room.size}
         for room in reports(events, ROOM) if room.finished
     }
 

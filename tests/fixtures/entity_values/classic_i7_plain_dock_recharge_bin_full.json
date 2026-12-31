@@ -193,6 +193,6 @@
     "sensor.total_cleaned_area": {"archived_mission_count": 0, "onboard_counter_days_unchanged": null, "onboard_counter_last_changed_at": null, "onboard_counter_m2": 16090.8, "state": "16090.8"},
     "sensor.total_cleaning_time": {"state": "495"},
     "sensor.total_missions": {"state": "810"},
-    "vacuum.": {"bin_full": false, "bin_present": true, "cleaned_area": 0, "cleaning_time": 104, "expire_minutes_remaining": null, "last_cleaned_rooms": null, "last_cleaned_rooms_source": null, "mid_mission_recharge": false, "mission_area_sqft": null, "mission_elapsed_min": 104, "mission_id": "01M00000000000000000000002", "mission_scope": "whole_home", "recharge_minutes_remaining": null, "room_coverage": null, "smart_scrub_supported": null, "software_version": null, "state": "cleaning", "status": "Running", "supported_features": 29468, "waiting_start": null}
+    "vacuum.": {"bin_full": false, "bin_present": true, "cleaned_area": null, "cleaning_time": 104, "expire_minutes_remaining": null, "last_cleaned_rooms": null, "last_cleaned_rooms_source": null, "mid_mission_recharge": false, "mission_area_sqft": null, "mission_elapsed_min": 104, "mission_id": "01M00000000000000000000002", "mission_scope": "whole_home", "recharge_minutes_remaining": null, "room_coverage": null, "smart_scrub_supported": null, "software_version": null, "state": "cleaning", "status": "Running", "supported_features": 29468, "waiting_start": null}
   }
 }

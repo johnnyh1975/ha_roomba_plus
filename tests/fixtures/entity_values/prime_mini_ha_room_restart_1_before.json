@@ -101,7 +101,7 @@
     "switch.prime_carpet_boost": {"state": "off"},
     "switch.prime_pad_dry": {"state": "unknown"},
     "switch.prime_quiet_hours_active": {"state": "unknown"},
-    "vacuum.": {"cleaned_area": 0, "cleaning_mode": "vacuuming", "cleaning_time": 0, "current_room_area": 10, "current_room_id": "4", "current_room_pass_count": 1, "expire_minutes_remaining": null, "fan_speed": null, "fan_speed_list": ["low", "light", "normal", "deep"], "mid_mission_recharge": false, "mission_area_sqft": null, "mission_elapsed_min": null, "mission_event_type": "room", "mission_id": "01M00000000000000000000104", "mission_scope": null, "pad_wetness_levels": null, "recharge_minutes_remaining": null, "smart_scrub_supported": null, "software_version": null, "state": "cleaning", "status": "cleaning", "supported_features": 29500, "waiting_start": null}
+    "vacuum.": {"cleaned_area": null, "cleaning_mode": "vacuuming", "cleaning_time": null, "current_room_area": 10, "current_room_id": "4", "current_room_pass_count": 1, "expire_minutes_remaining": null, "fan_speed": null, "fan_speed_list": ["low", "light", "normal", "deep"], "mid_mission_recharge": false, "mission_area_sqft": null, "mission_elapsed_min": null, "mission_event_type": "room", "mission_id": "01M00000000000000000000104", "mission_scope": null, "pad_wetness_levels": null, "recharge_minutes_remaining": null, "smart_scrub_supported": null, "software_version": null, "state": "cleaning", "status": "cleaning", "supported_features": 29500, "waiting_start": null}
   },
   "halfway": {
     "device_tracker.position": {"source_type": "router", "state": "Cleaning"},
@@ -110,6 +110,6 @@
     "sensor.prime_mission_event": {"current_room_id": "4", "mission_id": "01M00000000000000000000104", "state": "travel"},
     "sensor.prime_stream_shadows": {"state": "unknown"},
     "sensor.prime_stream_timeline": {"state": "unknown"},
-    "vacuum.": {"cleaned_area": 0, "cleaning_mode": "vacuuming", "cleaning_time": 0, "current_room_id": "4", "expire_minutes_remaining": null, "fan_speed": null, "fan_speed_list": ["low", "light", "normal", "deep"], "mid_mission_recharge": false, "mission_area_sqft": null, "mission_elapsed_min": null, "mission_event_type": "travel", "mission_id": "01M00000000000000000000104", "mission_scope": null, "pad_wetness_levels": null, "recharge_minutes_remaining": null, "smart_scrub_supported": null, "software_version": null, "state": "cleaning", "status": "cleaning", "supported_features": 29500, "waiting_start": null}
+    "vacuum.": {"cleaned_area": null, "cleaning_mode": "vacuuming", "cleaning_time": null, "current_room_id": "4", "expire_minutes_remaining": null, "fan_speed": null, "fan_speed_list": ["low", "light", "normal", "deep"], "mid_mission_recharge": false, "mission_area_sqft": null, "mission_elapsed_min": null, "mission_event_type": "travel", "mission_id": "01M00000000000000000000104", "mission_scope": null, "pad_wetness_levels": null, "recharge_minutes_remaining": null, "smart_scrub_supported": null, "software_version": null, "state": "cleaning", "status": "cleaning", "supported_features": 29500, "waiting_start": null}
   }
 }

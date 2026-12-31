@@ -699,21 +699,24 @@ class TestSmartCloudStores:
         await _teardown(hass, entry)
 
 
+_T1, _T2 = "2026-06-01T10:00:00+00:00", "2026-06-02T10:00:00+00:00"
+
+
 class TestLastErrorAtStartup:
     """The last error sensor must show the last error after a restart —
     read back from the stored missions, newest first."""
 
     @pytest.mark.parametrize("records,code,at,zone", [
-        ([record_of({"result": "completed"}), record_of({"result": "error", "error_code": 17, "ended_at": "t2", "zones": ["Hall"]})],
-         17, "t2", "Hall"),
-        ([record_of({"result": "error", "error_code": 5, "ended_at": "t1"}), record_of({"result": "stuck_and_abandoned", "ended_at": "t2"})],
-         None, "t2", None),
+        ([record_of({"result": "completed"}), record_of({"result": "error", "error_code": 17, "ended_at": _T2, "zones": ["Hall"]})],
+         17, _T2, "Hall"),
+        ([record_of({"result": "error", "error_code": 5, "ended_at": _T1}), record_of({"result": "stuck_and_abandoned", "ended_at": _T2})],
+         None, _T2, None),
         # A mission done since then does not clear it.
-        ([record_of({"result": "error", "error_code": 17, "ended_at": "t1"}), record_of({"result": "completed", "ended_at": "t2"})],
-         17, "t1", None),
+        ([record_of({"result": "error", "error_code": 17, "ended_at": _T1}), record_of({"result": "completed", "ended_at": _T2})],
+         17, _T1, None),
         # An error without a code says nothing.
-        ([record_of({"result": "error", "error_code": 5, "ended_at": "t1"}), record_of({"result": "error", "ended_at": "t2"})],
-         5, "t1", None),
+        ([record_of({"result": "error", "error_code": 5, "ended_at": _T1}), record_of({"result": "error", "ended_at": _T2})],
+         5, _T1, None),
         ([], None, None, None),
     ])
     @pytest.mark.asyncio

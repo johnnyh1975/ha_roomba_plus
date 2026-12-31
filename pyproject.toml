@@ -16,7 +16,8 @@ include = ["custom_components/roomba_plus/*.py"]
 # maintainer hasn't made yet, not something to bundle in here.
 # Plus B023: a function made in a loop that reads the loop's variable sent
 # a second start to the wrong robot.
-select = ["F", "B023"]
+# Plus DTZ: a time without a zone was read as UTC here and as local there.
+select = ["F", "B023", "DTZ"]
 
 # No per-file or blanket ignores here, deliberately: every current
 # exception (sensor.py's ~58 deliberate SENSOR-SPLIT facade re-exports,

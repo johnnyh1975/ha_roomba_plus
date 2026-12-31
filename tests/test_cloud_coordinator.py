@@ -553,6 +553,13 @@ class TestUmfProperties:
         assert centroids[0]["y"] == 500.0
         assert centroids[0]["space"] == "umf"
 
+    def test_a_middle_at_zero_is_a_place(self):
+        """0 was taken for missing, and the obstacle left out."""
+        coord = _make_coordinator(umf_data={
+            "observed_zones": [{"cx": 0.0, "cy": 500.0}, {"centroid_x": 1.0, "centroid_y": 0}, {"cx": 1.0}],
+        })
+        assert [(c["x"], c["y"]) for c in coord.observed_zone_centroids] == [(0.0, 500.0), (1.0, 0)]
+
     def test_observed_zone_centroids_fallback_x_y(self):
         # Falls back to x/y when cx/cy absent
         coord = _make_coordinator(umf_data={

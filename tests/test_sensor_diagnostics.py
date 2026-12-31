@@ -159,16 +159,40 @@ class TestOptimalCleanWindow:
     def test_a_window_already_past_today_is_tomorrow(self):
         import datetime as dt
 
+        from homeassistant.util import dt as dt_util
+
         from custom_components.roomba_plus.sensor_diagnostics import RoombaOptimalCleanWindow
 
         s = built(RoombaOptimalCleanWindow)
-        now = dt.datetime.now(dt.timezone.utc).astimezone()
+        now = dt_util.now()
         s._config_entry = make_entry()
         s._config_entry.runtime_data.presence_manager = MagicMock()
         s._config_entry.runtime_data.presence_manager.preferred_window.return_value = (0, now.hour)
         value = s.native_value
         assert value > now
         assert value.hour == now.hour and value.date() > now.date() or value.date() == (now + dt.timedelta(days=1)).date()
+
+
+    def test_the_hour_is_home_assistants(self, freezer):
+        """The hour was learned in its zone and shown in that of the process,
+        which is UTC in many containers."""
+        import datetime as dt
+
+        from homeassistant.util import dt as dt_util
+
+        from custom_components.roomba_plus.sensor_diagnostics import RoombaOptimalCleanWindow
+
+        freezer.move_to("2026-06-01T00:00:00+00:00")
+        s = built(RoombaOptimalCleanWindow)
+        s._config_entry = make_entry()
+        s._config_entry.runtime_data.presence_manager = MagicMock()
+        s._config_entry.runtime_data.presence_manager.preferred_window.return_value = (0, 15)
+        before = dt_util.get_default_time_zone()
+        dt_util.set_default_time_zone(dt_util.get_time_zone("Asia/Tokyo"))
+        try:
+            assert s.native_value == dt.datetime(2026, 6, 1, 6, tzinfo=dt.timezone.utc)
+        finally:
+            dt_util.set_default_time_zone(before)
 
 
 class TestIntegrationHealthSensor:

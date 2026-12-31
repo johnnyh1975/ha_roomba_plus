@@ -640,10 +640,10 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
 
     def _get_cleaning_status(
         self, state: dict[str, Any]
-    ) -> tuple[int, int]:
-        """The minutes and the area of the running mission."""
+    ) -> tuple[int | None, int | None]:
+        """The minutes and the area of the running mission, None where nothing tells."""
         mission = MissionStatus.of(state)
-        cleaning_time = mission.minutes or 0
+        cleaning_time = mission.minutes
         if not cleaning_time:
             start_ts = mission.started_ts
             if start_ts:
@@ -651,7 +651,7 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
                 if now > start_ts:
                     cleaning_time = int((now - start_ts) // 60)
 
-        cleaned_area = mission.sqft or 0
+        cleaned_area = mission.sqft
         if cleaned_area and self.hass.config.units is METRIC_SYSTEM:
             cleaned_area = round(cleaned_area * SQFT_TO_M2)
 

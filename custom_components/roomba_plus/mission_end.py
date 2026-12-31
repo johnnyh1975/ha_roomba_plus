@@ -80,11 +80,11 @@ async def async_record_mission(
             start_ts, datetime.timezone.utc
         )
     else:
-        # Nothing better is known: the duration is 0 then.
+        # Nothing better is known, and the duration is not known at all.
         started_at = now
         robot_logger(_LOGGER, entry).warning(
             "MissionStore: mission end without a known start time — "
-            "duration 0 if it is recorded"
+            "no duration if it is recorded"
         )
 
     phase = mission.phase
@@ -94,9 +94,9 @@ async def async_record_mission(
     result = _result_of(phase, error_code, nstuck_delta, result_override)
 
     elapsed_sec = (now - started_at).total_seconds()
-    duration_min = max(0, round(elapsed_sec / 60))
+    duration_min = max(0, round(elapsed_sec / 60)) if start_ts else None
     # A recharge is part of the mission, never longer than it.
-    recharge_min = min(recharge_min, duration_min) if start_ts else recharge_min
+    recharge_min = min(recharge_min, duration_min) if duration_min is not None else recharge_min
 
     # With hours in both blocks, the record takes the first, unlike the sensors.
     run_block = {RUN_KEY: merged_top_level(entry, reported, RUN_KEY)}

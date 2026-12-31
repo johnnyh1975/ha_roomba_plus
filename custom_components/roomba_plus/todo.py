@@ -35,7 +35,7 @@ from .maintenance_model import (
     LEVEL_OVERDUE,
     MaintenanceItem,
 )
-from .maintenance_store import _parse
+from .maintenance_store import stored_time
 from .models import ConnectionType, RoombaConfigEntry
 from .reported_state import loaded_data
 from .robot_command import tells_regions
@@ -232,11 +232,11 @@ class RoombaMaintenanceTodo(MaintenanceWording, IRobotEntity, TodoListEntity):
         ctx = context_for(self._config_entry.runtime_data)
         items: list[TodoItem] = []
         for entry in self._entries():
-            snoozed = _parse(entry.snoozed_until)
+            snoozed = stored_time(entry.snoozed_until)
             open_now = entry.level in (LEVEL_DUE, LEVEL_OVERDUE) and not (
                 snoozed is not None and snoozed > now
             )
-            due = _parse(entry.due)
+            due = stored_time(entry.due)
             items.append(TodoItem(
                 summary=self._summary(entry),
                 uid=_uid(entry, prime),
