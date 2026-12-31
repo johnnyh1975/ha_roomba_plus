@@ -212,14 +212,12 @@ def _registrations(
                     out["".join(parts)] = fields
 
     for node in ast.walk(tree):
-        # `hass.services.async_register(...)`, or since 4.2.11 the guarded
-        # wrapper `register_guarded(hass, ...)` from service_guard.py, which
-        # every Roomba+ service now goes through (quality scale:
-        # action-setup). Missing the second form made every service look
-        # unregistered here.
+        # `hass.services.async_register(...)`, the guarded wrapper
+        # `register_guarded(hass, ...)`, or a row `_Action(...)` of the
+        # table that services.py registers through the wrapper.
         is_register = isinstance(node, ast.Call) and (
             (isinstance(node.func, ast.Attribute) and node.func.attr == "async_register")
-            or (isinstance(node.func, ast.Name) and node.func.id == "register_guarded")
+            or (isinstance(node.func, ast.Name) and node.func.id in ("register_guarded", "_Action"))
         )
         if not is_register:
             continue

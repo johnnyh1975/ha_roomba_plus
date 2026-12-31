@@ -21,7 +21,7 @@ from homeassistant.const import (
     CONF_PLATFORM,
     CONF_TYPE,
 )
-from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant, callback
+from homeassistant.core import CALLBACK_TYPE, Event, HassJob, HomeAssistant, callback
 from homeassistant.helpers import (
     device_registry as dr,
     entity_registry as er,
@@ -127,6 +127,36 @@ _TRIGGER_ENTITY_KEYS: dict[str, tuple[str, ...]] = {
     TRIGGER_HEALTH_SCORE_DROP: ("integration_health",),
 }
 
+#: {trigger: the change of its entity it waits for}.
+_STATE_CHANGES: dict[str, dict[str, Any]] = {
+    TRIGGER_CLEANING_STARTED: {
+        "to": sorted(_CLEANING_PHASES),
+        "not_from": [
+            PHASE_LABELS["hmMidMsn"], "charging_mid_mission", PHASE_LABELS["evac"],
+            *_RESTART_STATES,
+        ],
+    },
+    TRIGGER_CLEANING_FINISHED: {
+        # A Clean Base empties after docking, and a mission can end during a recharge.
+        "from": sorted(_ACTIVE_PHASES | {PHASE_LABELS["evac"], "charging_mid_mission"}),
+        "to": _DOCKED_PHASE,
+    },
+    TRIGGER_STUCK: {"to": _STUCK_PHASE, "not_from": _RESTART_STATES},
+    # Not from `idle`: a full robot goes to 99 % and charges again.
+    TRIGGER_DOCKED: {"to": _DOCKED_PHASE, "not_from": [*_RESTART_STATES, "idle"]},
+    TRIGGER_ERROR: {"not_to": _NO_ERROR_STATES, "not_from": ["unavailable"]},
+    TRIGGER_BIN_FULL: {"to": "on"},
+    TRIGGER_START_BLOCKED: {"to": "on"},
+    TRIGGER_MAINTENANCE_DUE: {"to": "on"},
+    TRIGGER_FIRMWARE_UPDATED: {"to": "on"},
+}
+
+_EVENT_TYPES = {
+    TRIGGER_ROOM_COMPLETED: EVENT_ROOM_COMPLETED,
+    TRIGGER_MAP_RETRAIN_STARTED: EVENT_MAP_RETRAIN_STARTED,
+    TRIGGER_MAP_RETRAIN_COMPLETED: EVENT_MAP_RETRAIN_COMPLETED,
+}
+
 _CLASSIC_ONLY_EVENT_TRIGGERS = frozenset({
     TRIGGER_MAP_RETRAIN_STARTED,
     TRIGGER_MAP_RETRAIN_COMPLETED,
@@ -218,6 +248,74 @@ async def async_get_triggers(
     ]
 
 
+async def _attach_state(
+    hass: HomeAssistant, config: ConfigType, action: TriggerActionType, trigger_info: TriggerInfo,
+) -> CALLBACK_TYPE:
+    """Watch the states of the trigger's entities."""
+    trigger_type = config[CONF_TYPE]
+    entity_ids = _find_entities(hass, config[CONF_DEVICE_ID], _TRIGGER_ENTITY_KEYS[trigger_type])
+    if not entity_ids:
+        return lambda: None
+    state_config = state_trigger.TRIGGER_STATE_SCHEMA({
+        CONF_PLATFORM: "state", CONF_ENTITY_ID: entity_ids, **_STATE_CHANGES[trigger_type],
+    })
+    return await state_trigger.async_attach_trigger(
+        hass, state_config, action, trigger_info, platform_type="device"
+    )
+
+
+async def _attach_event(
+    hass: HomeAssistant, config: ConfigType, action: TriggerActionType, trigger_info: TriggerInfo,
+) -> CALLBACK_TYPE:
+    """Watch an event of Roomba+, of this entry only."""
+    entry_id = _entry_id_for_device(hass, config[CONF_DEVICE_ID])
+    if not entry_id:
+        return lambda: None
+    event_config = event_trigger.TRIGGER_SCHEMA({
+        CONF_PLATFORM: "event",
+        "event_type": _EVENT_TYPES[config[CONF_TYPE]],
+        "event_data": {"entry_id": entry_id},
+    })
+    return await event_trigger.async_attach_trigger(
+        hass, event_config, action, trigger_info, platform_type="device"
+    )
+
+
+def _attach_health_drop(
+    hass: HomeAssistant, config: ConfigType, action: TriggerActionType, trigger_info: TriggerInfo,
+) -> CALLBACK_TYPE:
+    """A listener of its own: only when it gets worse, which the event trigger cannot ask."""
+    entry_id = _entry_id_for_device(hass, config[CONF_DEVICE_ID])
+    if not entry_id:
+        return lambda: None
+
+    trigger_data = trigger_info["trigger_data"]
+    job = HassJob(action, f"health_score_drop device trigger {trigger_info}")
+
+    @callback
+    def _handle_health_change(event: Event) -> None:
+        if event.data.get("entry_id") != entry_id:
+            return
+        new_rank = HEALTH_BAND_RANK.get(event.data.get("band", ""), -1)
+        old_rank = HEALTH_BAND_RANK.get(event.data.get("previous_band", ""), -1)
+        if new_rank >= old_rank:
+            return  # not a drop — same band, or improved
+        hass.async_run_hass_job(
+            job,
+            {
+                "trigger": {
+                    **trigger_data,
+                    "platform": "device",
+                    "event": event,
+                    "description": f"event '{event.event_type}'",
+                }
+            },
+            event.context,
+        )
+
+    return hass.bus.async_listen(EVENT_HEALTH_CHANGE, _handle_health_change)
+
+
 async def async_attach_trigger(
     hass: HomeAssistant,
     config: ConfigType,
@@ -226,221 +324,14 @@ async def async_attach_trigger(
 ) -> CALLBACK_TYPE:
     """Attach it. Returns the way to detach it."""
     trigger_type = config[CONF_TYPE]
-    device_id = config[CONF_DEVICE_ID]
-
-    if trigger_type == TRIGGER_CLEANING_STARTED:
-        entity_id = _find_entity(hass, device_id, "phase")
-        if not entity_id:
-            return lambda: None
-        state_config = state_trigger.TRIGGER_STATE_SCHEMA(
-            {
-                CONF_PLATFORM: "state",
-                CONF_ENTITY_ID: entity_id,
-                "to": sorted(_CLEANING_PHASES),
-                "not_from": [
-                    PHASE_LABELS["hmMidMsn"], "charging_mid_mission", PHASE_LABELS["evac"],
-                    *_RESTART_STATES,
-                ],
-            }
-        )
-        return await state_trigger.async_attach_trigger(
-            hass, state_config, action, trigger_info, platform_type="device"
-        )
-
-    if trigger_type == TRIGGER_CLEANING_FINISHED:
-        entity_id = _find_entity(hass, device_id, "phase")
-        if not entity_id:
-            return lambda: None
-        state_config = state_trigger.TRIGGER_STATE_SCHEMA(
-            {
-                CONF_PLATFORM: "state",
-                CONF_ENTITY_ID: entity_id,
-                # A Clean Base empties after docking, and a mission can end during a recharge.
-                "from": sorted(
-                    _ACTIVE_PHASES | {PHASE_LABELS["evac"], "charging_mid_mission"}
-                ),
-                "to": _DOCKED_PHASE,
-            }
-        )
-        return await state_trigger.async_attach_trigger(
-            hass, state_config, action, trigger_info, platform_type="device"
-        )
-
-    if trigger_type == TRIGGER_STUCK:
-        entity_id = _find_entity(hass, device_id, "phase")
-        if not entity_id:
-            return lambda: None
-        state_config = state_trigger.TRIGGER_STATE_SCHEMA(
-            {
-                CONF_PLATFORM: "state",
-                CONF_ENTITY_ID: entity_id,
-                "to": _STUCK_PHASE,
-                "not_from": _RESTART_STATES,
-            }
-        )
-        return await state_trigger.async_attach_trigger(
-            hass, state_config, action, trigger_info, platform_type="device"
-        )
-
-    if trigger_type == TRIGGER_START_BLOCKED:
-        entity_ids = _find_entities(
-            hass, device_id, _TRIGGER_ENTITY_KEYS[TRIGGER_START_BLOCKED]
-        )
-        if not entity_ids:
-            return lambda: None
-        state_config = state_trigger.TRIGGER_STATE_SCHEMA(
-            {
-                CONF_PLATFORM: "state",
-                CONF_ENTITY_ID: entity_ids,
-                "to": "on",
-            }
-        )
-        return await state_trigger.async_attach_trigger(
-            hass, state_config, action, trigger_info, platform_type="device"
-        )
-
-    if trigger_type == TRIGGER_BIN_FULL:
-        entity_id = _find_entity(hass, device_id, "bin_full")
-        if not entity_id:
-            return lambda: None
-        state_config = state_trigger.TRIGGER_STATE_SCHEMA(
-            {
-                CONF_PLATFORM: "state",
-                CONF_ENTITY_ID: entity_id,
-                "to": "on",
-            }
-        )
-        return await state_trigger.async_attach_trigger(
-            hass, state_config, action, trigger_info, platform_type="device"
-        )
-
-    if trigger_type == TRIGGER_DOCKED:
-        entity_id = _find_entity(hass, device_id, "phase")
-        if not entity_id:
-            return lambda: None
-        state_config = state_trigger.TRIGGER_STATE_SCHEMA(
-            {
-                CONF_PLATFORM: "state",
-                CONF_ENTITY_ID: entity_id,
-                "to": _DOCKED_PHASE,
-                # Not from `idle`: a full robot goes to 99 % and charges again.
-                "not_from": [*_RESTART_STATES, "idle"],
-            }
-        )
-        return await state_trigger.async_attach_trigger(
-            hass, state_config, action, trigger_info, platform_type="device"
-        )
-
-    if trigger_type == TRIGGER_ERROR:
-        entity_id = _find_entity(hass, device_id, "error")
-        if not entity_id:
-            return lambda: None
-        state_config = state_trigger.TRIGGER_STATE_SCHEMA(
-            {
-                CONF_PLATFORM: "state",
-                CONF_ENTITY_ID: entity_id,
-                "not_to": _NO_ERROR_STATES,
-                "not_from": ["unavailable"],
-            }
-        )
-        return await state_trigger.async_attach_trigger(
-            hass, state_config, action, trigger_info, platform_type="device"
-        )
-
-    if trigger_type == TRIGGER_MAINTENANCE_DUE:
-        entity_id = _find_entity(hass, device_id, "maintenance_due")
-        if not entity_id:
-            return lambda: None
-        state_config = state_trigger.TRIGGER_STATE_SCHEMA(
-            {
-                CONF_PLATFORM: "state",
-                CONF_ENTITY_ID: entity_id,
-                "to": "on",
-            }
-        )
-        return await state_trigger.async_attach_trigger(
-            hass, state_config, action, trigger_info, platform_type="device"
-        )
-
-    if trigger_type == TRIGGER_FIRMWARE_UPDATED:
-        entity_id = _find_entity(hass, device_id, "firmware_updated")
-        if not entity_id:
-            return lambda: None
-        state_config = state_trigger.TRIGGER_STATE_SCHEMA(
-            {
-                CONF_PLATFORM: "state",
-                CONF_ENTITY_ID: entity_id,
-                "to": "on",
-            }
-        )
-        return await state_trigger.async_attach_trigger(
-            hass, state_config, action, trigger_info, platform_type="device"
-        )
-
-    if trigger_type in (
-        TRIGGER_ROOM_COMPLETED,
-        TRIGGER_MAP_RETRAIN_STARTED,
-        TRIGGER_MAP_RETRAIN_COMPLETED,
-    ):
-        # Events of this entry only.
-        entry_id = _entry_id_for_device(hass, device_id)
-        if not entry_id:
-            return lambda: None
-        # A stored automation can name a kind that is gone.
-        event_type = {
-            TRIGGER_ROOM_COMPLETED: EVENT_ROOM_COMPLETED,
-            TRIGGER_MAP_RETRAIN_STARTED: EVENT_MAP_RETRAIN_STARTED,
-            TRIGGER_MAP_RETRAIN_COMPLETED: EVENT_MAP_RETRAIN_COMPLETED,
-        }.get(trigger_type)
-        if event_type is None:   # unreachable: the three keys are the branch
-            return lambda: None
-        event_config = event_trigger.TRIGGER_SCHEMA(
-            {
-                CONF_PLATFORM: "event",
-                "event_type": event_type,
-                "event_data": {"entry_id": entry_id},
-            }
-        )
-        return await event_trigger.async_attach_trigger(
-            hass, event_config, action, trigger_info, platform_type="device"
-        )
-
+    if trigger_type in _STATE_CHANGES:
+        return await _attach_state(hass, config, action, trigger_info)
+    if trigger_type in _EVENT_TYPES:
+        return await _attach_event(hass, config, action, trigger_info)
     if trigger_type == TRIGGER_HEALTH_SCORE_DROP:
-        # A listener of its own: only when it gets worse, which the event trigger cannot ask.
-        entry_id = _entry_id_for_device(hass, device_id)
-        if not entry_id:
-            return lambda: None
+        return _attach_health_drop(hass, config, action, trigger_info)
 
-        from homeassistant.core import HassJob
-
-
-        trigger_data = trigger_info["trigger_data"]
-        job = HassJob(action, f"health_score_drop device trigger {trigger_info}")
-
-        @callback
-        def _handle_health_change(event: Event) -> None:
-            if event.data.get("entry_id") != entry_id:
-                return
-            new_rank = HEALTH_BAND_RANK.get(event.data.get("band", ""), -1)
-            old_rank = HEALTH_BAND_RANK.get(event.data.get("previous_band", ""), -1)
-            if new_rank >= old_rank:
-                return  # not a drop — same band, or improved
-            hass.async_run_hass_job(
-                job,
-                {
-                    "trigger": {
-                        **trigger_data,
-                        "platform": "device",
-                        "event": event,
-                        "description": f"event '{event.event_type}'",
-                    }
-                },
-                event.context,
-            )
-
-        return hass.bus.async_listen(EVENT_HEALTH_CHANGE, _handle_health_change)
-
-    # A kind nobody knows: say so.
+    # A kind nobody knows, from a stored automation: say so.
     _LOGGER.warning(
         "roomba_plus: automation uses unknown trigger type %r -- "
         "it will never fire. Recreate the trigger.",

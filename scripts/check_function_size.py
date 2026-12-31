@@ -47,7 +47,6 @@ KNOWN: dict[str, Counts] = {
     "callbacks.py": Counts(3),
     "cloud_coordinator.py": Counts(1),
     "config_flow.py": Counts(1, 1),
-    "device_trigger.py": Counts(1, 1),
     "grid_store.py": Counts(1),
     "image.py": Counts(2),
     "image_prime.py": Counts(1),
@@ -62,7 +61,7 @@ KNOWN: dict[str, Counts] = {
     "select.py": Counts(1),
     "sensor.py": Counts(1, 1),
     "sensor_rooms.py": Counts(2),
-    "services.py": Counts(4, 1),
+    "services.py": Counts(3),
     "vacuum.py": Counts(1),
 }
 
