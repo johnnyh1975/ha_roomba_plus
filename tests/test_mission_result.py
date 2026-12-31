@@ -215,15 +215,15 @@ class TestLastError:
 
         data = runtime_data(
             mission_store=SimpleNamespace(records=[
-                record_of({"result": "error", "error_code": 3, "ended_at": "T1"}),
+                record_of({"result": "error", "error_code": 3, "ended_at": "2026-06-01T10:00:00+00:00"}),
             ]),
             last_error_code=None, last_error_at=None, last_error_zone=None,
         )
         note_last_error(data)
-        assert (data.last_error_code, data.last_error_at) == (3, "T1")
+        assert (data.last_error_code, data.last_error_at) == (3, "2026-06-01T10:00:00+00:00")
         data.mission_store.records = records_of([{"result": "completed"}])
         note_last_error(data)
-        assert (data.last_error_code, data.last_error_at) == (3, "T1")
+        assert (data.last_error_code, data.last_error_at) == (3, "2026-06-01T10:00:00+00:00")
 
 
 class TestPrimeRoomsLeftOut:
@@ -276,7 +276,7 @@ class TestPrimeRoomsLeftOut:
 
         from custom_components.roomba_plus.mission_result import note_last_error
 
-        one = record_of({"result": "unknown", "error_code": 48, "ended_at": "T1",
+        one = record_of({"result": "unknown", "error_code": 48, "ended_at": "2026-06-01T10:00:00+00:00",
                "requested_region_ids": ["10"]})
         data = runtime_data(
             mission_store=SimpleNamespace(records=[one]),

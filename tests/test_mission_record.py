@@ -17,6 +17,26 @@ from tests.mission_records import record_of
 _FIXTURE = Path("tests/fixtures/tester_980/missions.json")
 
 
+class TestItsTimesAreInUtc:
+    """The store sorts and compares the times as text, and a day began by the
+    local clock for a time without a zone."""
+
+    @pytest.mark.parametrize("given", [
+        "2026-06-01T14:22:00+00:00", "2026-06-01T14:22:00", "2026-06-01T14:22:00Z",
+        "2026-06-01T16:22:00+02:00", "2026-06-01 14:22:00",
+    ])
+    def test_whatever_they_were_given_in(self, given):
+        for record in (MissionRecord(id="m_1", ended_at=given),
+                       MissionRecord.from_dict({"id": "m_1", "ended_at": given})):
+            assert record.ended_at == "2026-06-01T14:22:00+00:00"
+            assert record.end_ts == 1_780_323_720
+
+    def test_text_that_is_no_time_is_kept_and_read_by_nothing(self):
+        record = MissionRecord.from_dict({"id": "m_1", "started_at": "yesterday"})
+        assert (record.started_at, record.unread) == (None, {"started_at": "yesterday"})
+        assert record.to_dict()["started_at"] == "yesterday"
+
+
 class TestWhatIsStored:
     def test_a_testers_store_comes_back_as_it_was(self):
         """A 980's whole mission store: nothing is lost or renamed, only

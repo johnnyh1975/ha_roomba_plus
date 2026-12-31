@@ -1881,19 +1881,17 @@ class TestTheStuckPatternAges:
         assert later.stuck_pattern_details(today=first_load + 11) == {}
 
 
-def test_today_is_the_local_day(monkeypatch):
-    """Review K12: the fallback and the end of the pattern window by the
-    local day, as a stuck is dated. 20:00 UTC on 5 December is the 6th in
-    Tokyo."""
-    import time
+def test_today_is_the_day_in_home_assistants_zone(freezer):
+    """As a stuck is dated, whatever the zone of the process: 20:00 UTC on
+    5 December is the 6th in Tokyo."""
+    from homeassistant.util import dt as dt_util
 
     from custom_components.roomba_plus import grid_store
 
-    monkeypatch.setenv("TZ", "Asia/Tokyo")
-    time.tzset()
+    freezer.move_to("2026-12-05T20:00:00+00:00")
+    before = dt_util.get_default_time_zone()
+    dt_util.set_default_time_zone(dt_util.get_time_zone("Asia/Tokyo"))
     try:
-        monkeypatch.setattr(grid_store.time, "time", lambda: 1_796_500_800.0)  # 2026-12-05T20:00Z
         assert grid_store.today_epoch_day() == 20_793
     finally:
-        monkeypatch.undo()
-        time.tzset()
+        dt_util.set_default_time_zone(before)

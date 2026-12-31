@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from tests.builders import derived, get_sensor
 from tests.clients import stand_in
+from custom_components.roomba_plus.mission_record import MissionRecord
 from custom_components.roomba_plus.mission_timer_store import MissionTimerStore
 from tests.conftest import hass_mock
 from tests.config_entries import make_entry
@@ -2203,9 +2204,11 @@ class TestBackfillRulesAtTheirEdges:
         """Records from before 4.x carry naive times: a wrong start is
         corrected, a right one is not mistaken for one."""
         local = _local_rec(started_ts=started, ended_ts=1700003600, result="in_progress")
-        local.started_at = local.started_at.removesuffix("+00:00")
-        local.ended_at = local.ended_at.removesuffix("+00:00")
-        store = _make_store([local])
+        store = _make_store([MissionRecord.from_dict({
+            **local.to_dict(),
+            "started_at": local.started_at.removesuffix("+00:00"),
+            "ended_at": local.ended_at.removesuffix("+00:00"),
+        })])
 
         assert store.backfill_from_cloud(
             cloud_missions([_cloud_rec(1700000000, 1700003600)])).corrected == corrected
@@ -4143,6 +4146,19 @@ class TestMissionStoreEdges:
 
     def test_an_unreadable_reset_time_gives_no_rate(self):
         assert MissionStore().wear_rate_since_reset(100, "not a date", 150) is None
+
+    def test_a_reset_without_a_zone_is_local_as_in_the_maintenance_store(self, freezer):
+        """The two read the same field, one as local and one as UTC."""
+        from homeassistant.util import dt as dt_util
+
+        freezer.move_to("2026-06-04T00:00:00+00:00")
+        before = dt_util.get_default_time_zone()
+        dt_util.set_default_time_zone(dt_util.get_time_zone("Asia/Tokyo"))
+        try:
+            # 2026-05-31T15:00Z, 3.375 days ago.
+            assert MissionStore().wear_rate_since_reset(100, "2026-06-01T00:00:00", 127) == 8.0
+        finally:
+            dt_util.set_default_time_zone(before)
 
     def test_too_few_missions_give_no_rolling_stats(self):
         assert MissionStore().compute_rolling_stats(30) is None

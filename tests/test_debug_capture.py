@@ -5,6 +5,7 @@ first, so most of this file is about what must not survive.
 """
 from __future__ import annotations
 
+from datetime import datetime
 import logging
 
 import pytest
@@ -98,7 +99,9 @@ class TestTheCapture:
         report = capture.report()
         assert report["running"] is False
         assert report["line_count"] == 3
-        assert report["started_at"] and report["stopped_at"]
+        # With their zone: a recording is compared with the times of others.
+        for key in ("started_at", "stopped_at"):
+            assert datetime.fromisoformat(report[key]).tzinfo is not None
         logger.debug("after the stop")
         assert len(capture.lines) == 3
 

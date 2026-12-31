@@ -48,6 +48,12 @@ class TestAsyncRecordMissionResult:
                         start_ts=int(_time.time()) - 600, recharge_min=158)
         assert rec.recharge_min <= rec.duration_min <= 11
 
+    def test_without_a_start_the_duration_is_not_known(self):
+        """It was 0 minutes, and the averages counted it as such a mission."""
+        rec = self._run({"phase": "charge", "error": 0, "sqft": 100}, {}, start_ts=0)
+        assert rec.area_sqft == 100
+        assert rec.duration_min is None
+
     def test_the_stuck_time_is_kept(self):
         """4.4.0: so the cloud's timeline can settle a stuck later."""
         rec = self._run({"phase": "charge", "error": 0}, {}, nstuck_delta=1,
@@ -445,11 +451,6 @@ class TestAsyncRecordMissionTimestamps:
         rec = self._run(start_ts=start)
         assert rec.duration_min >= 59   # allow 1 min wall-clock variance
         assert rec.duration_min <= 61
-
-    def test_start_ts_zero_uses_wallclock_fallback(self):
-        """start_ts=0 → started_at ≈ now → duration_min ≈ 0."""
-        rec = self._run(start_ts=0)
-        assert rec.duration_min == 0
 
     def test_started_at_iso_format(self):
         start = at_second(-1800)

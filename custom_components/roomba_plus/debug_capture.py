@@ -9,10 +9,12 @@ import re
 import time
 from collections import deque
 from collections.abc import Callable, Iterable
+from datetime import datetime
 from typing import Any
 
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.helpers.event import async_call_later
+from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN
 from .redaction import _MAC_PATTERN, _is_secret_key
@@ -132,6 +134,11 @@ def redact_text(text: str, robot_ids: Iterable[str] = ()) -> str:
     return text
 
 
+def _local(ts: float) -> datetime:
+    """A Unix time in Home Assistant's time zone; that of the process can be another."""
+    return dt_util.as_local(dt_util.utc_from_timestamp(ts))
+
+
 def format_record(record: logging.LogRecord) -> str:
     """One log record as a line, with its traceback; not redacted yet."""
     message = record.getMessage()
@@ -140,7 +147,7 @@ def format_record(record: logging.LogRecord) -> str:
     if record.exc_text:
         message = f"{message}\n{record.exc_text}"
     return (
-        f"{time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(record.created))}"
+        f"{_local(record.created):%Y-%m-%d %H:%M:%S}"
         f".{int(record.msecs):03d} {record.levelname} [{record.name}] {message}"
     )
 
@@ -227,7 +234,7 @@ class DebugCapture:
         def _iso(ts: float | None) -> str | None:
             if ts is None:
                 return None
-            return time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(ts))
+            return _local(ts).isoformat(timespec="seconds")
 
         return {
             "running": self.running,

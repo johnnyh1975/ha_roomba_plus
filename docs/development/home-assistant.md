@@ -16,6 +16,20 @@ an entry is.
 
 What happens when iRobot rejects a login is in [The iRobot account](account.md).
 
+## Times, units and unknown figures
+
+| | Rule |
+|---|---|
+| A time that is stored | ISO text with its zone. A mission's are always in UTC, so they can be compared as text; `MissionRecord` converts what comes in, and reads a time without a zone as UTC. A maintenance time without one is local. |
+| A day or an hour | in Home Assistant's zone (`dt_util.now()`, `dt_util.as_local()`), never in that of the process, which is UTC in many containers. |
+| An area | square feet in the store and from the robot, m² in what is shown. `SQFT_TO_M2` in `const.py` is the only factor. |
+| A duration | the unit is in the name: `_sec`, `_min`, `_hr`. |
+| A figure nobody gave | `None`, never 0. A coordinate, a count or a level of 0 is a figure: ask `is None`, not `or`. |
+
+**Code:** `in_utc` in [`mission_record.py`](../../custom_components/roomba_plus/mission_record.py), `stored_time` in
+[`maintenance_store.py`](../../custom_components/roomba_plus/maintenance_store.py), `zone_middle` in
+[`cloud_coordinator.py`](../../custom_components/roomba_plus/cloud_coordinator.py).
+
 ## Two setups
 
 One entry is one robot. `async_setup_entry` parts early: a robot on the local network goes through the phases on the left,

@@ -47,15 +47,15 @@ LEARNED_MIN_SHARE = 0.25
 DOCK_WINDOW_DAYS = 30
 
 
-def _parse(value: Any) -> datetime | None:
-    """A stored time with its zone, or None."""
+def stored_time(value: Any) -> datetime | None:
+    """A stored time with its zone, or None. One without a zone is local."""
     if not isinstance(value, str) or not value:
         return None
     parsed = dt_util.parse_datetime(value)
     if parsed is None:
         return None
     if parsed.tzinfo is None:
-        parsed = parsed.replace(tzinfo=dt_util.DEFAULT_TIME_ZONE)
+        parsed = parsed.replace(tzinfo=dt_util.get_default_time_zone())
     return parsed
 
 
@@ -256,9 +256,9 @@ class MaintenanceStore:
         changed = False
 
         def _at(sample: Mapping[str, Any]) -> datetime | None:
-            return _parse(sample.get("at"))
+            return stored_time(sample.get("at"))
 
-        cleaned = _parse(self.contact_cleaned_at)
+        cleaned = stored_time(self.contact_cleaned_at)
         first = _at(history[0]) if history else None
         last_counts = history[-1].get("counts", {}) if history else {}
         if history and (
@@ -424,7 +424,7 @@ class MaintenanceStore:
 
     def _local_reset_is_newer(self, slot: str, cloud_ts: Any) -> bool:
         """Whether a change recorded here is newer than the cloud's, with a minute for the clocks."""
-        local = _parse(getattr(self, f"{slot}_reset_at", None))
+        local = stored_time(getattr(self, f"{slot}_reset_at", None))
         if local is None:
             return False
         try:
@@ -700,10 +700,10 @@ class MaintenanceStore:
 
         Why: docs/development/maintenance.md#cleaning-goes-by-the-calendar
         """
-        since = _parse(self.care_since)
+        since = stored_time(self.care_since)
         if since is None:
             return None
-        cleaned = _parse(getattr(self, f"{task.slot}_cleaned_at"))
+        cleaned = stored_time(getattr(self, f"{task.slot}_cleaned_at"))
         start = max(since, cleaned) if cleaned is not None else since
         return start + timedelta(days=task.interval_days(pets, prime))
 

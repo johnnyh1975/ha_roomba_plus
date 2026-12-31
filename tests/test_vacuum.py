@@ -2626,8 +2626,12 @@ class TestCleaningStatus:
         v.hass = SimpleNamespace(config=SimpleNamespace(units=METRIC_SYSTEM if metric else US_CUSTOMARY_SYSTEM))
         return v
 
-    def test_no_mission_is_zero(self):
-        assert self._v()._get_cleaning_status({}) == (0, 0)
+    @pytest.mark.parametrize(("mission", "figures"), [
+        ({"phase": "run"}, (None, None)),
+        ({"phase": "run", "mssnM": 0, "sqft": 0}, (0, 0)),
+    ])
+    def test_what_the_robot_does_not_say_is_not_zero(self, mission, figures):
+        assert self._v()._get_cleaning_status({"cleanMissionStatus": mission}) == figures
 
     def test_area_is_converted_for_metric_users(self):
         from custom_components.roomba_plus.const import SQFT_TO_M2

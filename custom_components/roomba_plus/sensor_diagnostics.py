@@ -4,6 +4,7 @@ from __future__ import annotations
 from typing import Any
 import datetime as dt_stdlib
 
+from homeassistant.util import dt as dt_util
 from homeassistant.components.sensor import (
     SensorDeviceClass,
     SensorEntity,
@@ -97,7 +98,7 @@ class RoombaOptimalCleanWindow(IRobotEntity, SensorEntity):
         if slot is None:
             return None
         _, hour = slot
-        now = _dt.datetime.now(_dt.timezone.utc).astimezone()
+        now = dt_util.now()
         candidate = now.replace(hour=hour, minute=0, second=0, microsecond=0)
         if candidate <= now:
             candidate += _dt.timedelta(days=1)

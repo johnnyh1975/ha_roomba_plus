@@ -138,6 +138,6 @@
     "sensor.prime_phase": {"cleaning": true, "dock_task": false, "state": "running"},
     "sensor.prime_stream_shadows": {"state": "unknown"},
     "sensor.prime_stream_timeline": {"state": "unknown"},
-    "vacuum.": {"cleaned_area": 0, "cleaning_mode": "vacuuming", "cleaning_time": 0, "expire_minutes_remaining": null, "fan_speed": null, "fan_speed_list": ["low", "light", "normal", "deep"], "mid_mission_recharge": false, "mission_area_sqft": null, "mission_elapsed_min": null, "mission_event_type": "oClean", "mission_id": "01M00000000000000000000103", "mission_scope": null, "pad_wetness_levels": null, "recharge_minutes_remaining": null, "smart_scrub_supported": null, "software_version": null, "state": "cleaning", "status": "cleaning", "supported_features": 29500, "waiting_start": null}
+    "vacuum.": {"cleaned_area": null, "cleaning_mode": "vacuuming", "cleaning_time": null, "expire_minutes_remaining": null, "fan_speed": null, "fan_speed_list": ["low", "light", "normal", "deep"], "mid_mission_recharge": false, "mission_area_sqft": null, "mission_elapsed_min": null, "mission_event_type": "oClean", "mission_id": "01M00000000000000000000103", "mission_scope": null, "pad_wetness_levels": null, "recharge_minutes_remaining": null, "smart_scrub_supported": null, "software_version": null, "state": "cleaning", "status": "cleaning", "supported_features": 29500, "waiting_start": null}
   }
 }

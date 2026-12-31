@@ -148,7 +148,7 @@
     "switch.eco_charge": {"state": "off"},
     "switch.edge_clean": {"state": "on"},
     "switch.schedule_hold": {"state": "off"},
-    "vacuum.": {"cleaned_area": 0, "cleaning_time": 29, "detected_pad": "reusableWet", "expire_minutes_remaining": null, "fan_speed": "Deep-2", "fan_speed_list": ["automatic", "eco", "performance"], "last_cleaned_rooms": ["Room 13"], "last_cleaned_rooms_source": null, "lid_closed": null, "mid_mission_recharge": false, "mission_area_sqft": null, "mission_destination": "Room 10", "mission_elapsed_min": 29, "mission_id": "01M00000000000000000000005", "mission_scope": "rooms", "planned_room_order": ["Room 10"], "recharge_minutes_remaining": null, "room_coverage": null, "smart_scrub_supported": null, "software_version": null, "state": "cleaning", "status": "Running", "supported_features": 13116, "tank_level": 100, "tank_present": true, "waiting_start": null}
+    "vacuum.": {"cleaned_area": null, "cleaning_time": 29, "detected_pad": "reusableWet", "expire_minutes_remaining": null, "fan_speed": "Deep-2", "fan_speed_list": ["automatic", "eco", "performance"], "last_cleaned_rooms": ["Room 13"], "last_cleaned_rooms_source": null, "lid_closed": null, "mid_mission_recharge": false, "mission_area_sqft": null, "mission_destination": "Room 10", "mission_elapsed_min": 29, "mission_id": "01M00000000000000000000005", "mission_scope": "rooms", "planned_room_order": ["Room 10"], "recharge_minutes_remaining": null, "room_coverage": null, "smart_scrub_supported": null, "software_version": null, "state": "cleaning", "status": "Running", "supported_features": 13116, "tank_level": 100, "tank_present": true, "waiting_start": null}
   },
   "halfway": {
     "binary_sensor.map_saving": {"not_ready_bitmask": 68, "state": "on"},

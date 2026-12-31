@@ -5,12 +5,13 @@ Why: docs/development/maps.md#the-grid
 """
 from __future__ import annotations
 
+from homeassistant.util import dt as dt_util
 from .geometry_utils import point_in_polygon
 
 import datetime
 import logging
 import math
-import time
+
 from typing import Any
 
 _LOGGER = logging.getLogger(__name__)
@@ -21,10 +22,8 @@ STUCK_PATTERN_WINDOW_DAYS = 180
 
 
 def today_epoch_day() -> int:
-    """Today as days since 1970-01-01, by the local date of the process. Home
-    Assistant OS sets that to the configured zone.
-    """
-    return epoch_day(datetime.date.fromtimestamp(time.time()))
+    """Today as days since 1970-01-01, in Home Assistant's time zone."""
+    return epoch_day(dt_util.now().date())
 
 
 def epoch_day(day: datetime.date) -> int:

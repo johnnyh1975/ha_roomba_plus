@@ -1947,7 +1947,7 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X228', 'a recharge can be longer than its mission (review of 4.9.0b5, S3)',
         "mission_end.py",
-        '    recharge_min = min(recharge_min, duration_min) if start_ts else recharge_min\n',
+        '    recharge_min = min(recharge_min, duration_min) if duration_min is not None else recharge_min\n',
         '\n',
         ('tests/test_mission_end.py',),
     ),

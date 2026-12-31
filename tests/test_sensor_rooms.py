@@ -137,8 +137,8 @@ class TestLastMissionSummarySensor:
             "evacs": 1,
             "error_code": None,
             "initiator": "schedule",
-            "started_at": "2026-06-29T08:00:00",
-            "ended_at": "2026-06-29T08:45:00",
+            "started_at": "2026-06-29T08:00:00+00:00",
+            "ended_at": "2026-06-29T08:45:00+00:00",
             "timeline": {
                 "plan": {"upcoming": ["19", "21"]},
                 "finEvents": [
@@ -168,7 +168,7 @@ class TestLastMissionSummarySensor:
         assert attrs["battery_end_pct"] == 72
         assert attrs["dirt_events"] == 3
         assert attrs["initiator"] == "schedule"
-        assert attrs["started_at"] == "2026-06-29T08:00:00"
+        assert attrs["started_at"] == "2026-06-29T08:00:00+00:00"
 
     @pytest.mark.parametrize(("chrgs", "dirt", "evacs"), [(0, 0, 0), (2, 14, 1)])
     def test_the_counts_arrive_with_the_cloud_record(self, chrgs, dirt, evacs):
@@ -325,14 +325,14 @@ class TestRoomCleaningHistorySensor:
         """Record with last_cleaned_rooms → each room gets ended_at timestamp."""
         record = record_of({
             "last_cleaned_rooms": ["Kitchen", "Living Room"],
-            "ended_at": "2026-06-29T08:45:00",
+            "ended_at": "2026-06-29T08:45:00+00:00",
             "result": "completed",
         })
         sensor = _make_room_cleaning_history_sensor(mission_store=mission_store_with(record))
         assert sensor.native_value == 2
         attrs = sensor.extra_state_attributes
-        assert attrs["Kitchen"] == "2026-06-29T08:45:00"
-        assert attrs["Living Room"] == "2026-06-29T08:45:00"
+        assert attrs["Kitchen"] == "2026-06-29T08:45:00+00:00"
+        assert attrs["Living Room"] == "2026-06-29T08:45:00+00:00"
 
     def test_the_nested_copy_stays_out_of_the_recorder(self):
         """4.5.0: the flat keys are recorded already; the copy under
@@ -353,16 +353,16 @@ class TestRoomCleaningHistorySensor:
         every `state_attr(history, 'Kitchen')` already written."""
         record = record_of({
             "last_cleaned_rooms": ["Kitchen", "Living Room"],
-            "ended_at": "2026-06-29T08:45:00",
+            "ended_at": "2026-06-29T08:45:00+00:00",
             "result": "completed",
         })
         sensor = _make_room_cleaning_history_sensor(mission_store=mission_store_with(record))
         attrs = sensor.extra_state_attributes
         assert attrs["rooms"] == {
-            "Kitchen": "2026-06-29T08:45:00",
-            "Living Room": "2026-06-29T08:45:00",
+            "Kitchen": "2026-06-29T08:45:00+00:00",
+            "Living Room": "2026-06-29T08:45:00+00:00",
         }
-        assert attrs["Kitchen"] == "2026-06-29T08:45:00"
+        assert attrs["Kitchen"] == "2026-06-29T08:45:00+00:00"
         # The count is still the rooms, not the rooms plus the new key.
         assert sensor.native_value == 2
 
@@ -370,12 +370,12 @@ class TestRoomCleaningHistorySensor:
         """Multiple records — each room shows its most recent ended_at."""
         older = record_of({
             "last_cleaned_rooms": ["Kitchen", "Hallway"],
-            "ended_at": "2026-06-27T09:00:00",
+            "ended_at": "2026-06-27T09:00:00+00:00",
             "result": "completed",
         })
         newer = record_of({
             "last_cleaned_rooms": ["Kitchen", "Living Room"],
-            "ended_at": "2026-06-29T08:45:00",
+            "ended_at": "2026-06-29T08:45:00+00:00",
             "result": "completed",
         })
         sensor = _make_room_cleaning_history_sensor(
@@ -383,23 +383,23 @@ class TestRoomCleaningHistorySensor:
         )
         attrs = sensor.extra_state_attributes
         # Kitchen: newer record wins
-        assert attrs["Kitchen"] == "2026-06-29T08:45:00"
+        assert attrs["Kitchen"] == "2026-06-29T08:45:00+00:00"
         # Hallway: only in older record
-        assert attrs["Hallway"] == "2026-06-27T09:00:00"
+        assert attrs["Hallway"] == "2026-06-27T09:00:00+00:00"
         # Living Room: only in newer record
-        assert attrs["Living Room"] == "2026-06-29T08:45:00"
+        assert attrs["Living Room"] == "2026-06-29T08:45:00+00:00"
         assert sensor.native_value == 3
 
     def test_record_without_rooms_is_skipped(self):
         """Records lacking last_cleaned_rooms (whole-home missions) are skipped."""
         whole_home = record_of({
             "last_cleaned_rooms": None,
-            "ended_at": "2026-06-28T10:00:00",
+            "ended_at": "2026-06-28T10:00:00+00:00",
             "result": "completed",
         })
         room_mission = record_of({
             "last_cleaned_rooms": ["Bedroom"],
-            "ended_at": "2026-06-29T08:00:00",
+            "ended_at": "2026-06-29T08:00:00+00:00",
             "result": "completed",
         })
         sensor = _make_room_cleaning_history_sensor(

@@ -20,6 +20,7 @@ from homeassistant.util import dt as dt_util
 from roombapy_prime import CloudError
 
 from .mission_record import MissionRecord
+from .cloud_coordinator import zone_middle
 from .const import DOMAIN, SQFT_TO_M2
 from .mission_rules import mission_counts
 from .mission_result import mission_outcome, named_rooms, rooms_left_out
@@ -180,7 +181,7 @@ def _cloud_record_to_unified(
         "id":           record.id,
         "started_at":   record.started_at,
         "ended_at":     record.ended_at,
-        "duration_min": record.duration_min or 0,
+        "duration_min": record.duration_min,
         "run_min":      record.run_min,
         "area_sqft":    record.sqft,
         "result":       record.result or "unknown",
@@ -360,16 +361,14 @@ def _pins_from_cloud(data: RoombaData, aligner: UmfAligner | None) -> list[dict[
         return []
     pins = [
         _pin_from_map(
-            aligner, float(centroid.get("x") or 0.0), float(centroid.get("y") or 0.0),
+            aligner, float(centroid["x"]), float(centroid["y"]),
             "robot_learned",
         )
         for centroid in cloud.observed_zone_centroids
     ]
     for zone in cloud.keepout_zones:
-        cx = zone.get("cx") or zone.get("centroid_x") or zone.get("x")
-        cy = zone.get("cy") or zone.get("centroid_y") or zone.get("y")
-        if cx is not None and cy is not None:
-            pins.append(_pin_from_map(aligner, float(cx), float(cy), "keepout"))
+        if (middle := zone_middle(zone)) is not None:
+            pins.append(_pin_from_map(aligner, float(middle[0]), float(middle[1]), "keepout"))
     return pins
 
 

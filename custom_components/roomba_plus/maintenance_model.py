@@ -47,7 +47,7 @@ from .const import (
     maintenance_items_signal,
 )
 from .care_guides import guide_id, guide_link, guide_title
-from .maintenance_store import MAINTENANCE_LOG_SIZE, MaintenanceStore, _parse
+from .maintenance_store import MAINTENANCE_LOG_SIZE, MaintenanceStore, stored_time
 from .models import ConnectionType
 from .repairs import async_sync_maintenance_issues
 from .services import (
@@ -253,7 +253,7 @@ def overall_level(items: Iterable[MaintenanceItem], now: datetime | None = None)
     now = now or dt_util.now()
     worst = LEVEL_OK
     for item in items:
-        until = _parse(item.snoozed_until)
+        until = stored_time(item.snoozed_until)
         if until is not None and until > now:
             continue
         if _RANK[item.level] > _RANK[worst]:
@@ -262,7 +262,7 @@ def overall_level(items: Iterable[MaintenanceItem], now: datetime | None = None)
 
 
 def _due_since(state: Mapping[str, Mapping[str, Any]], item_id: str) -> datetime | None:
-    return _parse((state.get(item_id) or {}).get("due_since"))
+    return stored_time((state.get(item_id) or {}).get("due_since"))
 
 
 def _snoozed(state: Mapping[str, Mapping[str, Any]], item_id: str) -> str | None:
@@ -580,7 +580,7 @@ def _counted_part_item(
     if level in (LEVEL_DUE, LEVEL_OVERDUE):
         due = _due_since(mstate, item_id) or now
     elif last_done and used_n and remaining is not None:
-        started = _parse(last_done)
+        started = stored_time(last_done)
         days = (now - started).total_seconds() / 86400 if started else 0
         served = part_count_in_display_unit(part, int(used_n)) or 0
         if days >= _MIN_RATE_DAYS and served > 0:
@@ -886,8 +886,8 @@ class MaintenanceTracker:
         for item in items:
             st = store.maintenance_state.setdefault(item.id, {})
             # Done, when its time has moved on. A new entry is only noted.
-            previous = _parse(st.get("last_done"))
-            current = _parse(item.last_done)
+            previous = stored_time(st.get("last_done"))
+            current = stored_time(item.last_done)
             if "last_done" in st and current is not None and (
                 previous is None or current - previous > _SAME_ACT
             ):
@@ -918,7 +918,7 @@ class MaintenanceTracker:
             else:
                 st.pop("due_since", None)
                 st.pop("notified", None)
-            until = _parse(st.get("snoozed_until"))
+            until = stored_time(st.get("snoozed_until"))
             if until is not None and until <= now:
                 st.pop("snoozed_until", None)
                 until = None
@@ -935,7 +935,7 @@ class MaintenanceTracker:
             if item.action == ACTION_CHECK:
                 store.maintenance_state[item.id]["seen_at"] = now.isoformat()
         for stale in [k for k in store.maintenance_state if k not in known]:
-            seen = _parse(store.maintenance_state[stale].get("seen_at"))
+            seen = stored_time(store.maintenance_state[stale].get("seen_at"))
             if seen is not None and now - seen < _CHECK_MEMORY:
                 continue
             del store.maintenance_state[stale]
@@ -966,7 +966,7 @@ class MaintenanceTracker:
         if options.get(CONF_MAINTENANCE_OVERDUE_REPAIRS, DEFAULT_MAINTENANCE_OVERDUE_REPAIRS):
             for item in items:
                 st = store.maintenance_state.get(item.id) or {}
-                snoozed = _parse(item.snoozed_until)
+                snoozed = stored_time(item.snoozed_until)
                 if (
                     item.action == ACTION_REPLACE
                     and item.level == LEVEL_OVERDUE
