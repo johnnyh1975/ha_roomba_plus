@@ -205,7 +205,11 @@ def _cloud_diag(data: Any) -> dict[str, Any]:
         result["pmap_ownership"] = [
             {
                 "pmap_id": pm.get("pmap_id"),
-                "robot_ids": pm.get("robot_ids"),
+                # Whose, without the ids of the household's other robots.
+                "robots": [
+                    "this one" if rid == getattr(data, "blid", None) else "another"
+                    for rid in pm.get("robot_ids") or []
+                ],
                 "shared": pm.get("shared"),
                 "merged_pmap_ids": pm.get("merged_pmap_ids"),
             }

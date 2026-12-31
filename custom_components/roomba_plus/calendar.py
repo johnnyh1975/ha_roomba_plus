@@ -181,8 +181,8 @@ def _to_calendar_event(
     services rather than the calendar. A path nobody walked looked like
     a path that worked.
 
-    Prime uses the schedule id. Classic uses the weekday, because in a
-    format with one entry per day there is nothing else to identify.
+    Prime uses the schedule id. Classic uses the weekday, the time and
+    the rooms (classic_calendar_events.py).
 
     THE RRULE IS WHAT MAKES THE WEEKDAY EDITABLE.
 
@@ -460,10 +460,6 @@ class RoombaScheduleCalendar(IRobotEntity, CalendarEntity):
         return [
             _to_calendar_event(
                 s, e, self._zone_labels(region_ids),
-                # THE WEEKDAY IS THE IDENTITY. In a format with one entry
-                # per day there is nothing else to identify, and Home
-                # Assistant needs something to pass back when the user
-                # deletes or edits.
                 uid=_classic_uid(s, region_ids),
             )
             for s, e, region_ids in occurrences

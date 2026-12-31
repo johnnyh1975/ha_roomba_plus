@@ -41,6 +41,8 @@ from homeassistant.helpers.selector import (
     SelectSelector,
     SelectSelectorConfig,
     SelectSelectorMode,
+    TextSelector,
+    TextSelectorConfig,
 )
 
 from homeassistant.config_entries import (
@@ -1888,6 +1890,9 @@ def _wall_and_door_fields(options: Mapping[str, Any]) -> dict[Any, Any]:
 class RoombaPlusOptionsFlow(OptionsFlow):
     """Handle Roomba+ options (connection settings)."""
 
+    #: The region ids typed in the first step of naming zones by hand.
+    _pending_zone_ids: tuple[str, ...] | list[str] = ()
+
     @property
     def _loaded_data(self) -> RoombaData:
         """The entry's runtime data; without it the dialog closes and says
@@ -3287,141 +3292,72 @@ class RoombaPlusOptionsFlow(OptionsFlow):
     async def async_step_smart_zones_manual(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Manual Smart Map zone entry — breaks the bootstrap circular dependency.
+        """The rooms of a Smart Map robot by hand: first their region ids.
 
-        When HA has never seen a room-specific clean via MQTT it has no region
-        IDs and cannot populate the Smart Map select or use clean_room. This
-        step lets the user enter region IDs and names directly from the iRobot
-        app or the HA diagnostics dump, without requiring a connected MQTT session
-        that includes lastCommand with regions.
-
-        The user enters:
-          - region_ids: comma-separated list of region ID strings (e.g. "5,12,7")
-          - one name field per entered region ID (generated on re-entry)
-
-        pmap_id is resolved automatically from live state.pmaps so the user
-        does not need to find it manually.
+        For a robot that has not told Home Assistant of any room yet, and so
+        offers none to name.
         """
-
-        state = roomba_reported_state(self._loaded_data.roomba)
-        if not capabilities.of_state(state).has_smart_map:
+        if not capabilities.of_state(roomba_reported_state(self._loaded_data.roomba)).has_smart_map:
             return self.async_create_entry(title="", data=self.config_entry.options)
-
         errors: dict[str, str] = {}
-        existing_labels: dict[str, Any] = self.config_entry.options.get("smart_zone_labels", {})
-        existing_zone_data: dict[str, Any] = self.config_entry.options.get("smart_zone_data", {})
-
-        # Two-phase flow:
-        # Phase 1 — user enters comma-separated region IDs ("region_ids" key present)
-        # Phase 2 — user names each ID (only "name_*" keys present)
-        # Phases are distinguished by key presence, not value, to avoid ambiguity.
-
-        if user_input is not None and "region_ids" in user_input:
-            # Phase 1 submitted — parse IDs and store them for phase 2.
-            raw = user_input["region_ids"]
-            pending = [r.strip() for r in raw.replace(",", " ").split() if r.strip()]
-            if not pending:
-                errors["region_ids"] = "no_valid_ids"
-            else:
-                # Store pending IDs so phase 2 can read them on re-entry.
-                self._pending_zone_ids = pending
-                default_text = "\n".join(
-                    f"{rid}={existing_labels.get(rid, '')}" for rid in pending
-                )
-                return self.async_show_form(
-                    step_id="smart_zones_manual",
-                    data_schema=vol.Schema(
-                        {vol.Required("zone_names", default=default_text): str}
-                    ),
-                    description_placeholders={
-                        "zone_ids": ", ".join(pending),
-                        "zone_count": str(len(pending)),
-                    },
-                    last_step=True,
-                )
-
-        elif user_input is not None and "zone_names" in user_input:
-            # Phase 2 submitted — parse textarea and save.
-            # Format: one "id=Name" line per zone; blank or malformed lines skipped.
-            raw = user_input["zone_names"].strip()
-            parsed: dict[str, str] = {}
-            for line in raw.splitlines():
-                line = line.strip()
-                if not line or "=" not in line:
-                    continue
-                rid_part, _, name_part = line.partition("=")
-                rid = rid_part.strip()
-                name = name_part.strip()
-                if rid and name:
-                    parsed[rid] = name
-
-            # Resolve pmap_id FIRST — used by both the validation check and the save.
-            # Priority: lastCommand → cleanSchedule2 → pmaps[0]
-            current_pmap_id = ""
-            last = state.get("lastCommand", {})
-            if last.get("pmap_id"):
-                current_pmap_id = last["pmap_id"]
-            else:
-                for entry in state.get("cleanSchedule2", []):
-                    if entry.get("cmd", {}).get("pmap_id"):
-                        current_pmap_id = entry["cmd"]["pmap_id"]
-                        break
-            if not current_pmap_id:
-                pmaps: list[dict[str, Any]] = state.get("pmaps", [])
-                if pmaps:
-                    current_pmap_id = next(iter(pmaps[0]), "")
-
-            # BOTH ERRORS RETURN THE FORM. `no_valid_ids` used to be set and
-            # then fall through to the save: a user who typed "3: Kitchen"
-            # instead of "3=Kitchen" saw the step close as if it had
-            # worked, with nothing saved and the error never shown. Only
-            # `pmap_not_resolved` returned. Found by the config-flow
-            # coverage work for the quality scale.
-            if not parsed or not current_pmap_id:
-                errors["zone_names"] = (
-                    "no_valid_ids" if not parsed else "pmap_not_resolved"
-                )
-                pending = getattr(self, "_pending_zone_ids", [])
-                default_text = "\n".join(f"{rid}=" for rid in pending)
-                return self.async_show_form(
-                    step_id="smart_zones_manual",
-                    data_schema=vol.Schema(
-                        {vol.Required("zone_names", default=default_text): str}
-                    ),
-                    description_placeholders={
-                        "zone_ids": ", ".join(pending),
-                        "zone_count": str(len(pending)),
-                    },
-                    errors=errors,
-                    last_step=True,
-                )
-
-            new_labels = dict(existing_labels)
-            new_zone_data = dict(existing_zone_data)
-            new_discovered = list(self.config_entry.options.get("discovered_zone_ids", []))
-
-            for rid, name in parsed.items():
-                new_labels[rid] = name
-                new_zone_data[rid] = {"name": name, "pmap_id": current_pmap_id}
-                if rid not in new_discovered:
-                    new_discovered.append(rid)
-
-            new_options = dict(self.config_entry.options)
-            new_options["smart_zone_labels"] = new_labels
-            new_options["smart_zone_data"] = new_zone_data
-            new_options["discovered_zone_ids"] = sorted(new_discovered)
-            return self.async_create_entry(title="", data=new_options)
-
-        # Phase 1 form — enter region IDs
+        if user_input is not None:
+            self._pending_zone_ids = user_input["region_ids"].replace(",", " ").split()
+            if self._pending_zone_ids:
+                return await self.async_step_smart_zones_manual_names()
+            errors["region_ids"] = "no_region_ids"
         return self.async_show_form(
             step_id="smart_zones_manual",
-            data_schema=vol.Schema({
-                vol.Required("region_ids"): str,
-            }),
-            description_placeholders={},
+            data_schema=vol.Schema({vol.Required("region_ids"): str}),
             errors=errors,
             last_step=False,
         )
+
+    async def async_step_smart_zones_manual_names(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Then a name for each, one `id=Name` line per room."""
+        options = self.config_entry.options
+        labels = dict(options.get("smart_zone_labels", {}))
+        text = "\n".join(f"{rid}={labels.get(rid, '')}" for rid in self._pending_zone_ids)
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            text = user_input["zone_names"]
+            lines = [line.partition("=") for line in text.splitlines() if line.strip()]
+            named = {rid.strip(): name.strip() for rid, _, name in lines if name.strip()}
+            pmap_id = self._manual_zone_map()
+            if not named or not all(rid.strip() and equals for rid, equals, _ in lines):
+                errors["zone_names"] = "no_valid_ids"
+            elif not pmap_id:
+                errors["zone_names"] = "pmap_not_resolved"
+            else:
+                zone_data = {rid: {"name": name, "pmap_id": pmap_id} for rid, name in named.items()}
+                return self.async_create_entry(title="", data={
+                    **options,
+                    "smart_zone_labels": {**labels, **named},
+                    "smart_zone_data": {**options.get("smart_zone_data", {}), **zone_data},
+                    "discovered_zone_ids": sorted({*options.get("discovered_zone_ids", []), *named}),
+                })
+        return self.async_show_form(
+            step_id="smart_zones_manual_names",
+            data_schema=vol.Schema({
+                vol.Required("zone_names", default=text): TextSelector(
+                    TextSelectorConfig(multiline=True)
+                ),
+            }),
+            errors=errors,
+            last_step=True,
+        )
+
+    def _manual_zone_map(self) -> str:
+        """The map the zones are on: the last command's, a schedule's, else the first."""
+        state = roomba_reported_state(self._loaded_data.roomba)
+        commands = [state.get("lastCommand"), *(
+            entry.get("cmd") for entry in state.get("cleanSchedule2") or [] if isinstance(entry, dict)
+        )]
+        for command in commands:
+            if isinstance(command, dict) and command.get("pmap_id"):
+                return str(command["pmap_id"])
+        return next((str(pmap_id) for pmap in state.get("pmaps") or [] for pmap_id in pmap), "")
 
     async def async_step_cloud_credentials(
         self, user_input: dict[str, Any] | None = None

@@ -1529,16 +1529,25 @@ class TestTheDownloadAnswersTheQuestionsItIsAskedFor:
     asking for a raw dump.
     """
 
-    def test_map_ownership_is_reported(self) -> None:
-        import inspect
+    @pytest.mark.usefixtures("enable_custom_integrations")
+    async def test_map_ownership_is_reported_without_the_other_ids(self, hass, monkeypatch) -> None:
+        import json
 
-        from custom_components.roomba_plus import diagnostics
+        from custom_components.roomba_plus.diagnostics import async_get_config_entry_diagnostics
+        from tests.replay import Replay, smart_map
 
-        source = inspect.getsource(diagnostics)
-
-        assert '"pmap_ownership"' in source
-        assert '"robot_ids": pm.get("robot_ids")' in source
-        assert '"shared": pm.get("shared")' in source
+        other = "FEDCBA9876543210"
+        replay = Replay(hass, monkeypatch)
+        maps = smart_map("map-1", [("1", "Kitchen", 300)])
+        maps[0] |= {"robot_ids": [replay.blid, other], "shared": True}
+        await replay.setup(
+            {"name": "R", "sku": "i755840", "batPct": 100, "cap": {"pose": 1, "pmaps": 4},
+             "pmaps": [{"map-1": "260918T160000"}],
+             "cleanMissionStatus": {"cycle": "none", "phase": "charge", "error": 0, "notReady": 0}},
+            cloud_pmaps=maps)
+        text = json.dumps(await async_get_config_entry_diagnostics(hass, replay.entry), default=str)
+        assert '"robots": ["this one", "another"], "shared": true' in text
+        assert other not in text and replay.blid not in text
 
     def test_mission_telemetry_is_reported_as_a_value(self) -> None:
         """Not as a key name. The value is the whole point -- a name in

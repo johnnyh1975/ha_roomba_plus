@@ -66,6 +66,9 @@ What you may notice:
   cleaning keeps its rooms, and another cleaning on the same day stays. A new event on
   a day that is taken no longer replaces what was there: i-, s- and j-series keep both,
   a 900-series refuses it. "Cleaning: Kitchen" cleans the kitchen, not the whole home.
+- **`create_backup` and `restore_backup` are for administrators.** Another user gets
+  an error; automations run them as before. A backup goes back only into the robot it
+  was made from.
 - **On Prime, `vacuum.start` resumes a paused mission** instead of ending it
   and starting over, as on Classic. For a new clean, call `vacuum.stop` first.
 - **The last error in "Event counts (30 days)"** is the newest one with an

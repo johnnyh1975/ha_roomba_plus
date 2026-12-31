@@ -104,14 +104,14 @@ Deleting the robot's entry deletes all of it.
 1. **Back it up first**, if you may want it again: call
    `roomba_plus.create_backup` for the robot. It writes one ZIP with every store
    to `<config>/roomba_plus_backups/`. `roomba_plus.restore_backup` puts it back,
-   without a restart.
+   without a restart. Both are for administrators; an automation may call them too.
 2. **Remove the entry**: Settings → Devices & services → Roomba+ → ⋮ →
    **Delete**.
 3. **Selling it?** Reset the robot in the **iRobot app** (robot → Settings →
    Factory reset). Roomba+ does not reset robots.
 
 **A replacement robot** is a new entry and starts fresh. A backup belongs to the
-robot it was made from; to carry only the **mission history** over to the new
+robot it was made from, and another robot refuses it; to carry only the **mission history** over to the new
 robot, export it from the old entry before you delete it and import it into the
 new one, through the [REST API](API.md) with a long-lived access token:
 
