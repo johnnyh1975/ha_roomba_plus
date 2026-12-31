@@ -1256,10 +1256,7 @@ class ClassicRoomCleaning(RoomCleaningBackend):
     async def map_names(self) -> dict[str, str]:
         """Map id to name; without a name the id."""
         # No cloud means no names here, not an error.
-        try:
-            cloud = self._cloud
-        except Exception:  # noqa: BLE001
-            return {}
+        cloud = self._data.cloud_coordinator
         if cloud is None or not cloud.data:
             return {}
         return {cloud_map.id: cloud_map.name or cloud_map.id for cloud_map in cloud_maps(cloud.data)}

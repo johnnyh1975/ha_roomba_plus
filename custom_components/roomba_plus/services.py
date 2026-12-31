@@ -233,10 +233,7 @@ def _mission_snapshot(entry: RoombaConfigEntry) -> dict[str, Any] | None:
     data = loaded_data(entry)
     roomba = data.roomba if data is not None else None
     if roomba is not None:
-        try:
-            last = RobotCommand.of(roomba_reported_state(roomba))
-        except Exception:  # noqa: BLE001
-            last = RobotCommand()
+        last = RobotCommand.of(roomba_reported_state(roomba))
         snapshot[COMMAND_KEY] = {
             "command": last.command, "initiator": last.initiator, "time": last.time,
         }

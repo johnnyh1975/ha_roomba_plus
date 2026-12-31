@@ -1516,6 +1516,7 @@ class TestWhichMapTheFloorPlanShows:
     @pytest.mark.asyncio
     async def test_before_runtime_data_the_state_seeded_at_setup_counts(self, hass):
         c = _coordinator(hass, umf={"maps": []})
+        c.config_entry.runtime_data = None
         c.seed_pmap_id_from_local({"lastCommand": {"pmap_id": "old-map"}})
         await c._fetch_active_umf([self._NEW, self._OLD])
         assert c.api.get_pmap_umf.await_args.args[1] == "old-map"

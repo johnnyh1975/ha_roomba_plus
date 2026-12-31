@@ -291,15 +291,8 @@ class SmartZoneNamingRepairFlow(_FixFlow):
                     parsed[rid] = name
 
             # The map: from the last command, a schedule, or the first one.
-            _state: dict[str, Any] = {}
-            try:
-                runtime = self._config_entry.runtime_data
-                if runtime and runtime.roomba:
-                    _state = roomba_reported_state(runtime.roomba)
-            except Exception:  # noqa: BLE001
-                pass
-
-            pmap_id = map_in_use(_state)
+            runtime = loaded_data(self._config_entry)
+            pmap_id = map_in_use(roomba_reported_state(runtime.roomba) if runtime else {})
 
             if not parsed:
                 errors["zones"] = "no_valid_entries"

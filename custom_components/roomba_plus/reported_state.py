@@ -15,10 +15,16 @@ def loaded_data(entry: RoombaConfigEntry | None) -> RoombaData | None:
 
 
 def roomba_reported_state(roomba: Any) -> dict[str, Any]:
-    """What the robot reports. Empty on Prime, and for a message with `"state": null`."""
+    """What the robot reports. Empty on Prime, and for a message with `"state": null`.
+
+    Always a dict and never an error, so nobody catches one around it.
+    """
     if roomba is None:
         return {}
-    return (roomba.master_state.get("state") or {}).get("reported") or {}
+    master = roomba.master_state
+    state = master.get("state") if isinstance(master, dict) else None
+    reported = state.get("reported") if isinstance(state, dict) else None
+    return reported if isinstance(reported, dict) else {}
 
 
 def merged_top_level(

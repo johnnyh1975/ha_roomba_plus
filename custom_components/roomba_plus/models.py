@@ -12,6 +12,7 @@ from .mission_status import MissionStatus
 from .battery_estimate import BatteryClock
 from .command_watch import FrozenStateDetector
 from .position_room import PathTurnLearner, PositionRoomTracker
+from .reported_state import roomba_reported_state
 from .robot_command import RobotCommand
 
 if TYPE_CHECKING:
@@ -303,9 +304,7 @@ class RoombaData:
 
     def roomba_reported_state(self) -> dict[str, Any]:
         """What the robot reports. Empty on Prime, or where a message held null."""
-        if self.roomba is None:
-            return {}
-        return (self.roomba.master_state.get("state") or {}).get("reported") or {}
+        return roomba_reported_state(self.roomba)
 
     @property
     def has_cloud(self) -> bool:

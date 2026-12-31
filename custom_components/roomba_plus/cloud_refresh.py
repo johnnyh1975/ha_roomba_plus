@@ -467,13 +467,9 @@ def learn_room_times_from_store(
     learned_keys = profile.room_times_learned if profile is not None else None
     if cache is None or not isinstance(learned_keys, list) or store is None or runtime is None:
         return 0, 0
-    try:
-        state = runtime.roomba_reported_state()
-    except Exception:  # noqa: BLE001 -- a missing state only loses the default mode
-        state = {}
     learned, marked = learn_into(
         store, profile, names, by_pmap,
-        robot_default_mode(state if isinstance(state, dict) else {}),
+        robot_default_mode(runtime.roomba_reported_state()),
     )
     if learned:
         _LOGGER.debug(

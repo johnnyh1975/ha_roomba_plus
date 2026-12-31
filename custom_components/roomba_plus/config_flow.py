@@ -1574,13 +1574,7 @@ class RoombaPlusOptionsFlow(OptionsFlow):
 
         Why: docs/development/dialogs.md#names-from-roomba_rest980-are-read-from-its-entities
         """
-        try:
-            state = roomba_reported_state(self._loaded_data.roomba)
-        except Exception:  # noqa: BLE001 - no state yet: import unfiltered
-            state = {}
-        current_pmap_id = (
-            map_in_use(state) if isinstance(state, dict) else ""
-        )
+        current_pmap_id = map_in_use(roomba_reported_state(self._loaded_data.roomba))
         discovered = _discover_rest980_rooms(self.hass, current_pmap_id or None)
         existing_labels: dict[str, Any] = self.config_entry.options.get(
             "smart_zone_labels", {}

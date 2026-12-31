@@ -40,17 +40,14 @@ def mission_status(entry: RoombaConfigEntry) -> MissionStatus | None:
     data = loaded_data(entry)
     if data is None:
         return None
-    try:
-        if data.roomba is not None:
-            return MissionStatus.of(roomba_reported_state(data.roomba))
-        if _is_prime(data):
-            # Commands go nowhere now, and the entry reloads.
-            if topic_prefix_changed(entry):
-                return None
-            shadow = prime_shadow(data)
-            return MissionStatus.of(shadow) if tells_mission(shadow) else None
-    except Exception:  # noqa: BLE001 - best effort, see docstring
-        return None
+    if data.roomba is not None:
+        return MissionStatus.of(roomba_reported_state(data.roomba))
+    if _is_prime(data):
+        # Commands go nowhere now, and the entry reloads.
+        if topic_prefix_changed(entry):
+            return None
+        shadow = prime_shadow(data)
+        return MissionStatus.of(shadow) if tells_mission(shadow) else None
     return None
 
 
@@ -68,10 +65,7 @@ def note_halt(entry: RoombaConfigEntry, command: str) -> None:
 def last_command(entry: RoombaConfigEntry) -> RobotCommand:
     """What a Classic robot says it was told last, by anyone; empty on Prime."""
     data = loaded_data(entry)
-    try:
-        return RobotCommand.of(roomba_reported_state(data.roomba) if data is not None else None)
-    except Exception:  # noqa: BLE001 - best effort, as in `mission_status`
-        return RobotCommand()
+    return RobotCommand.of(roomba_reported_state(data.roomba) if data is not None else None)
 
 
 def halted_since(entry: RoombaConfigEntry, before: RobotCommand) -> bool:

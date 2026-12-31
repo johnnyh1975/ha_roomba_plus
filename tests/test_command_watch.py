@@ -68,12 +68,6 @@ class TestTheMissionStatusOfBothGenerations:
 
     def test_nothing_to_read_is_none_not_no_mission(self):
         assert cw.mission_status(_prime_entry(None)) is None
-        entry, _ = _classic_entry({})
-        with patch(
-            "custom_components.roomba_plus.command_watch.roomba_reported_state",
-            side_effect=RuntimeError,
-        ):
-            assert cw.mission_status(entry) is None
 
 
 class TestAFrozenState:

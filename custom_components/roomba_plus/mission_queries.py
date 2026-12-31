@@ -36,12 +36,8 @@ _SUMMARY_FIELDS = (
 
 def reported_state(data: RoombaData) -> dict[str, Any]:
     """The robot's reported state, Prime's assembled from its shadows."""
-    try:
-        # Classic first; on Prime it is {} and the shadows answer.
-        state = data.roomba_reported_state() or prime_reported_state(data)
-    except Exception:  # noqa: BLE001 -- a missing state only loses the mode
-        return {}
-    return state if isinstance(state, dict) else {}
+    # Classic first; on Prime it is {} and the shadows answer.
+    return data.roomba_reported_state() or prime_reported_state(data)
 
 
 def _estimate(entry: Any, room: str) -> int | None:

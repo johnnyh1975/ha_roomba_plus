@@ -1,11 +1,26 @@
 """The robot's reported state (reported_state.py)."""
 from __future__ import annotations
 
+import pytest
+
 from tests.builders import set_master_state
-from custom_components.roomba_plus.reported_state import merged_top_level
+from custom_components.roomba_plus.reported_state import merged_top_level, roomba_reported_state
 from tests.clients import classic_client
 from tests.conftest import entry_mock
 from tests.runtime_data import runtime_data
+
+
+@pytest.mark.parametrize("master", [
+    None, {}, {"state": None}, {"state": {}}, {"state": {"reported": None}},
+    {"state": "offline"}, {"state": {"reported": []}},
+])
+def test_a_robot_that_reported_nothing_has_an_empty_state(master):
+    """Nobody catches an error around it, so it never raises."""
+    roomba = classic_client()
+    roomba.master_state = master
+    assert roomba_reported_state(roomba) == {}
+    assert roomba_reported_state(None) == {}
+    assert runtime_data(roomba=roomba).roomba_reported_state() == {}
 
 
 class TestMergedTopLevelHelper:

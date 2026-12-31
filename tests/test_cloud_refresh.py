@@ -1147,7 +1147,7 @@ class TestTheCloudMergeIsShownAtOnce:
         send, _store, _entry = self._run(changed=False)
         send.assert_not_called()
 
-    def test_a_state_that_cannot_be_read_only_loses_the_default_mode(self):
+    def test_a_robot_that_reported_nothing_only_loses_the_default_mode(self):
         from types import SimpleNamespace
         from unittest.mock import MagicMock
 
@@ -1159,7 +1159,7 @@ class TestTheCloudMergeIsShownAtOnce:
             robot_profile_store=SimpleNamespace(
                 room_estimate_cache={}, room_times_learned=[], room_runs=[], room_runs_seeded=True,
             ),
-            roomba=SimpleNamespace(master_state=None),  # reading the state raises
+            roomba=SimpleNamespace(master_state={}),
         ))
         assert learn_room_times_from_store(entry, store, {}, None) == (1, 1)
         assert store.learn_room_times.call_args.args[4] is None

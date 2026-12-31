@@ -177,10 +177,7 @@ def _learn_the_last_room(entry: RoombaConfigEntry, ms: _MissionState, mission: M
     if last is None:
         return
     room, _idx, seconds = last
-    try:
-        _reported = entry.runtime_data.roomba_reported_state()
-    except Exception:  # noqa: BLE001 -- only the mode's fallback is lost
-        _reported = {}
+    _reported = entry.runtime_data.roomba_reported_state()
     _remember_measured_room_time(
         entry, room, seconds,
         mode=(
@@ -1069,10 +1066,7 @@ def _advance_room_on_drive_end(
             # With an account the cloud's timeline teaches it after the mission;
             # both would count one visit twice.
             if _advanced and entry.runtime_data.cloud_coordinator is None:
-                try:
-                    _reported = entry.runtime_data.roomba_reported_state()
-                except Exception:  # noqa: BLE001 -- only the mode's fallback is lost
-                    _reported = {}
+                _reported = entry.runtime_data.roomba_reported_state()
                 _remember_measured_room_time(
                     entry, _finished_room, _measured,
                     mode=(

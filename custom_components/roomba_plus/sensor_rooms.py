@@ -245,10 +245,7 @@ def _prime_command_params(config_entry: RoombaConfigEntry) -> dict[str, dict[str
     """The cleaning parameters of each room in the last command, by region id;
     empty where the command has none.
     """
-    try:
-        last = RobotCommand.last(config_entry.runtime_data)
-    except Exception:  # noqa: BLE001 -- an estimate is not worth an error
-        return {}
+    last = RobotCommand.last(config_entry.runtime_data)
     return {
         r.id: dict(r.settings.sent) for r in last.regions if r.id and r.settings.sent
     }

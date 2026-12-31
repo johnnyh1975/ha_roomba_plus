@@ -1086,11 +1086,8 @@ class IrobotCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """What the robot reports, before the entry is set up what was kept from its start."""
         runtime = loaded_data(self.config_entry)
         if runtime is not None:
-            try:
-                state = runtime.roomba_reported_state()
-            except Exception:  # noqa: BLE001 -- a hint, never a failure
-                state = {}
-            if isinstance(state, dict) and state:
+            state = runtime.roomba_reported_state()
+            if state:
                 return state
         seeded = self._seeded_state
         return seeded if isinstance(seeded, dict) else {}

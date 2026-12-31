@@ -2528,7 +2528,7 @@ class TestASwallowedCommandIsReported:
             await _async_warn_if_swallowed(MagicMock(), entry, "clean_room", None)
         assert not entry.runtime_data.region_starts_in_open_cycle
 
-    def test_the_snapshot_holds_no_position_and_survives_no_state(self):
+    def test_the_snapshot_holds_no_position(self):
         from unittest.mock import MagicMock, patch
 
         from custom_components.roomba_plus.services import _mission_snapshot
@@ -2547,14 +2547,6 @@ class TestASwallowedCommandIsReported:
         assert snap["phase"] == "stop"
         assert snap["lastCommand"] == {"command": "pause", "initiator": "rmtApp", "time": 5}
         assert "pose" not in snap
-        with patch(
-            "custom_components.roomba_plus.services.roomba_reported_state",
-            side_effect=RuntimeError,
-        ), patch(
-            "custom_components.roomba_plus.command_watch.roomba_reported_state",
-            side_effect=RuntimeError,
-        ):
-            assert _mission_snapshot(MagicMock()) is None
 
     @pytest.mark.asyncio
     async def test_no_cycle_after_the_grace_window_warns(self, caplog):

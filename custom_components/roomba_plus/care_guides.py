@@ -514,12 +514,7 @@ def context_for(data: RoombaData | None) -> RobotContext:
     if data is None:
         return GENERIC
     prime = data.connection_type is ConnectionType.CLOUD_ONLY
-    sku = None
-    if not prime:
-        try:
-            sku = model_number(data.roomba_reported_state())
-        except Exception:  # noqa: BLE001 -- no state yet: the general text
-            sku = None
+    sku = None if prime else model_number(data.roomba_reported_state())
     tracker = data.maintenance
     parts = {i.part for i in (tracker.items if tracker is not None else [])}
     if parts & {"dock_washing_system", "mop_washing_system", "wash_dock"}:
