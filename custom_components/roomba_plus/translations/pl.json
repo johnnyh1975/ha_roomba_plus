@@ -545,6 +545,7 @@
       "cloud_server_error": "Chmura iRobot ma własny problem. Problem leży po stronie iRobot i zwykle jest przejściowy; spróbuj ponownie później.",
       "cloud_response_malformed": "Chmura iRobot wysłała odpowiedź, której nie udało się odczytać. Jeśli problem się powtarza, zgłoś go, dołączając plik diagnostyczny.",
       "cloud_unknown": "Chmura iRobot zgłosiła błąd o nieznanej przyczynie.",
+      "cloud_credentials_incomplete": "Podaj adres e-mail i hasło. Aby usunąć konto, wyczyść oba pola.",
       "maintenance_list_needed": "To wymaga włączonej listy konserwacji.",
       "maintenance_done_failed": "Nie udało się zgłosić wykonania: {error}"
     },

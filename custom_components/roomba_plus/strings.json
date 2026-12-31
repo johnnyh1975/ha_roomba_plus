@@ -545,6 +545,7 @@
       "cloud_server_error": "iRobot's cloud has a problem of its own. This is on iRobot's side and usually temporary; try again later.",
       "cloud_response_malformed": "iRobot's cloud sent an answer that could not be read. If this persists, please report it with a diagnostics download.",
       "cloud_unknown": "iRobot's cloud reported an error without a known cause.",
+      "cloud_credentials_incomplete": "Enter both the email address and the password. To remove the account, clear both fields.",
       "maintenance_list_needed": "This needs the maintenance list on.",
       "maintenance_done_failed": "Could not mark it done: {error}"
     },
