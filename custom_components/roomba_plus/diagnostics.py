@@ -897,7 +897,7 @@ def _learned_runs(profile: RobotProfileStore | None) -> dict[str, Any] | None:
         "runs": len(runs),
         "excluded": sum(1 for r in runs if isinstance(r, dict) and r.get("excluded")),
         "missions": len({r.get("mission") for r in runs if isinstance(r, dict)}),
-        "seeded": (profile.room_runs_seeded if profile is not None else None),
+        "seeded": profile.room_runs_seeded,
     }
 
 

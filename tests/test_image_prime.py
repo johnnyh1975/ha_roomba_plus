@@ -5,6 +5,7 @@ and the floor plan of each Prime map."""
 from __future__ import annotations
 
 
+from dataclasses import replace
 from tests.config_entries import make_entry
 import pytest
 
@@ -87,6 +88,17 @@ def _prime_rooms(hass, monkeypatch, *, map_ids, current=None, chosen=None, versi
     r.hass = hass
     r._render_png = MagicMock(return_value=b"PNG")
     return r, built
+
+
+def test_the_rooms_picture_shows_the_carpets():
+    """Their edges, in a colour of their own."""
+    def edge_pixels(rooms):
+        return _decode(rooms._render_png()).convert("RGB").tobytes().count(bytes((150, 120, 80)))
+
+    without = _rooms_image()
+    without._floor_plan = replace(without._floor_plan, carpet=[])
+    assert edge_pixels(_rooms_image()) > 100
+    assert edge_pixels(without) == 0
 
 
 class TestPrimeMapImage:

@@ -4402,6 +4402,13 @@ MUTATIONS: tuple[Mutation, ...] = (
         'hours=told[0] if told else None,',
         ('tests/test_robot_counters.py',),
     ),
+    Mutation(
+        'AH01', "the rooms picture of a Prime robot shows no carpets",
+        'image_prime.py',
+        '        self._draw_carpet(canvas)\n',
+        '',
+        ('tests/test_image_prime.py',),
+    ),
 )
 
 

@@ -125,7 +125,7 @@ def _start_position_rooms(entry: RoombaConfigEntry) -> None:
     runtime = loaded_data(entry)
     if runtime is None or runtime.room_seg_store is None:
         return
-    tracker = runtime.position_room if runtime is not None else None
+    tracker = runtime.position_room
     if tracker is not None:
         tracker.reset()
 
@@ -139,7 +139,7 @@ def _rooms_seen_by_position(entry: RoombaConfigEntry, zones: list[str]) -> list[
     runtime = loaded_data(entry)
     if runtime is None or runtime.room_seg_store is None:
         return None
-    tracker = runtime.position_room if runtime is not None else None
+    tracker = runtime.position_room
     if tracker is None or tracker.last_in_room is None:
         return None
     return [room for room in tracker.visited if room in zones]
@@ -258,7 +258,7 @@ def _rooms_are_guesses(entry: RoombaConfigEntry, *, saw_travelling: bool) -> boo
     runtime = loaded_data(entry)
     if runtime is None or runtime.cloud_coordinator is None:
         return False
-    store = runtime.mission_timer_store if runtime is not None else None
+    store = runtime.mission_timer_store
     planned = (store.planned_rooms if store is not None else None) or []
     return isinstance(planned, list) and len(planned) > 1
 
