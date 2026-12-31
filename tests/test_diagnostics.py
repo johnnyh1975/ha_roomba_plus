@@ -3351,3 +3351,26 @@ def test_no_object_carries_the_robot_past_the_redaction():
         {"**REDACTED_BLID**-1": 1},
         ["**REDACTED_BLID**", 2],
     ]
+
+
+@pytest.mark.parametrize("debug", [False, True])
+async def test_a_prime_robots_last_position_needs_debug_logging(
+    hass, monkeypatch, enable_custom_integrations, caplog, debug,
+):
+    from custom_components.roomba_plus.diagnostics import async_get_config_entry_diagnostics
+    from tests.replay import PrimeReplay
+
+    caplog.set_level(
+        logging.DEBUG if debug else logging.INFO, logger="custom_components.roomba_plus")
+    replay = PrimeReplay(hass, monkeypatch)
+    entry = await replay.setup({"ro-currentstate": {"batPct": 90}})
+    entry.runtime_data.prime_positions.append((3.0, 4.0, 90.0))
+    try:
+        file = await async_get_config_entry_diagnostics(hass, entry)
+    finally:
+        await replay.unload()
+    assert file["trail_points"] == 1
+    if debug:
+        assert list(file["trail_last_point"]) == [3.0, 4.0, 90.0]
+    else:
+        assert "debug logging" in file["trail_last_point"]

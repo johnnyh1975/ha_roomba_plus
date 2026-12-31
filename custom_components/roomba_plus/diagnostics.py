@@ -2288,7 +2288,7 @@ async def _build_diagnostics(
             # included because a marker drawn far outside the map's own
             # bounds would be invisible for a third reason again.
             "trail_points": len(data.prime_positions),
-            "trail_last_point": (
+            "trail_last_point": _withheld_unless_debug(
                 data.prime_positions[-1] if data.prime_positions else None
             ),
             "capabilities": _prime_capability_report(config_entry),

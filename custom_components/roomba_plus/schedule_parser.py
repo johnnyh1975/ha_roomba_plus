@@ -493,16 +493,21 @@ def parse_prime_schedule_occurrences(
                     # placement than a wrong one.
                     once_anchor = None
         for roomba_day in schedule_start.day or []:
-            generated = _weekly_occurrences(roomba_day, hour, minute, start, end)
-            if once:
-                # Without an anchor the schedule cannot be placed, and
-                # drawing it at an arbitrary spot is worse than not
-                # drawing it: the server deletes a fired ONCE within
-                # minutes anyway, so an unplaceable one is almost
-                # certainly already spent.
+            if not once:
+                generated = _weekly_occurrences(roomba_day, hour, minute, start, end)
+            elif once_anchor is None:
+                # Without its date it cannot be placed, and the cloud deletes
+                # one that has run within minutes.
+                generated = []
+            else:
+                # The one run is in the week from its date on, wherever [start, end) lies.
+                week = datetime.datetime.combine(once_anchor, datetime.time(), start.tzinfo)
                 generated = [
-                    o for o in generated if o.date() >= once_anchor
-                ][:1] if once_anchor is not None else []
+                    o for o in _weekly_occurrences(
+                        roomba_day, hour, minute, week, week + datetime.timedelta(days=7)
+                    )
+                    if start <= o < end
+                ]
             for occurrence in generated:
                 # THE SCHEDULE ID TRAVELS WITH THE OCCURRENCE. Without
                 # it the calendar cannot give its events a uid, and
