@@ -686,10 +686,7 @@ class PresenceManager:
     def cancel(self) -> None:
         """Cancel all listeners and tasks. May be called twice."""
         for unsub in self._cancel_listeners:
-            try:
-                unsub()
-            except Exception:  # noqa: BLE001 -- the others are to go too
-                _LOGGER.debug("Presence: a listener could not be cancelled", exc_info=True)
+            unsub()
         self._cancel_listeners.clear()
 
         if self._away_task and not self._away_task.done():

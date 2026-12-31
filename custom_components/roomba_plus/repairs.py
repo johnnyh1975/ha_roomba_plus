@@ -59,6 +59,7 @@ from .care_guides import (
     page_anchor,
 )
 from .care_guides import guide_id as care_guide_id
+from .expected_errors import STORE_ERRORS
 from .geometry_utils import raw_pose_mm_to_map
 from .parts_catalog import help_url_for
 from .mission_status import MissionStatus
@@ -93,7 +94,7 @@ async def async_load_event_latches(hass: HomeAssistant, entry_id: str) -> None:
     _latch_stores[entry_id] = store
     try:
         data = await store.async_load()
-    except Exception as exc:  # noqa: BLE001 -- a damaged file re-arms, as before
+    except STORE_ERRORS as exc:  # a damaged file re-arms, as before
         _LOGGER.debug("Event latches for %s not loaded: %s", entry_id, exc)
         return
     prefix = f"{entry_id}_"
@@ -125,7 +126,7 @@ async def async_flush_event_latches(entry_id: str) -> None:
     _latches_unsaved.discard(entry_id)
     try:
         await store.async_save(_latch_data(entry_id))
-    except Exception:  # noqa: BLE001 -- unload must never fail on this
+    except STORE_ERRORS:  # unload must never fail on this
         _LOGGER.debug("Event latches for %s not written", entry_id, exc_info=True)
 
 

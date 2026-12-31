@@ -19,6 +19,7 @@ from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
+from .expected_errors import CLOUD_ERRORS, log_unexpected
 from .mission_status import MissionStatus, without_a_mission
 from . import cloud_errors
 from . import mission_battery, mission_recorder
@@ -167,10 +168,7 @@ class PrimeCoordinator(DataUpdateCoordinator[MissionTimelineReport]):
             except asyncio.CancelledError:
                 raise
             except Exception:  # noqa: BLE001
-                _LOGGER.debug(
-                    "roomba_plus: rejection watch failed, retrying",
-                    exc_info=True,
-                )
+                log_unexpected(_LOGGER, "roomba_plus: rejection watch failed, retrying")
             await asyncio.sleep(backoff)
             backoff = min(backoff * 2, 300.0)
 
@@ -291,7 +289,7 @@ class PrimeCoordinator(DataUpdateCoordinator[MissionTimelineReport]):
                 return
             store.enter_room(name, self.hass, self.entry.entry_id)
         except Exception:  # noqa: BLE001 -- room progress must not stop the stream
-            _LOGGER.debug("Prime timeline: could not note the room", exc_info=True)
+            log_unexpected(_LOGGER, "Prime timeline: could not note the room")
 
     def _room_name(self, region_id: str) -> str | None:
         """The name of a region on the map the robot is on, if the cloud knows one."""
@@ -302,30 +300,17 @@ class PrimeCoordinator(DataUpdateCoordinator[MissionTimelineReport]):
         """Read the parts again when a mission has ended: they move only then. Not
         awaited, as this runs inside the stream.
         """
-        try:
-            # The end can stand in either list.
-            if report.fin_events:
-                pass
-            elif any(
-                str(entry.event_type or "").lower() == "fin"
-                for entry in (report.event or [])
-            ):
-                pass
-            else:
-                return
-            parts = self.entry.runtime_data.prime_parts_coordinator
-            if parts is None:
-                return
+        # The end can stand in either list.
+        if not report.fin_events and not any(
+            str(entry.event_type or "").lower() == "fin" for entry in report.event or []
+        ):
+            return
+        parts = self.entry.runtime_data.prime_parts_coordinator
+        if parts is not None:
             self.entry.async_create_task(
                 self.hass,
                 parts.async_request_refresh(),
                 name=f"roomba_plus_parts_after_mission_{self.blid}",
-            )
-            record_success("parts refresh after mission")
-        except Exception:  # noqa: BLE001
-            record_failure("parts refresh after mission", "refreshing consumables")
-            _LOGGER.debug(
-                "roomba_plus: parts refresh after mission end failed", exc_info=True
             )
 
 
@@ -641,10 +626,7 @@ class PrimeStatusCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
                     added,
                 )
             except Exception:  # noqa: BLE001
-                _LOGGER.debug(
-                    "roomba_plus: mission-end history sync failed",
-                    exc_info=True,
-                )
+                log_unexpected(_LOGGER, "roomba_plus: mission-end history sync failed")
                 added = 0
             finally:
                 self._history_sync_running = False
@@ -735,7 +717,7 @@ class PrimeStatusCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
         try:
             manager.record_clean_event(dt_util.utcnow())
         except Exception:  # noqa: BLE001 -- a history entry must not stop the stream
-            _LOGGER.debug("Prime: could not record the clean for presence", exc_info=True)
+            log_unexpected(_LOGGER, "Prime: could not record the clean for presence")
 
     def _forget_the_finished_mission(self) -> None:
         """Clear the timer once no mission runs, else its minutes go on with the clock. A
@@ -793,7 +775,7 @@ class PrimeStatusCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
                 room_estimates_sec=per_room if names else None,
             )
         except Exception:  # noqa: BLE001 -- the plan must not stop the stream
-            _LOGGER.debug("Prime: could not plan the new mission", exc_info=True)
+            log_unexpected(_LOGGER, "Prime: could not plan the new mission")
 
     def _note_phase_for_timer(self, shadows: dict[str, Any]) -> None:
         """Tell the mission timer whether the robot is cleaning, and act on a new or ended
@@ -853,7 +835,7 @@ class PrimeStatusCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
                 store.on_phase_other(self.hass, self.entry.entry_id)
         except Exception:  # noqa: BLE001
             record_failure("mission phase update", "reading the shadow phase")
-            _LOGGER.debug("roomba_plus: mission timer phase update failed", exc_info=True)
+            log_unexpected(_LOGGER, "roomba_plus: mission timer phase update failed")
         else:
             record_success("mission phase update")
 
@@ -951,7 +933,7 @@ class PrimePartsCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """
         try:
             info = await self.rest.get_robot_parts()
-        except Exception as exc:  # noqa: BLE001
+        except CLOUD_ERRORS as exc:
             raise UpdateFailed(f"could not fetch consumable parts: {exc}", translation_domain=DOMAIN, translation_key="parts_unreadable", translation_placeholders={"error": str(exc)}) from exc
 
         parts = {
@@ -972,9 +954,7 @@ class PrimePartsCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 record_failure(
                     "mission history sync (coordinator)", "the 6-hourly reconcile"
                 )
-                _LOGGER.debug(
-                    "roomba_plus: mission history sync failed", exc_info=True
-                )
+                log_unexpected(_LOGGER, "roomba_plus: mission history sync failed")
 
         return parts
 
@@ -1079,7 +1059,7 @@ class PrimeScheduleCoordinator(DataUpdateCoordinator[list[tuple[str, list[Househ
             names = build_room_name_map(versions, blid=self.blid)
             by_map = room_names_by_map(versions, self.blid)
             record_success("prime room name refresh")
-        except Exception:  # noqa: BLE001
+        except CLOUD_ERRORS:
             record_failure("prime room name refresh")
             _LOGGER.debug(
                 "roomba_plus: could not refresh room names for %s -- keeping the "
@@ -1101,7 +1081,7 @@ class PrimeScheduleCoordinator(DataUpdateCoordinator[list[tuple[str, list[Househ
             return
         try:
             favourites = await async_favorites_attribute(self.entry)
-        except Exception:  # noqa: BLE001
+        except CLOUD_ERRORS:
             _LOGGER.debug("roomba_plus: could not refresh favourites", exc_info=True)
             return
         current = data.prime_favorites
@@ -1120,7 +1100,7 @@ class PrimeScheduleCoordinator(DataUpdateCoordinator[list[tuple[str, list[Househ
             return None
         try:
             return await rest.get_dnd_settings(household)
-        except Exception:  # noqa: BLE001
+        except CLOUD_ERRORS:
             _LOGGER.debug("roomba_plus: could not read quiet hours", exc_info=True)
             return None
 

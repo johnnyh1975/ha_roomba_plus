@@ -14,7 +14,7 @@ from homeassistant.const import EntityCategory, Platform
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
-from homeassistant.exceptions import ServiceValidationError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers.restore_state import RestoreEntity
 
 from .reported_state import roomba_reported_state
@@ -51,7 +51,7 @@ async def _async_add_prime_schedule_switches(
 
     try:
         await coordinator.async_config_entry_first_refresh()
-    except Exception:  # noqa: BLE001
+    except HomeAssistantError:
         # The next reading adds them.
         _LOGGER.debug("roomba_plus: could not read schedules", exc_info=True)
 

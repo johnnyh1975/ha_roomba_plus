@@ -8,6 +8,7 @@ test files; see git history for provenance.
 from __future__ import annotations
 
 
+from roombapy_prime import CloudError
 from custom_components.roomba_plus.robot_map import cloud_maps
 from tests.builders import make_aligner
 from tests.clients import stand_in
@@ -1704,7 +1705,7 @@ class TestMissionCheckpointV282:
         entity = _make_map_entity()
         with patch("custom_components.roomba_plus.image.Store") as mock_store_cls:
             mock_instance = AsyncMock()
-            mock_instance.async_load = AsyncMock(side_effect=RuntimeError("boom"))
+            mock_instance.async_load = AsyncMock(side_effect=OSError("boom"))
             mock_store_cls.return_value = mock_instance
             await entity._async_load_pending_checkpoint()  # must not raise
 
@@ -3869,7 +3870,7 @@ class TestCloudCoverageErrorHandling:
             raw_records=[_NEWEST_RECORD],
         )
         data.cloud_coordinator.api.get_pmap_umf = AsyncMock(
-            side_effect=RuntimeError("cloud transport exploded")
+            side_effect=CloudError("cloud transport exploded")
         )
 
         result = await entity.async_image()

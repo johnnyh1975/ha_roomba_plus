@@ -28,6 +28,7 @@ from homeassistant.helpers.dispatcher import (
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
+from .expected_errors import CLOUD_ERRORS, FORM_ERRORS, RESTORE_ERRORS, STORE_ERRORS, log_unexpected
 from .mission_status import MissionStatus
 from .const import (
     CONF_MAP_CLEAN_ZONES,
@@ -325,7 +326,7 @@ class PrimeMapImage(IRobotEntity, ImageEntity):
                 del data.prime_positions[:-_MAX_PRIME_POSITIONS]
         except Exception:  # noqa: BLE001
             record_failure("live trail points", "appending a position")
-            _LOGGER.debug("Prime map: could not add live positions", exc_info=True)
+            log_unexpected(_LOGGER, "Prime map: could not add live positions")
 
     async def async_will_remove_from_hass(self) -> None:
         # Why: docs/development/map-pictures.md#a-listener-is-closed-not-just-cancelled
@@ -338,7 +339,7 @@ class PrimeMapImage(IRobotEntity, ImageEntity):
         if self._map_store is not None and self._png_bytes:
             try:
                 await self._map_store.async_save(self._map_save_payload())
-            except Exception:  # noqa: BLE001
+            except STORE_ERRORS:
                 _LOGGER.debug("Prime map: flush on removal failed", exc_info=True)
 
     async def _async_watch_live_map(self) -> None:
@@ -381,7 +382,7 @@ class PrimeMapImage(IRobotEntity, ImageEntity):
                                 ),
                                 bundle,
                             )
-                        except Exception:  # noqa: BLE001
+                        except (*CLOUD_ERRORS, *FORM_ERRORS):
                             record_failure("live bundle fetch", "downloading the live map")
                             _LOGGER.debug(
                                 "Prime map: live bundle fetch failed", exc_info=True
@@ -493,7 +494,7 @@ class PrimeMapImage(IRobotEntity, ImageEntity):
                 self._record_watch_failure(repr(exc), backoff)
             finally:
                 # Also when cancelled.
-                with contextlib.suppress(Exception):
+                with contextlib.suppress(*CLOUD_ERRORS, RuntimeError):
                     await stream.aclose()
             await asyncio.sleep(backoff)
             backoff = min(backoff * 2, 300.0)
@@ -530,7 +531,7 @@ class PrimeMapImage(IRobotEntity, ImageEntity):
         )
         try:
             stored = await store.async_load()
-        except Exception:  # noqa: BLE001
+        except RESTORE_ERRORS:
             # Normal on a new installation.
             _LOGGER.debug("Prime map: could not read stored map", exc_info=True)
             return
@@ -538,7 +539,7 @@ class PrimeMapImage(IRobotEntity, ImageEntity):
             return
         try:
             self._png_bytes = base64.b64decode(stored["png_b64"])
-        except Exception:  # noqa: BLE001
+        except FORM_ERRORS:
             # Start without a picture.
             _LOGGER.debug("Prime map: stored map unreadable", exc_info=True)
             return
@@ -597,7 +598,7 @@ async def _async_prime_floor_plans(
         async with asyncio.timeout(_PRIME_MAP_LIST_TIMEOUT_S):
             versions = await rest.get_active_map_versions()
         record_success("map list read (floor plans)")
-    except Exception:  # noqa: BLE001 -- an unreachable cloud costs only the floor plans
+    except CLOUD_ERRORS:  # an unreachable cloud costs only the floor plans
         record_failure("map list read (floor plans)", "listing maps for the floor plans")
         _LOGGER.debug("roomba_plus: no map list for the Prime floor plans", exc_info=True)
         return []
@@ -967,7 +968,7 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
                     version = entry.get("active_p2mapv_id") or ""
                     break
             await async_read_prime_map_names(self._config_entry, versions)
-        except Exception:  # noqa: BLE001
+        except CLOUD_ERRORS:
             record_failure("map version read", "listing active map versions")
             _LOGGER.debug("Prime map: could not read map versions", exc_info=True)
 
@@ -1621,7 +1622,7 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
         if store is not None and self._current_map_id is not None:
             try:
                 await store.async_save(self._live_bundle_save_payload())
-            except Exception:  # noqa: BLE001 -- removal must never fail on this
+            except STORE_ERRORS:  # removal must never fail on this
                 _LOGGER.debug("Prime rooms map: live bundle flush failed", exc_info=True)
 
     def _live_bundle_save_payload(self) -> dict[str, Any]:

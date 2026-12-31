@@ -8,6 +8,7 @@ test files; see git history for provenance.
 from __future__ import annotations
 
 
+from roombapy_prime import CloudError
 from tests.builders import watch_sends
 from tests.clients import stand_in
 from custom_components.roomba_plus.maintenance_model import MaintenanceTracker
@@ -1940,7 +1941,7 @@ class TestPrimeBackupsCaptureTheCloud:
         room names that could."""
         from custom_components.roomba_plus.services import _async_prime_snapshot
 
-        robot = self._robot(get_schedules=RuntimeError("cloud down"))
+        robot = self._robot(get_schedules=CloudError("cloud down"))
         snapshot = await _async_prime_snapshot(self._entry(robot))
 
         assert "map_versions" in snapshot
@@ -1953,7 +1954,7 @@ class TestPrimeBackupsCaptureTheCloud:
         from custom_components.roomba_plus.services import _async_prime_snapshot
 
         robot = self._robot(
-            get_favorites_raw=RuntimeError("x"), get_schedules=RuntimeError("y")
+            get_favorites_raw=CloudError("x"), get_schedules=CloudError("y")
         )
         snapshot = await _async_prime_snapshot(self._entry(robot))
 

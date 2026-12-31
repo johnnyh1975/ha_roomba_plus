@@ -5,6 +5,7 @@ would pass where the feature makes no switch."""
 
 from __future__ import annotations
 
+from roombapy_prime import CloudError
 from tests.config_entries import make_entry
 from tests.conftest import hass_mock
 from tests.entities import built
@@ -50,7 +51,7 @@ def _entry(containers=None, raises=False):
     robot = entry.runtime_data.prime_robot
     entry.runtime_data.prime_rest = robot
     if raises:
-        robot.get_schedules = AsyncMock(side_effect=RuntimeError("boom"))
+        robot.get_schedules = AsyncMock(side_effect=CloudError("boom"))
     else:
         robot.get_schedules = AsyncMock(
             return_value=_response(containers or [])
@@ -593,9 +594,11 @@ class TestTheEntityListFollowsTheScheduleList:
         has to be able to add them."""
         from unittest.mock import AsyncMock
 
+        from homeassistant.exceptions import ConfigEntryNotReady
+
         entry, coordinator, listeners, created = self._entry_and_add([])
         coordinator.async_config_entry_first_refresh = AsyncMock(
-            side_effect=RuntimeError("cloud down")
+            side_effect=ConfigEntryNotReady("cloud down")
         )
         await self._setup(entry, created)
         assert self._schedules(created) == []

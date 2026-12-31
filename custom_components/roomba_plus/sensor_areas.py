@@ -21,6 +21,7 @@ from homeassistant.util import dt as dt_util
 from .area_resolver import async_area_for_room, async_area_name
 from .const import DOMAIN, EVENT_MISSION_COMPLETED
 from .entity import IRobotEntity
+from .expected_errors import log_unexpected
 from .mission_queries import reported_state, rooms_of
 from .reported_state import loaded_data
 from .room_cleaning import region_maps_for
@@ -68,7 +69,7 @@ def household_area_history(hass: HomeAssistant) -> dict[str, dict[str, dict[str,
         try:
             robot = _robot_history(hass, entry)
         except Exception:  # noqa: BLE001 -- one robot's store must not hide the others
-            _LOGGER.debug("roomba_plus: area history of %s failed", entry.title, exc_info=True)
+            log_unexpected(_LOGGER, "roomba_plus: area history of %s failed", entry.title)
             continue
         for area, kinds in robot.items():
             for kind, (iso, room) in kinds.items():
@@ -148,7 +149,7 @@ def async_setup_area_sensors(
         try:
             areas = robot_areas(hass, config_entry) - added
         except Exception:  # noqa: BLE001 -- area sensors are a bonus
-            _LOGGER.debug("roomba_plus: area sensors not built", exc_info=True)
+            log_unexpected(_LOGGER, "roomba_plus: area sensors not built")
             return
         if not areas:
             return

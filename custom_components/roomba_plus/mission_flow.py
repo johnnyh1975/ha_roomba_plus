@@ -15,6 +15,8 @@ from typing import Any
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
 
+from .expected_errors import RESTORE_ERRORS
+
 _LOGGER = logging.getLogger(__name__)
 
 #: What a mission keeps across a restart of Home Assistant. The rest of
@@ -185,7 +187,7 @@ class MissionFlow:
         self._store = Store(hass, _STORE_VERSION, f"roomba_plus_mission_flow_{entry_id}")
         try:
             data = await self._store.async_load()
-        except Exception:  # noqa: BLE001 -- a lost resume costs figures, not the setup
+        except RESTORE_ERRORS:  # a lost resume costs figures, not the setup
             _LOGGER.warning("Mission state from before the restart unreadable", exc_info=True)
             data = None
         kept = (data or {}).get("mission")

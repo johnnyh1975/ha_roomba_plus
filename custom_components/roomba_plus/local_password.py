@@ -9,14 +9,14 @@ import time
 from collections.abc import Collection
 from typing import TYPE_CHECKING, Any
 
-import aiohttp
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.event import async_call_later
-from roombapy_prime import AuthCredentialsError, CloudError
+from roombapy_prime import AuthCredentialsError
 
 from . import cloud_errors
 from .cloud_account import async_login, async_offer, async_peek, robot_password_of
 from .const import CONF_BLID, CONF_IROBOT_PASSWORD, CONF_IROBOT_USERNAME, DOMAIN
+from .expected_errors import CLOUD_ERRORS
 from .robot_log import robot_logger
 
 if TYPE_CHECKING:
@@ -77,7 +77,7 @@ async def async_password_from_account(
         )
         entry.async_start_reauth(hass)
         return None
-    except (CloudError, aiohttp.ClientError, TimeoutError) as exc:
+    except CLOUD_ERRORS as exc:
         log.warning(
             "the robot rejected its stored password, and the iRobot account "
             "could not be asked for the current one: %s: %s",

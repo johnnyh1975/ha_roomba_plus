@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 
 from homeassistant.core import HomeAssistant
 
+from .expected_errors import log_unexpected
 from .mission_status import MissionStatus
 from .const import CONF_SMART_ZONE_DATA
 from .mission_flow import MissionState
@@ -199,10 +200,9 @@ def _estimates_for(
                     _mean_min, _total_est,
                 )
     except Exception:  # noqa: BLE001
-        _LOGGER.debug(
-            "AUTO-ADVANCE-ROOM: room time estimate lookup "
-            "failed — continuing without estimates",
-            exc_info=True,
+        log_unexpected(
+            _LOGGER,
+            "AUTO-ADVANCE-ROOM: room time estimate lookup failed — continuing without estimates",
         )
     return _room_secs, _total_est
 
@@ -238,8 +238,7 @@ def _retry_estimates(
                     sum(_retry_known),
                 )
         except Exception:  # noqa: BLE001
-            _LOGGER.debug(
-                "AUTO-ADVANCE-ROOM: estimate retry failed — "
-                "continuing without estimates",
-                exc_info=True,
+            log_unexpected(
+                _LOGGER,
+                "AUTO-ADVANCE-ROOM: estimate retry failed — continuing without estimates",
             )

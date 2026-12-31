@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import asyncio
 
-import aiohttp
 import logging
 import math
 import statistics
@@ -27,6 +26,7 @@ from roombapy_prime import (
     CloudErrorReason,
 )
 
+from .expected_errors import CLOUD_ERRORS, FORM_ERRORS
 from .mission_status import MISSION_KEY, MissionStatus
 from . import cloud_errors, cloud_map_store
 from .cloud_account import async_acquire, async_release, cloud_country
@@ -561,7 +561,7 @@ class IrobotCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """Log in, or take the login another entry has."""
         try:
             await self._async_ensure_api()
-        except (CloudError, aiohttp.ClientError, TimeoutError) as exc:
+        except CLOUD_ERRORS as exc:
             self._raise_for(exc, "setup failed")
 
     async def _async_update_data(self) -> dict[str, Any]:
@@ -588,9 +588,7 @@ class IrobotCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 # Why: docs/development/cloud-data.md#one-bad-answer-costs-only-itself
                 try:
                     raw_history = await self.api.get_mission_history(self.blid)
-                except (CloudError, aiohttp.ClientError, TimeoutError):
-                    raise
-                except Exception:  # noqa: BLE001
+                except FORM_ERRORS:
                     _LOGGER.warning(
                         "roomba_plus: mission history fetch failed for %s -- "
                         "keeping pmaps and favourites from this cycle",
@@ -599,7 +597,7 @@ class IrobotCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     raw_history = []
                 try:
                     result["automations"] = await self.api.get_automations()
-                except Exception:  # noqa: BLE001
+                except CLOUD_ERRORS:
                     _LOGGER.debug(
                         # Not every account has them.
                 "iRobot cloud: automations endpoint unavailable for %s "
@@ -611,7 +609,7 @@ class IrobotCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 try:
                     parts = await self.api.get_robot_parts_raw(self.blid)
                     result["parts"] = parts if isinstance(parts, dict) else {}
-                except Exception:  # noqa: BLE001
+                except CLOUD_ERRORS:
                     _LOGGER.debug(
                         "iRobot cloud: parts endpoint unavailable for %s "
                         "(robot may not report consumable counters)",
@@ -622,7 +620,7 @@ class IrobotCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             if self._rejected is None and cloud_errors.is_locked(exc):
                 self._hold_logins(exc)
             self._raise_for(exc, "authentication failed")
-        except (CloudError, aiohttp.ClientError, TimeoutError) as exc:
+        except CLOUD_ERRORS as exc:
             if (
                 self._last_success_time is not None
                 and self.data is not None
@@ -750,7 +748,7 @@ class IrobotCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                         len(umf_data.get("points2d", [])),
                         self.blid,
                     )
-            except Exception:  # noqa: BLE001
+            except CLOUD_ERRORS:
                 _LOGGER.debug(
                     # Not every map has them.
                     "iRobot cloud: UMF fetch failed for %s — "
@@ -994,7 +992,7 @@ class IrobotCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             angles: dict[str, Any] | None = None
             try:
                 raw = await self.api.get_pmap_umf(self.blid, cloud_map.id, version)
-            except Exception as exc:  # noqa: BLE001
+            except CLOUD_ERRORS as exc:
                 _LOGGER.debug(
                     "iRobot cloud: UMF of the robot's map version failed for %s "
                     "(version_id=%s) -- %s: %s",
@@ -1066,7 +1064,7 @@ class IrobotCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             else:
                 try:
                     raw = await self.api.get_pmap_umf(self.blid, pmap_id, version)
-                except Exception as exc:  # noqa: BLE001 -- one map's picture
+                except CLOUD_ERRORS as exc:  # one map's picture
                     self._floor_plan_failed[key] = dt_util.utcnow().timestamp()
                     _LOGGER.debug(
                         "iRobot cloud: floor plan of map %s (version %s) not read "
@@ -1128,7 +1126,7 @@ class IrobotCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 umf_raw = await self.api.get_pmap_umf(
                     self.blid, active_id, version_id
                 )
-            except Exception as exc:  # noqa: BLE001
+            except CLOUD_ERRORS as exc:
                 _LOGGER.debug(
                     "iRobot cloud: UMF fetch failed for %s "
                     "(pmap_id=%s version_id=%s) — %s: %s",

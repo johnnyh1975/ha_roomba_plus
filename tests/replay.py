@@ -15,6 +15,7 @@ from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from roombapy_prime import CloudError
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
@@ -491,6 +492,11 @@ class FakePrimeRobot:
                 self.history = payload
         return self.history
 
+    async def get_active_map_versions(self) -> list[dict[str, Any]]:
+        """An account without a map."""
+        self.__dict__.setdefault("calls", []).append(("get_active_map_versions", (), {}))
+        return []
+
     async def get_schedules(self, household_id: str) -> Any:
         """An account without a schedule."""
         from roombapy_prime.models.schedules_dnd import SchedulesResponse  # noqa: PLC0415
@@ -561,7 +567,7 @@ class _ReplayRest:
             real.bind(self, *args, **kwargs)
             robot = self._robots.get(args[0]) if args and isinstance(args[0], str) else None
             if robot is None:
-                return None
+                raise CloudError(f"No recording answers {name}")
             return await getattr(robot, name)(*args[1:], **kwargs)
 
         return call

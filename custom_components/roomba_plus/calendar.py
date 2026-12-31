@@ -18,6 +18,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import dt as dt_util
 import datetime as dt_stdlib
 
+from .expected_errors import log_unexpected
 from .mission_status import MissionStatus
 from .prime_coordinator import prime_region_names_from_command
 from .calendar_modes import match_mode
@@ -390,10 +391,10 @@ class PrimeScheduleCalendar(IRobotEntity, CalendarEntity):
             record_success("calendar first schedule read")
         except Exception:  # noqa: BLE001
             record_failure("calendar first schedule read")
-            _LOGGER.debug(
-                "roomba_plus: first schedule read failed for %s's calendar -- "
-                "starting empty, the next refresh will fill it", self._blid,
-                exc_info=True,
+            log_unexpected(
+                _LOGGER,
+                "roomba_plus: first schedule read failed for %s's calendar -- starting empty, the next refresh will fill it",
+                self._blid,
             )
 
     @callback
@@ -407,9 +408,10 @@ class PrimeScheduleCalendar(IRobotEntity, CalendarEntity):
             await self.async_update()
         except Exception:  # noqa: BLE001
             record_failure("calendar recompute")
-            _LOGGER.debug(
-                "roomba_plus: schedule recompute failed for %s -- keeping the "
-                "previous occurrences", self._blid, exc_info=True,
+            log_unexpected(
+                _LOGGER,
+                "roomba_plus: schedule recompute failed for %s -- keeping the previous occurrences",
+                self._blid,
             )
             return
         self.async_write_ha_state()

@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Any
 
 from homeassistant.helpers import entity_registry as er
 
+from .expected_errors import log_unexpected
 from .models import (
     ConnectionType,
     prime_names_by_map,
@@ -168,7 +169,7 @@ def async_area_for_room(
     try:
         return _area_for_room(hass, config_entry, room, prime_rooms)
     except Exception:  # noqa: BLE001
-        _LOGGER.debug("roomba_plus: area resolution failed", exc_info=True)
+        log_unexpected(_LOGGER, "roomba_plus: area resolution failed")
         return None
 
 

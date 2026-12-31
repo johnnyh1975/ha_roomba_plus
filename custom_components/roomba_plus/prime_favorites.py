@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Any
 
+from .expected_errors import CLOUD_ERRORS
 from .structural_failures import record_failure, record_success
 from .robot_log import robot_logger
 from .prime_rest import prime_rest
@@ -65,7 +66,7 @@ async def async_favorites_attribute(
     try:
         favorites = await rest.get_favorites()
         record_success("favourite list")
-    except Exception:  # noqa: BLE001
+    except CLOUD_ERRORS:
         # Not silent: an empty list would look like an empty account.
         record_failure("favourite list", "reading favourites")
         _LOGGER.debug("roomba_plus: could not read favorites", exc_info=True)

@@ -23,6 +23,7 @@ from .const import (
     cleaning_modes_available,
     cleaning_modes_for,
 )
+from .expected_errors import CLOUD_ERRORS
 from .models import ConnectionType
 from .entity import IRobotEntity
 from homeassistant.helpers.dispatcher import async_dispatcher_send
@@ -496,7 +497,7 @@ class PrimeMapSelect(IRobotEntity, RestoreEntity, SelectEntity):
         try:
             versions = await rest.get_active_map_versions()
             record_success("map name read")
-        except Exception:  # noqa: BLE001
+        except CLOUD_ERRORS:
             record_failure("map name read", "listing map names")
             _LOGGER.debug(
                 "roomba_plus: could not read map names for %s -- the select "
@@ -1019,7 +1020,7 @@ class PrimeZoneSelect(IRobotEntity, SelectEntity):
             return
         try:
             where, live = await backend.where_the_robot_is()
-        except Exception:  # noqa: BLE001
+        except CLOUD_ERRORS:
             _LOGGER.debug(
                 "roomba_plus: could not read the robot's floor for the zone selector",
                 exc_info=True,
@@ -1082,7 +1083,7 @@ class PrimeZoneSelect(IRobotEntity, SelectEntity):
             return False
         try:
             segments = await backend.get_segments()
-        except Exception:  # noqa: BLE001
+        except CLOUD_ERRORS:
             _LOGGER.debug(
                 "roomba_plus: could not read segments for the zone selector",
                 exc_info=True,
@@ -1113,7 +1114,7 @@ class PrimeZoneSelect(IRobotEntity, SelectEntity):
             _where, _live = await backend.where_the_robot_is()
             self._robot_on_map = map_names.get(_where or "")
             self._robot_map_is_live = _live
-        except Exception:  # noqa: BLE001
+        except CLOUD_ERRORS:
             _LOGGER.debug(
                 "roomba_plus: could not label the room list by map",
                 exc_info=True,

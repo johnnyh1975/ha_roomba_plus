@@ -14,6 +14,8 @@ from typing import TYPE_CHECKING, Any
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
 
+from .expected_errors import FORM_ERRORS
+
 if TYPE_CHECKING:
     from .room_seg_store import RoomSegStore
 
@@ -221,7 +223,7 @@ class GeometryStore:
                 len(self.door_markers), len(self.walls), len(self.doors),
                 len(self.obstacles), entry_id,
             )
-        except Exception as exc:  # noqa: BLE001
+        except FORM_ERRORS as exc:
             _LOGGER.warning("GeometryStore: failed to load geometry for %s: %s", entry_id, exc)
             self._reset()
 

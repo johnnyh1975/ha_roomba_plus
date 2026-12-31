@@ -3,6 +3,7 @@ and the CLOUD_ONLY branch of async_unload_entry(). A path of its own beside the
 Classic phases (test_init.py)."""
 from __future__ import annotations
 
+from roombapy_prime import CloudError
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -38,6 +39,7 @@ def _make_hass_and_entry() -> tuple[MagicMock, MagicMock]:
     hass = hass_mock()
     hass.config.country = "US"
     hass.config_entries.async_forward_entry_setups = AsyncMock()
+    hass.async_add_executor_job = AsyncMock(return_value=[])
     config_entry = entry_mock()
     # Demand cleaning off, as on a new entry: the mock answers every
     # `.get()` with a truthy MagicMock, which since 4.5.0 builds the Prime
@@ -67,9 +69,13 @@ def _make_hass_and_entry() -> tuple[MagicMock, MagicMock]:
 def _no_presence_file():
     """The presence manager reads its pause state at every Prime setup
     (4.8.2); these mocked entries have no storage to read it from."""
+    from homeassistant.helpers.storage import Store
+
     from custom_components.roomba_plus.presence_manager import PresenceManager
 
-    with patch.object(PresenceManager, "async_load", new=AsyncMock()) as load:
+    with patch.object(PresenceManager, "async_load", new=AsyncMock()) as load, \
+            patch.object(Store, "async_load", new=AsyncMock(return_value=None)), \
+            patch.object(Store, "async_save", new=AsyncMock()):
         _CURRENT["presence_load"] = load
         yield
 
@@ -305,7 +311,7 @@ class TestAsyncSetupEntryPrime:
             return_value=MagicMock(payload={"state": {"reported": {}}})
         )
         fake_prime_robot.get_household_id = AsyncMock(return_value="hh1")
-        fake_prime_robot.get_serial_number_data = AsyncMock(side_effect=RuntimeError("simulated failure"))
+        fake_prime_robot.get_serial_number_data = AsyncMock(side_effect=CloudError("simulated failure"))
 
         async def _empty_named_shadows_updates():
             return
@@ -340,7 +346,7 @@ class TestAsyncSetupEntryPrime:
         fake_prime_robot.get_state = AsyncMock(
             return_value=MagicMock(payload={"state": {"reported": {}}})
         )
-        fake_prime_robot.get_household_id = AsyncMock(side_effect=RuntimeError("simulated failure"))
+        fake_prime_robot.get_household_id = AsyncMock(side_effect=CloudError("simulated failure"))
 
         async def _empty_named_shadows_updates():
             return

@@ -14,6 +14,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.util import dt as dt_util
 
 from .const import error_help_id, maintenance_changed_signal, not_ready_help_id
+from .expected_errors import CLOUD_ERRORS, FORM_ERRORS
 
 if TYPE_CHECKING:
     from .models import RoombaData
@@ -84,7 +85,7 @@ async def async_fetch_catalogue(
                 _LOGGER.debug("parts catalogue %s: HTTP %s", sku, resp.status)
                 return {}
             return parse_catalogue(await resp.json(content_type=None))
-    except Exception:  # noqa: BLE001 -- links are enrichment, never a failure
+    except (*CLOUD_ERRORS, *FORM_ERRORS):  # links are enrichment, never a failure
         _LOGGER.debug("parts catalogue %s: could not be read", sku, exc_info=True)
         return {}
 
@@ -128,7 +129,7 @@ async def async_fetch_help(hass: HomeAssistant, sku: str | None) -> dict[str, st
                 _LOGGER.debug("help catalogue %s: HTTP %s", sku, resp.status)
                 return {}
             return parse_help(await resp.json(content_type=None))
-    except Exception:  # noqa: BLE001 -- links are enrichment, never a failure
+    except (*CLOUD_ERRORS, *FORM_ERRORS):  # links are enrichment, never a failure
         _LOGGER.debug("help catalogue %s: could not be read", sku, exc_info=True)
         return {}
 

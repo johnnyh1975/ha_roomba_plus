@@ -5,13 +5,17 @@ Why: docs/development/diagnostics.md#what-it-knows-from-before
 
 from __future__ import annotations
 
+import logging
 import time
 from typing import TYPE_CHECKING, Any
 
+from .expected_errors import log_unexpected
 from .reported_state import loaded_data
 
 if TYPE_CHECKING:
     from .models import RoombaConfigEntry
+
+_LOGGER = logging.getLogger(__name__)
 
 #: Enough to see a pattern, short enough to read at a glance.
 MAX_ENTRIES = 12
@@ -64,4 +68,4 @@ def record_command(
         del log[:-MAX_ENTRIES]
     except Exception:  # noqa: BLE001
         # A diagnostic aid must never be the reason a command fails.
-        return
+        log_unexpected(_LOGGER, "Roomba+: the command %s was not noted", verb)

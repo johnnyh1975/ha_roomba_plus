@@ -1403,12 +1403,6 @@ class TestPresenceManagerFlow:
         pm._entry.runtime_data.roomba = None
         await pm._set_sched_hold(True)   # must not raise
 
-    def test_cancel_survives_a_failing_unsubscribe(self, hass):
-        pm = _presence(hass, {})
-        pm._cancel_listeners = [MagicMock(side_effect=RuntimeError("gone")), MagicMock()]
-        pm.cancel()
-        assert pm._cancel_listeners == []
-
 
 class TestRobotUnreachable:
     """A write to an unreachable robot must not escape the presence tasks

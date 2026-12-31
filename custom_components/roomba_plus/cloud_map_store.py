@@ -13,6 +13,8 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
+from .expected_errors import RESTORE_ERRORS, STORE_ERRORS
+
 _LOGGER = logging.getLogger(__name__)
 
 STORAGE_KEY_PREFIX = "roomba_plus_cloud_maps"
@@ -68,7 +70,7 @@ async def async_load(hass: HomeAssistant, entry_id: str, blid: str) -> StoredMap
     them the entry starts as one that has never reached the cloud."""
     try:
         raw = await _store(hass, entry_id).async_load()
-    except Exception:  # noqa: BLE001 -- an unreadable file is no maps
+    except RESTORE_ERRORS:  # an unreadable file is no maps
         _LOGGER.warning(
             "Roomba+ cloud: the stored rooms and maps could not be read; they "
             "come from the cloud again", exc_info=True,
@@ -91,7 +93,7 @@ async def async_save(
             "favorites": data.get("favorites") or [],
             "umf": data.get("umf") or {},
         })
-    except Exception:  # noqa: BLE001
+    except STORE_ERRORS:
         _LOGGER.warning(
             "Roomba+ cloud: the rooms and maps could not be stored; a restart "
             "without the cloud starts from the last stored ones", exc_info=True,
@@ -102,5 +104,5 @@ async def async_remove(hass: HomeAssistant, entry_id: str) -> None:
     """Forget the stored maps: the entry has no account any more."""
     try:
         await _store(hass, entry_id).async_remove()
-    except Exception:  # noqa: BLE001
+    except STORE_ERRORS:
         _LOGGER.warning("Roomba+ cloud: stored maps could not be removed", exc_info=True)

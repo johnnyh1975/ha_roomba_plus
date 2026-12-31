@@ -13,6 +13,7 @@ from homeassistant.core import callback
 from homeassistant.components.switch import SwitchEntity
 
 from .entity import IRobotEntity
+from .expected_errors import CLOUD_ERRORS
 from .structural_failures import record_failure, record_success
 from .robot_log import robot_logger
 from .prime_rest import prime_rest
@@ -54,7 +55,7 @@ async def async_read_schedule_containers(
     try:
         response = await rest.get_schedules(household_id)
         record_success("schedule read")
-    except Exception:  # noqa: BLE001
+    except CLOUD_ERRORS:
         record_failure("schedule read", "get_schedules()")
         _LOGGER.debug("roomba_plus: get_schedules() failed", exc_info=True)
         return None

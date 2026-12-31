@@ -20,6 +20,7 @@ from homeassistant.util import dt as dt_util
 from roombapy_prime import RestClientError
 from roombapy_prime.models.mission_history import MissionHistoryEntry
 
+from .expected_errors import CLOUD_ERRORS
 from .mission_record import MissionRecord
 from .mission_rules import classify_mission_result
 from .mission_timeline import ROOM, TimelineEvent, read_timeline, reports, visits
@@ -360,7 +361,7 @@ class MissionArchive:
         _LOGGER.info("MissionArchive: starting initial load for %s", entry_id)
         try:
             batch = await cloud_api.get_mission_history(blid, count=_INITIAL_LOAD_BATCH)
-        except Exception as exc:  # noqa: BLE001
+        except CLOUD_ERRORS as exc:
             _LOGGER.warning(
                 "MissionArchive: initial load failed for %s — %s", entry_id, exc
             )
@@ -445,7 +446,7 @@ class MissionArchive:
                 )
                 finished = True
                 break
-            except Exception as exc:  # noqa: BLE001
+            except CLOUD_ERRORS as exc:
                 _LOGGER.info(
                     "MissionArchive: paging back failed for %s — %s; "
                     "continuing on the next start",

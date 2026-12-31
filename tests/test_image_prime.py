@@ -5,6 +5,7 @@ and the floor plan of each Prime map."""
 from __future__ import annotations
 
 
+from roombapy_prime import CloudError
 from dataclasses import replace
 from tests.config_entries import make_entry
 from tests.clients import stand_in
@@ -970,7 +971,7 @@ class TestPrimeRoomsRefresh:
     async def test_a_failing_version_read_keeps_the_picture(self, hass, monkeypatch):
         r, _b = _prime_rooms(hass, monkeypatch, map_ids=["m1"], current="m1", polygons={"3": _square(0, 0)})
         r._png = b"OLD"
-        r._config_entry.runtime_data.prime_rest.get_active_map_versions = AsyncMock(side_effect=RuntimeError())
+        r._config_entry.runtime_data.prime_rest.get_active_map_versions = AsyncMock(side_effect=CloudError())
         assert await r._async_refresh_rooms() is False
         assert r._png == b"OLD"
 
@@ -1241,6 +1242,7 @@ class TestPrimeBorderInteriorRendering:
         robot = SimpleNamespace(
             get_map_geojson_link=AsyncMock(return_value={"map_url": "https://example.invalid/map"}),
             download_map_bundle=AsyncMock(return_value=archive.getvalue()),
+            get_map_region_ids=AsyncMock(return_value=["synthetic-room"]),
         )
         entry = MockConfigEntry(domain="roomba_plus", title="Synthetic robot", data={})
         entry.runtime_data = runtime_data(prime_robot=robot, prime_rest=robot, prime_positions=[],
@@ -1335,7 +1337,7 @@ class TestTheFloorPlanOfEachPrimeMap:
 
     @pytest.mark.asyncio
     async def test_no_list_no_plans_and_nothing_removed(self):
-        for versions in (RuntimeError("cloud down"), []):
+        for versions in (CloudError("cloud down"), []):
             created, removed = await self._setup(self._entry(versions))
             assert created == []
             removed.assert_not_called()

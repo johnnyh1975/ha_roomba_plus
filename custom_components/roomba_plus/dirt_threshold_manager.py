@@ -19,6 +19,7 @@ if TYPE_CHECKING:
     from .models import RoombaConfigEntry, RoombaData
 
 
+from .expected_errors import CLOUD_ERRORS
 from .mission_status import MissionStatus
 from .prime_dirt import dirty_rooms
 from .room_cleaning import async_get_room_cleaning_backend
@@ -420,7 +421,7 @@ async def async_read_prime_clean_scores(
         return None
     try:
         response = await rest.get_clean_score_raw(p2map_id)
-    except Exception:  # noqa: BLE001
+    except CLOUD_ERRORS:
         record_failure("prime clean score", "reading per-room dirtiness")
         _LOGGER.debug(
             "DirtThresholdManager (Prime): could not read clean score",

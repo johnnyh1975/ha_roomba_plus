@@ -686,17 +686,23 @@ class TestSilentExceptGuard:
         monkeypatch.setattr(guard, "KNOWN", {})
         assert guard.main() == 1
 
-    def test_a_logged_or_narrow_except_passes(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    @pytest.mark.parametrize(("handler", "reported"), [
+        ("log_unexpected(log, 'x')", 0),
+        ("log.warning('x', exc_info=True)", 0),
+        ("raise", 0),
+        ("log.debug('x', exc_info=True)", 1),
+    ])
+    def test_a_debug_line_is_not_enough(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, handler: str, reported: int,
     ) -> None:
         guard = _load("check_silent_excepts")
         monkeypatch.setattr(guard, "PACKAGE", self._module(
             tmp_path,
             "    except (TypeError, ValueError):\n        return None\n"
-            "    except Exception:\n        log.debug('x', exc_info=True)\n",
+            f"    except Exception:\n        {handler}\n",
         ))
         monkeypatch.setattr(guard, "KNOWN", {})
-        assert guard.main() == 0
+        assert guard.main() == reported
 
     def test_a_count_that_went_down_must_be_lowered(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch

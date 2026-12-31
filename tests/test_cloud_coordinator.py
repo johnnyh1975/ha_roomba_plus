@@ -27,7 +27,9 @@ from datetime import datetime
 from datetime import timedelta
 from unittest.mock import patch
 from custom_components.roomba_plus.cloud_coordinator import _MIN_UNAVAILABLE
+from roombapy_prime import CloudError
 from roombapy_prime import CloudError as CloudApiError
+from custom_components.roomba_plus import cloud_map_store
 from homeassistant.helpers.update_coordinator import UpdateFailed
 from custom_components.roomba_plus.cloud_coordinator import _CLOUD_POLL_IDLE
 from custom_components.roomba_plus.dirt_threshold_manager import MIN_RECORDS
@@ -1412,7 +1414,7 @@ class TestFetchActiveUmf:
 
     @pytest.mark.asyncio
     async def test_a_failing_fetch_gives_no_geometry(self, hass):
-        c = _coordinator(hass, error=RuntimeError("cloud"))
+        c = _coordinator(hass, error=CloudError("cloud"))
         assert await c._fetch_active_umf([_pmap()]) is None
 
     @pytest.mark.asyncio
@@ -1617,7 +1619,7 @@ class TestTheFloorPlanOfAnyMap:
 
         from custom_components.roomba_plus.cloud_coordinator import FLOOR_PLAN_RETRY_SEC
 
-        c = _coordinator(hass, error=RuntimeError("cloud"))
+        c = _coordinator(hass, error=CloudError("cloud"))
         c.data = {"pmaps": [self._UP]}
         now = dt_util.utcnow()
         with patch.object(dt_util, "utcnow", return_value=now):
@@ -1681,7 +1683,7 @@ class TestTheRobotsOwnMapVersion:
 
         async def fetch(_b, _p, version):
             if version == "261010T130439":
-                raise RuntimeError("gone")
+                raise CloudError("gone")
             return committed
 
         c.api.get_pmap_umf = AsyncMock(side_effect=fetch)
@@ -1786,8 +1788,8 @@ class TestCloudUpdate:
         """Automations and parts are extras; the maps and history carry on."""
         c = _full(hass,
                   get_mission_history={"return_value": [{"nMssn": 1, "timeline": {"a": 1}, "evts": [1, 2]}, "junk"]},
-                  get_automations={"side_effect": RuntimeError("x")},
-                  get_robot_parts_raw={"side_effect": RuntimeError("y")})
+                  get_automations={"side_effect": CloudError("x")},
+                  get_robot_parts_raw={"side_effect": CloudError("y")})
         data = await c._async_update_data()
         assert data["automations"] == {} and data["parts"] == {}
         assert c._last_success_time is not None
@@ -2071,11 +2073,18 @@ class _FakeApi:
         self.calls.append("get_mission_history")
         return self._history
 
+    async def get_automations(self):
+        return {}
+
+    async def get_robot_parts_raw(self, blid):
+        return {}
+
 
 async def _run_update(coordinator: IrobotCloudCoordinator, api: _FakeApi) -> dict:
     """Run _async_update_data with a fake API injected."""
     coordinator._api = api
-    return await coordinator._async_update_data()
+    with patch.object(cloud_map_store, "async_save", AsyncMock()):
+        return await coordinator._async_update_data()
 
 
 class TestNormalizeMissionHistory:

@@ -3,6 +3,7 @@ _resolve_smart_tier_room_state() as for the mission progress, and only docked or
 way on the 900 series."""
 from __future__ import annotations
 
+from roombapy_prime import CloudError
 from custom_components.roomba_plus.models import MapCapability
 from tests.config_entries import make_entry
 from tests.clients import stand_in
@@ -736,7 +737,7 @@ class TestTrackerPrimeRooms:
         from custom_components.roomba_plus import device_tracker as dt_mod, room_cleaning
 
         monkeypatch.setattr(room_cleaning, "async_get_room_cleaning_backend",
-                            MagicMock(side_effect=RuntimeError("cloud down")))
+                            MagicMock(side_effect=CloudError("cloud down")))
         failures = []
         monkeypatch.setattr(dt_mod, "record_failure", lambda *a: failures.append(a))
         await _tracker()._async_refresh_prime_rooms()

@@ -8,6 +8,7 @@ test files; see git history for provenance.
 from __future__ import annotations
 
 
+from roombapy_prime import CloudError
 from tests.builders import set_master_state
 from tests.clients import stand_in
 from custom_components.roomba_plus.cloud_coordinator import IrobotCloudCoordinator
@@ -122,7 +123,7 @@ class TestANewMapVersionFromTheRobot:
 
     @pytest.mark.asyncio
     async def test_a_cloud_that_does_not_answer_is_no_error(self, hass):
-        assert await self._send(hass, "v1", "v2", error=RuntimeError("down")) == 1
+        assert await self._send(hass, "v1", "v2", error=CloudError("down")) == 1
 
 
 class TestCloudRoomFallback:

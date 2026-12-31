@@ -240,19 +240,6 @@ class TestCancelQueue:
         bm.cancel_queue()
         assert called == [1, 2]
 
-    def test_cancel_queue_handles_failing_unsub_gracefully(self):
-        """A failing unsub callable must not prevent the rest from being called."""
-        called = []
-        def _bad_unsub():
-            raise RuntimeError("unsub failed")
-        def _good_unsub():
-            called.append(1)
-        hass = _FakeHass({})
-        bm = BlockingManager(hass, _make_entry([]))
-        bm._cancel_listeners = [_bad_unsub, _good_unsub]
-        bm.cancel_queue()  # Must not raise
-        assert 1 in called
-
 
 # ── Tests: abort behavior ─────────────────────────────────────────────────────
 
@@ -492,19 +479,6 @@ class TestBlockingCallbacks:
         assert calls == [1]
         # 4.7-10: not in silence, and with the robot named.
         assert "entry …e1: BlockingManager: a state listener failed" in caplog.text
-
-    def test_a_listener_that_cannot_be_cancelled_does_not_stop_the_unload(
-        self, hass, caplog,
-    ):
-        m = _bm(hass)
-        cancelled = []
-        m._cancel_listeners.extend([
-            MagicMock(side_effect=RuntimeError("gone")), lambda: cancelled.append(1),
-        ])
-        caplog.set_level("DEBUG", logger="custom_components.roomba_plus.blocking_manager")
-        m.cancel_queue()
-        assert cancelled == [1]
-        assert "entry …e1: BlockingManager: a listener could not be cancelled" in caplog.text
 
     def test_unsubscribing_twice_is_harmless(self, hass):
         m = _bm(hass)

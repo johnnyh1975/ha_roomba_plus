@@ -7,6 +7,7 @@ from typing import Any
 
 from homeassistant.core import HomeAssistant
 
+from .expected_errors import CLOUD_ERRORS
 from .models import RoombaConfigEntry
 from .prime_favorites import _raw_favorite_is_for
 from .reported_state import roomba_reported_state
@@ -82,7 +83,7 @@ async def async_run_favorite(
     try:
         favorites = await the_prime_rest(config_entry.runtime_data).get_favorites()
         record_success("favourite list (run)")
-    except Exception:  # noqa: BLE001
+    except CLOUD_ERRORS:
         record_failure("favourite list (run)", "reading favourites to run one")
         _LOGGER.debug("roomba_plus: could not read favorites", exc_info=True)
         return False

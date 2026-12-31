@@ -44,8 +44,10 @@ from homeassistant.helpers.typing import ConfigType
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.dispatcher import async_dispatcher_send
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.util import dt as dt_util
 
+from .expected_errors import CLOUD_ERRORS, RESTORE_ERRORS, STORE_ERRORS, log_unexpected
 from .mission_status import tells_mission
 from .cloud_catch_up import make_mission_complete_callback
 from .cloud_refresh import (
@@ -304,7 +306,7 @@ def _warm_tls_context() -> None:
         from roombapy.tls import generate_tls_context  # noqa: PLC0415
 
         generate_tls_context()
-    except Exception:  # noqa: BLE001
+    except (ImportError, OSError):
         _LOGGER.debug(
             "roomba_plus: could not pre-build the TLS context; the client "
             "will build it on construction",
@@ -1199,7 +1201,7 @@ async def _async_setup_map_fonts(hass: HomeAssistant) -> None:
         paths = await hass.async_add_executor_job(
             find_fallback_fonts, Path(hass.config.path("roomba_plus", "fonts")),
         )
-    except Exception:  # noqa: BLE001 -- fonts only draw labels; never stop the setup
+    except OSError:  # fonts only draw labels; never stop the setup
         _LOGGER.debug("Roomba+: no fallback fonts read", exc_info=True)
         return
     set_fallback_fonts(paths)
@@ -1216,7 +1218,7 @@ def _attach_maintenance(hass: HomeAssistant, config_entry: RoombaConfigEntry) ->
     try:
         tracker.prime_items_now()
     except Exception:  # noqa: BLE001 -- the entries fill on the first refresh
-        _LOGGER.debug("Roomba+: maintenance entries not ready at setup", exc_info=True)
+        log_unexpected(_LOGGER, "Roomba+: maintenance entries not ready at setup")
     data.maintenance = tracker
 
 
@@ -1494,7 +1496,7 @@ async def _async_fetch_prime_time_estimates(config_entry: RoombaConfigEntry) -> 
                 "Prime time estimates: remembered %d confident estimate(s) "
                 "for use when the cloud offers none", _stored,
             )
-    except Exception:  # noqa: BLE001
+    except CLOUD_ERRORS:
         record_failure("time estimates", "reading per-room estimates")
         _LOGGER.debug(
             "roomba_plus: no time estimates for this robot -- the calendar keeps "
@@ -1686,7 +1688,7 @@ async def _prime_phase_cloud(ctx: _PrimeSetupContext) -> None:
     parts_coordinator = PrimePartsCoordinator(hass, ctx.prime_rest, blid, config_entry)
     try:
         await parts_coordinator.async_config_entry_first_refresh()
-    except Exception as exc:  # noqa: BLE001
+    except HomeAssistantError as exc:
         _LOGGER.warning(
             "roomba_plus: could not fetch consumable parts for %s: %s: %s "
             "-- continuing without them; the sensors will appear once a "
@@ -1700,7 +1702,7 @@ async def _prime_phase_cloud(ctx: _PrimeSetupContext) -> None:
 
     try:
         household_id = await prime_robot.get_household_id()
-    except Exception:  # noqa: BLE001
+    except CLOUD_ERRORS:
         _LOGGER.warning(
             "roomba_plus: could not resolve household_id for %s -- schedule "
             "calendar will show no data until this succeeds", blid, exc_info=True,
@@ -1709,7 +1711,7 @@ async def _prime_phase_cloud(ctx: _PrimeSetupContext) -> None:
 
     try:
         serial_info = await ctx.prime_rest.get_serial_number_data()
-    except Exception:  # noqa: BLE001
+    except CLOUD_ERRORS:
         _LOGGER.warning(
             "roomba_plus: could not resolve serial/model info for %s -- device "
             "page will show no model/serial until this succeeds", blid, exc_info=True,
@@ -1738,7 +1740,7 @@ async def _prime_phase_data(ctx: _PrimeSetupContext) -> None:
         await prime_maintenance_store.async_load(hass, config_entry.entry_id)
         if prime_maintenance_store.seed_care(care_reminders_enabled(config_entry.options)):
             await prime_maintenance_store.async_save(hass, config_entry.entry_id)
-    except Exception:  # noqa: BLE001
+    except RESTORE_ERRORS:
         robot_logger(_LOGGER, config_entry).warning(
             "Roomba+ Prime: could not load maintenance store; maintenance dates "
             "will start empty",
@@ -1750,7 +1752,7 @@ async def _prime_phase_data(ctx: _PrimeSetupContext) -> None:
     prime_profile_store = RobotProfileStore()
     try:
         await prime_profile_store.async_load(hass, config_entry.entry_id)
-    except Exception:  # noqa: BLE001
+    except RESTORE_ERRORS:
         robot_logger(_LOGGER, config_entry).warning(
             "Roomba+ Prime: could not load robot profile store; mission "
             "statistics will start empty",
@@ -1760,7 +1762,7 @@ async def _prime_phase_data(ctx: _PrimeSetupContext) -> None:
     prime_timer_store = MissionTimerStore()
     try:
         await prime_timer_store.async_load(hass, config_entry.entry_id)
-    except Exception:  # noqa: BLE001
+    except RESTORE_ERRORS:
         robot_logger(_LOGGER, config_entry).warning(
             "Roomba+ Prime: could not load mission timer store; progress will "
             "start empty",
@@ -1774,7 +1776,7 @@ async def _prime_phase_data(ctx: _PrimeSetupContext) -> None:
         config_entry.async_create_task(
             hass, prime_mission_store.async_backfill_statistics(hass, config_entry.entry_id, config_entry.title or 'Roomba'), name='roomba_plus_prime_statistics_backfill'
         )
-    except Exception:  # noqa: BLE001
+    except RESTORE_ERRORS:
         # Why: docs/development/home-assistant.md#extras-never-stop-the-setup
         robot_logger(_LOGGER, config_entry).warning(
             "Roomba+ Prime: could not load mission history store; statistics "
@@ -1857,7 +1859,7 @@ async def _prime_phase_finalize(ctx: _PrimeSetupContext) -> None:
         if not _archive.record_count and _archive.add(prime_mission_store.records):
             await _archive.async_save(hass, config_entry.entry_id)
         config_entry.runtime_data.prime_mission_archive = _archive
-    except Exception:  # noqa: BLE001 -- the archive is history, not a reason to fail setup
+    except RESTORE_ERRORS:  # the archive is history, not a reason to fail setup
         _LOGGER.debug("Roomba+ Prime: mission archive not available", exc_info=True)
 
     await async_restore_prime_room_names(hass, config_entry)
@@ -1889,7 +1891,7 @@ async def _prime_phase_finalize(ctx: _PrimeSetupContext) -> None:
         prime_favorites.extend(await async_favorites_attribute(config_entry))
 
         record_success("favourite list (setup)")
-    except Exception:  # noqa: BLE001
+    except CLOUD_ERRORS:
         record_failure("favourite list (setup)", "reading favourites at setup")
         _LOGGER.debug("Roomba+ Prime: could not read favorites", exc_info=True)
 
@@ -1948,11 +1950,9 @@ async def _prime_phase_finalize(ctx: _PrimeSetupContext) -> None:
             )
         except Exception:  # noqa: BLE001
             record_failure("first mission sync", "the post-setup import")
-            _LOGGER.debug(
-                "roomba_plus: first mission history sync failed -- the "
-                "mission-based sensors stay empty until the next scheduled "
-                "sync, which is where they were before this ran",
-                exc_info=True,
+            log_unexpected(
+                _LOGGER,
+                "roomba_plus: first mission history sync failed -- the mission-based sensors stay empty until the next scheduled sync, which is where they were before this ran",
             )
 
     config_entry.async_create_task(
@@ -2040,13 +2040,13 @@ async def async_unload_entry(
 
         try:
             await config_entry.runtime_data.path_turn.async_flush()
-        except Exception:  # noqa: BLE001 — unload must never fail on this
+        except STORE_ERRORS:  # unload must never fail on this
             _LOGGER.debug("Path turn unload flush failed", exc_info=True)
         mts = config_entry.runtime_data.mission_timer_store
         if mts is not None:
             try:
                 await mts.async_save(hass, config_entry.entry_id)
-            except Exception:  # noqa: BLE001
+            except STORE_ERRORS:
                 _LOGGER.debug(
                     # Not counted by record_failure: at an unload there is no next attempt.
                     "Roomba+ Prime: mission timer flush on unload failed",
@@ -2085,11 +2085,11 @@ async def async_unload_entry(
         if mts is not None:
             try:
                 await mts.async_save(hass, config_entry.entry_id)
-            except Exception:  # noqa: BLE001 — unload must never fail on this
+            except STORE_ERRORS:  # unload must never fail on this
                 _LOGGER.debug("MTS unload flush failed", exc_info=True)
         try:
             await config_entry.runtime_data.path_turn.async_flush()
-        except Exception:  # noqa: BLE001 — unload must never fail on this
+        except STORE_ERRORS:  # unload must never fail on this
             _LOGGER.debug("Path turn unload flush failed", exc_info=True)
 
         _roomba = config_entry.runtime_data.roomba
@@ -2303,7 +2303,7 @@ async def async_remove_entry(
         try:
             await Store(hass, 1, key).async_remove()
             removed += 1
-        except Exception:  # noqa: BLE001 — one failure must not block the rest
+        except STORE_ERRORS:  # one failure must not block the rest
             robot_logger(_LOGGER, config_entry).warning(
                 "Roomba+ removal: failed to delete storage for %s (key=%s)",
                 label, key, exc_info=True,

@@ -30,6 +30,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
+from .expected_errors import CLOUD_ERRORS, RESTORE_ERRORS
 from .mission_status import MissionStatus, tells_mission
 from .zone_naming import map_room_label, room_display_name
 from .reported_state import loaded_data, roomba_reported_state
@@ -902,7 +903,7 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
                 "Roomba+ map: no cloud coverage for %s (%s)", record_id, exc
             )
             return None
-        except Exception:  # noqa: BLE001
+        except CLOUD_ERRORS:
             # A cloud that does not answer leaves the local picture.
             _LOGGER.debug(
                 "Roomba+ map: cloud coverage fetch failed for %s",
@@ -2279,7 +2280,7 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
         )
         try:
             data = await store.async_load()
-        except Exception as exc:  # noqa: BLE001
+        except RESTORE_ERRORS as exc:
             robot_logger(_LOGGER, self._config_entry).warning("Map: failed to load stored state: %s", exc)
             return
 
@@ -2327,7 +2328,7 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
         )
         try:
             data = await store.async_load()
-        except Exception as exc:  # noqa: BLE001
+        except RESTORE_ERRORS as exc:
             robot_logger(_LOGGER, self._config_entry).warning("Map: failed to load mission checkpoint: %s", exc)
             return
         if data:
