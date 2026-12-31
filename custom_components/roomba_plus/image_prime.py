@@ -28,6 +28,7 @@ from homeassistant.helpers.dispatcher import (
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
+from .mission_status import MissionStatus
 from .const import (
     CONF_MAP_CLEAN_ZONES,
     CONF_MAP_KEEPOUT_ZONES,
@@ -1502,8 +1503,7 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
         map_id: str | None = None
         if coordinator is not None and coordinator.data:
             current = coordinator.data.get("ro-currentstate") or {}
-            mission = current.get("cleanMissionStatus") or {}
-            reported = mission.get("p2mapId") or mission.get("p2map_id")
+            reported = MissionStatus.of(current).map_id
             p2maps = current.get("p2maps") or []
             if isinstance(p2maps, list) and p2maps:
                 entries = [e for e in p2maps if isinstance(e, dict)]
@@ -1616,9 +1616,7 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
             or not data.prime_positions
         ):
             return False
-        coordinator = data.prime_status_coordinator
-        current = ((coordinator.data if coordinator is not None else None) or {}).get("ro-currentstate") or {}
-        return (current.get("cleanMissionStatus") or {}).get("cycle") == "none"
+        return MissionStatus.of_prime(data).cycle == "none"
 
     def _bundle_just_became_preferred(self) -> bool:
         preferred = self._closed_with_fresh_bundle()

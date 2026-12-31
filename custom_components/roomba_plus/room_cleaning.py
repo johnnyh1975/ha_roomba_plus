@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING, Any, NamedTuple
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 
+from .mission_status import MissionStatus
 from .command_record import record_command
 from .commands import ZID_PREFIX as ZID_PREFIX  # re-exported, see below
 from . import capabilities
@@ -446,9 +447,7 @@ class PrimeRoomCleaning(RoomCleaningBackend):
         coordinator = self._data.prime_status_coordinator
         if coordinator is None or not coordinator.data:
             return
-        current = coordinator.data.get("ro-currentstate") or {}
-        not_ready = (current.get("cleanMissionStatus") or {}).get("notReady", 0)
-        if not_ready in NOT_READY_MAP_WORK:
+        if MissionStatus.of_prime(self._data).not_ready in NOT_READY_MAP_WORK:
             raise ServiceValidationError(
                 "The robot is currently updating its map. Wait for the update to "
                 "complete, then try again.",
@@ -1236,11 +1235,7 @@ class ClassicRoomCleaning(RoomCleaningBackend):
 
     def _raise_if_map_updating(self) -> None:
         """Why: docs/development/room-commands.md#a-robot-that-works-on-its-map-takes-no-rooms"""
-        state = self._data.roomba_reported_state()
-        not_ready = (state.get("cleanMissionStatus") or {}).get("notReady", 0)
-        if not isinstance(not_ready, int):
-            return
-        if not_ready in NOT_READY_MAP_WORK:
+        if MissionStatus.of(self._data.roomba_reported_state()).not_ready in NOT_READY_MAP_WORK:
             raise ServiceValidationError(
                 "The robot is currently updating its Smart Map. Wait for the update "
                 "to complete (readiness sensor shows 'Ready'), then try again.",
@@ -1883,7 +1878,7 @@ def _version_that_failed(state: dict[str, Any], pmap_id: str) -> str | None:
     """The version in the robot's last command for this map, if that ended in
     error 224.
     """
-    if (state.get("cleanMissionStatus") or {}).get("error") != _ERROR_LOCALIZATION_FAILED:
+    if MissionStatus.of(state).error != _ERROR_LOCALIZATION_FAILED:
         return None
     last = state.get("lastCommand") or {}
     if last.get("pmap_id") != pmap_id or not last.get("user_pmapv_id"):
@@ -1981,8 +1976,7 @@ def _resolve_pmapv_id(
     """
     last = state.get("lastCommand", {})
 
-    _last_error = (state.get("cleanMissionStatus") or {}).get("error")
-    _last_failed = _last_error == _ERROR_LOCALIZATION_FAILED
+    _last_failed = MissionStatus.of(state).error == _ERROR_LOCALIZATION_FAILED
 
     if (
         last.get("pmap_id") == pmap_id

@@ -30,6 +30,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
+from .mission_status import MissionStatus, tells_mission
 from .zone_naming import map_room_label, room_display_name
 from .reported_state import loaded_data, roomba_reported_state
 from .mission_flow import MissionEnded, MissionEvent, MissionFlow, MissionStarted
@@ -454,7 +455,7 @@ def _mission_was_whole_home(data: RoombaData) -> bool:
     reported = reported if isinstance(reported, dict) else {}
     return mission_scope(
         data is not None and data.map_capability == MapCapability.SMART,
-        reported.get("cleanMissionStatus"),
+        MissionStatus.of(reported),
         reported.get("lastCommand"),
         data.mission_command,
     ) != MISSION_SCOPE_ROOMS
@@ -1044,7 +1045,7 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
     def new_state_filter(self, new_state: dict[str, Any]) -> bool:
         return (
             "pose" in new_state
-            or "cleanMissionStatus" in new_state
+            or tells_mission(new_state)
             or "bbrun" in new_state
         )
 
@@ -1055,9 +1056,7 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
             return
 
         self.vacuum_state = roomba_reported_state(self.vacuum)
-        current_phase = (
-            (self.vacuum_state.get("cleanMissionStatus") or {}).get("phase", "")
-        )
+        current_phase = self.mission_status.phase
 
         # The first message after a restart.
         if self._pending_checkpoint is not None:
@@ -1081,7 +1080,7 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
 
             self._last_phase = current_phase
 
-        if "cleanMissionStatus" in state:
+        if tells_mission(state):
             _was_in_cleaning_phase_this_message = self._had_cleaning_phase
 
             # A contact in the middle of a mission; at its end `_settle_dock_contact_at_end`
@@ -1121,7 +1120,7 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
 
             self._end_resumed_mission_if_over(
                 current_phase,
-                (self.vacuum_state.get("cleanMissionStatus") or {}).get("cycle"),
+                self.mission_status.cycle,
             )
 
         # In every phase, so that the map also follows a robot on its way home.
@@ -1295,9 +1294,7 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
         ended_at = self._ended_mission_at
         if not ended_tm or ended_at is None:
             return False
-        started = (
-            (self.vacuum_state or {}).get("cleanMissionStatus") or {}
-        ).get("mssnStrtTm") or 0
+        started = self.mission_status.started_ts or 0
         return (
             started == ended_tm
             and (dt_util.utcnow() - ended_at).total_seconds()
@@ -1317,8 +1314,7 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
 
     def _refresh_terminal_mission_images(self) -> None:
         state = self.vacuum_state
-        mission_status = state.get("cleanMissionStatus") or {}
-        mssn_strt_tm = mission_status.get("mssnStrtTm") or self._mission_checkpoint_mssn_strt_tm
+        mssn_strt_tm = self.mission_status.started_ts or self._mission_checkpoint_mssn_strt_tm
         if mssn_strt_tm:
             mission_key: str | None = f"mssnStrtTm:{mssn_strt_tm}"
         else:
@@ -1377,10 +1373,7 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
             self._mission_points.append((x, y))
             self._mission_thetas.append(theta)
         # A contact that waited for a position at the dock is measured now.
-        _phase_now = (
-            (self.vacuum_state or {}).get("cleanMissionStatus") or {}
-        ).get("phase")
-        if _phase_now == "charge":
+        if self.mission_status.phase == "charge":
             self._pose_seen_docked = True
             if self._awaiting_dock_pose:
                 self._resolve_waiting_dock_contact(with_position=True)
@@ -2368,9 +2361,7 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
                 )
             return
 
-        live_mssn_strt_tm = (
-            (self.vacuum_state.get("cleanMissionStatus") or {}).get("mssnStrtTm") or 0
-        )
+        live_mssn_strt_tm = self.mission_status.started_ts or 0
         checkpoint_mssn_strt_tm = checkpoint.get("mssn_strt_tm") or 0
 
         same_mission_still_active = (
@@ -2606,7 +2597,7 @@ class RoombaCoverageImage(IRobotEntity, ImageEntity):
         }
 
     def new_state_filter(self, new_state: dict[str, Any]) -> bool:
-        return "cleanMissionStatus" in new_state
+        return tells_mission(new_state)
 
     def on_message(self, json_data: dict[str, Any]) -> None:
         """Only the state: a new picture is announced by the end of a mission."""

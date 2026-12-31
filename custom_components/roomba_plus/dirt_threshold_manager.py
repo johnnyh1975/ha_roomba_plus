@@ -19,11 +19,12 @@ if TYPE_CHECKING:
     from .models import RoombaConfigEntry, RoombaData
 
 
+from .mission_status import MissionStatus
 from .prime_dirt import dirty_rooms
 from .room_cleaning import async_get_room_cleaning_backend
 from .structural_failures import record_failure, record_success
 from .mission_record import MissionRecord
-from .prime_coordinator import prime_current_state, prime_mission_cycle
+from .prime_coordinator import prime_current_state
 from .prime_rest import prime_rest
 
 _LOGGER = logging.getLogger(__name__)
@@ -240,7 +241,7 @@ class DirtThresholdManager:
                 return True, "blocking_sensor_queued"
 
         # For both kinds: a Prime robot has no local state.
-        cycle = prime_mission_cycle(data) or "none"
+        cycle = MissionStatus.now(data).cycle or "none"
         if cycle != "none":
             return True, f"robot_busy_{cycle}"
 

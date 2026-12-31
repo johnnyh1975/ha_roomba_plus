@@ -22,6 +22,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import dt as dt_util
 from homeassistant.util.unit_system import METRIC_SYSTEM
 
+from .mission_status import MissionStatus
 from .reported_state import loaded_data, roomba_reported_state
 from .prime_commands import _send_confirmed, note_verb, paused_mission
 from .prime_favorites import _raw_favorite_is_for
@@ -63,7 +64,7 @@ from .const import (
     PHASE_TO_ACTIVITY,
     SQFT_TO_M2,
 )
-from .mission_rules import error_is_stale, mission_command, mission_command_regions, mission_scope
+from .mission_rules import mission_command, mission_command_regions, mission_scope
 from .entity import IRobotEntity
 from .models import ConnectionType, MapCapability, RoombaConfigEntry
 from .command_record import record_command
@@ -281,16 +282,10 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
         if data is None or data.connection_type is not ConnectionType.CLOUD_ONLY:
             return None
 
-        coordinator = data.prime_status_coordinator
-        shadows = (coordinator.data if coordinator is not None else None) or {}
-        status = (shadows.get("ro-currentstate") or {}).get("cleanMissionStatus") or {}
-
-        if status.get("cycle") in (None, "none"):
+        status = MissionStatus.of_prime(data)
+        if not status.is_open or status.operating_mode is None:
             return None
-        mode = status.get("operatingMode")
-        if mode is None:
-            return None
-        return self._PRIME_CLEANING_MODES.get(mode)
+        return self._PRIME_CLEANING_MODES.get(status.operating_mode)
 
     def _prime_dock_activity(self) -> str | None:
         """What the dock is doing, or None. A fixed word, not a translated one.
@@ -340,12 +335,9 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
                 self._config_entry.runtime_data.prime_status_coordinator
                 if self._config_entry is not None else None
             )
-            mission_status: dict[str, Any] = {}
             if status_coordinator is not None and status_coordinator.data:
-                current_state = status_coordinator.data.get("ro-currentstate") or {}
-                mission_status = current_state.get("cleanMissionStatus") or {}
-                phase = mission_status.get("phase")
-                if phase in PHASE_TO_ACTIVITY:
+                phase = MissionStatus.of(status_coordinator.data.get("ro-currentstate")).phase
+                if phase and phase in PHASE_TO_ACTIVITY:
                     activity = PHASE_TO_ACTIVITY[phase]
                     if (
                         activity == VacuumActivity.RETURNING
@@ -377,10 +369,9 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
                 return VacuumActivity.DOCKED
             return activity
 
-        status = self.vacuum_state.get("cleanMissionStatus") or {}
+        status = self.mission_status
         # Missing is none, or a robot that has just connected would show as paused.
-        cycle = status.get("cycle") or "none"
-        phase = status.get("phase", "")
+        cycle, phase = status.cycle or "none", status.phase
 
         try:
             activity = PHASE_TO_ACTIVITY[phase]
@@ -452,7 +443,7 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
         # Not the error of a mission that has ended.
         if (
             self.vacuum is not None and self.vacuum.error_code
-            and not error_is_stale(state.get("cleanMissionStatus") or {})
+            and not MissionStatus.of(state).error_is_stale
         ):
             # The app's words. roombapy's only for a number no table has.
             attrs[ATTR_ERROR] = error_label(
@@ -489,36 +480,29 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
                 pos_x = pos_x_raw * POSE_POINT_CM_TO_MM
                 pos_y = pos_y_raw * POSE_POINT_CM_TO_MM
                 # Why: docs/development/vacuum.md#in-the-dock-the-position-is-zero
-                phase = (state.get("cleanMissionStatus") or {}).get("phase")
-                if phase in DOCKED_PHASES:
+                if MissionStatus.of(state).phase in DOCKED_PHASES:
                     pos_x = pos_y = 0.0
                 attrs[ATTR_POSITION] = f"({pos_x}, {pos_y}, {theta})"
             else:
                 attrs[ATTR_POSITION] = None
 
-        mission = state.get("cleanMissionStatus") or {}
+        mission = MissionStatus.of(state)
         # lewis robots send `mssnM` 0 during a mission. The clock counts then.
-        _mssn_m = mission.get("mssnM")
+        _mssn_m = mission.minutes
         if not _mssn_m:
-            _start_ts = mission.get("mssnStrtTm")
-            if _start_ts and mission.get("phase", "") in CLEANING_PHASES:
+            _start_ts = mission.started_ts
+            if _start_ts and mission.phase in CLEANING_PHASES:
                 import datetime as _dt
                 _now = dt_util.now(_dt.timezone.utc).timestamp()
                 if _now > _start_ts:
                     _mssn_m = int((_now - _start_ts) // 60)
         attrs["mission_elapsed_min"] = _mssn_m if _mssn_m else None
-        attrs["mission_area_sqft"]   = mission.get("sqft")      # int | None, 600=None
+        attrs["mission_area_sqft"]   = mission.sqft      # int | None, 600=None
 
-        cycle = mission.get("cycle", "none")
-        phase = mission.get("phase", "")
-        attrs["mid_mission_recharge"] = (
-            phase == "charge" and cycle != "none"
-        )
-        recharge_m = mission.get("rechrgM", 0)
-        attrs["recharge_minutes_remaining"] = recharge_m if recharge_m else None
-        expire_m = mission.get("expireM", 0)
-        attrs["expire_minutes_remaining"] = expire_m if expire_m else None
-        attrs["mission_id"] = mission.get("missionId") or None
+        attrs["mid_mission_recharge"] = mission.is_recharging
+        attrs["recharge_minutes_remaining"] = mission.recharge_minutes or None
+        attrs["expire_minutes_remaining"] = mission.expire_minutes or None
+        attrs["mission_id"] = mission.mission_id or None
         # Tells a mission of the whole home from one whose rooms are unknown.
         _rt = loaded_data(self._config_entry)
         attrs["mission_scope"] = (
@@ -528,13 +512,13 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
                 state.get("lastCommand"),
                 (_rt.mission_command if _rt is not None else None),
             )
-            if cycle not in ("none", "") else None
+            if mission.is_open else None
         )
 
         # The running mission's plan. Below, the record must not overwrite it.
         # Why: docs/development/vacuum.md#during-a-mission-the-command-counts-after-it-the-record
         if (
-            phase in CLEANING_PHASES
+            mission.phase in CLEANING_PHASES
             and self._config_entry is not None
             and self._config_entry.runtime_data.has_cloud
             and self._config_entry.runtime_data.cloud_coordinator is not None
@@ -544,13 +528,8 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
                 _live.cloud_coordinator
             )
             # lewis robots have no `cmd` during a mission.
-            _cmd_regions = (
-                (
-                    (self.vacuum_state.get("cleanMissionStatus") or {})
-                    .get("cmd") or {}
-                ).get("regions", [])
-            ) or mission_command_regions(
-                self.vacuum_state.get("cleanMissionStatus"),
+            _cmd_regions = list(mission.regions) or mission_command_regions(
+                mission,
                 self.vacuum_state.get("lastCommand"),
                 _live.mission_command,
             )
@@ -603,13 +582,13 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
                 attrs["room_coverage"]      = _coverage
             elif (
                 self._last_resolved_rooms
-                and phase not in CLEANING_PHASES
+                and mission.phase not in CLEANING_PHASES
             ):
                 # Not during a mission: it would look like this one's.
                 attrs["last_cleaned_rooms"] = self._last_resolved_rooms
                 attrs["last_cleaned_rooms_source"] = self._last_resolved_rooms_source
                 attrs["room_coverage"]      = self._last_resolved_coverage
-                if phase not in CLEANING_PHASES:
+                if mission.phase not in CLEANING_PHASES:
                     attrs["planned_room_order"]  = _store.latest_planned_order(region_map, umf_regions)
                     attrs["mission_destination"] = _store.latest_mission_destination(region_map, umf_regions)
 
@@ -665,19 +644,16 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
         self, state: dict[str, Any]
     ) -> tuple[int, int]:
         """The minutes and the area of the running mission."""
-        mission = state.get("cleanMissionStatus") or {}
-        if not mission:
-            return 0, 0
-
-        cleaning_time: int = mission.get("mssnM", 0)
+        mission = MissionStatus.of(state)
+        cleaning_time = mission.minutes or 0
         if not cleaning_time:
-            start_ts = mission.get("mssnStrtTm")
+            start_ts = mission.started_ts
             if start_ts:
                 now = dt_util.now(datetime.timezone.utc).timestamp()
                 if now > start_ts:
                     cleaning_time = int((now - start_ts) // 60)
 
-        cleaned_area: int = mission.get("sqft", 0)
+        cleaned_area = mission.sqft or 0
         if cleaned_area and self.hass.config.units is METRIC_SYSTEM:
             cleaned_area = round(cleaned_area * SQFT_TO_M2)
 
@@ -695,7 +671,7 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
                 # The mode of the paused mission counts, not the one picked for the next start.
                 raise_if_prime_start_blocked(
                     loaded_data(self._config_entry),
-                    [paused.get("operatingMode")],
+                    [paused.operating_mode],
                     robot_name=getattr(self._config_entry, "title", None),
                 )
                 await self._async_send_verb("resume")
@@ -815,11 +791,7 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
         )
         if coordinator is None or not coordinator.data:
             return False
-        current_state = coordinator.data.get("ro-currentstate") or {}
-        mission_status = current_state.get("cleanMissionStatus") or {}
-        if "cycle" not in mission_status:
-            return False
-        return (mission_status.get("cycle") or "none") == "none"
+        return MissionStatus.of(coordinator.data.get("ro-currentstate")).cycle == "none"
 
     #: (field of the dock, value, the refusal that names it).
     #: Why: docs/development/vacuum.md#while-the-dock-works-a-prime-robot-takes-no-command
@@ -1059,19 +1031,18 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
     def _skip_snapshot(self) -> dict[str, Any]:
         """The mission at this moment, for the diagnostics. No room names and no positions."""
         if self._connection_type is ConnectionType.CLOUD_ONLY:
-            data = loaded_data(self._config_entry)
-            coordinator = data.prime_status_coordinator if data is not None else None
-            current = (((coordinator.data if coordinator is not None else None) or {}).get("ro-currentstate")) or {}
-            status = current.get("cleanMissionStatus") or {}
+            status = MissionStatus.of_prime(self._config_entry.runtime_data)
             last: dict[str, Any] = {}
         else:
-            status = self.vacuum_state.get("cleanMissionStatus") or {}
+            status = self.mission_status
             last = self.vacuum_state.get("lastCommand") or {}
         data = loaded_data(self._config_entry)
         mts = data.mission_timer_store if data is not None else None
         planned = mts.planned_rooms if mts is not None else None
         return {
-            **{k: status.get(k) for k in ("cycle", "phase", "nMssn", "error", "notReady", "initiator")},
+            "cycle": status.cycle or None, "phase": status.phase or None,
+            "nMssn": status.number, "error": status.error, "notReady": status.not_ready,
+            "initiator": status.initiator,
             "room_index": (mts.current_room_idx if mts is not None else None),
             "rooms_planned": len(planned) if isinstance(planned, list) else None,
             "last_command": {k: last.get(k) for k in ("command", "initiator", "time")},
@@ -1192,8 +1163,8 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
                 "This robot does not offer skipping a room.",
                 translation_domain=DOMAIN, translation_key="skip_not_supported",
             )
-        status = state.get("cleanMissionStatus") or {}
-        if status.get("phase") != "run":
+        status = MissionStatus.of(state)
+        if status.phase != "run":
             raise ServiceValidationError(
                 "A room can only be skipped while the robot cleans.",
                 translation_domain=DOMAIN, translation_key="skip_not_cleaning",

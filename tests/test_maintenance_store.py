@@ -2661,13 +2661,6 @@ class TestErrorsPointToCareTasks:
     def _state(self, error, cycle="clean", phase="stuck"):
         return {**_980(), "cleanMissionStatus": {"cycle": cycle, "phase": phase, "error": error}}
 
-    def test_the_active_error(self):
-        assert mm.active_error({"cycle": "clean", "phase": "stuck", "error": 2}) == 2
-        assert mm.active_error({"cycle": "none", "phase": "charge", "error": 2}) is None
-        assert mm.active_error({"cycle": "clean", "phase": "run", "error": 0}) is None
-        assert mm.active_error({"cycle": "clean", "phase": "run", "error": "x"}) is None
-        assert mm.active_error(None) is None
-
     def test_without_a_care_task_a_check_entry_while_it_lasts(self):
         store = MaintenanceStore()
         items = {i.id: i for i in mm.classic_items(store, self._state(14), {}, now=_NOW)}

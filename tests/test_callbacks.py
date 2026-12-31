@@ -25,6 +25,7 @@ from custom_components.roomba_plus.maintenance_store import MaintenanceStore
 from tests.mission_records import cloud_missions, record_of
 from tests.mission_stubs import callback_env, callbacks_clock, phase_message, started_ago
 from tests.runtime_data import runtime_data
+from tests.mission_statuses import status_of
 
 
 def _iso(ts: int) -> str:
@@ -1117,9 +1118,9 @@ class TestFullLifecycleSequenceToResult:
             ("run", 0), ("run", 0), ("charge", 0), ("charge", 0),
         ])
         assert len(captured) == 1
-        mission = captured[0].get("_mission_arg", {})
+        mission = captured[0]["_mission_arg"]
         # phase at end is charge (a MISSION_END_PHASE), error 0 → completed-class
-        assert mission.get("phase") in ("charge", "hmPostMsn", "stop")
+        assert mission.phase in ("charge", "hmPostMsn", "stop")
 
     def test_cleaning_then_stop_fires_end(self):
         """run → stop (user stop): the chain registers a mission end."""
@@ -2039,7 +2040,7 @@ class TestHandleMissionStartDemandOverride:
         ms = _MissionState()
         ergebnis = _handle_mission_start(
             ms, hass, entry,
-            phase="run", reported=reported, mission=mission,
+            phase="run", reported=reported, mission=status_of(mission),
             candidate_cycle="clean", candidate_mission_start_ts=1700000000,
         )
         return ergebnis, mission, entry
@@ -2047,7 +2048,7 @@ class TestHandleMissionStartDemandOverride:
     def test_a_recent_demand_start_overrides_the_initiator(self):
         ergebnis, original, entry = self._call(demand_ts=5.0)
 
-        assert ergebnis["initiator"] == "demand"
+        assert ergebnis.initiator == "demand"
         assert original["initiator"] == "schedule", (
             "the override must be on a copy — the reported state it came "
             "from is shared and must not be mutated"
@@ -2058,12 +2059,12 @@ class TestHandleMissionStartDemandOverride:
         """Older than 30 s: the start was the robot's own."""
         ergebnis, _original, _entry = self._call(demand_ts=45.0)
 
-        assert ergebnis["initiator"] == "schedule"
+        assert ergebnis.initiator == "schedule"
 
     def test_no_demand_leaves_the_mission_untouched(self):
         ergebnis, original, _entry = self._call(demand_ts=None)
 
-        assert ergebnis is original
+        assert ergebnis == status_of(original)
 
 
 class TestTheStartIsAnEvent:
@@ -2090,13 +2091,13 @@ class TestTheStartIsAnEvent:
         ms = _MissionState()
         _handle_mission_start(
             ms, hass, entry,
-            phase="run", reported=reported, mission=mission,
+            phase="run", reported=reported, mission=status_of(mission),
             candidate_cycle="clean", candidate_mission_start_ts=1700000000,
         )
         # A second message of the same mission is no new start.
         _handle_mission_start(
             ms, hass, entry,
-            phase="run", reported=reported, mission=mission,
+            phase="run", reported=reported, mission=status_of(mission),
             candidate_cycle="clean", candidate_mission_start_ts=1700000000,
         )
         payloads = [
@@ -2412,10 +2413,10 @@ class TestRecoveredAfterStuck:
         return entry
 
     def test_no_cloud_no_mission_id_or_no_timeline_is_unknown(self):
-        assert cb._mission_recovered_after_stuck(self._entry(cc=False), {"missionId": "x"}, 1.0) is None
-        assert cb._mission_recovered_after_stuck(self._entry(), {}, 1.0) is None
+        assert cb._mission_recovered_after_stuck(self._entry(cc=False), status_of({"missionId": "x"}), 1.0) is None
+        assert cb._mission_recovered_after_stuck(self._entry(), status_of({}), 1.0) is None
         records = [{"missionId": "other"}, {"missionId": "x", "timeline": "odd"}]
-        assert cb._mission_recovered_after_stuck(self._entry(records), {"missionId": "x"}, 1.0) is None
+        assert cb._mission_recovered_after_stuck(self._entry(records), status_of({"missionId": "x"}), 1.0) is None
 
 
 class TestCloudConfirmationEdges:
@@ -2866,7 +2867,7 @@ class TestAReachedRoomIsNotACleanedRoom:
 
         cb._advance_room_on_drive_end(
             ms, MagicMock(), entry, mts_upd=mts, returned_from_travel=False,
-            mission={"cycle": "clean", "error": 0}, phase="hmPostMsn",
+            mission=status_of({"cycle": "clean", "error": 0}), phase="hmPostMsn",
         )
 
         assert advanced == [1]
@@ -2901,7 +2902,7 @@ class TestAReachedRoomIsNotACleanedRoom:
         ms.ran_in_room = False
         cb._confirm_mission_end(
             ms, MagicMock(), entry, end_gate_passes=True, looks_like_end=True,
-            mission={"phase": "charge", "cycle": "none", "error": 0},
+            mission=status_of({"phase": "charge", "cycle": "none", "error": 0}),
             phase="charge", reported={},
         )
         assert captured["observed_rooms"] == ["Kitchen"]
@@ -2968,7 +2969,7 @@ class TestLiveRoomTimesOnlyWithoutACloudAccount:
              patch.object(cb, "_remember_measured_room_time") as remember:
             cb._advance_room_on_drive_end(
                 ms, MagicMock(), entry, mts_upd=mts, returned_from_travel=False,
-                mission={"operatingMode": op_mode, "phase": "charge"}, phase="charge",
+                mission=status_of({"operatingMode": op_mode, "phase": "charge"}), phase="charge",
             )
         return remember
 
@@ -3099,14 +3100,14 @@ class TestRoomFromThePosition:
         entry.runtime_data.position_room.observe(None)
         cb._advance_room_on_drive_end(
             ms, MagicMock(), entry, mts_upd=mts, returned_from_travel=False,
-            mission={"cycle": "clean", "error": 0}, phase="hmPostMsn",
+            mission=status_of({"cycle": "clean", "error": 0}), phase="hmPostMsn",
         )
         assert mts.current_room_idx == 0
         clock["t"] += 61
         mts.run_sec = 700.0
         cb._advance_room_on_drive_end(
             ms, MagicMock(), entry, mts_upd=mts, returned_from_travel=False,
-            mission={"cycle": "clean", "error": 0}, phase="hmPostMsn",
+            mission=status_of({"cycle": "clean", "error": 0}), phase="hmPostMsn",
         )
         assert mts.current_room_idx == 1
 
@@ -3144,7 +3145,7 @@ class TestDrivesThatAreNoRoomChange:
             cb._advance_room_on_drive_end(
                 ms, MagicMock(), entry, mts_upd=self._mts(advanced),
                 returned_from_travel=True,
-                mission={"cycle": "clean", "error": 0}, phase=phase,
+                mission=status_of({"cycle": "clean", "error": 0}), phase=phase,
             )
         return advanced
 
@@ -3164,7 +3165,7 @@ class TestDrivesThatAreNoRoomChange:
     def test_what_makes_a_room_change_certain(self, seconds, expected, from_travel, sure):
         timer = SimpleNamespace(time_in_current_room_sec=seconds, expected_room_sec=expected)
         assert cb._room_transition_confidence_ok(
-            {"cycle": "clean", "error": 0}, timer, from_travel=from_travel) is sure
+            status_of({"cycle": "clean", "error": 0}), timer, from_travel=from_travel) is sure
 
     def test_the_drive_home_does_not(self):
         assert self._drive_end("hmUsrDock") == []
@@ -3255,14 +3256,14 @@ class TestDrivesThatAreNoRoomChange:
             cb._advance_room_on_drive_end(
                 ms, MagicMock(), entry, mts_upd=self._mts(advanced),
                 returned_from_travel=False,
-                mission={"cycle": "clean", "error": 0}, phase="charge",
+                mission=status_of({"cycle": "clean", "error": 0}), phase="charge",
             )
             assert advanced == []
             ms.heading_home = False
             cb._advance_room_on_drive_end(
                 ms, MagicMock(), entry, mts_upd=self._mts(advanced),
                 returned_from_travel=False,
-                mission={"cycle": "clean", "error": 0}, phase="charge",
+                mission=status_of({"cycle": "clean", "error": 0}), phase="charge",
             )
         assert advanced == [1]
 
@@ -3458,7 +3459,7 @@ class TestDrivesInsideARoomOnARobotWhoseTravelSignalDoesNotMatch:
         cb._advance_room_on_drive_end(
             ms, MagicMock(), entry, mts_upd=self._mts(advanced),
             returned_from_travel=travel,
-            mission={"cycle": "clean", "error": 0}, phase=phase,
+            mission=status_of({"cycle": "clean", "error": 0}), phase=phase,
         )
         return advanced, ms
 
@@ -3615,7 +3616,7 @@ class TestTheLastRoomCompletes:
             from custom_components.roomba_plus.callbacks import _learn_the_last_room
 
             ms.operating_mode = 6
-            _learn_the_last_room(entry, ms, {"operatingMode": 0})
+            _learn_the_last_room(entry, ms, status_of({"operatingMode": 0}))
         _complete_the_last_room(hass, entry, ms)
         return fired
 
@@ -4205,7 +4206,7 @@ class TestHowAMissionEnds:
         )
         cb._confirm_mission_end(
             ms, MagicMock(), entry, end_gate_passes=True, looks_like_end=True,
-            mission={"phase": "charge", "cycle": "none", "error": error, "nMssn": 667},
+            mission=status_of({"phase": "charge", "cycle": "none", "error": error, "nMssn": 667}),
             phase="charge", reported={"bbrun": {"nStuck": nstuck, "nPicks": 0}},
             counters=cls._counters(counted),
         )
@@ -4341,7 +4342,7 @@ class TestAStartLeavesNothingOfTheMissionBefore:
         hass = MagicMock()
         hass.states.get = lambda eid: (states or {}).get(eid)
         cb._handle_mission_start(
-            ms, hass, entry, phase="run", reported=reported, mission=status,
+            ms, hass, entry, phase="run", reported=reported, mission=status_of(status),
             candidate_cycle="clean", candidate_mission_start_ts=start_ts,
         )
         return ms, entry

@@ -526,6 +526,22 @@ def in_one_place(modules: Modules) -> list[str]:
     ]
 
 
+#: Blocks of the robot's state that one module reads, and that module. A recording
+#: for a bug report copies them whole.
+ONE_READER: dict[str, str] = {"cleanMissionStatus": "mission_status.py"}
+
+
+def state_blocks_have_one_reader(modules: Modules) -> list[str]:
+    """A block of the state is read by its attributes, so that mypy finds a wrong
+    name; a misspelt key reads as a robot that has said nothing."""
+    return [
+        f"{name}:{node.lineno}: read it with {ONE_READER[node.value]}"
+        for name, node in _nodes(modules, ast.Constant)
+        if isinstance(node.value, str) and node.value in ONE_READER
+        and name not in (ONE_READER[node.value], "mission_recorder.py")
+    ]
+
+
 def room_names_through_the_helper(modules: Modules) -> list[str]:
     """`{r["id"]: r["name"] ...}` knows the active map only. Three of four
     copies kept that limit when the fourth lost it."""
@@ -977,7 +993,7 @@ PACKAGE_RULES: tuple[Rule, ...] = (
     prime_ids_in_prime_classes, tasks_belong_to_the_entry, calls_with_a_better_form,
     stored_files_are_removed, readers_have_an_entry, writes_that_do_something,
     pushed_data_is_not_refreshed, an_entry_has_no_hass, no_whole_record_in_the_log,
-    in_one_place, room_names_through_the_helper, positions_through_the_helper,
+    in_one_place, state_blocks_have_one_reader, room_names_through_the_helper, positions_through_the_helper,
     cloud_calls_through_rest, parts_are_reset_to_zero, actions_go_through_the_guard,
     promised_answers_are_given, icons_are_in_icons_json, time_spans_are_durations,
     platforms_limit_their_calls,

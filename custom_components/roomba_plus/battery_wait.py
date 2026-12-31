@@ -252,13 +252,12 @@ class BatteryWait:
         estimate = estimated_level(data, time.time(), robot_rate(records))
         if estimate is not None:
             return estimate
-        status = mission_status(self._entry) or {}
-        value = status.get("batPct")
-        return value if isinstance(value, int) and not isinstance(value, bool) else None
+        status = mission_status(self._entry)
+        return status.battery if status is not None else None
 
     def _mission_open(self) -> bool:
-        status = mission_status(self._entry) or {}
-        return (status.get("cycle") or "none") != "none"
+        status = mission_status(self._entry)
+        return status is not None and status.is_open
 
     def satisfied(self, needed: int) -> bool:
         if self._mission_open():

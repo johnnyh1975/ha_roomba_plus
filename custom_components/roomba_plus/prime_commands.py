@@ -12,23 +12,23 @@ from typing import Any
 from homeassistant.components.vacuum import VacuumActivity
 from homeassistant.exceptions import HomeAssistantError
 
+from .mission_status import MissionStatus
 from . import command_watch
 from .const import DOMAIN, PHASE_TO_ACTIVITY
 
 
-def paused_mission(entry: Any) -> dict[str, Any] | None:
+def paused_mission(entry: Any) -> MissionStatus | None:
     """The status of a Prime robot that stands in an open mission, else None. It needs `resume`: `start` ends the
     mission and begins another.
 
     By cycle and phase, not by the timeline, whose `pause` also follows a stop. One stopped from here has ended.
     """
     status = command_watch.mission_status(entry)
-    if status is None or status.get("cycle") not in ("clean", "spot"):
+    if status is None or not status.phase or status.cycle not in ("clean", "spot"):
         return None
-    if entry.runtime_data.prime_stopped_mission == (status.get("nMssn"),):
+    if entry.runtime_data.prime_stopped_mission == (status.number,):
         return None
-    phase = status.get("phase")
-    activity = PHASE_TO_ACTIVITY.get(phase) if isinstance(phase, str) else None
+    activity = PHASE_TO_ACTIVITY.get(status.phase)
     at_rest = {VacuumActivity.PAUSED, VacuumActivity.IDLE, VacuumActivity.DOCKED}
     return status if activity in at_rest else None
 
@@ -45,7 +45,7 @@ def note_verb(entry: Any, verb: str) -> None:
     since, in the app for example, is resumed again."""
     status = command_watch.mission_status(entry) if verb == "stop" else None
     entry.runtime_data.prime_stopped_mission = (
-        None if status is None else (status.get("nMssn"),)
+        None if status is None else (status.number,)
     )
 
 

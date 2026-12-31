@@ -12,6 +12,7 @@ from custom_components.roomba_plus.mission_end import async_record_mission
 from tests.clients import classic_client
 from tests.mission_records import record_of
 from tests.mission_stubs import at_second, callback_env, make_store, started_ago, stub_entry, stub_hass
+from tests.mission_statuses import status_of
 
 
 class TestAsyncRecordMissionResult:
@@ -28,7 +29,7 @@ class TestAsyncRecordMissionResult:
         try:
             loop.run_until_complete(
                 async_record_mission(
-                    hass, entry, mission, reported,
+                    hass, entry, status_of(mission), reported,
                     zones or [], start_ts, nstuck_delta, **kw,
                 )
             )
@@ -83,7 +84,7 @@ class TestAsyncRecordMissionResult:
         entry.runtime_data.mission_timer_store = timer
         try:
             loop.run_until_complete(async_record_mission(
-                stub_hass(loop), entry, {"phase": "charge", "error": 0}, {}, [],
+                stub_hass(loop), entry, status_of({"phase": "charge", "error": 0}), {}, [],
                 started_ago(3600), 0,
             ))
         finally:
@@ -131,7 +132,7 @@ class TestAsyncRecordMissionCompletedEvent:
         try:
             loop.run_until_complete(
                 async_record_mission(
-                    hass, entry, mission, reported,
+                    hass, entry, status_of(mission), reported,
                     zones or [], start_ts, nstuck_delta,
                 )
             )
@@ -188,7 +189,7 @@ class TestAsyncRecordMissionCompletedEvent:
         try:
             loop.run_until_complete(
                 async_record_mission(
-                    hass, entry, {"phase": "charge", "error": 0, "sqft": 475},
+                    hass, entry, status_of({"phase": "charge", "error": 0, "sqft": 475}),
                     {}, [], start_ts, 0,
                 )
             )
@@ -240,7 +241,7 @@ class TestAsyncRecordMissionCompletedEvent:
         try:
             with patch.object(type(store), "explain_mission", return_value=canned):
                 loop.run_until_complete(
-                    async_record_mission(hass, entry, mission, {}, [], start_ts, 0)
+                    async_record_mission(hass, entry, status_of(mission), {}, [], start_ts, 0)
                 )
         finally:
             loop.close()
@@ -280,7 +281,7 @@ class TestAsyncRecordMissionBatteryCycles:
 
         try:
             loop.run_until_complete(
-                async_record_mission(hass, entry, mission, reported, [], start_ts, 0)
+                async_record_mission(hass, entry, status_of(mission), reported, [], start_ts, 0)
             )
         finally:
             loop.close()
@@ -295,7 +296,7 @@ class TestAsyncRecordMissionBatteryCycles:
         hass = stub_hass(loop)
         try:
             loop.run_until_complete(async_record_mission(
-                hass, entry, {"phase": "charge", "error": 0}, {}, ["Foyer", "Couch"],
+                hass, entry, status_of({"phase": "charge", "error": 0}), {}, ["Foyer", "Couch"],
                 started_ago(3600), 0, observed_rooms=["Foyer", "Couch"],
                 skipped=(["Foyer"], ["21"]),
             ))
@@ -335,7 +336,7 @@ class TestAsyncRecordMissionTeamId:
 
         try:
             loop.run_until_complete(
-                async_record_mission(hass, entry, mission, reported, [], start_ts, 0)
+                async_record_mission(hass, entry, status_of(mission), reported, [], start_ts, 0)
             )
         finally:
             loop.close()
@@ -382,7 +383,7 @@ class TestAsyncRecordMissionNpicksDelta:
         try:
             loop.run_until_complete(
                 async_record_mission(
-                    hass, entry, mission, {}, [], start_ts, 0,
+                    hass, entry, status_of(mission), {}, [], start_ts, 0,
                     npicks_delta=npicks_delta,
                 )
             )
@@ -412,7 +413,7 @@ class TestAsyncRecordMissionNpicksDelta:
         start_ts = started_ago(3600)
         try:
             loop.run_until_complete(
-                async_record_mission(hass, entry, mission, {}, [], start_ts, 0)
+                async_record_mission(hass, entry, status_of(mission), {}, [], start_ts, 0)
             )
         finally:
             loop.close()
@@ -430,7 +431,7 @@ class TestAsyncRecordMissionTimestamps:
 
         try:
             loop.run_until_complete(
-                async_record_mission(hass, entry, mission, {}, [], start_ts, 0)
+                async_record_mission(hass, entry, status_of(mission), {}, [], start_ts, 0)
             )
         finally:
             loop.close()
@@ -465,7 +466,7 @@ class TestAsyncRecordMissionBbrunHr:
         try:
             loop.run_until_complete(
                 async_record_mission(
-                    hass, entry, {"phase": "charge", "error": 0}, reported,
+                    hass, entry, status_of({"phase": "charge", "error": 0}), reported,
                     [], at_second(-3600), 0,
                 )
             )
@@ -503,12 +504,12 @@ class TestAsyncRecordMissionL3ErrorState:
         try:
             loop.run_until_complete(
                 async_record_mission(
-                    hass, entry, first_mission, {}, [], now - 7200, 0,
+                    hass, entry, status_of(first_mission), {}, [], now - 7200, 0,
                 )
             )
             loop.run_until_complete(
                 async_record_mission(
-                    hass, entry, second_mission, {}, [], now - 3600, 0,
+                    hass, entry, status_of(second_mission), {}, [], now - 3600, 0,
                 )
             )
         finally:
@@ -554,10 +555,10 @@ class TestAsyncRecordMissionReplayMerge:
                 side_effect=[first_now, second_now],
             ):
                 loop.run_until_complete(
-                    async_record_mission(hass, entry, first_mission, {}, [], start_ts, 0)
+                    async_record_mission(hass, entry, status_of(first_mission), {}, [], start_ts, 0)
                 )
                 loop.run_until_complete(
-                    async_record_mission(hass, entry, second_mission, {}, [], start_ts, 0)
+                    async_record_mission(hass, entry, status_of(second_mission), {}, [], start_ts, 0)
                 )
         finally:
             loop.close()
@@ -689,7 +690,7 @@ class TestMissionClassificationAgainstRealRecords:
         try:
             loop.run_until_complete(
                 async_record_mission(
-                    hass, entry, mission, reported or {},
+                    hass, entry, status_of(mission), reported or {},
                     [], start_ts, nstuck_delta,
                 )
             )
@@ -769,7 +770,7 @@ class TestRepairChecksAfterRecording:
             scheduled = []
             entry.async_create_task = lambda _h, coro, **k: scheduled.append(coro)
             loop.run_until_complete(async_record_mission(
-                hass, entry, {"phase": "charge", "error": 0, "sqft": 10}, {}, [], started_ago(3600), 0))
+                hass, entry, status_of({"phase": "charge", "error": 0, "sqft": 10}), {}, [], started_ago(3600), 0))
         finally:
             loop.close()
         assert "mixed" in scheduled and "anomaly" in scheduled
@@ -792,7 +793,7 @@ class TestARecordedMissionIsShownAtOnce:
         try:
             with patch.object(mission_end, "async_dispatcher_send") as send:
                 loop.run_until_complete(async_record_mission(
-                    hass, entry, {"phase": "charge", "error": 0, "sqft": 100}, {}, [],
+                    hass, entry, status_of({"phase": "charge", "error": 0, "sqft": 100}), {}, [],
                     started_ago(3600), 0,
                 ))
         finally:
@@ -825,7 +826,7 @@ class TestGuessedRoomsWaitForTheCloud:
         hass = stub_hass(loop)
         try:
             loop.run_until_complete(async_record_mission(
-                hass, entry, {"phase": "charge", "error": 0, "sqft": 100}, {}, ["A", "B", "C"],
+                hass, entry, status_of({"phase": "charge", "error": 0, "sqft": 100}), {}, ["A", "B", "C"],
                 started_ago(3600), 0,
                 observed_rooms=["A", "B"], rooms_are_guesses=True,
             ))
@@ -851,7 +852,7 @@ class TestRequestedRoomsSayWhatTheyAre:
         hass = stub_hass(loop)
         try:
             loop.run_until_complete(async_record_mission(
-                hass, entry, {"phase": "charge", "error": 0, "sqft": 100}, {}, zones,
+                hass, entry, status_of({"phase": "charge", "error": 0, "sqft": 100}), {}, zones,
                 started_ago(3600), 0, observed_rooms=observed,
             ))
         finally:
@@ -896,7 +897,7 @@ class TestAHalfMinuteOfNothingIsNotAMission:
         start_ts = int(time.time()) - seconds_ago if start_known else 0
         try:
             loop.run_until_complete(
-                async_record_mission(hass, entry, mission, {}, [], start_ts, 0)
+                async_record_mission(hass, entry, status_of(mission), {}, [], start_ts, 0)
             )
         finally:
             loop.close()
@@ -934,7 +935,7 @@ class TestTheRecordSaysWhatTheMissionWasAskedToClean:
         try:
             loop.run_until_complete(
                 async_record_mission(
-                    hass, entry, {"phase": "charge", "error": 0}, {}, [],
+                    hass, entry, status_of({"phase": "charge", "error": 0}), {}, [],
                     started_ago(600), 0, scope="whole_home",
                 )
             )
@@ -963,7 +964,7 @@ class TestWhatTheRecordKeeps:
             entry.runtime_data.mission_timer_store = timer
         try:
             loop.run_until_complete(async_record_mission(
-                stub_hass(loop), entry, mission, reported or {}, zones or [],
+                stub_hass(loop), entry, status_of(mission), reported or {}, zones or [],
                 kw.pop("start_ts", started_ago(seconds)), kw.pop("nstuck_delta", 0), **kw,
             ))
         finally:
@@ -1063,7 +1064,7 @@ class TestWhatTheRecordKeeps:
                 monkeypatch.setattr(mission_end.dt_util, "utcnow", lambda s=seconds: (
                     datetime.datetime.fromtimestamp(start + s, datetime.timezone.utc)))
                 loop.run_until_complete(async_record_mission(
-                    stub_hass(loop), entry, {"phase": "charge", "error": 0, "sqft": 50},
+                    stub_hass(loop), entry, status_of({"phase": "charge", "error": 0, "sqft": 50}),
                     {}, [], start, 0, travel_room_changes=changes, result_override=result,
                 ))
         finally:
@@ -1092,7 +1093,7 @@ class TestWhatTheRecordKeeps:
                 monkeypatch.setattr(mission_end.dt_util, "utcnow", lambda s=at: (
                     datetime.datetime.fromtimestamp(start + s, datetime.timezone.utc)))
                 loop.run_until_complete(async_record_mission(
-                    hass, entry, {"phase": "charge", "error": 0, "sqft": 50}, {}, [],
+                    hass, entry, status_of({"phase": "charge", "error": 0, "sqft": 50}), {}, [],
                     start, 0,
                 ))
         finally:
@@ -1115,7 +1116,7 @@ class TestWhatTheRecordKeeps:
         entry.runtime_data.maintenance_store = maintenance
         try:
             loop.run_until_complete(async_record_mission(
-                stub_hass(loop), entry, {"phase": "charge", "error": 0, "sqft": 50},
+                stub_hass(loop), entry, status_of({"phase": "charge", "error": 0, "sqft": 50}),
                 {}, [], started_ago(3600), 0,
             ))
         finally:
@@ -1132,7 +1133,7 @@ class TestWhatTheRecordKeeps:
         hass.bus = MagicMock()
         try:
             loop.run_until_complete(async_record_mission(
-                hass, entry, {"phase": "charge", "error": 0, "sqft": 50}, {}, [],
+                hass, entry, status_of({"phase": "charge", "error": 0, "sqft": 50}), {}, [],
                 started_ago(3600), 0, result_override="cancelled", ended_by="low_battery",
             ))
         finally:
@@ -1152,7 +1153,7 @@ def _record(reported=None, *, mission=None, error_override=None, **runtime):
         for k, v in runtime.items():
             setattr(entry.runtime_data, k, v)
         loop.run_until_complete(async_record_mission(
-            hass, entry, mission or {"phase": "charge", "error": 0, "sqft": 100},
+            hass, entry, status_of(mission or {"phase": "charge", "error": 0, "sqft": 100}),
             reported or {}, [], started_ago(3600), 0,
             **({"result_override": error_override} if error_override else {}),
         ))

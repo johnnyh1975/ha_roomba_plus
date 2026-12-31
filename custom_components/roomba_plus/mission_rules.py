@@ -8,6 +8,7 @@ from dataclasses import replace
 import logging
 from typing import Any, Final
 
+from .mission_status import MissionStatus
 from .mission_record import MissionRecord
 from .const import (
     IN_MISSION_COMMANDS,
@@ -122,15 +123,14 @@ def mission_command(last_command: Any, held: Any) -> Any:
 
 
 def mission_command_regions(
-    mission: Any, last_command: Any, held: Any
+    mission: MissionStatus, last_command: Any, held: Any
 ) -> list[Any]:
     """The regions of the command behind the running mission; empty for a start
     from the robot's buttons.
 
     Why: docs/development/missions.md#the-last-command-may-not-be-the-missions
     """
-    mission = mission if isinstance(mission, dict) else {}
-    if mission.get("initiator") in ROBOT_SIDE_INITIATORS:
+    if mission.initiator in ROBOT_SIDE_INITIATORS:
         return []
     command = mission_command(last_command, held)
     command = command if isinstance(command, dict) else {}
@@ -139,16 +139,14 @@ def mission_command_regions(
 
 
 def mission_scope(
-    can_target_rooms: bool, mission: Any, last_command: Any, held: Any
+    can_target_rooms: bool, mission: MissionStatus, last_command: Any, held: Any
 ) -> str:
     """`rooms` when the mission was sent to rooms or zones, else `whole_home`; a
     robot that cannot target rooms always cleans the whole home.
     """
     if not can_target_rooms:
         return MISSION_SCOPE_WHOLE_HOME
-    mission = mission if isinstance(mission, dict) else {}
-    own = (mission.get("cmd") or {}) if isinstance(mission.get("cmd"), dict) else {}
-    if own.get("regions") or mission_command_regions(mission, last_command, held):
+    if mission.regions or mission_command_regions(mission, last_command, held):
         return MISSION_SCOPE_ROOMS
     return MISSION_SCOPE_WHOLE_HOME
 
@@ -201,12 +199,3 @@ def prime_start_refusal(status: Any, modes: list[int | None]) -> list[int]:
         if (need and not need <= allowed) or (not need and not allowed):
             return sorted(blocking)
     return []
-
-
-def error_is_stale(status: dict[str, object]) -> bool:
-    """Whether `cleanMissionStatus.error` is left from a mission that is over: no
-    cycle, and the robot at rest. The firmware does not reset it on the dock.
-    """
-    return status.get("cycle", "") == "none" and status.get("phase", "") in (
-        "charge", "stop", "idle", ""
-    )

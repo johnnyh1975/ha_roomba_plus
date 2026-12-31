@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, Any
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.util import dt as dt_util
 
+from .mission_status import MissionStatus
 from . import mission_battery
 from .const import (
     CONF_BLID,
@@ -38,7 +39,7 @@ _LOGGER = logging.getLogger(__name__)
 async def async_record_mission(
     hass: Any,
     entry: RoombaConfigEntry,
-    mission: dict[str, Any],
+    mission: MissionStatus,
     reported: dict[str, Any],
     zones: list[str],
     start_ts: int,
@@ -85,9 +86,9 @@ async def async_record_mission(
             "duration 0 if it is recorded"
         )
 
-    phase = mission.get("phase", "")
+    phase = mission.phase
     # Why: docs/development/missions.md#an-error-counts-for-the-whole-mission
-    error_code: int = (mission.get("error", 0) or 0) or mission_error_code
+    error_code: int = mission.error or mission_error_code
 
     result = _result_of(phase, error_code, nstuck_delta, result_override)
 
@@ -126,9 +127,9 @@ async def async_record_mission(
         duration_min=duration_min,
         # Some robots send 0 for "unknown":
         # docs/development/missions.md#none-means-unknown-never-zero
-        area_sqft=mission.get("sqft") or None,
+        area_sqft=mission.sqft or None,
         result=result,
-        initiator=mission.get("initiator", "none"),
+        initiator=mission.initiator if mission.initiator is not None else "none",
         zones=zones,
         # `rooms` or `whole_home`; None when its start was not seen.
         scope=scope,
@@ -205,7 +206,7 @@ async def async_record_mission(
         return
 
     # The record is built before the wait: what it is built from is reset meanwhile.
-    number = mission.get("nMssn")
+    number = mission.number
     waiting = entry.runtime_data.ended_missions_waiting
 
     async def _store_counted() -> None:

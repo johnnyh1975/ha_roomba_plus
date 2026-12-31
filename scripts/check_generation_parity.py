@@ -194,16 +194,14 @@ DELIBERATE: dict[str, dict[str, str]] = {
         ),
     },
     "vacuum.py::_prime_cleaning_mode": {
-        "get": (
+        "of_prime": (
             "INVERTED BRANCH, as _prime_dock_activity below. Prime-only "
             "method with an early return for everything else, so the "
             "checker reads the Prime body as the Classic tail"
         ),
-        "getattr": (
-            "fetches runtime_data and the coordinator defensively, on the "
-            "same Prime-only path"
-        ),
+        "get": "the mode's word from a table, on the same Prime-only path",
     },
+
     "vacuum.py::_prime_dock_activity": {
         "DockState": (
             "INVERTED BRANCH. This method is Prime-only and returns early "

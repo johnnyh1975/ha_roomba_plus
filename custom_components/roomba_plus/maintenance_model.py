@@ -19,6 +19,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect, async_dis
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.util import dt as dt_util
 
+from .mission_status import MissionStatus
 from .parts_catalog import help_url_for
 from . import capabilities
 from .const import (
@@ -280,34 +281,18 @@ def _catalogue_for_role(
     return {}
 
 
-def active_error(status: Any) -> int | None:
-    """The error now. A robot at rest still sends the last one: that is over."""
-    if not isinstance(status, Mapping):
-        return None
-    if status.get("cycle", "") == "none" and status.get("phase", "") in (
-        "charge", "stop", "idle", "",
-    ):
-        return None
-    try:
-        code = int(status.get("error") or 0)
-    except (TypeError, ValueError):
-        return None
-    return code or None
-
-
 def care_cause(state: Mapping[str, Any]) -> int | str | None:
     """What points to a task now: an error, a refusal to start, a full bin.
 
     Why: docs/development/maintenance.md#an-error-can-ask-for-care
     """
-    error = active_error(state.get("cleanMissionStatus"))
+    status = MissionStatus.of(state)
+    error = status.active_error
     if error is not None and error in ERROR_CARE_TASKS_CLASSIC:
         return error
-    status = state.get("cleanMissionStatus")
-    if isinstance(status, Mapping):
-        reason = NOT_READY_REASONS.get(decode_not_ready(status.get("notReady")) or 0)
-        if reason is not None:
-            return reason
+    reason = NOT_READY_REASONS.get(decode_not_ready(status.not_ready) or 0)
+    if reason is not None:
+        return reason
     bin_state = state.get("bin")
     if (
         isinstance(bin_state, Mapping) and bin_state.get("full") is True
@@ -777,13 +762,11 @@ class MaintenanceTracker:
 
     def current_error(self) -> int | None:
         """The error the robot reports now."""
-        if self._prime:
-            coordinator = self._data.prime_status_coordinator
-            shadows = coordinator.data if coordinator is not None else None
-            current = shadows.get("ro-currentstate") if isinstance(shadows, dict) else None
-            status = current.get("cleanMissionStatus") if isinstance(current, dict) else None
-            return active_error(status)
-        return active_error(self._data.roomba_reported_state().get("cleanMissionStatus"))
+        status = (
+            MissionStatus.of_prime(self._data) if self._prime
+            else MissionStatus.of(self._data.roomba_reported_state())
+        )
+        return status.active_error
 
     def current_cause(self) -> int | str | None:
         """What may point to a task now."""

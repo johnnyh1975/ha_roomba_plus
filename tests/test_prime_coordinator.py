@@ -34,6 +34,7 @@ from tests.clients import prime_client
 from tests.conftest import hass_mock
 from tests.conftest import entry_tasks_via_hass
 from tests.runtime_data import prime_data, runtime_data
+from tests.mission_statuses import status_of
 
 
 def _make_coordinator() -> tuple[PrimeCoordinator, MagicMock, MagicMock]:
@@ -1919,11 +1920,11 @@ class TestAMissionStartedElsewhereGetsAPlan:
         from custom_components.roomba_plus.prime_coordinator import _regions_of_start
 
         status = {"mssnStrtTm": 1794988230}
-        assert _regions_of_start(self._APP_START, status) == ["10", "21", "18"]
-        assert _regions_of_start({"command": "start", "time": 1794988230}, status) == []
-        assert _regions_of_start({"command": "dock"}, status) is None
+        assert _regions_of_start(self._APP_START, status_of(status)) == ["10", "21", "18"]
+        assert _regions_of_start({"command": "start", "time": 1794988230}, status_of(status)) == []
+        assert _regions_of_start({"command": "dock"}, status_of(status)) is None
         # No time on the command: taken as it is.
-        assert _regions_of_start({"command": "start", "regions": [{"region_id": 3}]}, {}) == ["3"]
+        assert _regions_of_start({"command": "start", "regions": [{"region_id": 3}]}, status_of({})) == ["3"]
 
 
 class TestEachSettingsReportIsLogged:

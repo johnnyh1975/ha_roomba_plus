@@ -27,6 +27,7 @@ from roombapy_prime import (
     CloudErrorReason,
 )
 
+from .mission_status import MISSION_KEY, MissionStatus
 from . import cloud_errors, cloud_map_store
 from .cloud_account import async_acquire, async_release, cloud_country
 from .const import BBRUN_SQFT_SCALE, DOMAIN, LIVE_PATH_TURN_CHOICES
@@ -249,9 +250,7 @@ def displayed_pmap(
     last = state.get("lastCommand")
     hint = last.get("pmap_id") if isinstance(last, dict) else None
     if isinstance(hint, str) and hint in ids:
-        status = state.get("cleanMissionStatus")
-        error = status.get("error") if isinstance(status, dict) else None
-        if error != _LOCALIZATION_FAILED:
+        if MissionStatus.of(state).error != _LOCALIZATION_FAILED:
             return hint, "last_command"
     newest = newest_pmap_id(pmaps)
     if newest in ids:
@@ -1100,7 +1099,7 @@ class IrobotCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # For the map that is drawn, until the entry is set up.
         self._seeded_state = {
             key: dict(reported_state[key])
-            for key in ("lastCommand", "cleanMissionStatus")
+            for key in ("lastCommand", MISSION_KEY)
             if isinstance(reported_state.get(key), dict)
         }
         pmaps: list[dict[str, Any]] = reported_state.get("pmaps") or []

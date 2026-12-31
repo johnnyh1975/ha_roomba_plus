@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 
 from homeassistant.core import HomeAssistant
 
+from .mission_status import MissionStatus
 from .const import CONF_SMART_ZONE_DATA
 from .mission_flow import MissionState
 from .mission_request import requested_map, requested_room_names, requested_scope
@@ -106,7 +107,7 @@ def _planned_room_names(entry: RoombaConfigEntry) -> list[str]:
     )
     _rep = (_master.get("state") or {}).get("reported") or {}
     _regions = mission_command_regions(
-        _rep.get("cleanMissionStatus"), _rep.get("lastCommand"),
+        MissionStatus.of(_rep), _rep.get("lastCommand"),
         entry.runtime_data.mission_command,
     )
     _zone = entry.options.get(CONF_SMART_ZONE_DATA, {})

@@ -19,6 +19,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import dt as dt_util
 import datetime as dt_stdlib
 
+from .mission_status import MissionStatus
 from .prime_coordinator import prime_region_names_from_command
 from .calendar_modes import match_mode
 from .care_guides import context_for
@@ -911,13 +912,9 @@ class PrimeScheduleCalendar(IRobotEntity, CalendarEntity):
         raw = (coordinator.data or {}).get("ro-currentstate") if coordinator else None
         if raw is None:
             return False
-        status = raw.get("cleanMissionStatus") or {}
-        phase = status.get("phase")
+        status = MissionStatus.of(raw)
         # It also docks during a mission, to wash the pad or to charge.
-        cycle = status.get("cycle")
-        if cycle is not None and str(cycle) not in ("none", ""):
-            return False
-        return phase in ("charge", "stop", "hmPostMsn", "hmUsrDock")
+        return not status.is_open and status.phase in ("charge", "stop", "hmPostMsn", "hmUsrDock")
 
     @property
     def event(self) -> CalendarEvent | None:

@@ -60,6 +60,7 @@ from custom_components.roomba_plus.mission_record import ERROR_RESULTS
 from custom_components.roomba_plus.mission_record import ATTRIBUTES
 from tests.mission_records import archive_of, archived, cloud_mission, cloud_missions, iso, record_of, records_of
 from tests.runtime_data import runtime_data
+from tests.mission_statuses import status_of
 
 
 _make_record_counter = 0
@@ -1980,9 +1981,7 @@ class TestLastErrorCodeValue:
 
         class _FakeEntity:
             _config_entry = _FakeEntry()
-            vacuum_state = {
-                "cleanMissionStatus": {"error": live_error}
-            }
+            mission_status = status_of({"error": live_error})
 
         return _FakeEntity()
 
@@ -4687,7 +4686,7 @@ class TestStuckRecoveryReadsTheRecord:
                 )
             )
         )
-        return _mission_recovered_after_stuck(entry, {"missionId": mission_id}, stuck_at)
+        return _mission_recovered_after_stuck(entry, status_of({"missionId": mission_id}), stuck_at)
 
     @classmethod
     def _room(cls, status, rid, ends_after_stuck_by):

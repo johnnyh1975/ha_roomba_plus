@@ -10,6 +10,7 @@ import pytest
 from custom_components.roomba_plus import command_watch as cw
 from custom_components.roomba_plus.models import ConnectionType
 from tests.clients import classic_client, prime_client
+from tests.mission_statuses import status_of
 
 
 def _classic_entry(reported):
@@ -44,9 +45,9 @@ class TestTheMissionStatusOfBothGenerations:
         })
         with patched:
             status = cw.mission_status(entry)
-        assert status["cycle"] == "clean"
-        assert status["phase"] == "run"
-        assert status["batPct"] == 80
+        assert status.cycle == "clean"
+        assert status.phase == "run"
+        assert status.battery == 80
 
     def test_prime_reads_its_cloud_shadow_in_the_classic_shape(self):
         """The 4.5.2 check read the local state, which Prime does not have,
@@ -59,11 +60,11 @@ class TestTheMissionStatusOfBothGenerations:
             "batPct": 95,
         })
         status = cw.mission_status(entry)
-        assert status["cycle"] == "none"
-        assert status["phase"] == "charge"
-        assert status["notReady"] == 0
-        assert status["nMssn"] == 12
-        assert status["batPct"] == 95
+        assert status.cycle == "none"
+        assert status.phase == "charge"
+        assert status.not_ready == 0
+        assert status.number == 12
+        assert status.battery == 95
 
     def test_nothing_to_read_is_none_not_no_mission(self):
         assert cw.mission_status(_prime_entry(None)) is None
@@ -73,15 +74,6 @@ class TestTheMissionStatusOfBothGenerations:
             side_effect=RuntimeError,
         ):
             assert cw.mission_status(entry) is None
-
-    @pytest.mark.parametrize(("status", "open_"), [
-        ({"cycle": "clean"}, True),
-        ({"cycle": "none"}, False),
-        ({}, False),
-        (None, False),
-    ])
-    def test_an_open_cycle(self, status, open_):
-        assert cw.cycle_is_open(status) is open_
 
 
 class TestAFrozenState:
@@ -156,7 +148,7 @@ class TestTheFrozenStateIsReported:
     def test_no_detector_and_no_shadow_are_harmless(self):
         entry = make_entry()
         entry.runtime_data.frozen_state = None
-        cw.note_state(MagicMock(), entry, {"phase": "run"})
+        cw.note_state(MagicMock(), entry, status_of({"phase": "run"}))
         cw.note_prime_shadows(MagicMock(), _prime_entry(None), {})
         assert cw.frozen(MagicMock(runtime_data=None)) is False
 
@@ -167,7 +159,7 @@ class TestTheNotDeliveredEvent:
         entry = make_entry(entry_id="E1", title="Robo")
         cw.fire_not_delivered(
             hass, entry, "clean_zone",
-            {"phase": "charge", "notReady": 0, "error": 0},
+            status_of({"phase": "charge", "notReady": 0, "error": 0}),
             waited_sec=60.4, resent=True,
         )
         event, payload = hass.bus.async_fire.call_args.args

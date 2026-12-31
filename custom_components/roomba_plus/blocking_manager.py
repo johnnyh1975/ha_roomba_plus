@@ -19,6 +19,7 @@ except ImportError:  # pragma: no cover
     Event = object  # type: ignore[assignment,misc]
 from homeassistant.util import dt as dt_util
 
+from .mission_status import MissionStatus
 from .command_record import record_command
 from .services import async_send_watched
 from .const import (
@@ -296,7 +297,7 @@ class BlockingManager:
                 async_record_mission(
                     self._hass,
                     self._entry,
-                    mission={},
+                    mission=MissionStatus(),
                     reported={},
                     zones=[],
                     start_ts=int(dt_util.utcnow().timestamp()),

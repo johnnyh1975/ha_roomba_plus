@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from .mission_status import MissionStatus
 from .mission_record import MissionRecord
 from . import capabilities
 from .mission_timeline import ROOM, TimelineEvent, visits
@@ -179,8 +180,7 @@ def current_cleaning_mode(state: dict[str, Any]) -> str | None:
     """The mode of the mission that runs or comes next: from the mission status,
     then the last command and its regions, then what the robot is.
     """
-    cms = state.get("cleanMissionStatus") if isinstance(state, dict) else None
-    mode = cleaning_mode((cms or {}).get("operatingMode")) if isinstance(cms, dict) else None
+    mode = cleaning_mode(MissionStatus.of(state).operating_mode)
     if mode:
         return mode
     last = state.get("lastCommand") if isinstance(state, dict) else None

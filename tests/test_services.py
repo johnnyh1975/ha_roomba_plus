@@ -32,6 +32,7 @@ def _instant_command_watch_sleep(monkeypatch):
 
 from tests.conftest import entry_mock, hass_mock
 from unittest.mock import AsyncMock, MagicMock, patch
+from tests.mission_statuses import status_of
 
 
 def _make_entity_registry_entry(config_entry_id: str) -> MagicMock:
@@ -3766,11 +3767,12 @@ class TestALateStartIsMeasured:
         from custom_components.roomba_plus import command_watch
         from custom_components.roomba_plus import services as svc
 
-        closed = {"cycle": "none", "phase": "charge", "notReady": 0, "error": 0}
-        opened = {"cycle": "clean", "phase": "run", "notReady": 0, "error": 0}
+        idle = {"cycle": "none", "phase": "charge", "notReady": 0, "error": 0}
+        closed = status_of(idle)
+        opened = status_of({"cycle": "clean", "phase": "run", "notReady": 0, "error": 0})
         states = iter([closed] * 40 + [opened] * 5)
         monkeypatch.setattr(command_watch, "mission_status", lambda _e: next(states))
-        entry = TestASwallowedCommandIsReported._prime_entry(closed)
+        entry = TestASwallowedCommandIsReported._prime_entry(idle)
         hass = MagicMock()
         await svc._async_warn_if_swallowed(hass, entry, "start", None, None)
         outcomes = [w["outcome"] for w in entry.runtime_data.command_watches]
@@ -3788,10 +3790,11 @@ class TestALateStartIsMeasured:
         from custom_components.roomba_plus import command_watch
         from custom_components.roomba_plus import services as svc
 
-        closed = {"cycle": "none", "phase": "charge", "notReady": 0, "error": 0}
+        idle = {"cycle": "none", "phase": "charge", "notReady": 0, "error": 0}
+        closed = status_of(idle)
         calls = []
         monkeypatch.setattr(command_watch, "mission_status", lambda _e: calls.append(1) or closed)
-        entry = TestASwallowedCommandIsReported._prime_entry(closed)
+        entry = TestASwallowedCommandIsReported._prime_entry(idle)
         await svc._async_warn_if_swallowed(MagicMock(), entry, "start", None, None)
         assert [w["outcome"] for w in entry.runtime_data.command_watches] == ["not_delivered"]
         assert len(calls) < 100

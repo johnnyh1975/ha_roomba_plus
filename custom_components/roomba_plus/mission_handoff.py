@@ -8,6 +8,8 @@ from __future__ import annotations
 
 from typing import Any, Final
 
+from .mission_status import MissionStatus, tells_mission
+
 #: `notReady` while the robot saves its map after a mission.
 NOT_READY_MAP_SAVING: Final = 39
 #: `notReady` while the robot loads its map again after a mission.
@@ -52,11 +54,10 @@ class ReadyForMission:
             ):
                 self._map_loaded = True
             self._pmaps = reported["pmaps"]
-        status = reported.get("cleanMissionStatus")
-        if not isinstance(status, dict):
+        if not tells_mission(reported):
             return
-        cycle = status.get("cycle") or "none"
-        phase = status.get("phase") or ""
+        status = MissionStatus.of(reported)
+        cycle, phase = status.cycle or "none", status.phase
         if cycle != "none":
             self._settling_since = None
             self._ran = self._ran or phase == "run"
@@ -68,7 +69,7 @@ class ReadyForMission:
             self._ran = False
         self._cycle = cycle
         self._phase = phase
-        not_ready = status.get("notReady") or 0
+        not_ready = status.not_ready or 0
         if not_ready == NOT_READY_MAP_LOADING and self._settling_since is not None:
             self._map_loaded = True
         if not_ready != 0:

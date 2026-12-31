@@ -97,6 +97,7 @@ from custom_components.roomba_plus import sensor_rooms as sr
 import inspect
 from homeassistant.components.sensor import SensorEntity
 from custom_components.roomba_plus.entity import IRobotEntity
+from tests.mission_statuses import status_of
 
 
 def _store_with(*records) -> MissionStore:
@@ -1336,7 +1337,7 @@ class TestProgressUsesTheRobotsOwnStartTime:
             _mission_elapsed_wall_sec,
         )
 
-        return _mission_elapsed_wall_sec(status)
+        return _mission_elapsed_wall_sec(status_of(status))
 
     def test_it_measures_from_the_reported_start(self) -> None:
         import time
@@ -2126,7 +2127,8 @@ class TestTheCurrentRoomFromThePosition:
         mts.current_room_idx = idx
         mts.run_sec = 1000.0
         mts.room_entered_run_sec = 1000.0 - in_room
-        monkeypatch.setattr(sensor_rooms, "_mission_phase", lambda _d: "run")
+        monkeypatch.setattr(
+            sensor_rooms.MissionStatus, "now", lambda _d: status_of({"phase": "run", "cycle": "clean"}))
         monkeypatch.setattr(sensor_rooms, "_get_planned_room_order", lambda _d: list(rooms))
         monkeypatch.setattr(
             sensor_rooms, "_compute_room_time_estimates", lambda _e, names: list(estimates)

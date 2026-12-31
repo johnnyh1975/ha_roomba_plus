@@ -12,6 +12,7 @@ from homeassistant.components.device_tracker import SourceType, TrackerEntity
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
+from .mission_status import MissionStatus, tells_mission
 from .reported_state import loaded_data, roomba_reported_state
 from .const import (
     DOCK_TASK_PHASES,
@@ -162,26 +163,18 @@ class RoombaDeviceTracker(IRobotEntity, TrackerEntity):
 
         # A Prime robot has its phase in its status.
         if data.connection_type is ConnectionType.CLOUD_ONLY:
-            coordinator = data.prime_status_coordinator
-            shadows = (coordinator.data if coordinator is not None else None) or {}
-            _status = (
-                (shadows.get("ro-currentstate") or {}).get("cleanMissionStatus")
-                or {}
-            )
-            phase = _status.get("phase", "")
+            status = MissionStatus.of_prime(data)
         else:
-            state = roomba_reported_state(self.vacuum)
-            _status = state.get("cleanMissionStatus") or {}
-            phase = _status.get("phase", "")
+            status = MissionStatus.of(roomba_reported_state(self.vacuum))
+        phase = status.phase
 
         # First: a robot that failed to dock reports an end phase too.
-        _err = _status.get("error")
-        if isinstance(_err, int) and _err != 0:
+        if status.error:
             return self._label(_ERROR_LABEL)
 
         # It stands where it was stopped. With an open mission it is only paused.
         if phase == "stop":
-            if (_status.get("cycle") or "none") != "none":
+            if status.is_open:
                 room = self._resolve_room(data)
                 if room:
                     return room
@@ -373,7 +366,7 @@ class RoombaDeviceTracker(IRobotEntity, TrackerEntity):
                 attrs["frame"] = robot.frame
             attrs["position_source"] = "request"
         mts = data.mission_timer_store
-        phase = (state.get("cleanMissionStatus") or {}).get("phase", "")
+        phase = MissionStatus.of(state).phase
         if (
             mts is not None
             and mts.mission_id is not None
@@ -408,4 +401,4 @@ class RoombaDeviceTracker(IRobotEntity, TrackerEntity):
         )
 
     def new_state_filter(self, new_state: dict[str, Any]) -> bool:
-        return "cleanMissionStatus" in new_state or "pose" in new_state
+        return tells_mission(new_state) or "pose" in new_state

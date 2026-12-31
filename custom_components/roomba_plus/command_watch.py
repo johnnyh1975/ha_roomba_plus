@@ -10,6 +10,7 @@ import time
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
+from .mission_status import MissionStatus, prime_shadow, tells_mission
 from .const import EVENT_COMMAND_NOT_DELIVERED, EVENT_STATE_FROZEN
 from .reported_state import loaded_data, roomba_reported_state
 
@@ -31,8 +32,8 @@ def topic_prefix_changed(entry: RoombaConfigEntry) -> bool:
     return getattr(robot, "topic_prefix_changed", False) is True
 
 
-def mission_status(entry: RoombaConfigEntry) -> dict[str, Any] | None:
-    """The mission status of either kind of robot, with `batPct`. None when nothing can be
+def mission_status(entry: RoombaConfigEntry) -> MissionStatus | None:
+    """What either kind of robot does now. None when nothing can be
     read: then nothing may be said about a mission.
     """
     data = loaded_data(entry)
@@ -40,52 +41,31 @@ def mission_status(entry: RoombaConfigEntry) -> dict[str, Any] | None:
         return None
     try:
         if data.roomba is not None:
-
-            reported = roomba_reported_state(data.roomba)
-            status = dict(reported.get("cleanMissionStatus") or {})
-            status["batPct"] = reported.get("batPct")
-            return status
+            return MissionStatus.of(roomba_reported_state(data.roomba))
         if _is_prime(data):
             # Commands go nowhere now, and the entry reloads.
             if topic_prefix_changed(entry):
                 return None
-            # The same names as on Classic.
-            coordinator = data.prime_status_coordinator
-            shadows = coordinator.data if coordinator is not None else None
-            current = shadows.get("ro-currentstate") if isinstance(shadows, dict) else None
-            if not isinstance(current, dict):
-                return None
-            cms = current.get("cleanMissionStatus")
-            if not isinstance(cms, dict):
-                return None
-            status = dict(cms)
-            status["batPct"] = current.get("batPct")
-            return status
+            shadow = prime_shadow(data)
+            return MissionStatus.of(shadow) if tells_mission(shadow) else None
     except Exception:  # noqa: BLE001 - best effort, see docstring
         return None
     return None
 
 
-def cycle_is_open(status: dict[str, Any] | None) -> bool:
-    """Whether a mission is open: any cycle but `none` (and not empty)."""
-    if not status:
-        return False
-    return (status.get("cycle") or "none") != "none"
-
-
 def fire_not_delivered(
-    hass: Any, entry: Any, what: str, status: dict[str, Any] | None,
+    hass: Any, entry: Any, what: str, status: MissionStatus | None,
     *, waited_sec: float, resent: bool,
 ) -> None:
     """The bus event for a command the robot took and did not act on."""
-    status = status or {}
+    status = status or MissionStatus()
     hass.bus.async_fire(EVENT_COMMAND_NOT_DELIVERED, {
         "entry_id": entry.entry_id,
         "name": getattr(entry, "title", None),
         "command": what,
-        "phase": status.get("phase"),
-        "not_ready": status.get("notReady"),
-        "error": status.get("error"),
+        "phase": status.phase or None,
+        "not_ready": status.not_ready,
+        "error": status.error,
         "waited_sec": round(waited_sec),
         "resent": resent,
     })
@@ -134,13 +114,13 @@ class FrozenStateDetector:
         return None
 
 
-def note_state(hass: Any, entry: RoombaConfigEntry, status: dict[str, Any] | None) -> None:
+def note_state(hass: Any, entry: RoombaConfigEntry, status: MissionStatus) -> None:
     """Feed one status to the robot's frozen-state detector; report once."""
     data = loaded_data(entry)
     detector = data.frozen_state if data is not None else None
-    if detector is None or not status:
+    if detector is None:
         return
-    found = detector.feed(status.get("phase"), status.get("batPct"))
+    found = detector.feed(status.phase, status.battery)
     if found is None:
         return
     _LOGGER.warning(
@@ -154,8 +134,8 @@ def note_state(hass: Any, entry: RoombaConfigEntry, status: dict[str, Any] | Non
     hass.bus.async_fire(EVENT_STATE_FROZEN, {
         "entry_id": entry.entry_id,
         "name": getattr(entry, "title", None),
-        "phase": status.get("phase"),
-        "error": status.get("error"),
+        "phase": status.phase or None,
+        "error": status.error,
         **found,
     })
 
@@ -185,9 +165,7 @@ def note_prime_shadows(hass: Any, entry: Any, shadows: dict[str, Any]) -> None:
     current = shadows.get("ro-currentstate") if isinstance(shadows, dict) else None
     if not isinstance(current, dict):
         return
-    status = dict(current.get("cleanMissionStatus") or {})
-    status["batPct"] = current.get("batPct")
-    note_state(hass, entry, status)
+    note_state(hass, entry, MissionStatus.of(current))
 
 
 async def sleep(seconds: float) -> None:

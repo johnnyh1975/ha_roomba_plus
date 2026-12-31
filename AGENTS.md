@@ -122,6 +122,9 @@ versions, the supported minimum (2025.5, Python 3.13) and a current one
    then names every place that misspells it. Only that module knows the
    stored keys. Tests make one with `record_of()`
    (`tests/mission_records.py`) or by its constructor, not as a dict.
+   What the robot does **now** is a `MissionStatus` (`mission_status.py`),
+   by the same rules, in tests from `status_of()`
+   (`tests/mission_statuses.py`).
 15. **A comment gives today's reason, in three lines at most, a docstring
    in six.** One that only repeats the code goes. What is
    longer or holds in several places goes on the page of its topic in

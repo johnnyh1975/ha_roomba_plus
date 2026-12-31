@@ -121,12 +121,12 @@ later one counts. A field nobody sent is missing, not guessed.
 so a new one is as well.
 
 `roomba_reported_state()` is the Classic state and always empty on a Prime robot. A check that reads it alone is
-decided before the robot says anything. Use `prime_current_state` or `prime_mission_cycle`.
+decided before the robot says anything. Use `MissionStatus.now()` or `prime_current_state`.
 
 **Seen on:** the progress stayed unknown through a mission, a room could be skipped while the robot was cleaning, and
 cleaning by dirt started with the robot away from its dock.
 
-**Code:** `prime_reported_state`, `prime_current_state`, `prime_mission_cycle` in [`prime_coordinator.py`](../../custom_components/roomba_plus/prime_coordinator.py).
+**Code:** `prime_reported_state`, `prime_current_state` in [`prime_coordinator.py`](../../custom_components/roomba_plus/prime_coordinator.py), `MissionStatus` in [`mission_status.py`](../../custom_components/roomba_plus/mission_status.py).
 
 ## What the cloud is asked for
 

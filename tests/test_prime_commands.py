@@ -29,7 +29,7 @@ class TestAPausedMissionIsResumed:
     ])
     def test_standing_still_in_an_open_mission(self, phase, cycle):
         entry = _entry({"phase": phase, "cycle": cycle, "operatingMode": 2})
-        assert paused_mission(entry)["operatingMode"] == 2
+        assert paused_mission(entry).operating_mode == 2
         assert start_verb(entry) == "resume"
 
     @pytest.mark.parametrize("status", [
