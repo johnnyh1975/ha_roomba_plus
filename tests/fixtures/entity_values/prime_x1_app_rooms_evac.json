@@ -110,6 +110,9 @@
   },
   "halfway": {
     "binary_sensor.mission_active": {"state": "on"},
+    "button.prime_empty_bin": {"state": "unavailable"},
+    "button.prime_start_pad_dry": {"state": "unavailable"},
+    "button.prime_wash_pad": {"state": "unavailable"},
     "button.skip_room": {"state": "unknown"},
     "device_tracker.position": {"source_type": "router", "state": "Room 15"},
     "event.room_completed": {"event_type": null, "event_types": ["room_completed"], "state": "unknown"},

@@ -55,6 +55,8 @@ from .schedule_ownership import this_robots
 from .schedule_parser import parse_prime_schedule_occurrences
 
 if TYPE_CHECKING:
+    from roombapy_prime.models import CurrentStateShadow
+    from roombapy_prime.models.shadow_state import CleanMissionStatus
     from .mission_store import MissionStore
 
 #: binary_sensor.py takes it from here.
@@ -257,7 +259,7 @@ class _PrimeCurrentStateSensorBase(IRobotEntity, SensorEntity):
         return neutral_object_id(self.entity_description.key)
 
     @property
-    def _current_state(self) -> Any:
+    def _current_state(self) -> CurrentStateShadow | None:
         from roombapy_prime.models import CurrentStateShadow
 
         coordinator = self._config_entry.runtime_data.prime_status_coordinator
@@ -338,7 +340,7 @@ class PrimeCleaningModeSensor(_PrimeCurrentStateSensorBase):
     def native_value(self) -> str | None:
         """None in the dock, where the field tells of the last or the next mission."""
         state = self._current_state
-        status = getattr(state, "clean_mission_status", None) if state else None
+        status = state.clean_mission_status if state else None
         if status is None:
             return None
         cycle = getattr(status, "cycle", None)
@@ -500,7 +502,7 @@ class PrimeDockTankLevelSensor(_PrimeCurrentStateSensorBase):
         state = self._current_state
         if state is None or state.dock is None:
             return None
-        return int(state.dock.tank_lvl)
+        return state.dock.tank_lvl
 
 
 class PrimePadDryStatusSensor(_PrimeCurrentStateSensorBase):
@@ -822,7 +824,7 @@ class PrimeSerialNumberSensor(IRobotEntity, SensorEntity):
             self.async_on_remove(coordinator.async_add_listener(self.schedule_update_ha_state))
 
 
-def _blocking_faults(status: Any) -> dict[int, frozenset[str]]:
+def _blocking_faults(status: CleanMissionStatus | None) -> dict[int, frozenset[str]]:
     """mission_rules.prime_blocking_faults(), under the name the sensors use."""
     return prime_blocking_faults(status)
 
@@ -1121,7 +1123,7 @@ class PrimePhaseSensor(_PrimeCurrentStateSensorBase):
     def _battery_rising(self) -> bool:
         """Whether the level is higher than at the last call."""
         state = self._current_state
-        level = getattr(state, "bat_pct", None) if state else None
+        level = state.bat_pct if state else None
         if not isinstance(level, (int, float)):
             return False
         previous = self._last_battery
@@ -1138,7 +1140,7 @@ class PrimePhaseSensor(_PrimeCurrentStateSensorBase):
     @callback
     def _async_look_for_silence(self, _now: datetime) -> None:
         state = self._current_state
-        phase = getattr(state.clean_mission_status, "phase", None) if state else None
+        phase = (state.clean_mission_status.phase if state.clean_mission_status is not None else None) if state else None
         if phase is not None and gone_silent(self._config_entry.runtime_data, str(phase)):
             self.async_write_ha_state()
 
@@ -1164,7 +1166,7 @@ class PrimePhaseSensor(_PrimeCurrentStateSensorBase):
     def native_value(self) -> str | None:
         state = self._current_state
         status = None if state is None else state.clean_mission_status
-        phase = getattr(status, "phase", None)
+        phase = status.phase if status is not None else None
         if phase is None:
             return None
         text = str(phase)
@@ -1188,8 +1190,7 @@ class PrimePhaseSensor(_PrimeCurrentStateSensorBase):
 
         # Charging in the middle of a mission is not the end.
         if text == "charge":
-            _cycle = getattr(status, "cycle", None)
-            if _cycle not in (None, "", "none"):
+            if status is not None and status.cycle not in (None, "", "none"):
                 return "charging_mid_mission"
 
         if gone_silent(self._config_entry.runtime_data, text):
@@ -1209,7 +1210,7 @@ class PrimePhaseSensor(_PrimeCurrentStateSensorBase):
         """
         state = self._current_state
         status = None if state is None else state.clean_mission_status
-        phase = getattr(status, "phase", None)
+        phase = status.phase if status is not None else None
         if phase is None:
             return {}
         return {
@@ -1234,30 +1235,28 @@ def readiness_readings(code: int) -> dict[str, str | None]:
     }
 
 
-def readiness_observation(state: Any, at: str) -> dict[str, Any] | None:
+def readiness_observation(state: CurrentStateShadow | None, at: str) -> dict[str, Any] | None:
     """One reading with what the robot was doing, for the diagnostics. No positions.
 
     None without a number.
     """
     status = None if state is None else state.clean_mission_status
-    raw = getattr(status, "not_ready", None)
-    if raw is None:
+    if state is None or status is None or status.not_ready is None:
         return None
     try:
-        code = int(raw)
+        code = int(status.not_ready)
     except (TypeError, ValueError):
         return None
-    dock = getattr(state, "dock", None)
     return {
         "at": at,
         "code": code,
         **readiness_readings(code),
-        "cond_not_ready": list(getattr(status, "cond_not_ready", None) or []),
-        "battery_pct": getattr(state, "bat_pct", None),
-        "phase": getattr(status, "phase", None),
-        "cycle": getattr(status, "cycle", None),
-        "error": getattr(status, "error", None),
-        "dock_state": getattr(dock, "state", None),
+        "cond_not_ready": list(status.cond_not_ready),
+        "battery_pct": state.bat_pct,
+        "phase": status.phase,
+        "cycle": status.cycle,
+        "error": status.error,
+        "dock_state": state.dock.state if state.dock is not None else None,
     }
 
 
@@ -1278,7 +1277,7 @@ class PrimeReadinessSensor(_PrimeCurrentStateSensorBase):
     def native_value(self) -> str | None:
         state = self._current_state
         status = None if state is None else state.clean_mission_status
-        code = getattr(status, "not_ready", None)
+        code = status.not_ready if status is not None else None
         if code is None:
             return None
         try:
@@ -1294,7 +1293,7 @@ class PrimeReadinessSensor(_PrimeCurrentStateSensorBase):
     def extra_state_attributes(self) -> dict[str, Any]:
         state = self._current_state
         status = None if state is None else state.clean_mission_status
-        code = getattr(status, "not_ready", None)
+        code = status.not_ready if status is not None else None
         if code is None:
             return {}
         try:
@@ -1344,7 +1343,7 @@ class PrimeJobInitiatorSensor(_PrimeCurrentStateSensorBase):
         if state is None:
             return None
         status = state.clean_mission_status
-        raw = getattr(status, "initiator", None)
+        raw = status.initiator if status is not None else None
         if not raw:
             return None
         return JOB_INITIATOR_SLUGS.get(str(raw), "none")
@@ -1355,9 +1354,9 @@ class PrimeJobInitiatorSensor(_PrimeCurrentStateSensorBase):
         state = self._current_state
         attrs: dict[str, Any] = {}
         if state is not None:
-            raw = getattr(state.clean_mission_status, "initiator", None)
-            if raw:
-                attrs["initiator"] = str(raw)
+            status = state.clean_mission_status
+            if status is not None and status.initiator:
+                attrs["initiator"] = str(status.initiator)
 
         last = RobotCommand.last(self._config_entry.runtime_data)
         if last.command:

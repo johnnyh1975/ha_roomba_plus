@@ -60,7 +60,7 @@ from .const import (
     get_localized_error_entry,
 )
 from .entity import IRobotEntity
-from .models import RoombaConfigEntry
+from .models import ConnectionType, RoombaConfigEntry
 from .schedule_parser import (
     parse_schedule_occurrences,
 )

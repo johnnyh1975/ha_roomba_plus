@@ -19,6 +19,7 @@ from homeassistant.config_entries import ConfigEntryDisabler
 import uuid
 from unittest.mock import AsyncMock, MagicMock
 from unittest.mock import patch
+from custom_components.roomba_plus.maintenance_model import MaintenanceItem
 from custom_components.roomba_plus.maintenance_store import MaintenanceStore
 from custom_components.roomba_plus.mission_store import MissionStore
 from custom_components.roomba_plus.repairs import async_check_furniture_change
@@ -3373,7 +3374,8 @@ class TestMaintenanceRepairFlow:
         entry.add_to_hass(hass)
         tracker = MagicMock()
         tracker.item.side_effect = lambda item_id: (
-            None if item_id.startswith("clean.") and not clean_item else SimpleNamespace(id=item_id, guide_id=None)
+            None if item_id.startswith("clean.") and not clean_item else MaintenanceItem(
+                id=item_id, action="replace", part=item_id.partition(".")[2])
         )
         tracker.can_mark_cleaned.return_value = can_clean
         for name in ("async_done", "async_snooze", "async_never_repair", "async_close_error_issue"):
@@ -3974,7 +3976,7 @@ class TestADialogOpenedInHomeAssistantShowsItsForm:
         store = RoomSegStore()
         store.rooms = {"room_1": SegRoom(id="room_1")}
         tracker = MagicMock(async_close_error_issue=AsyncMock())
-        tracker.item.return_value = SimpleNamespace(id="replace.filter", guide_id=None)
+        tracker.item.return_value = MaintenanceItem(id="replace.filter", action="replace", part="filter")
         entry = MockConfigEntry(
             domain=DOMAIN, title="Upstairs", options={"discovered_zone_ids": ["3"]})
         entry.add_to_hass(hass)

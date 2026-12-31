@@ -33,6 +33,7 @@ from .models import ConnectionType
 from .reported_state import loaded_data
 
 if TYPE_CHECKING:
+    from .maintenance_model import MaintenanceItem
     from .models import RoombaData
 
 _LOGGER = logging.getLogger(__name__)
@@ -654,12 +655,12 @@ def _fmt(value: Any) -> str:
     return f"{float(value):g}"
 
 
-def interval_text(item: Any, wording: Mapping[str, str]) -> str | None:
+def interval_text(item: MaintenanceItem | None, wording: Mapping[str, str]) -> str | None:
     """"Interval 52 hours, from the series profile", or None."""
-    if item is None or getattr(item, "interval", None) is None:
+    if item is None or item.interval is None:
         return None
-    unit = getattr(item, "interval_unit", None) or ""
-    source = getattr(item, "interval_source", None) or ""
+    unit = item.interval_unit or ""
+    source = item.interval_source or ""
     template = wording.get("interval_line")
     if not template:
         return None
@@ -670,7 +671,7 @@ def interval_text(item: Any, wording: Mapping[str, str]) -> str | None:
     )
 
 
-def when_text(item: Any, wording: Mapping[str, str]) -> str | None:
+def when_text(item: MaintenanceItem | None, wording: Mapping[str, str]) -> str | None:
     """The interval, what is left, and when it was last done."""
     if item is None:
         return None
@@ -678,14 +679,14 @@ def when_text(item: Any, wording: Mapping[str, str]) -> str | None:
     interval = interval_text(item, wording)
     if interval:
         lines.append(interval)
-    remaining = getattr(item, "remaining", None)
-    unit = getattr(item, "unit", None)
+    remaining = item.remaining
+    unit = item.unit
     if remaining is not None and unit and wording.get("left"):
         lines.append(
             wording["left"].replace("{value}", _fmt(remaining))
             .replace("{unit}", wording.get(f"unit_{unit}", unit))
         )
-    last = getattr(item, "last_done", None)
+    last = item.last_done
     if last and wording.get("last_done"):
         parsed = dt_util.parse_datetime(str(last))
         date = dt_util.as_local(parsed).date().isoformat() if parsed else str(last)[:10]

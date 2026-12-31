@@ -16,6 +16,7 @@ from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
+    from roombapy_prime.models.mission_history import MissionHistoryEntry
     from .mission_store import MissionStore
     from .models import RoombaConfigEntry, RoombaData
 
@@ -95,25 +96,25 @@ def _first_error(events: tuple[TimelineEvent, ...]) -> int | None:
     return next((ev.error for ev in events if ev.error is not None), None)
 
 
-def prime_entry_to_record(entry: Any) -> MissionRecord | None:
+def prime_entry_to_record(entry: MissionHistoryEntry) -> MissionRecord | None:
     """One entry of the Prime history as a record.
 
     None when it has no id or no end: without an id it would be stored again at
     every reading, without an end it would spoil the intervals.
     """
-    events = read_timeline(getattr(entry, "timeline", None))
-    mission_id = getattr(entry, "mission_id", None)
-    ended_at = _as_iso(getattr(entry, "timestamp", None))
+    events = read_timeline(entry.timeline)
+    mission_id = entry.mission_id
+    ended_at = _as_iso(entry.timestamp)
     if not ended_at:
         return None
 
-    start_time = getattr(entry, "start_time", None)
+    start_time = entry.start_time
     if mission_id:
         started_at = _as_iso(start_time)
     else:
         # A 416 can leave out missionId and still send the counter. The start
         # is part of the id because the counter can begin anew.
-        raw = getattr(entry, "raw", None)
+        raw = entry.raw
         number = raw.get("nMssn") if isinstance(raw, dict) else None
         if (
             isinstance(number, bool)
@@ -141,7 +142,7 @@ def prime_entry_to_record(entry: Any) -> MissionRecord | None:
         id=f"p_{mission_id}",
         ended_at=ended_at,
         result=_DONE_CODE_TO_RESULT.get(
-            _done_code_key(getattr(entry, "done_code", None)), "unknown"
+            _done_code_key(entry.done_code), "unknown"
         ),
     )
 
@@ -168,13 +169,13 @@ def prime_entry_to_record(entry: Any) -> MissionRecord | None:
 
     # Only an explicit running time of 0 says that nothing was cleaned.
     # Why: docs/development/missions.md#emptying-the-bin-is-not-a-mission
-    if getattr(entry, "minutes_running", None) == 0 and record.area_sqft:
+    if entry.minutes_running == 0 and record.area_sqft:
         record.area_sqft = 0
 
     # Kept in the archive and out of the store (_async_sync_locked).
-    cmd = getattr(entry, "command", None)
+    cmd = entry.command
     if (getattr(cmd, "command", None) == "evac"
-            and not (getattr(entry, "minutes_running", None) or 0) > 0):
+            and not (entry.minutes_running or 0) > 0):
         record.result = RESULT_EVAC_ONLY
 
     for target, source in (
@@ -188,7 +189,7 @@ def prime_entry_to_record(entry: Any) -> MissionRecord | None:
         if value is not None:
             record.take(target, value)
 
-    command = getattr(entry, "command", None)
+    command = entry.command
     # The command is a record of its own; its `initiator` is the word. The text
     # of the whole record would show the ids of the robot and the map.
     if isinstance(command, str):
@@ -231,7 +232,7 @@ def prime_entry_to_record(entry: Any) -> MissionRecord | None:
             record.command = {"operatingMode": mode}
 
     # Why: docs/development/missions.md#the-rooms-of-a-prime-mission-come-from-its-timeline
-    regions = region_visits(events, _epoch(getattr(entry, "timestamp", None)), ROOM, ZONE)
+    regions = region_visits(events, _epoch(entry.timestamp), ROOM, ZONE)
     if regions:
         # Skipped is not cleaned, whatever floor it had done before.
         skipped = _skipped_rooms(events)
@@ -265,7 +266,7 @@ def prime_entry_to_record(entry: Any) -> MissionRecord | None:
     ]
     if path:
         record.room_visits = path
-    raw = getattr(entry, "raw", None)
+    raw = entry.raw
     number = raw.get("nMssn") if isinstance(raw, dict) else None
     if isinstance(number, int) and not isinstance(number, bool):
         record.number = number

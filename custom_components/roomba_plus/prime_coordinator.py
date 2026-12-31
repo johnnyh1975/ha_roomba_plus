@@ -51,6 +51,7 @@ from .robot_command import RobotCommand
 from .robot_parts import RobotDock
 
 if TYPE_CHECKING:
+    from roombapy_prime.models.mission_history import MissionTimelineEvent
     from .mission_timer_store import MissionTimerStore
     from .models import RoombaData
 
@@ -216,25 +217,25 @@ class PrimeCoordinator(DataUpdateCoordinator[MissionTimelineReport]):
             await asyncio.sleep(backoff)
             backoff = min(backoff * 2, 300.0)
 
-    def _note_timeline(self, report: Any) -> None:
+    def _note_timeline(self, report: MissionTimelineReport) -> None:
         """One report: where the robot is, and what it finished."""
         self._follow_robot(report)
         for room in self._finished_rooms.update(report, self._last_room_id):
             self._fire_room_completed(room)
 
-    def _follow_robot(self, report: Any) -> None:
+    def _follow_robot(self, report: MissionTimelineReport) -> None:
         """Move the room display to where the timeline says the robot is.
 
         Why: docs/development/rooms.md#the-timeline-says-where-the-robot-is
         """
-        newest = next(iter(getattr(report, "event", None) or []), None)
+        newest = next(iter(report.event or []), None)
         if newest is not None and not _event_places_robot(newest):
             return
         ts = getattr(newest, "start_time", None)
         started = (
             float(ts) if isinstance(ts, (int, float)) and not isinstance(ts, bool) else None
         )
-        mission_id = getattr(report, "mission_id", None)
+        mission_id = report.mission_id
         if (
             started is not None and self._last_place_ts is not None
             and started < self._last_place_ts
@@ -292,17 +293,17 @@ class PrimeCoordinator(DataUpdateCoordinator[MissionTimelineReport]):
         name = prime_names_here(loaded_data(self.entry)).get(str(region_id))
         return str(name) if name else None
 
-    def _request_parts_refresh_on_mission_end(self, report: Any) -> None:
+    def _request_parts_refresh_on_mission_end(self, report: MissionTimelineReport) -> None:
         """Read the parts again when a mission has ended: they move only then. Not
         awaited, as this runs inside the stream.
         """
         try:
             # The end can stand in either list.
-            if getattr(report, "fin_events", None):
+            if report.fin_events:
                 pass
             elif any(
                 str(getattr(entry, "event_type", "") or "").lower() == "fin"
-                for entry in (getattr(report, "event", None) or [])
+                for entry in (report.event or [])
             ):
                 pass
             else:
@@ -329,18 +330,18 @@ _MISSION_END_EVENT_TYPES: Final = frozenset({"fin"})
 _DOCK_PAD_WASH: Final = 11
 
 
-def _event_places_robot(event: Any) -> bool:
+def _event_places_robot(event: MissionTimelineEvent) -> bool:
     """Whether a timeline entry says where the robot is.
 
     Why: docs/development/rooms.md#the-timeline-says-where-the-robot-is
     """
-    travel = getattr(event, "travel", None)
+    travel = event.travel
     if travel is not None and travel.reason == _DOCK_PAD_WASH:
         return False
     return (
-        getattr(event, "room", None) is not None
+        event.room is not None
         or travel is not None
-        or getattr(event, "event_type", None) in _MISSION_END_EVENT_TYPES
+        or event.event_type in _MISSION_END_EVENT_TYPES
     )
 
 

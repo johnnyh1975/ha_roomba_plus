@@ -7,7 +7,9 @@ Why: docs/development/rooms.md#a-room-finished-is-not-a-room-left
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Final
+from typing import Final
+
+from roombapy_prime.models import MissionTimelineReport
 
 from .mission_timeline import ROOM, TimelineEvent, read_timeline
 
@@ -49,11 +51,11 @@ class FinishedRooms:
         self._done: list[str] = []
         self._last_announced: str | None = None
 
-    def update(self, report: Any, robot_in: str | None) -> list[FinishedRoom]:
+    def update(self, report: MissionTimelineReport, robot_in: str | None) -> list[FinishedRoom]:
         """Read one report. `robot_in`: the region the robot is in or on
         its way to, None for none."""
         finished: list[FinishedRoom] = []
-        mission_id = getattr(report, "mission_id", None)
+        mission_id = report.mission_id
         if mission_id is not None and mission_id != self._mission_id:
             # The mission before is over, whether its end was seen or not.
             finished += self._leave(None)
@@ -64,9 +66,9 @@ class FinishedRooms:
                 del self._read[old]
         read = self._read.setdefault(self._mission_id, set())
 
-        newest = next(iter(getattr(report, "event", None) or []), None)
+        newest = next(iter(report.event or []), None)
         ended = getattr(newest, "event_type", None) == "fin"
-        events = read_timeline(getattr(report, "fin_events", None))
+        events = read_timeline(report.fin_events)
         for event in events:
             if event.kind != ROOM or event.region is None:
                 continue

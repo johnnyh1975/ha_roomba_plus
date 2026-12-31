@@ -1247,8 +1247,9 @@ class TestAFrozenShadowIsNotReportedAsCleaning:
         """Feed (phase, bat_pct) pairs through one entity, advancing a
         fake clock. A bare int means ("run", level), so the freeze cases
         read unchanged."""
-        from types import SimpleNamespace
         from unittest.mock import PropertyMock, patch
+
+        from roombapy_prime.models import CurrentStateShadow
 
         from custom_components.roomba_plus.sensor_prime import PrimePhaseSensor
 
@@ -1262,9 +1263,8 @@ class TestAFrozenShadowIsNotReportedAsCleaning:
         ):
             for spec in readings_spec:
                 phase, level = spec if isinstance(spec, tuple) else ("run", spec)
-                state = SimpleNamespace(
-                    bat_pct=level,
-                    clean_mission_status=SimpleNamespace(phase=phase),
+                state = CurrentStateShadow.from_json(
+                    {"batPct": level, "cleanMissionStatus": {"phase": phase}}
                 )
                 with patch.object(
                     type(entity), "_current_state",

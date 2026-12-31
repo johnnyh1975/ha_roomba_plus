@@ -491,9 +491,16 @@ class FakePrimeRobot:
                 self.history = payload
         return self.history
 
+    async def get_schedules(self, household_id: str) -> Any:
+        """An account without a schedule."""
+        from roombapy_prime.models.schedules_dnd import SchedulesResponse  # noqa: PLC0415
+
+        self.__dict__.setdefault("calls", []).append(("get_schedules", (household_id,), {}))
+        return SchedulesResponse()
+
     def __getattr__(self, name: str) -> Any:
         """Everything else the setup reads (parts, favorites, maps,
-        schedules, time estimates) has nothing to say in a replay: it is
+        time estimates) has nothing to say in a replay: it is
         answered None and kept in `calls`. Only a coroutine the real
         PrimeRobot has, called as the real one takes it: a stand-in that
         took any name and any argument let a wrong one pass (AGENTS.md,

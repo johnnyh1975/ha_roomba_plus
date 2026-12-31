@@ -110,7 +110,7 @@
   },
   "halfway": {
     "binary_sensor.mission_active": {"state": "on"},
-    "button.prime_start_pad_dry": {"state": "unknown"},
+    "button.prime_empty_bin": {"state": "unavailable"},
     "button.prime_stop_pad_dry": {"state": "unavailable"},
     "button.prime_wash_pad": {"state": "unavailable"},
     "device_tracker.position": {"source_type": "router", "state": "Dock busy"},

@@ -1363,15 +1363,6 @@ class TestTheHistoryIsParsedBeforeItIsConverted:
     caller's step. Without it every entry has no `mission_id` and is dropped, as a
     damaged one rightly is."""
 
-    def test_raw_dicts_convert_to_nothing(self):
-        """The failure mode itself, pinned: this is what the sync saw
-        for three releases."""
-        from custom_components.roomba_plus.prime_mission_sync import (
-            prime_entry_to_record,
-        )
-
-        assert prime_entry_to_record({"missionId": "M1", "nMssn": 214}) is None
-
     def test_a_parsed_entry_converts(self):
         from roombapy_prime.models.mission_history import MissionHistoryEntry
 
