@@ -81,8 +81,6 @@ class PrimeCoordinator(DataUpdateCoordinator[MissionTimelineReport]):
         )
         self.blid = blid
         self.prime_robot = prime_robot
-        #: The mission of the positions collected so far.
-        self._trail_mission_id: str | None = None
         #: Since when the timeline watch runs without an error (monotonic).
         self._watching_since: float | None = None
 
