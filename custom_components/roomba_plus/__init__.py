@@ -65,6 +65,7 @@ from .prime_room_map import async_restore_prime_room_names
 from .room_dirt import RoomDirt
 from .room_times import learn_into, robot_default_mode
 from .const import (
+    model_number,
     CARE_ENTITY_KEYS,
     CONF_CARE_REMINDERS,
     DEFAULT_CARE_REMINDERS,
@@ -550,7 +551,7 @@ async def _phase_data(ctx: _SetupContext) -> None:
     _state_for_bbrun = roomba_reported_state(ctx.roomba)
     _current_hr = lifetime_hours(_state_for_bbrun)
     # A 980 may send its SKU only later; the callback in _phase_finalize sets them then.
-    maintenance_store.profile_hours = maintenance_profile_hours(_state_for_bbrun.get("sku"))
+    maintenance_store.profile_hours = maintenance_profile_hours(model_number(_state_for_bbrun))
 
     # The history is asked as well as the flag, which entries from before it do not have. The
     # start is not entered in the history, or the learned interval would count it.
@@ -975,7 +976,7 @@ def _build_runtime_data(ctx: _SetupContext) -> RoombaData:
         trajectory_store=ctx.trajectory_store,
         freeze_snapshot_store=ctx.freeze_snapshot_store,
         robot_profile=get_robot_profile(
-            ctx.state.get("sku"),
+            model_number(ctx.state),
             battery_type=ctx.state.get("batteryType"),
         ),
         robot_profile_store=ctx.robot_profile_store,
@@ -1023,7 +1024,7 @@ async def _phase_finalize(ctx: _SetupContext) -> None:
             if config_entry.runtime_data.robot_profile is not None:
                 return
             reported = json_data.get("state", {}).get("reported", {})
-            sku = reported.get("sku")
+            sku = model_number(reported)
             if sku:
                 store = config_entry.runtime_data.maintenance_store
                 if store is not None and not store.profile_hours:
@@ -1113,7 +1114,7 @@ async def _phase_finalize(ctx: _SetupContext) -> None:
         hass,
         _load_parts_catalogue(
             hass, config_entry.runtime_data,
-            roomba_reported_state(roomba).get("sku"),
+            model_number(roomba_reported_state(roomba)),
         ),
         name=f"roomba_plus_parts_catalogue_{config_entry.entry_id}",
     )
@@ -2179,7 +2180,7 @@ async def async_connect_or_timeout(
             await asyncio.sleep(2)
             if Abilities.of(roomba_reported_state(roomba)).keeps_maps:
                 for _ in range(6):
-                    if roomba_reported_state(roomba).get("pmaps"):
+                    if capabilities.of_state(roomba_reported_state(roomba)).has_smart_map:
                         break
                     await asyncio.sleep(1)
     except RoombaConnectionError as err:

@@ -14,6 +14,8 @@ from homeassistant.util import dt as dt_util
 from .mission_status import MissionStatus
 from . import capabilities, mission_statistics
 from .const import (
+    model_number,
+    MOP_BEHAVIOR_SLUGS,
     DOCKED_PHASES,
     DOCK_TASK_PHASES,
     DOMAIN,
@@ -34,6 +36,7 @@ from .entity import IRobotEntity
 from .parts_catalog import help_url_for, not_ready_help_url_for
 from .reported_state import loaded_data
 from .robot_parts import Battery, MopTank, PadWetness
+from .robot_settings import RobotSettings
 
 if TYPE_CHECKING:
     from .mission_store import MissionStore
@@ -94,7 +97,7 @@ def _error_value(entity: "IRobotEntity") -> str | None:
     label = error_label(
         status.error or 0,
         prime=False,
-        sku=state.get("sku"),
+        sku=model_number(state),
         clean_base=capabilities.of_state(state).has_clean_base,
         robot_name=getattr(getattr(entity, "_config_entry", None), "title", None),
     ) or (entity.vacuum.error_message or None)
@@ -126,7 +129,7 @@ def _readiness_attributes(entity: "IRobotEntity") -> dict[str, Any]:
     text = not_ready_entry(
         raw,
         getattr(getattr(hass, "config", None), "language", None),
-        sku=(getattr(entity, "vacuum_state", None) or {}).get("sku"),
+        sku=model_number(getattr(entity, "vacuum_state", None)),
         robot_name=getattr(entry, "title", None),
     )
     attrs: dict[str, Any] = {}
@@ -896,23 +899,15 @@ def _mop_tank_status(entity: "IRobotEntity") -> StateType:
     return "ready"
 
 
-_MOD_RANKS: dict[int, str] = {
-    15: "no_mop",
-    25: "extended",
-    67: "standard",
-    85: "deep",
-}
-
-
 def _mop_behavior(entity: "IRobotEntity") -> StateType:
     """How a Braava m6 wets the floor, from `rankOverlap`, else from its flags for the pad.
 
     Each combination needs its entry in the sensor's `options` and in the translations.
     """
     state = entity.vacuum_state
-    rank = state.get("rankOverlap")
-    if rank is not None:
-        return _MOD_RANKS.get(rank, "unknown")
+    overlap = RobotSettings.of(state).mop_overlap
+    if overlap is not None:
+        return MOP_BEHAVIOR_SLUGS.get(overlap, "unknown")
 
     dirty_pause  = state.get("padDirtyPause",  0) == 1
     dry_allowed  = state.get("padDryAllowed",  0) == 1

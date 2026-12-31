@@ -43,6 +43,7 @@ from .sensor_prime import _blocking_faults, get_localized_error_entry
 from .prime_schedule_switch import prime_quiet_hours_windows
 from .robot_counters import RUN_KEY, lifetime_hours
 from .robot_parts import BIN_KEY, Bin, MOP_KEY, MopTank
+from .robot_settings import SCHEDULE_HOLD_KEY, RobotSettings
 from .stuck import fire_stuck
 
 PARALLEL_UPDATES = 0
@@ -137,7 +138,7 @@ async def async_setup_entry(
     if config_entry.options.get(CONF_BLOCKING_SENSORS):
         entities.append(RoombaStartBlocked(roomba, blid, config_entry))
 
-    if "schedHold" in state:
+    if SCHEDULE_HOLD_KEY in state:
         entities.append(RoombaScheduleHoldActive(roomba, blid, config_entry))
 
     entities.append(RoombaMidMissionRecharge(roomba, blid, config_entry))
@@ -545,7 +546,7 @@ class RoombaScheduleHoldActive(IRobotEntity, BinarySensorEntity):
     @property
     def is_on(self) -> bool:
         """Whether the schedule is held back."""
-        return bool(self.vacuum_state.get("schedHold", False))
+        return bool(RobotSettings.of(self.vacuum_state).schedule_held)
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
@@ -555,7 +556,7 @@ class RoombaScheduleHoldActive(IRobotEntity, BinarySensorEntity):
         return {"source": source}
 
     def new_state_filter(self, new_state: dict[str, Any]) -> bool:
-        return "schedHold" in new_state
+        return SCHEDULE_HOLD_KEY in new_state
 
 
 class RoombaMidMissionRecharge(_FollowsPrimeShadows, BinarySensorEntity):

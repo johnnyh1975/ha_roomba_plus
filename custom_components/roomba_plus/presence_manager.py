@@ -48,7 +48,8 @@ from .const import (
 from .robot_log import robot_logger
 from .prime_rest import prime_rest
 from . import schedule_ownership as _ownership
-from .reported_state import loaded_data
+from .reported_state import loaded_data, roomba_reported_state
+from .robot_settings import SCHEDULE_HOLD_KEY, RobotSettings
 
 if TYPE_CHECKING:
     from .models import RoombaConfigEntry, RoombaData
@@ -441,16 +442,16 @@ class PresenceManager:
                 await self._async_save()
             return
 
-        state = data.roomba.master_state.get("state", {}).get("reported", {})
+        state = roomba_reported_state(data.roomba)
 
-        if "schedHold" not in state:
+        if SCHEDULE_HOLD_KEY not in state:
             _LOGGER.debug(
                 "PresenceManager: schedHold not in state — cannot write"
             )
             return
 
         # A hold the user has set is not ours.
-        if not state.get("schedHold", False) and self._did_unfreeze:
+        if not RobotSettings.of(state).schedule_held and self._did_unfreeze:
             await self._set_schedules_paused(True)
             self._managed_hold = True
             self._did_unfreeze = False
@@ -581,13 +582,13 @@ class PresenceManager:
             return
 
         # Why: docs/development/schedules.md#classic-is-held-prime-is-switched-off
-        state = roomba.master_state.get("state", {}).get("reported", {})
-        if "schedHold" not in state:
+        state = roomba_reported_state(roomba)
+        if SCHEDULE_HOLD_KEY not in state:
             robot_logger(_LOGGER, self._entry).warning(
                 "PresenceManager: schedHold not in robot state — cannot write"
             )
             return
-        await roomba.set_preference("schedHold", value)
+        await roomba.set_preference(SCHEDULE_HOLD_KEY, value)
         _LOGGER.info("PresenceManager: schedHold set to %s", value)
 
 

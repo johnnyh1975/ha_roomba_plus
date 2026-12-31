@@ -22,6 +22,7 @@ from .entity import IRobotEntity
 from .models import ConnectionType, RoombaConfigEntry
 from .const import DOMAIN, neutral_object_id
 from .prime_commands import _send_confirmed
+from .robot_settings import SCHEDULE_HOLD_KEY
 from .select_prime import _settings_keys
 
 _LOGGER = logging.getLogger(__name__)
@@ -223,7 +224,7 @@ SETTING_SWITCHES: tuple[SettingSwitchDescription, ...] = (
     SettingSwitchDescription(
         key="schedule_hold",
         translation_key="schedule_hold",
-        preference="schedHold",
+        preference=SCHEDULE_HOLD_KEY,
     ),
     SettingSwitchDescription(
         key="child_lock",

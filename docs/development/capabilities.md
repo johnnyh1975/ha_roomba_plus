@@ -36,6 +36,25 @@ The repository checks refuse the keys of the mop and the battery elsewhere.
 
 **Code:** [`robot_parts.py`](../../custom_components/roomba_plus/robot_parts.py).
 
+## The settings are read in one place
+
+`robot_settings.py` reads what is set on the robot, from the state of a Classic robot or the `rw-settings` of a Prime robot: passes,
+suction, the hold of all schedules and how far the lanes of a Braava overlap. Passes and suction are two values each, and the second counts only where the first
+leaves it open:
+
+| Setting | Values | Meaning |
+|---|---|---|
+| Passes | `noAutoPasses` off | the robot decides, whatever `twoPass` says |
+| | `noAutoPasses` on | one pass, or two with `twoPass` |
+| Suction | `carpetBoost` on | more on carpet, whatever `vacHigh` says |
+| | `carpetBoost` off | eco, or performance with `vacHigh` |
+
+Where the value that counts is missing, the setting is unknown. Both values are always sent together, since the robot drops one that comes alone.
+
+What a command or a schedule says about its rooms is a `CleanSettings` ([Missions](missions.md)).
+
+**Code:** `RobotSettings` in [`robot_settings.py`](../../custom_components/roomba_plus/robot_settings.py).
+
 ## What setup decided stays until a reload
 
 The answer follows every message that carries one of the signals. But which platforms and entities there are was decided at setup. The

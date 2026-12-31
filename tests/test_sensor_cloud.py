@@ -126,9 +126,8 @@ class TestMhSqftToM2:
         assert result == pytest.approx(1000.0, abs=1)
 
     def test_rounds_to_one_decimal(self):
-        h = make_history(sqft=100)
-        result = _mh_sqft_to_m2(h)
-        assert result == round(100 / 10.764, 1)
+        """By the exact square foot, as every other area; 10.764 gave 9290.2."""
+        assert _mh_sqft_to_m2(make_history(sqft=100_000)) == 9290.3
 
     def test_none_when_sqft_missing(self):
         assert _mh_sqft_to_m2({}) is None

@@ -16,9 +16,6 @@ from .reported_state import roomba_reported_state
 from . import capabilities
 from .const import (
     DOMAIN,
-    FAN_SPEED_AUTOMATIC,
-    FAN_SPEED_ECO,
-    FAN_SPEED_PERFORMANCE,
     FAN_SPEEDS,
 )
 from .entity import IRobotEntity, forget_withheld_entity
@@ -27,6 +24,16 @@ from .models import ConnectionType, RoombaConfigEntry
 from .robot_command import command_with_map, tells_regions
 from .robot_map import CloudMap
 from .robot_parts import Abilities, PAD_WETNESS_KEY, PadWetness
+from .robot_settings import (
+    CHOSEN_PASSES_KEY,
+    PASSES_KEYS,
+    SUCTION_KEYS,
+    Passes,
+    RobotSettings,
+    Suction,
+    passes_sent,
+    suction_sent,
+)
 from .zone_naming import (
     classic_zone_name, collect_region_ids, resolve_zone_name, unlabelled_zone_ids,
 )
@@ -42,12 +49,10 @@ OPT_TWO = "two_passes"
 
 _PAD_WET_OPTIONS: list[str] = ["1", "2", "3"]  # Braava wetness levels (disposable + reusable)
 
-# (noAutoPasses, twoPass). False for the first: the robot decides.
-_OPTION_TO_PREFS: dict[str, tuple[bool, bool]] = {
-    OPT_AUTO: (False, False),
-    OPT_ONE:  (True,  False),
-    OPT_TWO:  (True,  True),
+_PASSES_TO_OPTION: dict[Passes, str] = {
+    Passes.AUTO: OPT_AUTO, Passes.ONE: OPT_ONE, Passes.TWO: OPT_TWO,
 }
+_OPTION_TO_PASSES: dict[str, Passes] = {v: k for k, v in _PASSES_TO_OPTION.items()}
 
 # `odoaMode`: 0 avoids everything, 1 only the dock, 2 nothing. The app's "off" is 1.
 OPT_OBST_AUTO = "automatic"
@@ -169,7 +174,7 @@ async def async_setup_entry(
 
     entities: list[Any] = []
 
-    if "noAutoPasses" in state:
+    if CHOSEN_PASSES_KEY in state:
         entities.append(CleaningPassesSelect(roomba, blid))
 
     if capabilities.of_state(state).carpet_boost:
@@ -257,18 +262,12 @@ class SimpleRoombaSelect(IRobotEntity, SelectEntity):
 
 
 async def _select_cleaning_passes(entity: SimpleRoombaSelect, option: str) -> None:
-    prefs = _OPTION_TO_PREFS.get(option)
-    if prefs is None:
+    passes = _OPTION_TO_PASSES.get(option)
+    if passes is None:
         _LOGGER.error("CleaningPasses: unknown option %r", option)
         return
-    no_auto, two_pass = prefs
-    _LOGGER.debug(
-        "CleaningPasses: option=%r → noAutoPasses=%s twoPass=%s", option, no_auto, two_pass
-    )
     # Why: docs/development/controls.md#two-values-in-one-message
-    await entity.vacuum.set_preferences(
-        {"noAutoPasses": no_auto, "twoPass": two_pass}
-    )
+    await entity.vacuum.set_preferences(passes_sent(passes))
 
 
 async def _select_disposable_wetness(entity: SimpleRoombaSelect, option: str) -> None:
@@ -295,15 +294,7 @@ async def _select_carpet_boost(entity: SimpleRoombaSelect, option: str) -> None:
         _LOGGER.error("CarpetBoostSelect: %r is not a suction level", option)
         return
 
-    carpet_boost = canonical == FAN_SPEED_AUTOMATIC
-    vac_high = canonical == FAN_SPEED_PERFORMANCE
-    _LOGGER.debug(
-        "CarpetBoostSelect: option=%r → carpetBoost=%s vacHigh=%s",
-        option, carpet_boost, vac_high,
-    )
-    await entity.vacuum.set_preferences(
-        {"carpetBoost": carpet_boost, "vacHigh": vac_high}
-    )
+    await entity.vacuum.set_preferences(suction_sent(Suction(canonical)))
 
 
 async def _select_obstacle_detection(entity: SimpleRoombaSelect, option: str) -> None:
@@ -331,12 +322,10 @@ _CLEANING_PASSES_DESC = RoombaPlusSelectDescription(
     unique_id_suffix="cleaning_passes",
     options=[OPT_AUTO, OPT_ONE, OPT_TWO],
     current_option_fn=lambda state: (
-        OPT_TWO   if (state.get("noAutoPasses") and state.get("twoPass"))  else
-        OPT_ONE   if (state.get("noAutoPasses") and not state.get("twoPass")) else
-        OPT_AUTO  if (state.get("noAutoPasses") is not None) else None
+        _PASSES_TO_OPTION[passes] if (passes := RobotSettings.of(state).passes) else None
     ),
     select_fn=_select_cleaning_passes,
-    state_filter_keys=("noAutoPasses", "twoPass"),
+    state_filter_keys=PASSES_KEYS,
 )
 
 _DISPOSABLE_PAD_DESC = RoombaPlusSelectDescription(
@@ -372,13 +361,10 @@ _CARPET_BOOST_DESC = RoombaPlusSelectDescription(
     unique_id_suffix="carpet_boost_select",
     options=list(FAN_SPEEDS),
     current_option_fn=lambda state: (
-        FAN_SPEED_AUTOMATIC if state.get("carpetBoost")
-        else FAN_SPEED_PERFORMANCE if state.get("vacHigh")
-        else FAN_SPEED_ECO if state.get("carpetBoost") is not None
-        else None
+        suction.value if (suction := RobotSettings.of(state).suction) else None
     ),
     select_fn=_select_carpet_boost,
-    state_filter_keys=("carpetBoost", "vacHigh"),
+    state_filter_keys=SUCTION_KEYS,
 )
 
 _OBSTACLE_DETECTION_DESC = RoombaPlusSelectDescription(

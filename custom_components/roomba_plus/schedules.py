@@ -30,6 +30,7 @@ from .prime_coordinator import prime_reported_state
 from .prime_schedule_switch import prime_quiet_hours_windows
 from .reported_state import loaded_data, roomba_reported_state
 from .robot_command import RobotCommand
+from .robot_settings import RobotSettings
 from .room_cleaning import region_names_across_maps
 from .schedule_parser import _weekly_occurrences, parse_prime_schedule_occurrences, schedule2_command
 from .zone_naming import resolve_zone_name
@@ -433,7 +434,7 @@ def _hold(hass: HomeAssistant, data: RoombaData, reported: dict[str, Any], *, pr
     managed = bool(manager.is_managed_hold if manager is not None else False)
     if prime:
         return {"on": managed, "source": "presence_manager" if managed else None, "entity_id": None}
-    on = bool(reported.get("schedHold", False))
+    on = bool(RobotSettings.of(reported).schedule_held)
     blid = data.blid
     return {
         "on": on,

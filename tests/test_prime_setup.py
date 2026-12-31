@@ -21,6 +21,7 @@ from custom_components.roomba_plus.const import (
     CONF_IROBOT_USERNAME,
 )
 from custom_components.roomba_plus.models import ConnectionType, RoombaData
+from custom_components.roomba_plus.robot_settings import RobotSettings
 from tests.clients import prime_client
 from tests.conftest import entry_mock, hass_mock
 from roombapy_prime import (
@@ -808,20 +809,20 @@ class TestClassicShapedReadsOnPrime:
         the Classic shape. The library's `CleanMissionStatus` has no such
         fields — it would have returned two Nones and looked like "the
         robot reports nothing"."""
-        from custom_components.roomba_plus.sensor_rooms import _prime_pass_settings
+        from custom_components.roomba_plus.sensor_rooms import _prime_settings
 
         data = self._prime_entry(
             **{"rw-settings": {"noAutoPasses": False, "twoPass": True}}
         )
 
-        assert _prime_pass_settings(data) == {"noAutoPasses": False, "twoPass": True}
+        assert _prime_settings(data) == RobotSettings(chosen_passes=False, two_passes=True)
 
     def test_a_missing_shadow_yields_nothing_rather_than_a_default(self):
         """An absent setting must not read as `False` — the caller
         distinguishes "not reported" from "reported off"."""
-        from custom_components.roomba_plus.sensor_rooms import _prime_pass_settings
+        from custom_components.roomba_plus.sensor_rooms import _prime_settings
 
-        assert _prime_pass_settings(self._prime_entry()) == {}
+        assert _prime_settings(self._prime_entry()).passes is None
 
 
 class TestThePrimeDiagnosticsBranchLosesNothingItNeeds:

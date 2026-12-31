@@ -63,6 +63,7 @@ from .prime_start_choice import prime_suction_pick_level, prime_wetness_pick_lev
 from .reported_state import loaded_data
 from .robot_command import Region, RobotCommand, scheduled_commands
 from .robot_map import CloudMap, cloud_map_of, cloud_maps, robot_maps
+from .robot_settings import RobotSettings
 
 if TYPE_CHECKING:
     from .cloud_coordinator import IrobotCloudCoordinator
@@ -1503,13 +1504,14 @@ class ClassicRoomCleaning(RoomCleaningBackend):
             """The type the id carries, else the one noted for it."""
             return types[index] or self._type_by_region.get(rid, "rid")
 
+        settings = RobotSettings.of(state)
         params = classic_region_start(
             [(rid, _region_type(i, rid)) for i, rid in enumerate(room_ids)],
             pmap_id=pmap_id,
             version=user_pmapv_id,
             ordered=ordered,
-            robot_two_pass=bool(state.get("twoPass", False)),
-            robot_no_auto_passes=bool(state.get("noAutoPasses", False)),
+            robot_two_pass=bool(settings.two_passes),
+            robot_no_auto_passes=bool(settings.chosen_passes),
             selected_mode=_selected_cleaning_mode(self._config_entry),
             operating_mode=operating_mode,
             two_pass=two_pass,

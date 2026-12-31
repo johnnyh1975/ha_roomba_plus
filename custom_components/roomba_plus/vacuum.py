@@ -31,6 +31,7 @@ from .care_guides import guide_id, guide_link
 from .parts_catalog import help_url_for
 from .battery_wait import SIGNAL_WAITING_START, waiting_start
 from .const import (
+    model_number,
     CLEANING_MODES_PRIME,
     DOMAIN,
     error_label,
@@ -51,9 +52,6 @@ from .const import (
     BRAAVA_SPRAY_AMOUNT,
     CLEANING_PHASES,
     DOCKED_PHASES,
-    FAN_SPEED_AUTOMATIC,
-    FAN_SPEED_ECO,
-    FAN_SPEED_PERFORMANCE,
     FAN_SPEEDS,
     MOP_DEEP,
     MOP_EXTENDED,
@@ -90,6 +88,7 @@ from .prime_start_choice import (
 from .robot_command import Region, RobotCommand
 from .robot_map import robot_maps
 from .robot_parts import Abilities, Bin, MopTank, PAD_WETNESS_KEY, PadWetness, operating_modes
+from .robot_settings import MOP_OVERLAP_KEY, RobotSettings, Suction, suction_sent
 from .room_cleaning import (
     PrimeRoomCleaning,
     _selected_cleaning_mode,
@@ -453,7 +452,7 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
             attrs[ATTR_ERROR] = error_label(
                 self.vacuum.error_code,
                 prime=False,
-                sku=state.get("sku"),
+                sku=model_number(state),
                 clean_base=capabilities.of_state(state).has_clean_base,
                 robot_name=self._config_entry.title,
             ) or self.vacuum.error_message
@@ -1401,15 +1400,8 @@ class RoombaVacuumCarpetBoost(RoombaVacuum):
     @property
     def fan_speed(self) -> str | None:
         """Automatic, performance or eco."""
-        carpet_boost = self.vacuum_state.get("carpetBoost")
-        high_perf = self.vacuum_state.get("vacHigh")
-        if carpet_boost is None or high_perf is None:
-            return None
-        if carpet_boost:
-            return FAN_SPEED_AUTOMATIC
-        if high_perf:
-            return FAN_SPEED_PERFORMANCE
-        return FAN_SPEED_ECO
+        suction = RobotSettings.of(self.vacuum_state).suction
+        return suction.value if suction else None
 
     async def async_set_fan_speed(self, fan_speed: str, **kwargs: Any) -> None:
         """Set the fan speed. Upper and lower case are the same: older automations use capitals."""
@@ -1417,21 +1409,7 @@ class RoombaVacuumCarpetBoost(RoombaVacuum):
         if canonical not in FAN_SPEEDS:
             _LOGGER.error("Unknown fan speed: %s", fan_speed)
             return
-
-        carpet_boost: bool
-        high_perf: bool
-
-        if canonical == FAN_SPEED_AUTOMATIC:
-            carpet_boost, high_perf = True, False
-        elif canonical == FAN_SPEED_PERFORMANCE:
-            carpet_boost, high_perf = False, True
-        else:  # Eco
-            carpet_boost, high_perf = False, False
-
-        # Both in one message: the robot drops one that comes alone.
-        await self.vacuum.set_preferences(
-            {"carpetBoost": carpet_boost, "vacHigh": high_perf}
-        )
+        await self.vacuum.set_preferences(suction_sent(Suction(canonical)))
 
 
 class BraavaJet(IRobotVacuum):
@@ -1455,7 +1433,7 @@ class BraavaJet(IRobotVacuum):
     @property
     def fan_speed(self) -> str | None:
         """`<mode>-<amount>`."""
-        rank_overlap = self.vacuum_state.get("rankOverlap")
+        rank_overlap = RobotSettings.of(self.vacuum_state).mop_overlap
         behaviour_map = {
             OVERLAP_STANDARD: MOP_STANDARD,
             OVERLAP_DEEP: MOP_DEEP,
@@ -1496,7 +1474,7 @@ class BraavaJet(IRobotVacuum):
         }
         overlap = overlap_map[behaviour]
 
-        await self.vacuum.set_preference("rankOverlap", overlap)
+        await self.vacuum.set_preference(MOP_OVERLAP_KEY, overlap)
         await self.vacuum.set_preference(PAD_WETNESS_KEY, {"disposable": spray, "reusable": spray})
 
     @property

@@ -17,6 +17,7 @@ from roombapy_prime.vendor_errors_classic import (
     classic_vendor_error,
 )
 from .robot_parts import Abilities, RobotDock
+from .robot_settings import CARPET_BOOST_KEY, HIGH_SUCTION_KEY
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -1436,7 +1437,7 @@ MOP_BEHAVIOR_SLUGS: Final[dict[int, str]] = {
 }
 
 CARPET_BOOST_SLUGS: Final[dict[str, str]] = {
-    "auto": "auto",
+    "automatic": "auto",
     "performance": "performance",
     "eco": "eco",
     "n-a": "not_available",
@@ -1499,7 +1500,7 @@ def has_carpet_boost(state: Mapping[str, Any]) -> bool:
     abilities = Abilities.of(state)
     if abilities.told:
         return abilities.carpet_boost == 1
-    return "carpetBoost" in state and "vacHigh" in state
+    return CARPET_BOOST_KEY in state and HIGH_SUCTION_KEY in state
 
 
 def has_pose(state: Mapping[str, Any]) -> bool:
@@ -1572,6 +1573,12 @@ def has_smart_map(state: Mapping[str, Any]) -> bool:
     return bool(state.get("pmaps"))
 
 
+def model_number(state: Mapping[str, Any] | None) -> str | None:
+    """The part number the robot gives for itself, such as `i755840`."""
+    sku = (state or {}).get("sku")
+    return sku if isinstance(sku, str) and sku else None
+
+
 def is_mop(state: Mapping[str, Any]) -> bool:
     """Whether the robot can mop. A Combo can too: for "has no brushes" ask `is_braava`."""
     return "detectedPad" in state
@@ -1581,8 +1588,8 @@ def is_braava(state: Mapping[str, Any]) -> bool:
     """Whether it is a Braava, by the "m" of its part number: a field can be missing from
     a working robot's messages. Without a number, any robot that mops.
     """
-    sku = state.get("sku")
-    if not isinstance(sku, str) or not sku:
+    sku = model_number(state)
+    if sku is None:
         return is_mop(state)
     return sku[0].lower() == "m"
 

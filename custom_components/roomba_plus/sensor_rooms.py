@@ -38,6 +38,7 @@ from .models import RoombaConfigEntry, prime_names_for_history, prime_rooms_gone
 from .reported_state import roomba_reported_state
 from .robot_command import RobotCommand
 from .robot_profile_store import RobotProfileStore
+from .robot_settings import CHOSEN_PASSES_KEY, Passes, RobotSettings
 from .room_times import (
     STAT_SUFFIXES,
     current_cleaning_mode,
@@ -384,8 +385,7 @@ def why_no_room_estimates(config_entry: RoombaConfigEntry) -> str:
     if cc is not None:
         data = config_entry.runtime_data
         reported = (
-            data.roomba.master_state.get("state", {}).get("reported", {})
-            if data.roomba is not None else {}
+            roomba_reported_state(data.roomba) if data.roomba is not None else {}
         )
         settings = [
             r.settings for r in mission_command_regions(
@@ -435,19 +435,12 @@ def _compute_room_time_estimates(
         else:
             passes = 1
     else:
-        # The robot's own settings, at the top level of a Classic robot's state.
-        _passes = (
-            reported if "noAutoPasses" in reported
-            else _prime_pass_settings(config_entry.runtime_data)
-        )
-        noap = _passes.get("noAutoPasses", True)
-        two_pass = _passes.get("twoPass", False)
-        if not noap:
-            passes = None
-        elif two_pass:
-            passes = 2
-        else:
-            passes = 1
+        # The robot's own settings; where it says none, one pass is its default.
+        own = (
+            RobotSettings.of(reported) if CHOSEN_PASSES_KEY in reported
+            else _prime_settings(config_entry.runtime_data)
+        ).passes
+        passes = None if own is Passes.AUTO else 2 if own is Passes.TWO else 1
 
     _profile = config_entry.runtime_data.robot_profile_store
     _cache = (_profile.room_estimate_cache if _profile is not None else None) or {}
@@ -517,23 +510,15 @@ def whole_home_estimate_sec(config_entry: RoombaConfigEntry) -> float | None:
 
 
 
-def _prime_pass_settings(data: RoombaData) -> dict[str, Any]:
-    """`noAutoPasses` and `twoPass` as the robot sends them in `rw-settings`,
-    not with its mission."""
+def _prime_settings(data: RoombaData) -> RobotSettings:
+    """What is set, as a Prime robot sends it in `rw-settings`, not with its mission."""
     coordinator = data.prime_status_coordinator
     if coordinator is None or coordinator.data is None:
-        return {}
+        return RobotSettings()
     raw = coordinator.data.get("rw-settings")
-    if not isinstance(raw, dict):
-        return {}
-    reported = raw.get("state", {}).get("reported") if "state" in raw else raw
-    if not isinstance(reported, dict):
-        return {}
-    return {
-        key: reported[key]
-        for key in ("noAutoPasses", "twoPass")
-        if key in reported
-    }
+    if isinstance(raw, dict) and "state" in raw:
+        raw = raw["state"].get("reported")
+    return RobotSettings.of(raw)
 
 
 def shown_room_index(config_entry: RoombaConfigEntry) -> int | None:

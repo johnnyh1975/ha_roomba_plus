@@ -66,6 +66,7 @@ from .entity_cleanup import (
 )
 from . import capabilities
 from .const import (
+    model_number,
     CARE_GUIDE_ON_ERROR_CHOICES,
     SIGNAL_MAP_IMAGES_UPDATED,
     TROUBLESHOOTING_URL,
@@ -175,6 +176,7 @@ from .obstacle_review import offers_obstacle_review
 from .models import ConnectionType, MapCapability, RoombaConfigEntry, RoombaData
 from .naming_map import naming_map_markdown
 from .robot_command import map_in_use
+from .robot_settings import SCHEDULE_HOLD_KEY
 from .room_cleaning import smart_rooms_to_name
 from .room_seg_store import RoomSegStore, area_field, area_number
 from .todo import MaintenanceWording
@@ -1510,7 +1512,7 @@ class RoombaPlusOptionsFlow(OptionsFlow):
 
         menu.append("blocking_sensors")
         # A Prime robot has no `schedHold`; its schedules are switched off instead.
-        if "schedHold" in state or data.prime_robot is not None:
+        if SCHEDULE_HOLD_KEY in state or data.prime_robot is not None:
             menu.append("presence_scheduling")
         # A Prime robot rates its rooms itself.
         if (data.map_capability == MapCapability.SMART and data.has_cloud) or (
@@ -1866,7 +1868,7 @@ class RoombaPlusOptionsFlow(OptionsFlow):
         """Whether iRobot's app reviews pictures for this SKU."""
         roomba = self._loaded_data.roomba
         state = roomba_reported_state(roomba) if roomba is not None else {}
-        return offers_obstacle_review(state.get("sku") if isinstance(state, dict) else None)
+        return offers_obstacle_review(model_number(state) if isinstance(state, dict) else None)
 
     def _robot_reports_no_pose(self) -> bool:
         """Whether the robot has sent no position so far. True as well when it is not connected

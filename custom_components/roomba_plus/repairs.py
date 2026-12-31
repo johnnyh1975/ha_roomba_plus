@@ -35,6 +35,7 @@ from homeassistant.util import dt as dt_util
 
 from . import capabilities
 from .const import (
+    model_number,
     DOMAIN,
     EVENT_CANCELLATION_RECURRENCE,
     EVENT_ERROR_RECURRENCE,
@@ -854,7 +855,7 @@ async def async_check_error_recurrence(
     catalogue_entry = get_localized_error_entry(
         worst_code, hass.config.language,
         prime=prime,
-        sku=state.get("sku"),
+        sku=model_number(state),
         clean_base=capabilities.of_state(state).has_clean_base,
         robot_name=getattr(entry, "title", None),
     )

@@ -28,7 +28,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.helpers.translation import async_get_translations
 from homeassistant.util import dt as dt_util
 
-from .const import DOMAIN
+from .const import DOMAIN, model_number
 from .models import ConnectionType
 from .reported_state import loaded_data
 
@@ -517,7 +517,7 @@ def context_for(data: RoombaData | None) -> RobotContext:
     sku = None
     if not prime:
         try:
-            sku = data.roomba_reported_state().get("sku")
+            sku = model_number(data.roomba_reported_state())
         except Exception:  # noqa: BLE001 -- no state yet: the general text
             sku = None
     tracker = data.maintenance
