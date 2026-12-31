@@ -89,6 +89,31 @@ for 40 models.
 
 **Code:** `_CLASSIC_PART_SERIES`, `CONSUMABLE_ROLES` in [`const.py`](../../custom_components/roomba_plus/const.py).
 
+## A Prime robot's parts count themselves
+
+**Applies to:** Prime.
+
+The cloud says how much is left of each part, so nothing is calculated here and the user's own intervals do not apply. Each part it
+names gets a sensor. Which parts there are depends on the robot.
+
+The ids have no names, and they differ from robot to robot: filter, main brush and mop pads are 72, 71 and 148 on
+some and 68, 69 and 149 on others. The names were found by comparing the numbers with the app's screen. A part nobody has
+found there keeps its number as its name. The newer app has names instead of numbers (`main_brush`, `side_brush`), and both are known.
+
+| Id | What is known |
+|---|---|
+| 68 | the filter, only because nothing else was left over |
+| 202, 212 | count pad washes: something to clean every 50, something to replace every 300. Not in the app's list. The app knows a washing roller and a basin, so the names say what to do and not to which part |
+
+The unit comes with each part (`count_type`). `minutes` is shown in hours, as in the app. A unit nobody has seen
+is left out.
+
+**Tried before:** a fixed table of units by id. It would be wrong with the first robot that counts differently.
+
+**Seen on:** four robots, compared with the app; 202 and 212 with the same limits on two accounts.
+
+**Code:** `_KNOWN_PARTS`, `_PART_COUNT_UNITS`, `PrimeConsumablePartSensor` in [`sensor_prime.py`](../../custom_components/roomba_plus/sensor_prime.py).
+
 ---
 
 [Development](README.md) · [Classic robots](classic-robots.md) · [Documentation home](../README.md)

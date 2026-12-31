@@ -68,6 +68,23 @@ dock (`DOCK_TASK_PHASES`).
 
 **Code:** `CLEANING_PHASES`, `DOCKED_PHASES`, `DRIVE_HOME_PHASES` in [`const.py`](../../custom_components/roomba_plus/const.py).
 
+### A silent robot in the middle of a run
+
+A robot that cleans sends several messages a minute. Five minutes without one while the phase is `run` are reported: a sensor, a notice under
+Repairs with the last phase, the length of the silence and whether the robot had its own connection to iRobot, and an
+event for automations.
+
+| Not reported | Why |
+|---|---|
+| the first seven minutes of a mission | on its way from the dock a robot can lose its Wi-Fi for a while |
+| the first seven minutes after `run` came back | the same after charging. The mission's own start is hours old by then |
+| before the first message | nothing is known yet |
+
+**Tried before:** `stuck` and `pause` as well. A robot that does not move sends little, and every mission with a stuck
+robot raised the alarm.
+
+**Code:** `RoombaMqttStale` in [`binary_sensor.py`](../../custom_components/roomba_plus/binary_sensor.py), `MQTT_WATCHDOG_SECONDS` in [`const.py`](../../custom_components/roomba_plus/const.py).
+
 ## Numbers
 
 ### Readiness is looked up, never calculated
