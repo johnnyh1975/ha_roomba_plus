@@ -518,6 +518,8 @@ ONE_READER: dict[str, str] = {
     "batInfo": "robot_parts.py",
     "bbrun": "robot_counters.py",
     "bbchg3": "robot_counters.py",
+    "schedHold": "robot_settings.py",
+    "rankOverlap": "robot_settings.py",
 }
 
 

@@ -1243,7 +1243,8 @@ class TestNewSetupsStartWithoutTheRareSensors:
 
 
 @pytest.mark.parametrize("key,reported,shown", [
-    ("carpet_boost_mode", {"carpetBoost": True}, "not_available"),
+    ("carpet_boost_mode", {"carpetBoost": True}, "auto"),
+    ("carpet_boost_mode", {"carpetBoost": False}, "not_available"),
     ("carpet_boost_mode", {"vacHigh": False, "carpetBoost": True}, "auto"),
     ("carpet_boost_mode", {"vacHigh": True, "carpetBoost": False}, "performance"),
     ("carpet_boost_mode", {"vacHigh": False, "carpetBoost": False}, "eco"),

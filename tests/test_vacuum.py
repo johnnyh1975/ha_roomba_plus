@@ -2642,8 +2642,8 @@ class TestCleaningStatus:
 class TestCarpetBoostSpeed:
 
     @pytest.mark.parametrize("boost,high,speed", [
-        (None, False, None), (True, False, vac.FAN_SPEED_AUTOMATIC),
-        (False, True, vac.FAN_SPEED_PERFORMANCE), (False, False, vac.FAN_SPEED_ECO)])
+        (None, False, None), (True, False, "automatic"),
+        (False, True, "performance"), (False, False, "eco")])
     def test_the_two_flags_give_the_speed(self, boost, high, speed):
         v = built(vac.RoombaVacuumCarpetBoost)
         v.vacuum_state = {"carpetBoost": boost, "vacHigh": high}

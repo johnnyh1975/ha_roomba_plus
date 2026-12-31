@@ -103,6 +103,13 @@ from .sensor_helpers import (
 from .reported_state import loaded_data
 from .robot_counters import BATTERY_KEY, BatteryCounters, ContactCounters, MISSIONS_KEY, MissionTracking, NavigationCounters, RUNTIME_KEY, RUN_KEY, RUN_KEYS, RunCounters
 from .robot_parts import Battery, RobotDock, MopTank, PAD_WETNESS_KEY, WifiSignal
+from .robot_settings import (
+    MOP_OVERLAP_KEY,
+    PASSES_KEYS,
+    SCHEDULE_HOLD_KEY,
+    SUCTION_KEYS,
+    RobotSettings,
+)
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -136,28 +143,14 @@ class RoombaSensorDescription(SensorEntityDescription):
 
 def _clean_mode_slug(entity: Any) -> str:
     """The cleaning passes that are set."""
-    no_auto = entity.vacuum_state.get("noAutoPasses")
-    two_pass = entity.vacuum_state.get("twoPass")
-    if no_auto is None or two_pass is None:
-        return CLEAN_MODE_SLUGS["n-a"]
-    if no_auto and two_pass:
-        return CLEAN_MODE_SLUGS["two"]
-    if no_auto and not two_pass:
-        return CLEAN_MODE_SLUGS["one"]
-    return CLEAN_MODE_SLUGS["auto"]
+    passes = RobotSettings.of(entity.vacuum_state).passes
+    return CLEAN_MODE_SLUGS[passes.value if passes else "n-a"]
 
 
 def _carpet_boost_mode_slug(entity: Any) -> str:
     """The suction that is set."""
-    vac_high = entity.vacuum_state.get("vacHigh")
-    carpet_boost = entity.vacuum_state.get("carpetBoost")
-    if vac_high is None or carpet_boost is None:
-        return CARPET_BOOST_SLUGS["n-a"]
-    if carpet_boost:
-        return CARPET_BOOST_SLUGS["auto"]
-    if vac_high:
-        return CARPET_BOOST_SLUGS["performance"]
-    return CARPET_BOOST_SLUGS["eco"]
+    suction = RobotSettings.of(entity.vacuum_state).suction
+    return CARPET_BOOST_SLUGS[suction.value if suction else "n-a"]
 
 
 def _consumable_threshold(entity: "IRobotEntity") -> int | None:
@@ -722,7 +715,7 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
         filter_fn=lambda s: bool(s.get("cleanSchedule2") or s.get("cleanSchedule")),
         value_fn=lambda e: None,   # computed in RoombaSensor.native_value
         # While the schedules are held there is no next clean. `held` says why.
-        extra_attributes_fn=lambda e: {"held": bool(e.vacuum_state.get("schedHold"))},
+        extra_attributes_fn=lambda e: {"held": bool(RobotSettings.of(e.vacuum_state).schedule_held)},
     ),
     RoombaSensorDescription(
         key="clean_base_status",
@@ -783,9 +776,9 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
         name="Mop – Clean passes (legacy)",
         entity_category=EntityCategory.DIAGNOSTIC,
         entity_registry_enabled_default=False,  # superseded by mop_ars_behavior (F3b)
-        filter_fn=lambda s: "rankOverlap" in s,
+        filter_fn=lambda s: MOP_OVERLAP_KEY in s,
         value_fn=lambda e: MOP_BEHAVIOR_SLUGS.get(
-            e.vacuum_state.get("rankOverlap") or 0, "unknown"
+            RobotSettings.of(e.vacuum_state).mop_overlap or 0, "unknown"
         ),
     ),
     RoombaSensorDescription(
@@ -831,7 +824,7 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
             "dirty_pause_dry_wash", "unknown",
         ],
         entity_category=EntityCategory.DIAGNOSTIC,
-        filter_fn=lambda s: "rankOverlap" in s or "padDryAllowed" in s,
+        filter_fn=lambda s: MOP_OVERLAP_KEY in s or "padDryAllowed" in s,
         value_fn=_mop_behavior,
     ),
     RoombaSensorDescription(
@@ -1761,7 +1754,7 @@ class RoombaSensor(IRobotEntity, RestoreSensor):
         if key in ("clean_base_status", "dock_tank_level"):
             return "dock" in new_state
         if key in ("mop_pad", "mop_behavior", "mop_tank_level", "tank_level"):
-            return any(k in new_state for k in ("detectedPad", "rankOverlap", "tankLvl"))
+            return any(k in new_state for k in ("detectedPad", MOP_OVERLAP_KEY, "tankLvl"))
         if key in ("filter_remaining_hours", "brush_remaining_hours",
                    "scrubs_count", "total_cleaning_time",
                    "filter_last_replaced", "brush_last_replaced",
@@ -1774,12 +1767,11 @@ class RoombaSensor(IRobotEntity, RestoreSensor):
         if key == "battery_cycles":
             return BATTERY_KEY in new_state
         if key in ("clean_mode", "carpet_boost_mode"):
-            return any(k in new_state for k in
-                       ("noAutoPasses", "twoPass", "carpetBoost", "vacHigh"))
+            return any(k in new_state for k in (*PASSES_KEYS, *SUCTION_KEYS))
         if key == "nav_quality":
             return "mssnNavStats" in new_state
         if key == "next_clean":
-            return any(k in new_state for k in ("cleanSchedule2", "cleanSchedule", "schedHold"))
+            return any(k in new_state for k in ("cleanSchedule2", "cleanSchedule", SCHEDULE_HOLD_KEY))
         if key in ("clean_streak", "missions_last_30d", "completion_rate_30d",
                    "area_cleaned_today", "last_mission_result", "last_mission_duration"):
             return tells_mission(new_state)
@@ -1789,7 +1781,7 @@ class RoombaSensor(IRobotEntity, RestoreSensor):
             return tells_mission(new_state)
         if key in ("presence_clean_opportunities_7d", "presence_clean_utilisation_7d",
                    "next_likely_clean_window"):
-            return "schedHold" in new_state or tells_mission(new_state)
+            return SCHEDULE_HOLD_KEY in new_state or tells_mission(new_state)
         if key in ("battery_capacity_mah",):
             return BATTERY_KEY in new_state
         if key in ("nav_panics", "cliff_events_front", "cliff_events_rear"):
@@ -1809,7 +1801,7 @@ class RoombaSensor(IRobotEntity, RestoreSensor):
 
     def _calc_next_clean(self) -> StateType | dt_stdlib.datetime:
         """The next start, by the same rules as the calendar."""
-        if self.vacuum_state.get("schedHold"):
+        if RobotSettings.of(self.vacuum_state).schedule_held:
             return None
         now = dt_util.now()
         occurrences = parse_schedule_occurrences(

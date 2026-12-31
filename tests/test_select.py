@@ -1100,12 +1100,14 @@ class TestMessagesDriveTheIssue:
 
 class TestCleaningPasses:
 
-    @pytest.mark.parametrize("option", list(sel._OPTION_TO_PREFS))
+    @pytest.mark.parametrize(
+        ("option", "no_auto", "two_pass"),
+        [(sel.OPT_AUTO, False, False), (sel.OPT_ONE, True, False), (sel.OPT_TWO, True, True)],
+    )
     @pytest.mark.asyncio
-    async def test_each_option_writes_its_two_preferences(self, option):
+    async def test_each_option_writes_its_two_preferences(self, option, no_auto, two_pass):
         entity = SimpleNamespace(vacuum=classic_client(set_preferences=AsyncMock()))
         await sel._select_cleaning_passes(entity, option)
-        no_auto, two_pass = sel._OPTION_TO_PREFS[option]
         entity.vacuum.set_preferences.assert_awaited_once_with({"noAutoPasses": no_auto, "twoPass": two_pass})
 
     @pytest.mark.asyncio

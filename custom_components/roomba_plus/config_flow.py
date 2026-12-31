@@ -175,6 +175,7 @@ from .obstacle_review import offers_obstacle_review
 from .models import ConnectionType, MapCapability, RoombaConfigEntry, RoombaData
 from .naming_map import naming_map_markdown
 from .robot_command import map_in_use
+from .robot_settings import SCHEDULE_HOLD_KEY
 from .room_cleaning import smart_rooms_to_name
 from .room_seg_store import RoomSegStore, area_field, area_number
 from .todo import MaintenanceWording
@@ -1510,7 +1511,7 @@ class RoombaPlusOptionsFlow(OptionsFlow):
 
         menu.append("blocking_sensors")
         # A Prime robot has no `schedHold`; its schedules are switched off instead.
-        if "schedHold" in state or data.prime_robot is not None:
+        if SCHEDULE_HOLD_KEY in state or data.prime_robot is not None:
             menu.append("presence_scheduling")
         # A Prime robot rates its rooms itself.
         if (data.map_capability == MapCapability.SMART and data.has_cloud) or (

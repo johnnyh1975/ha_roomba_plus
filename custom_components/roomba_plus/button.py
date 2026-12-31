@@ -45,6 +45,7 @@ from .robot_command import RobotCommand, tells_command
 from .robot_counters import lifetime_hours
 from .robot_log import robot_logger
 from .robot_parts import Abilities
+from .robot_settings import RobotSettings
 
 _LOGGER = logging.getLogger(__name__)
 PARALLEL_UPDATES = 0
@@ -738,13 +739,14 @@ class SmartZoneButton(IRobotEntity, ButtonEntity):
             )
 
 
+        settings = RobotSettings.of(self.vacuum_state)
         params = classic_region_start(
             [(str(region_id), region_type)],
             pmap_id=pmap_id,
             version=None,
             ordered=True,
-            robot_two_pass=bool(self.vacuum_state.get("twoPass", False)),
-            robot_no_auto_passes=bool(self.vacuum_state.get("noAutoPasses", False)),
+            robot_two_pass=bool(settings.two_passes),
+            robot_no_auto_passes=bool(settings.chosen_passes),
             selected_mode=_selected_cleaning_mode(self._config_entry),
             send_version=False,
         )
