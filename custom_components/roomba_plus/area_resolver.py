@@ -196,10 +196,9 @@ def _area_for_room(
         # Classic: `<map>_<region>`.
         regions = (data.cloud_coordinator.regions if data.cloud_coordinator is not None else None) or []
         for region in regions:
-            pmap_id, region_id = region.get("pmap_id"), region.get("id")
-            if str(region.get("name") or "") != room or not (pmap_id and region_id):
+            if region.name != room or not (region.map_id and region.id):
                 continue
-            area = async_area_for_segment(hass, config_entry, f"{pmap_id}_{region_id}")
+            area = async_area_for_segment(hass, config_entry, f"{region.map_id}_{region.id}")
             if area:
                 break
     return (

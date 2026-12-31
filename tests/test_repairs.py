@@ -42,6 +42,7 @@ from homeassistant.helpers import issue_registry as ir
 from tests.clients import classic_client
 from tests.mission_records import archive_of, archived, record_of
 from tests.runtime_data import let_robot_report, runtime_data
+from tests.robot_maps import rooms_of
 
 
 _ep = sys.modules.get('homeassistant.helpers.entity_platform')
@@ -125,7 +126,7 @@ def _make_runtime_data(
     data.geometry_store = geometry_store
 
     cc = MagicMock()
-    cc.regions      = regions or []
+    cc.regions      = rooms_of(regions or [])
     cc.keepout_zones = keepout_zones or []
     cc.observed_zone_centroids = []
     cc.last_update_success = True

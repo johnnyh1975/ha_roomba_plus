@@ -15,6 +15,7 @@ from tests.conftest import entry_mock, hass_mock
 from tests.mission_records import cloud_missions, cloud_with_maps, record_of, records_of
 from tests.mission_stubs import callback_env, stub_hass
 from tests.runtime_data import runtime_data
+from tests.robot_maps import rooms_of
 
 
 def _refresh_env(*, ok=True, store=True, corrected=False, dtm=True):
@@ -41,7 +42,7 @@ def _align_env(hass, *, points=True, regions=True, geometry=True, aligner=None, 
     entry.runtime_data.umf_aligner = aligner
     coordinator = MagicMock()
     coordinator.umf_data = {"points2d": [{"x": 0}] if points else [], "regions": []}
-    coordinator.regions = [{"id": "3"}] if regions else []
+    coordinator.regions = rooms_of([{"id": "3"}] if regions else [])
     coordinator.last_update_success = ok
     coordinator.missions = coordinator.cloud_missions = cloud_missions([])
     return entry, coordinator
@@ -933,7 +934,7 @@ class TestRealign:
             "pmap_id": "map-a",
             "version_id": "v2",
         }
-        coordinator.regions = [{"id": "1", "name": "Kitchen"}]
+        coordinator.regions = rooms_of([{"id": "1", "name": "Kitchen"}])
 
         await cloud_refresh._async_realign(hass, entry, coordinator)
 

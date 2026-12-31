@@ -139,28 +139,6 @@ def _compute_daily_dirt_density(missions: list[MissionRecord]) -> dict[str, floa
     return {day: statistics.median(dens) for day, dens in by_day.items()}
 
 
-def _parse_time_estimates(raw: list[Any]) -> dict[str, int | None]:
-    """A region's estimates as {one_pass_sec, two_pass_sec}.
-
-    None where iRobot is not sure yet, or the robot chooses the passes itself.
-    """
-    result: dict[str, int | None] = {"one_pass_sec": None, "two_pass_sec": None}
-    if not isinstance(raw, list):
-        return result
-    for entry in raw:
-        if entry.get("confidence") != "GOOD_CONFIDENCE":
-            continue
-        params = entry.get("params", {})
-        sec = entry.get("estimate")
-        if not isinstance(sec, int):
-            continue
-        if params.get("twoPass") is True:
-            result["two_pass_sec"] = sec
-        elif params.get("twoPass") is False:
-            result["one_pass_sec"] = sec
-    return result
-
-
 #: The robot did not find itself on the map of the command.
 _LOCALIZATION_FAILED = 224
 
@@ -745,7 +723,7 @@ class IrobotCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 "iRobot cloud: pmap_id=%s version=%s region_count=%d zone_count=%d "
                 "first_region_keys=%s first_region_time_estimates=%s",
                 _map.id, _map.version, len(_map.regions), len(_map.zones),
-                sorted(_first.sent), _first.time_estimates,
+                sorted(_first.sent), _first.sent.get("time_estimates"),
             )
 
         _LOGGER.debug(
@@ -923,22 +901,13 @@ class IrobotCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             )
 
     @property
-    def regions(self) -> list[dict[str, Any]]:
+    def regions(self) -> list[MapRegion]:
         """The rooms of the active map only: another one may have the same names.
 
         Why: docs/development/cloud-data.md#which-map
         """
         active = self._active_map
-        return [
-            {
-                "id": region.id,
-                "name": region.name,
-                "region_type": region.kind,
-                "pmap_id": active.id,
-                "time_estimates": _parse_time_estimates(list(region.time_estimates)),
-            }
-            for region in active.regions if region.id
-        ] if active is not None else []
+        return [room for room in active.regions if room.id] if active is not None else []
 
     @property
     def regions_by_pmap(self) -> dict[str, dict[str, str]]:
@@ -972,13 +941,10 @@ class IrobotCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         return result
 
     @property
-    def zones(self) -> list[dict[str, Any]]:
+    def zones(self) -> list[MapRegion]:
         """The zones of the active map only."""
         active = self._active_map
-        return [
-            {"id": zone.id, "name": zone.name, "zone_type": zone.kind, "pmap_id": active.id}
-            for zone in active.zones if zone.id
-        ] if active is not None else []
+        return [zone for zone in active.zones if zone.id] if active is not None else []
 
     @property
     def zone_counts(self) -> dict[str, int]:

@@ -17,6 +17,7 @@ import pytest
 from custom_components.roomba_plus.button import pick_zone_selection
 from tests.clients import classic_client, prime_client
 from tests.runtime_data import runtime_data
+from tests.robot_maps import rooms_of, zones_of
 
 
 def _select(*, uid: str, region: str | None, active: bool, pmap: str = ""):
@@ -75,7 +76,7 @@ class TestRoomsFromEveryMap:
 
         coordinator = MagicMock()
         coordinator.data = {"pmaps": []}
-        coordinator.regions = active_regions
+        coordinator.regions = rooms_of(active_regions)
         coordinator.zones = []
         coordinator.regions_by_pmap = by_pmap
         coordinator.active_pmap_id = active_id
@@ -215,8 +216,8 @@ class TestZonesGoOutAsZones:
 
         coordinator = MagicMock()
         coordinator.data = {"pmaps": []}
-        coordinator.regions = regions
-        coordinator.zones = zones
+        coordinator.regions = rooms_of(regions)
+        coordinator.zones = zones_of(zones)
         coordinator.regions_by_pmap = {}
         coordinator.active_pmap_id = "map1"
 
@@ -278,8 +279,8 @@ class TestARoomAndAZoneWithTheSameId:
 
         coordinator = MagicMock()
         coordinator.data = {"pmaps": []}
-        coordinator.regions = regions
-        coordinator.zones = zones
+        coordinator.regions = rooms_of(regions)
+        coordinator.zones = zones_of(zones)
         coordinator.regions_by_pmap = {}
         coordinator.active_pmap_id = "map1"
 
@@ -383,7 +384,7 @@ class TestRoomNamesResolveAcrossMaps:
     @staticmethod
     def _coordinator():
         cc = MagicMock()
-        cc.regions = [{"id": "1", "name": "Master Bathroom"}]
+        cc.regions = rooms_of([{"id": "1", "name": "Master Bathroom"}])
         cc.regions_by_pmap = {
             "second-floor": {"18": "Hallway", "1": "Bathroom"},
             "bathroom-map": {"1": "Master Bathroom"},
@@ -490,8 +491,8 @@ class TestZonesAcrossEveryMap:
         )
 
         cc = MagicMock()
-        cc.regions = [{"id": "10", "name": "Kitchen"}]
-        cc.zones = [{"id": "101", "name": "Under the table"}]
+        cc.regions = rooms_of([{"id": "10", "name": "Kitchen"}])
+        cc.zones = zones_of([{"id": "101", "name": "Under the table"}])
         cc.regions_by_pmap = {}
 
         assert region_names_across_maps(cc) == {
@@ -662,13 +663,13 @@ class TestARoomOnAnotherMapKeepsItsMap:
     def _backend(self):
         coordinator = MagicMock()
         coordinator.data = {"pmaps": []}
-        coordinator.regions = [
+        coordinator.regions = rooms_of([
             {"id": "1", "name": "Living Room", "pmap_id": self.DOWN},
             {"id": "2", "name": "Kitchen", "pmap_id": self.DOWN},
-        ]
-        coordinator.zones = [
+        ])
+        coordinator.zones = zones_of([
             {"id": "5", "name": "In front of the Oven", "pmap_id": self.DOWN},
-        ]
+        ])
         coordinator.regions_by_pmap = {
             self.DOWN: {"1": "Living Room", "2": "Kitchen"},
             self.UP: {"5": "Bathroom", "6": "Office"},

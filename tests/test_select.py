@@ -11,7 +11,6 @@ from __future__ import annotations
 
 from tests.config_entries import make_entry
 from tests.clients import classic_client, prime_client
-from tests.robot_maps import map_of
 from tests.runtime_data import runtime_data, set_cloud
 import pytest
 
@@ -35,6 +34,7 @@ import inspect
 from homeassistant.components.select import SelectEntity
 from custom_components.roomba_plus.entity import IRobotEntity
 from tests.mission_records import cloud_missions
+from tests.robot_maps import map_of, rooms_of
 
 
 def _mission_sensor(cycle="none", phase=""):
@@ -97,7 +97,7 @@ def _make_runtime_data(
     data.geometry_store = geometry_store
 
     cc = MagicMock()
-    cc.regions      = regions or []
+    cc.regions      = rooms_of(regions or [])
     cc.keepout_zones = keepout_zones or []
     cc.observed_zone_centroids = []
     cc.last_update_success = True

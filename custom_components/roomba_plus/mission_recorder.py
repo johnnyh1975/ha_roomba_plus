@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import logging
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
@@ -23,6 +23,7 @@ from .redaction import _is_secret_key
 from .reported_state import loaded_data, roomba_reported_state
 
 if TYPE_CHECKING:
+    from .robot_map import MapRegion
     from .models import RoombaConfigEntry
 
 _LOGGER = logging.getLogger(__name__)
@@ -138,28 +139,23 @@ class MissionRecording:
         kept = {name: self.clean_reported(shadows.get(name)) for name in PRIME_SHADOWS}
         return {name: reported for name, reported in kept.items() if reported}
 
-    def clean_rooms(self, regions: Any) -> list[dict[str, Any]]:
+    def clean_rooms(self, regions: Iterable[MapRegion] | None) -> list[dict[str, Any]]:
         """The cloud's rooms of the active map, without their names.
 
         After `clean_reported` on the first state, so a map id already
         seen in `pmaps` gets the same placeholder here.
         """
-        out: list[dict[str, Any]] = []
-        for region in regions or ():
-            if not isinstance(region, dict) or not region.get("id"):
-                continue
-            pmap = region.get("pmap_id")
-            estimates = region.get("time_estimates")
-            out.append({
-                "id": str(region["id"]),
-                "pmap_id": self._map(str(pmap)) if pmap else None,
-                "region_type": str(region.get("region_type") or "default"),
+        return [
+            {
+                "id": region.id,
+                "pmap_id": self._map(region.map_id) if region.map_id else None,
+                "region_type": region.kind,
                 "time_estimates": {
-                    k: v for k, v in (estimates or {}).items()
-                    if k in ("one_pass_sec", "two_pass_sec") and (v is None or isinstance(v, int))
-                } if isinstance(estimates, dict) else {},
-            })
-        return out
+                    "one_pass_sec": region.one_pass_sec, "two_pass_sec": region.two_pass_sec,
+                },
+            }
+            for region in regions or () if region.id
+        ]
 
 
     def _keep(self, message: dict[str, Any]) -> None:
@@ -194,7 +190,7 @@ class MissionRecording:
     def start(
         self, hass: HomeAssistant, roomba: Any, header: dict[str, Any],
         initial: dict[str, Any], minutes: int,
-        rooms: list[dict[str, Any]] | None = None,
+        rooms: list[MapRegion] | None = None,
     ) -> None:
         """Record for `minutes` at most.
 

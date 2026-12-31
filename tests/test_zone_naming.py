@@ -212,6 +212,7 @@ class TestRoomDisplayName:
 
 from hypothesis import given, strategies as st  # noqa: E402
 
+from tests.robot_maps import rooms_of, zones_of  # noqa: E402
 from custom_components.roomba_plus.const import (  # noqa: E402
     CONF_SMART_ZONE_ALIASES,
     CONF_SMART_ZONE_HIDDEN,
@@ -224,7 +225,7 @@ from custom_components.roomba_plus.zone_naming import (  # noqa: E402
 _IDS = ("1", "4", "12", "21")
 _NAMES = st.sampled_from(("", "Kitchen", "Kuchnia", "Hall", "Zone 4", "12"))
 _region = st.fixed_dictionaries({"id": st.sampled_from(_IDS), "name": _NAMES})
-_zone = st.fixed_dictionaries({"zone_id": st.sampled_from(_IDS), "name": _NAMES})
+_zone = st.fixed_dictionaries({"id": st.sampled_from(_IDS), "name": _NAMES})
 
 
 @st.composite
@@ -242,7 +243,7 @@ def _options(draw):
 # map's `rooms` attribute name a room the same way, for any options.
 @given(regions=st.lists(_region, max_size=4), zones=st.lists(_zone, max_size=2), options=_options())
 def test_each_shown_room_has_a_name_and_no_hidden_one_is_shown(regions, zones, options):
-    named = classic_region_names(regions, zones, options)
+    named = classic_region_names(rooms_of(regions), zones_of(zones), options)
 
     hidden = set(options[CONF_SMART_ZONE_HIDDEN])
     rooms = {r["id"] for r in regions}
@@ -251,7 +252,7 @@ def test_each_shown_room_has_a_name_and_no_hidden_one_is_shown(regions, zones, o
     assert not {rid for rid, _name, kind in named
                 if kind == "rid" or rid not in rooms} & hidden
     assert len(named) == sum(1 for r in regions if r["id"] not in hidden) + sum(
-        1 for z in zones if z["zone_id"] in rooms or z["zone_id"] not in hidden)
+        1 for z in zones if z["id"] in rooms or z["id"] not in hidden)
 
 
 # A setting under a number a room has is the room's: a zone of that
@@ -259,17 +260,17 @@ def test_each_shown_room_has_a_name_and_no_hidden_one_is_shown(regions, zones, o
 @given(regions=st.lists(_region, max_size=4), zones=st.lists(_zone, max_size=2), options=_options())
 def test_a_zone_takes_nothing_set_for_a_room(regions, zones, options):
     rooms = {r["id"] for r in regions}
-    shown = [(rid, name) for rid, name, kind in classic_region_names(regions, zones, options)
+    shown = [(rid, name) for rid, name, kind in classic_region_names(rooms_of(regions), zones_of(zones), options)
              if kind == "zid" and rid in rooms]
 
-    assert shown == [(z["zone_id"], z["name"] if z["name"] not in ("", z["zone_id"])
-                      else f"Zone {z['zone_id']}") for z in zones if z["zone_id"] in rooms]
+    assert shown == [(z["id"], z["name"] if z["name"] not in ("", z["id"])
+                      else f"Zone {z['id']}") for z in zones if z["id"] in rooms]
 
 @given(regions=st.lists(_region, max_size=4), options=_options())
 def test_the_alias_always_wins(regions, options):
     aliases = options[CONF_SMART_ZONE_ALIASES]
 
-    for rid, name, _kind in classic_region_names(regions, [], options):
+    for rid, name, _kind in classic_region_names(rooms_of(regions), [], options):
         if rid in aliases:
             assert name == aliases[rid]
 
@@ -279,7 +280,7 @@ def test_the_select_and_the_map_attribute_agree(regions, options):
     carries; a region whose account name is its own id has no name
     there, and none in the select either."""
     for (rid, name, _kind), region in zip(
-        classic_region_names(regions, [], options),
+        classic_region_names(rooms_of(regions), [], options),
         [r for r in regions if r["id"] not in set(options[CONF_SMART_ZONE_HIDDEN])],
         strict=True,
     ):
@@ -296,7 +297,7 @@ class TestARoomNamedItsOwnIdIsUnnamed:
         options = {CONF_SMART_ZONE_ALIASES: {}, CONF_SMART_ZONE_HIDDEN: [],
                    "smart_zone_labels": {}, "smart_zone_data": {}}
 
-        assert classic_region_names([{"id": "12", "name": "12"}], [], options) == [
+        assert classic_region_names(rooms_of([{"id": "12", "name": "12"}]), [], options) == [
             ("12", "Zone 12", "rid"),
         ]
         assert room_display_name("12", "12", options) == "Zone 12"
@@ -309,8 +310,8 @@ class TestARoomsSettingsStayWithTheRoom:
     same number too, which was then named like the room or vanished
     with it."""
 
-    _REGIONS = [{"id": "4", "name": "Kuchnia"}]
-    _ZONES = [{"zone_id": "4", "name": "Rug"}]
+    _REGIONS = rooms_of([{"id": "4", "name": "Kuchnia"}])
+    _ZONES = zones_of([{"id": "4", "name": "Rug"}])
 
     @staticmethod
     def _options(**changed):
@@ -335,7 +336,7 @@ class TestARoomsSettingsStayWithTheRoom:
         options = self._options(
             smart_zone_data={"4": {"name": "Kitchen"}}, smart_zone_labels={"4": "Old"})
 
-        assert classic_region_names(self._REGIONS, [{"zone_id": "4", "name": ""}], options) == [
+        assert classic_region_names(self._REGIONS, zones_of([{"id": "4"}]), options) == [
             ("4", "Kuchnia", "rid"), ("4", "Zone 4", "zid"),
         ]
 
@@ -343,7 +344,7 @@ class TestARoomsSettingsStayWithTheRoom:
         """The rename `clean_zone` answers to (TestCleanZoneOnClassic)."""
         options = self._options(**{CONF_SMART_ZONE_ALIASES: {"31": "Tisch"},
                                    CONF_SMART_ZONE_HIDDEN: ["30"]})
-        zones = [{"zone_id": "30", "name": "Toilette"}, {"zone_id": "31", "name": "Esstisch"}]
+        zones = zones_of([{"id": "30", "name": "Toilette"}, {"id": "31", "name": "Esstisch"}])
 
         assert classic_region_names(self._REGIONS, zones, options) == [
             ("4", "Kuchnia", "rid"), ("31", "Tisch", "zid"),

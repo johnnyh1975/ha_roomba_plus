@@ -38,7 +38,6 @@ from custom_components.roomba_plus.dirt_threshold_manager import DirtThresholdMa
 from custom_components.roomba_plus.const import CONF_DEMAND_CLEANING_ENABLED
 from custom_components.roomba_plus.const import CONF_DEMAND_MULTIPLIER
 from custom_components.roomba_plus.cloud_coordinator import _compute_daily_dirt_density
-from custom_components.roomba_plus.cloud_coordinator import _parse_time_estimates
 import asyncio
 import time
 from types import SimpleNamespace
@@ -47,6 +46,7 @@ from roombapy_prime import AuthCredentialsError as AuthenticationError
 import tests.conftest
 from custom_components.roomba_plus.cloud_coordinator import _normalize_mission_history
 from custom_components.roomba_plus.cloud_coordinator import _aggregate_history
+from tests.robot_maps import rooms_of
 
 
 ROOT = os.path.join(os.path.dirname(__file__), "..")
@@ -269,10 +269,10 @@ class TestRegions:
         ])
         regions = cc.regions
         assert len(regions) == 1
-        assert regions[0]["id"] == "3"
-        assert regions[0]["name"] == "Kitchen"
-        assert regions[0]["pmap_id"] == "map1"
-        assert regions[0]["region_type"] == "kitchen"
+        assert regions[0].id == "3"
+        assert regions[0].name == "Kitchen"
+        assert regions[0].map_id == "map1"
+        assert regions[0].kind == "kitchen"
 
     def test_regions_from_multiple_pmaps_returns_active_only(self):
         """Active-map filter: when two pmaps exist, only active pmap regions returned.
@@ -288,8 +288,8 @@ class TestRegions:
         regions = cc.regions
         # Only active pmap (map1) — map2 is the disabled old map
         assert len(regions) == 1
-        assert regions[0]["pmap_id"] == "map1"
-        assert regions[0]["name"] == "Hall"
+        assert regions[0].map_id == "map1"
+        assert regions[0].name == "Hall"
 
     def test_regions_from_inactive_pmap_not_returned(self):
         """Duplicate names across pmaps: only active pmap wins, no collision."""
@@ -306,8 +306,8 @@ class TestRegions:
         ])
         regions = cc.regions
         assert len(regions) == 2
-        assert all(r["pmap_id"] == "active_map" for r in regions)
-        ids = {r["id"] for r in regions}
+        assert all(r.map_id == "active_map" for r in regions)
+        ids = {r.id for r in regions}
         assert ids == {"r1", "r2"}   # old_map entries must NOT appear
 
     def test_region_default_type_when_missing(self):
@@ -315,7 +315,7 @@ class TestRegions:
         cc.data = _make_data(pmaps=[
             _make_pmap("m1", [{"id": "5", "name": "Lounge"}])  # no region_type
         ])
-        assert cc.regions[0]["region_type"] == "default"
+        assert cc.regions[0].kind == "default"
 
     def test_multiple_regions_same_pmap(self):
         cc = _bare_coordinator()
@@ -327,7 +327,7 @@ class TestRegions:
             ])
         ])
         assert len(cc.regions) == 3
-        assert all(r["pmap_id"] == "map1" for r in cc.regions)
+        assert all(r.map_id == "map1" for r in cc.regions)
 
 
 class TestZones:
@@ -347,17 +347,17 @@ class TestZones:
         ])
         zones = cc.zones
         assert len(zones) == 1
-        assert zones[0]["id"] == "z1"
-        assert zones[0]["name"] == "Sofa area"
-        assert zones[0]["pmap_id"] == "m1"
-        assert zones[0]["zone_type"] == "furniture"
+        assert zones[0].id == "z1"
+        assert zones[0].name == "Sofa area"
+        assert zones[0].map_id == "m1"
+        assert zones[0].kind == "furniture"
 
     def test_zone_default_type(self):
         cc = _bare_coordinator()
         cc.data = _make_data(pmaps=[
             _make_pmap("m1", [], zones=[{"id": "z1", "name": "Area"}])
         ])
-        assert cc.zones[0]["zone_type"] == "default"
+        assert cc.zones[0].kind == "default"
 
     def test_zones_from_multiple_pmaps_returns_active_only(self):
         """Active-map filter: two pmaps → only active pmap zones returned."""
@@ -368,8 +368,8 @@ class TestZones:
         ])
         zones = cc.zones
         assert len(zones) == 1
-        assert zones[0]["pmap_id"] == "m1"
-        assert zones[0]["id"] == "z1"
+        assert zones[0].map_id == "m1"
+        assert zones[0].id == "z1"
 
 
 class TestRoombaDataHasCloud:
@@ -699,79 +699,6 @@ class TestDailyDirtDensityCache:
         assert _compute_daily_dirt_density(cloud_missions(records)) == {}
 
 
-class TestParseTimeEstimates:
-    def test_two_pass_entry_parsed(self):
-        raw = [
-            {
-                "unit": "seconds",
-                "estimate": 2639,
-                "confidence": "GOOD_CONFIDENCE",
-                "params": {"noAutoPasses": True, "twoPass": True},
-            }
-        ]
-        result = _parse_time_estimates(raw)
-        assert result["two_pass_sec"] == 2639
-        assert result["one_pass_sec"] is None
-
-    def test_one_pass_entry_parsed(self):
-        raw = [
-            {
-                "unit": "seconds",
-                "estimate": 1319,
-                "confidence": "GOOD_CONFIDENCE",
-                "params": {"noAutoPasses": True, "twoPass": False},
-            }
-        ]
-        result = _parse_time_estimates(raw)
-        assert result["one_pass_sec"] == 1319
-        assert result["two_pass_sec"] is None
-
-    def test_low_confidence_entry_filtered(self):
-        """Entries with confidence != GOOD_CONFIDENCE must be excluded."""
-        raw = [
-            {
-                "unit": "seconds",
-                "estimate": 999,
-                "confidence": "LOW_CONFIDENCE",
-                "params": {"noAutoPasses": True, "twoPass": False},
-            }
-        ]
-        result = _parse_time_estimates(raw)
-        assert result["one_pass_sec"] is None
-        assert result["two_pass_sec"] is None
-
-    def test_empty_list_returns_both_none(self):
-        """Auto mode has no entries — both keys must be None."""
-        result = _parse_time_estimates([])
-        assert result == {"one_pass_sec": None, "two_pass_sec": None}
-
-    def test_non_list_input_returns_both_none(self):
-        """Unexpected API shape (string, dict, None) must return both None, not raise."""
-        assert _parse_time_estimates(None) == {"one_pass_sec": None, "two_pass_sec": None}
-        assert _parse_time_estimates("bad") == {"one_pass_sec": None, "two_pass_sec": None}
-        assert _parse_time_estimates({}) == {"one_pass_sec": None, "two_pass_sec": None}
-
-    def test_both_passes_present(self):
-        """Both one-pass and two-pass entries can be present simultaneously."""
-        raw = [
-            {
-                "unit": "seconds",
-                "estimate": 2639,
-                "confidence": "GOOD_CONFIDENCE",
-                "params": {"noAutoPasses": True, "twoPass": True},
-            },
-            {
-                "unit": "seconds",
-                "estimate": 1319,
-                "confidence": "GOOD_CONFIDENCE",
-                "params": {"noAutoPasses": True, "twoPass": False},
-            },
-        ]
-        result = _parse_time_estimates(raw)
-        assert result["two_pass_sec"] == 2639
-        assert result["one_pass_sec"] == 1319
-
-
 class TestPmapLocalSeed:
     def test_seed_sets_seeded_pmap_id(self):
         """seed_pmap_id_from_local must set _seeded_pmap_id from pmaps[0]."""
@@ -918,9 +845,9 @@ class TestCleanRoomPmapSelection:
         data.has_cloud = True
         # Cloud coordinator returns WRONG map (pmap_b) — second map first in API
         data.cloud_coordinator.active_pmap_id = pmap_b
-        data.cloud_coordinator.regions = [
+        data.cloud_coordinator.regions = rooms_of([
             {"id": "r1", "name": room_name, "pmap_id": pmap_b}
-        ]
+        ])
         data.cloud_coordinator.zones = []
         # Local MQTT state has CORRECT map (pmap_a)
         data.roomba_reported_state.return_value = {
@@ -1448,7 +1375,7 @@ class TestActivePmapvDetailsNullRegression:
         # without raising before reaching the matching one.
         assert cc.active_pmap_id == "p2"
         result = cc.regions
-        assert result and result[0]["pmap_id"] == "p2"
+        assert result and result[0].map_id == "p2"
 
 
 # ── formerly tests/test_coverage_cloud_coordinator.py ───────────────────────────
@@ -3066,7 +2993,7 @@ class TestAgainstTheFakeCloud:
             await hass.async_block_till_done()
             assert entry.runtime_data is runtime   # not set up again
             assert runtime.cloud_coordinator.last_update_success
-            assert "New name" in [r.get("name") for r in runtime.cloud_coordinator.regions]
+            assert "New name" in [r.name for r in runtime.cloud_coordinator.regions]
             assert runtime.cloud_coordinator.maps_read_at > read_at
         finally:
             await replay.unload()

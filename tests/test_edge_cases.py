@@ -48,6 +48,7 @@ from custom_components.roomba_plus.sensor import SENSORS
 from custom_components.roomba_plus.cloud_coordinator import IrobotCloudCoordinator
 from custom_components.roomba_plus.repairs import _smberr_elevated
 from tests.mission_statuses import status_of
+from tests.robot_maps import rooms_of
 
 
 def _make_entry(mts: MissionTimerStore) -> MagicMock:
@@ -85,7 +86,7 @@ def _run_msg(nmssn: int = 1) -> dict:
 
 def _entry_with_regions(regions: list[dict], pass_mode: dict | None = None) -> MagicMock:
     cc = MagicMock()
-    cc.regions = regions
+    cc.regions = rooms_of(regions)
     entry = make_entry()
     entry.runtime_data.cloud_coordinator = cc
     let_robot_report(entry.runtime_data, {
@@ -640,27 +641,22 @@ class TestMissionStartWiringTypeSafety:
 class TestTimeEstimatesNoneGuard:
     def test_time_estimates_explicit_none_does_not_crash(self):
         entry = _entry_with_regions(
-            [{"name": "Kitchen", "time_estimates": None}]
+            [{"name": "Kitchen", "one_pass_sec": None}]
         )
-        result = _compute_room_time_estimates(entry, ["Kitchen"])
-        assert result == [None]
-
-    def test_time_estimates_missing_key_still_works(self):
-        entry = _entry_with_regions([{"name": "Kitchen"}])
         result = _compute_room_time_estimates(entry, ["Kitchen"])
         assert result == [None]
 
     def test_valid_time_estimates_unaffected(self):
         entry = _entry_with_regions(
-            [{"name": "Kitchen", "time_estimates": {"one_pass_sec": 600}}]
+            [{"name": "Kitchen", "one_pass_sec": 600}]
         )
         result = _compute_room_time_estimates(entry, ["Kitchen"])
         assert result == [600]
 
     def test_mixed_none_and_valid_regions(self):
         entry = _entry_with_regions([
-            {"name": "Kitchen", "time_estimates": None},
-            {"name": "Hall", "time_estimates": {"one_pass_sec": 400}},
+            {"name": "Kitchen", "one_pass_sec": None},
+            {"name": "Hall", "one_pass_sec": 400},
         ])
         result = _compute_room_time_estimates(entry, ["Kitchen", "Hall"])
         assert result == [None, 400]
@@ -669,21 +665,21 @@ class TestTimeEstimatesNoneGuard:
 class TestRoomNameNoneGuard:
     def test_none_room_name_does_not_crash(self):
         entry = _entry_with_regions(
-            [{"name": "Kitchen", "time_estimates": {"one_pass_sec": 600}}]
+            [{"name": "Kitchen", "one_pass_sec": 600}]
         )
         result = _compute_room_time_estimates(entry, [None, "Kitchen"])
         assert result == [None, 600]
 
     def test_empty_string_room_name_does_not_crash(self):
         entry = _entry_with_regions(
-            [{"name": "Kitchen", "time_estimates": {"one_pass_sec": 600}}]
+            [{"name": "Kitchen", "one_pass_sec": 600}]
         )
         result = _compute_room_time_estimates(entry, ["", "Kitchen"])
         assert result == [None, 600]
 
     def test_all_none_room_names(self):
         entry = _entry_with_regions(
-            [{"name": "Kitchen", "time_estimates": {"one_pass_sec": 600}}]
+            [{"name": "Kitchen", "one_pass_sec": 600}]
         )
         result = _compute_room_time_estimates(entry, [None, None])
         assert result == [None, None]

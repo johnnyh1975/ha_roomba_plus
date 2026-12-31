@@ -27,6 +27,16 @@ def _id(*values: Any) -> str:
     return next((str(value) for value in values if value), "")
 
 
+def _seconds(room: Mapping[str, Any], *, two_passes: bool) -> int | None:
+    """The estimate for this number of passes, None while the cloud does not trust it."""
+    found = [
+        entry.get("estimate") for entry in _records(room.get("time_estimates"))
+        if entry.get("confidence") == "GOOD_CONFIDENCE"
+        and _mapping(entry.get("params")).get("twoPass") is two_passes
+    ]
+    return next((sec for sec in reversed(found) if isinstance(sec, int)), None)
+
+
 def _whole(value: Any) -> int | None:
     try:
         return int(value)
@@ -41,27 +51,32 @@ class MapRegion:
     id: str = ""
     name: str = ""
     kind: str = "default"               # "kitchen", "couch", …
-    time_estimates: tuple[Any, ...] = ()
+    map_id: str = ""
+    #: How long the cloud thinks a room takes; None where it is not sure yet.
+    one_pass_sec: int | None = None
+    two_pass_sec: int | None = None
     #: As the cloud sent it, for the diagnostics.
     sent: Mapping[str, Any] = field(default_factory=dict)
 
     @classmethod
-    def room(cls, raw: Mapping[str, Any]) -> MapRegion:
-        estimates = raw.get("time_estimates")
+    def room(cls, raw: Mapping[str, Any], map_id: str = "") -> MapRegion:
         return cls(
             id=_id(raw.get("region_id"), raw.get("id")),
             name=str(raw.get("name") or ""),
             kind=str(raw.get("region_type") or "default"),
-            time_estimates=tuple(estimates) if isinstance(estimates, list) else (),
+            map_id=map_id,
+            one_pass_sec=_seconds(raw, two_passes=False),
+            two_pass_sec=_seconds(raw, two_passes=True),
             sent=raw,
         )
 
     @classmethod
-    def zone(cls, raw: Mapping[str, Any]) -> MapRegion:
+    def zone(cls, raw: Mapping[str, Any], map_id: str = "") -> MapRegion:
         return cls(
             id=_id(raw.get("zone_id"), raw.get("id"), raw.get("region_id")),
             name=str(raw.get("name") or ""),
             kind=str(raw.get("zone_type") or "default"),
+            map_id=map_id,
             sent=raw,
         )
 
@@ -95,8 +110,9 @@ class CloudMap:
         details, current, header = _parts(raw)
         user_version = raw.get("user_pmapv_id") or current.get("last_user_pmapv_id")
         version = _committed_version(raw, current)
+        map_id = _id(current.get("pmap_id"), raw.get("pmap_id"))
         return cls(
-            id=_id(current.get("pmap_id"), raw.get("pmap_id")),
+            id=map_id,
             name=str(header["name"]) if header.get("name") else None,
             version=version,
             user_version=str(user_version) if user_version else None,
@@ -109,8 +125,8 @@ class CloudMap:
                 current.get("last_user_pmapv_id"), current.get("active_pmapv_id"), raw.get("active_pmapv_id")
             ),
             learned_percent=_whole(header.get("learning_percentage")),
-            regions=tuple(MapRegion.room(region) for region in _records(details.get("regions"))),
-            zones=tuple(MapRegion.zone(zone) for zone in _records(details.get("zones"))),
+            regions=tuple(MapRegion.room(region, map_id) for region in _records(details.get("regions"))),
+            zones=tuple(MapRegion.zone(zone, map_id) for zone in _records(details.get("zones"))),
             sent=raw,
         )
 

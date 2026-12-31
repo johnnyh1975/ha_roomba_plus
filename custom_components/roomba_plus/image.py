@@ -954,7 +954,7 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
 
         cc = data.cloud_coordinator
         rid_to_type = (
-            {r["id"]: r.get("region_type", "default") for r in cc.regions}
+            {r.id: r.kind for r in cc.regions}
             if cc is not None else {}
         )
         # The name the room list shows; the map's own outline can come without one.
@@ -3293,7 +3293,7 @@ class RoombaRoomsImage(IRobotEntity, ImageEntity):
 
         cc = self._config_entry.runtime_data.cloud_coordinator
         rid_to_type = (
-            {r["id"]: r.get("region_type", "default") for r in cc.regions}
+            {r.id: r.kind for r in cc.regions}
             if cc is not None else {}
         )
         # The name the room list shows; the map's own outline can come without one.

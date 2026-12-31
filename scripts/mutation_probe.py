@@ -2262,8 +2262,8 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X273', 'get_rooms looks a Classic room up by the name it shows (review of C11, B1)',
         'mission_queries.py',
-        '                str(region.get("name") or ""),\n',
-        '                name,\n',
+        '                rid, name, region.map_id or None, region.kind, region.name,\n',
+        '                rid, name, region.map_id or None, region.kind, name,\n',
         ('tests/test_mission_queries.py',),
     ),
     Mutation(
@@ -2627,8 +2627,8 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X325', "a Classic room whose account name is its own id is named by it in the select, \"Zone N\" on the map (found by a property)",
         'zone_naming.py',
-        '            if cloud_name == rid:\n                cloud_name = None\n',
-        '',
+        '            cloud_name = item.name if item.name and item.name != rid else None\n',
+        '            cloud_name = item.name or None\n',
         ('tests/test_zone_naming.py',),
     ),
     Mutation(
@@ -2753,8 +2753,8 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X343', "clean_zone takes a room's alias for the zone of its number (@FJSoninC)",
         'services.py',
-        '            shown = classic_zone_name(zid, zone.get("name"), reachable, rooms)\n',
-        '            shown = classic_zone_name(zid, zone.get("name"), reachable, [])\n',
+        '            shown = classic_zone_name(zid, zone.name, reachable, rooms)\n',
+        '            shown = classic_zone_name(zid, zone.name, reachable, [])\n',
         ('tests/test_services.py',),
     ),
     Mutation(
@@ -4388,6 +4388,13 @@ MUTATIONS: tuple[Mutation, ...] = (
         "return max(dated, key",
         "return min(dated, key",
         ("tests/test_robot_map.py",),
+    ),
+    Mutation(
+        'AF01', "a time the cloud does not trust counts as a room's time",
+        'robot_map.py',
+        '        if entry.get("confidence") == "GOOD_CONFIDENCE"\n        and _mapping',
+        '        if _mapping',
+        ('tests/test_robot_map.py',),
     ),
 )
 
