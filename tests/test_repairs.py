@@ -43,6 +43,7 @@ from tests.clients import classic_client
 from tests.mission_records import archive_of, archived, record_of
 from tests.runtime_data import let_robot_report, runtime_data
 from tests.robot_maps import rooms_of
+from custom_components.roomba_plus.robot_counters import ContactCounters
 
 
 _ep = sys.modules.get('homeassistant.helpers.entity_platform')
@@ -1393,17 +1394,16 @@ class TestSmberrMergedIntoContactRepairs:
 class TestDockStatsProperty:
     def test_reads_bbchg(self):
         e = _make_entity({"bbchg": {"nChatters": 42, "nKnockoffs": 5}})
-        assert e.dock_stats == {"nChatters": 42, "nKnockoffs": 5}
+        assert e.dock_stats == ContactCounters(chatters=42, knockoffs=5)
 
     def test_empty_when_bbchg_absent(self):
         e = _make_entity({"bbchg3": {"estCap": 2488}})
-        assert e.dock_stats == {}
+        assert e.dock_stats == ContactCounters()
 
     def test_does_not_read_bbchg3(self):
         """dock_stats must NOT return bbchg3 data."""
         e = _make_entity({"bbchg3": {"smberr": 99999}, "bbchg": {"nChatters": 1}})
-        assert "smberr" not in e.dock_stats
-        assert "nChatters" in e.dock_stats
+        assert e.dock_stats == ContactCounters(chatters=1)
 
 
 class TestDockContactChatters:

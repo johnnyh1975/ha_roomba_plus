@@ -16,6 +16,7 @@ from tests.clients import classic_client
 from tests.mission_records import archived, cloud_missions, record_of
 from tests.mission_statuses import status_of
 from custom_components.roomba_plus.mission_status import MissionStatus
+from custom_components.roomba_plus.robot_counters import BatteryCounters, RunCounters
 
 def _make_entity(mission_status: dict):
     class _FakeEntity:
@@ -1018,7 +1019,7 @@ class TestSixtyEightIsSettledThreeWaysOver:
 # source is missing shows unknown, never a guessed on/off.
 
 def _ent(state=None, *, mission_store="unset", maintenance_store="unset", hr=100, options=None, **rt):
-    e = SimpleNamespace(vacuum_state=state or {}, run_stats={"hr": hr})
+    e = SimpleNamespace(vacuum_state=state or {}, run_stats=RunCounters(hours=hr))
     e._config_entry = make_entry()
     e._config_entry.options = options or {}
     runtime = e._config_entry.runtime_data
@@ -1171,9 +1172,8 @@ class TestEnergyWithoutAStore:
 
     def test_without_the_profile_store_the_raw_figure_is_shown(self, monkeypatch):
         monkeypatch.setattr(sh, "_estcap_to_mah", lambda _e: 3000)
-        monkeypatch.setattr(sh, "active_charge_cycles", lambda _s: 100)
         e = _ent(robot_profile=None, robot_profile_store=None)
-        e.battery_stats = {}
+        e.battery_stats = BatteryCounters(lithium_charges=100)
         assert sh._total_energy_consumed_kwh(e) == round(3000 * 14.8 * 100 / 1_000_000, 3)
 
 

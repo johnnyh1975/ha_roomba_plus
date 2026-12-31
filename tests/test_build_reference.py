@@ -49,7 +49,7 @@ def test_prime_takes_classic_descriptions_by_key() -> None:
     key. Those are on both, the rest stay Classic."""
     by_suffix = {r["suffix"]: r["robots"] for r in build_reference.entity_rows()}
     assert by_suffix["last_mission_result"] == "Both"  # _PRIME_MISSION_SENSOR_KEYS
-    assert by_suffix["mission_id"] == "Both"  # _PRIME_SHADOW_SENSOR_FIELDS
+    assert by_suffix["mission_id"] == "Both"  # _PRIME_SHADOW_SENSORS
     assert by_suffix["nav_panics"] == "Classic"
 
 

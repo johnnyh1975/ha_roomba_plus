@@ -53,7 +53,7 @@ orphaned entities listed them.
 | List | Its sensors |
 |---|---|
 | `_PRIME_MISSION_SENSOR_KEYS` | read the stored missions only. They are always made |
-| `_PRIME_SHADOW_SENSOR_FIELDS` | read a field Classic and Prime robots call the same. Each is made when its field has arrived, and stays |
+| `_PRIME_SHADOW_SENSORS` | read a field Classic and Prime robots call the same. Each is made when its field has arrived, and stays |
 | `_PRIME_MAINTENANCE_SENSOR_KEYS` | read what the user has recorded |
 
 Left out on purpose: `problem_zone`, `consecutive_clean_skips` and `dock_charge_aborts`. For the first two a Prime robot gives nothing to

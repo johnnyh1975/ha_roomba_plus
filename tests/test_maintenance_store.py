@@ -35,6 +35,7 @@ import time
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 from tests.runtime_data import runtime_data
+from custom_components.roomba_plus.robot_counters import BatteryCounters, RunCounters
 
 
 _ep = sys.modules.get('homeassistant.helpers.entity_platform')
@@ -120,7 +121,7 @@ def _entity(battery_stats: dict = None, vacuum_state: dict = None,
     # on the path taken.
     e.hass = hass_mock()
     e._config_entry = entry_mock()
-    e.battery_stats = battery_stats or {}
+    e.battery_stats = BatteryCounters.of({"bbchg3": battery_stats or {}})
     e.vacuum_state = vacuum_state or {}
     store = MaintenanceStore()
     e._config_entry.runtime_data.maintenance_store = store
@@ -749,7 +750,7 @@ class TestBatteryCapacityRetention:
 
     def test_none_when_no_store(self):
         e = MagicMock()
-        e.battery_stats = {"estCap": 2000}
+        e.battery_stats = BatteryCounters.of({"bbchg3": {"estCap": 2000}})
         e._config_entry.runtime_data.maintenance_store = None
         assert _battery_capacity_retention(e) is None
 
@@ -1221,7 +1222,7 @@ def _wear_entity(hr, maintenance_store, options=None):
     entity._config_entry.options = options or {}
     entity._config_entry.runtime_data.maintenance_store = maintenance_store
     entity._config_entry.runtime_data.mission_store = MissionStore()
-    entity.run_stats = {"hr": hr}
+    entity.run_stats = RunCounters.of({"bbrun": {"hr": hr}})
     return entity
 
 

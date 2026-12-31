@@ -21,6 +21,7 @@ from custom_components.roomba_plus import sensor_core as sc
 from custom_components.roomba_plus.const import CONSUMABLE_ROLES
 from custom_components.roomba_plus.entity import IRobotEntity
 from tests.mission_statuses import status_of
+from custom_components.roomba_plus.robot_counters import RunCounters
 
 class TestAreaSensorsCanBeConverted:
     """@chairstacker (#69): his Home Assistant is on imperial and his
@@ -220,7 +221,7 @@ class TestRoombaSensorNativeValue:
         sensor.entity_description = next(d for d in SENSORS if d.key == key)
         # A PER-INSTANCE subclass, not `type(sensor).run_stats = ...`: that
         # replaced RoombaSensor.run_stats for every later test in the run.
-        _rs = run_stats or {}
+        _rs = RunCounters.of({"bbrun": run_stats})
         sensor.__class__ = type(
             "_RunStatsSensor", (type(sensor),), {"run_stats": property(lambda s: _rs)},
         )
@@ -1143,7 +1144,7 @@ class TestWhereTheIntervalComesFrom:
         state = {"sku": sku} if sku else {}
         sensor.__class__ = type(
             "_S", (type(sensor),),
-            {"run_stats": property(lambda s: {}), "vacuum_state": property(lambda s: state)},
+            {"run_stats": property(lambda s: RunCounters()), "vacuum_state": property(lambda s: state)},
         )
         return sensor.extra_state_attributes
 
@@ -1215,7 +1216,7 @@ class TestNextCareSensor:
         state = {"sku": sku}
         sensor.__class__ = type(
             "_S", (type(sensor),),
-            {"run_stats": property(lambda s: {}), "vacuum_state": property(lambda s: state)},
+            {"run_stats": property(lambda s: RunCounters()), "vacuum_state": property(lambda s: state)},
         )
         return sensor
 

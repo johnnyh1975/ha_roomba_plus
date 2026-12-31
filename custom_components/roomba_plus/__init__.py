@@ -71,7 +71,6 @@ from .const import (
     care_reminders_enabled,
     maintenance_changed_signal,
     map_options_changed_signal,
-    lifetime_hours,
     ISSUE_TRACKER_URL,
     CONF_BLID,
     CONF_BLOCKING_SENSORS,
@@ -175,6 +174,7 @@ from .prime_coordinator import (
 from . import capabilities, cloud_errors, cloud_map_store, local_password, log_ring, mission_recorder, mqtt_session
 from .reported_state import loaded_data, roomba_reported_state
 from .cloud_account import async_acquire, async_release
+from .robot_counters import lifetime_hours
 from .robot_log import robot_logger
 from .robot_parts import Abilities
 

@@ -4395,6 +4395,13 @@ MUTATIONS: tuple[Mutation, ...] = (
         '        if _mapping',
         ('tests/test_robot_map.py',),
     ),
+    Mutation(
+        'AG01', "0 hours in one block hide the hours in the other",
+        'robot_counters.py',
+        'hours=next((hours for hours in told if hours > 0), told[0] if told else None),',
+        'hours=told[0] if told else None,',
+        ('tests/test_robot_counters.py',),
+    ),
 )
 
 

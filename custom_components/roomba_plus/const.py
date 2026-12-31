@@ -1567,27 +1567,6 @@ def prime_runtime_hours(shadows: Any) -> tuple[int | None, str | None]:
     return hours, None
 
 
-def lifetime_hours(state: Mapping[str, Any]) -> int:
-    """The hours the robot has run in its life; 0 when it does not say.
-
-    Why: docs/development/classic-robots.md#the-running-time-stands-in-one-of-two-places
-    """
-    for key in ("runtimeStats", "bbrun"):
-        block = state.get(key)
-        if not isinstance(block, Mapping):
-            continue
-        value = block.get("hr")
-        if value is None or isinstance(value, bool):
-            continue
-        try:
-            hours = int(value)
-        except (TypeError, ValueError):
-            continue
-        if hours > 0:
-            return hours
-    return 0
-
-
 def has_smart_map(state: Mapping[str, Any]) -> bool:
     """Whether the robot has stored maps."""
     return bool(state.get("pmaps"))
@@ -1621,18 +1600,6 @@ def has_clean_base(state: Mapping[str, Any]) -> bool:
     return dock.answers_as_clean_base or (
         state.get(CLEAN_BASE_SEEN_KEY) is True and dock.silent
     )
-
-
-def active_charge_cycles(bbchg3: dict[str, Any]) -> int | None:
-    """Charges of the battery that is in the robot now, or None.
-
-    Why: docs/development/classic-robots.md#the-batterys-capacity-is-scaled-on-a-900
-    """
-    nimh_cycles = bbchg3.get("nNimhChrg") or 0
-    if nimh_cycles > 0:
-        return int(nimh_cycles)
-    cycles = bbchg3.get("nLithChrg") or bbchg3.get("nAvail")
-    return int(cycles) if cycles else None
 
 
 def estcap_to_mah(

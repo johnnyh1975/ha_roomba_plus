@@ -22,10 +22,10 @@ from . import capabilities
 from .const import (
     CARE_TASKS,
     CareTask,
-    lifetime_hours,
     CONSUMABLE_ROLES,
     part_role,
 )
+from .robot_counters import lifetime_hours
 from homeassistant.util import dt as dt_util
 
 _LOGGER = logging.getLogger(__name__)

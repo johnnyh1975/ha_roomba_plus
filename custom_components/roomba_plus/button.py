@@ -30,7 +30,6 @@ from .prime_favorites import _raw_favorite_is_for
 from . import capabilities
 from .const import (
     DOCKED_PHASES,
-    lifetime_hours,
     maintenance_changed_signal,
     dock_recorded_signal,
     DOMAIN,
@@ -42,6 +41,7 @@ from .entity import IRobotEntity
 from .mission_handoff import NOT_READY_MAP_WORK
 from .models import ConnectionType, RoombaConfigEntry
 from .robot_command import RobotCommand, tells_command
+from .robot_counters import lifetime_hours
 from .robot_log import robot_logger
 from .robot_parts import Abilities
 

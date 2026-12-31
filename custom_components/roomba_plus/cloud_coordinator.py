@@ -36,6 +36,7 @@ from .mission_record import MissionRecord
 from .mission_rules import in_cloud_words
 from .reported_state import loaded_data
 from .robot_command import COMMAND_KEY, RobotCommand
+from .robot_counters import RUN_KEY
 from .robot_map import CloudMap, MapRegion, cloud_map_of, cloud_maps, newest_map, read_maps, robot_maps
 
 if TYPE_CHECKING:
@@ -72,7 +73,7 @@ def _normalize_mission_history(raw: dict[str, Any]) -> dict[str, Any]:
         return {}
 
     runtime = raw.get("runtimeStats") or {}
-    bbrun   = raw.get("bbrun") or {}
+    bbrun   = raw.get(RUN_KEY) or {}
     bbmssn  = raw.get("bbmssn") or {}
 
     # The robot's counter is in units of 100 square feet, a mission's own `sqft` is not.

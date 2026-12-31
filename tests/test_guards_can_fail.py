@@ -1272,8 +1272,6 @@ class TestTheRulesOfThePackage:
         ("battery_contact_in_one_place", "data.charge_cycle_peaks.append(1)\n", "data.peaks.append(1)\n"),
         ("phases_in_const", "_DOCK_PHASES = frozenset({'charge'})\n", "_DOCK_PHASES = DOCKED_PHASES\n"),
         ("phases_in_const", "if phase in {'evac', 'run', 'hmMidMsn'}:\n    pass\n", "if phase in {'evac', 'run'}:\n    pass\n"),
-        ("hours_through_the_helper", "h = (state.get('bbrun') or {}).get('hr')\n", "h = lifetime_hours(state)\n"),
-        ("hours_through_the_helper", "h = state['bbrun']['hr']\n", "h = state['bbrun']['min']\n"),
         ("prime_ids_in_prime_classes",
          "class Dock:\n    def __init__(self):\n        self._attr_unique_id = f'{blid}_prime_dock'\n",
          "class PrimeDock:\n    def __init__(self):\n        self._attr_unique_id = f'{blid}_prime_dock'\n"),

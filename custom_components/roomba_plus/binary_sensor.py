@@ -28,7 +28,6 @@ from .reported_state import roomba_reported_state
 from . import capabilities
 from .const import (
     RUNNING_PHASES,
-    lifetime_hours,
     CONSUMABLE_ROLES,
     CONF_BLOCKING_SENSORS,
     DOMAIN,
@@ -42,6 +41,7 @@ from .models import ConnectionType, RoombaConfigEntry
 from .prime_coordinator import prime_reported_state
 from .sensor_prime import _blocking_faults, get_localized_error_entry
 from .prime_schedule_switch import prime_quiet_hours_windows
+from .robot_counters import RUN_KEY, lifetime_hours
 from .robot_parts import BIN_KEY, Bin, MOP_KEY, MopTank
 from .stuck import fire_stuck
 
@@ -466,7 +466,7 @@ class RoombaMaintenanceDue(IRobotEntity, BinarySensorEntity):
         return store.due_items(dict(self.vacuum_state), self._entry.options)
 
     def new_state_filter(self, new_state: dict[str, Any]) -> bool:
-        return "bbrun" in new_state
+        return RUN_KEY in new_state
 
 
 class RoombaStartBlocked(IRobotEntity, BinarySensorEntity):

@@ -31,6 +31,7 @@ from custom_components.roomba_plus.maintenance_store import MaintenanceStore
 from custom_components.roomba_plus.mission_archive import MissionArchive
 from custom_components.roomba_plus.mission_store import MissionStore
 from tests.mission_records import archive_of, iso, record_of, records_of
+from custom_components.roomba_plus.robot_counters import BatteryCounters, RunCounters
 
 
 SQFT_TO_M2 = 0.092903  # from const.py
@@ -575,12 +576,11 @@ def _make_entity(vacuum_state: dict, bbchg3: dict | None = None, bbrun: dict | N
 
         @property
         def run_stats(self):
-            # Merges bbrun + runtimeStats (mirrors entity.py logic)
-            return {**(bbrun or {}), **vacuum_state.get("runtimeStats", {})}
+            return RunCounters.of({"bbrun": bbrun, **vacuum_state})
 
         @property
         def battery_stats(self):
-            return bbchg3 or vacuum_state.get("bbchg3", {})
+            return BatteryCounters.of({"bbchg3": bbchg3, **vacuum_state})
 
     return _FakeEntity()
 

@@ -199,14 +199,14 @@ running and 476 switched on.
 
 **Seen on:** j7+, j9+: a reset filter showed 0 of its 46 hours.
 
-**Code:** `lifetime_hours`, `prime_runtime_hours` in [`const.py`](../../custom_components/roomba_plus/const.py).
+**Code:** `lifetime_hours` in [`robot_counters.py`](../../custom_components/roomba_plus/robot_counters.py), `prime_runtime_hours` in [`const.py`](../../custom_components/roomba_plus/const.py).
 
 ### The battery's capacity is scaled on a 900
 
 `bbchg3.estCap` is in mAh. Only a 900-series sends 3.73 times that with a lithium battery and 1.87 times with a nickel
 one. Its counter of nickel charges tells which one is in it: above zero it is nickel, whatever was there before.
 
-**Code:** `estcap_to_mah`, `active_charge_cycles` in [`const.py`](../../custom_components/roomba_plus/const.py).
+**Code:** `estcap_to_mah` in [`const.py`](../../custom_components/roomba_plus/const.py), `active_charges` in [`robot_counters.py`](../../custom_components/roomba_plus/robot_counters.py).
 
 ## What a robot can do
 

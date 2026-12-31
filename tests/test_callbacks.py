@@ -27,6 +27,7 @@ from tests.mission_records import cloud_missions, record_of
 from tests.mission_stubs import callback_env, callbacks_clock, phase_message, started_ago
 from tests.runtime_data import runtime_data
 from tests.mission_statuses import status_of
+from custom_components.roomba_plus.robot_counters import MissionCounts
 
 
 def _iso(ts: int) -> str:
@@ -3897,8 +3898,9 @@ class TestHowAMissionEnds:
             return None
         counters = MissionCounters()
         before = {"nMssn": 666, "nMssnOk": 528, "nMssnC": 25, "nMssnF": 113}
-        counters.note(before)
-        counters.note({**before, "nMssn": 667, counted: before[counted] + 1})
+        counters.note(MissionCounts.of({"bbmssn": before}))
+        counters.note(MissionCounts.of(
+            {"bbmssn": {**before, "nMssn": 667, counted: before[counted] + 1}}))
         return counters
 
     @pytest.mark.parametrize(("counted", "result"), [

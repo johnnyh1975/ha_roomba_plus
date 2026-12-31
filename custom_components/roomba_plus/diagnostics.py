@@ -56,6 +56,7 @@ from .room_cleaning import resolve_user_pmapv_id
 from .reported_state import loaded_data, roomba_reported_state
 from .prime_rest import prime_rest
 from .robot_command import RobotCommand, tells_command
+from .robot_counters import BATTERY_KEY, CONTACTS_KEY, MISSIONS_KEY, RUN_KEY
 from .robot_map import cloud_map_of, cloud_maps, prime_maps, robot_maps, version_report
 from .robot_parts import RobotDock
 
@@ -1315,9 +1316,9 @@ def _prime_robot_state(data: RoombaData, _shadow_state: dict[str, Any]) -> dict[
         },
         "battery": {
             k: _shadow_state.get(k)
-            for k in ("batPct", "bbchg", "bbchg3")
+            for k in ("batPct", CONTACTS_KEY, BATTERY_KEY)
         },
-        "lifetime_stats": _shadow_state.get("bbmssn") or {},
+        "lifetime_stats": _shadow_state.get(MISSIONS_KEY) or {},
         "error": _decoded_error(
             MissionStatus.of(_shadow_state).error,
             prime=data.prime_robot is not None,
@@ -1708,11 +1709,11 @@ async def _classic_diagnostics(
         "smart_map": _classic_smart_map(data, state),
 
         "lifetime_stats": {
-            "bbrun": state.get("bbrun") or {},
-            "bbmssn": state.get("bbmssn") or {},
-            "bbchg3": state.get("bbchg3") or {},
+            RUN_KEY: state.get(RUN_KEY) or {},
+            MISSIONS_KEY: state.get(MISSIONS_KEY) or {},
+            BATTERY_KEY: state.get(BATTERY_KEY) or {},
             # Contacts at the dock.
-            "bbchg": state.get("bbchg") or {},
+            CONTACTS_KEY: state.get(CONTACTS_KEY) or {},
         },
 
         # In full: which fields a robot fills differs, and most are 0 at the dock.

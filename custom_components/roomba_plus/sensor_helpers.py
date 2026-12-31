@@ -14,7 +14,6 @@ from homeassistant.util import dt as dt_util
 from .mission_status import MissionStatus
 from . import capabilities, mission_statistics
 from .const import (
-    lifetime_hours,
     DOCKED_PHASES,
     DOCK_TASK_PHASES,
     DOMAIN,
@@ -26,7 +25,6 @@ from .const import (
     PHASE_LABELS,
     READINESS_STATE_LABELS,
     SQFT_TO_M2,
-    active_charge_cycles,
     decode_not_ready,
     error_label,
     not_ready_entry,
@@ -246,7 +244,7 @@ def _consumable_wear_rate(entity: "IRobotEntity", role: str) -> float | None:
     maint = entity._config_entry.runtime_data.maintenance_store
     if mission_store is None or maint is None:
         return None
-    current_hr = maint.hours(lifetime_hours({"bbrun": entity.run_stats}))
+    current_hr = maint.hours((entity.run_stats.hours or 0))
     reset_hr, reset_at = maint.reset_baseline_for_role(role)
     return mission_store.wear_rate_since_reset(reset_hr, reset_at, current_hr)
 
@@ -262,7 +260,7 @@ def _consumable_days_until_due(
     if maint is None:
         return None
     remaining_hr = maint.role_remaining_hours(
-        role, lifetime_hours({"bbrun": entity.run_stats}), entity._config_entry.options
+        role, (entity.run_stats.hours or 0), entity._config_entry.options
     )
     return int(remaining_hr / rate)
 
@@ -989,7 +987,7 @@ def _estcap_to_mah(entity: "IRobotEntity") -> float | None:
 
     Why: docs/development/classic-robots.md#the-batterys-capacity-is-scaled-on-a-900
     """
-    raw = entity.battery_stats.get("estCap")
+    raw = entity.battery_stats.capacity
     if not raw:
         return None
     profile = entity._config_entry.runtime_data.robot_profile
@@ -997,7 +995,7 @@ def _estcap_to_mah(entity: "IRobotEntity") -> float | None:
                            and profile.estcap_scale_nimh == 1.0):
         return float(raw)
     # NiMH as soon as it was charged once: the other counter keeps the old battery.
-    nimh_cycles = entity.battery_stats.get("nNimhChrg") or 0
+    nimh_cycles = entity.battery_stats.nimh_charges or 0
     if nimh_cycles > 0:
         scale = profile.estcap_scale_nimh
     else:
@@ -1014,7 +1012,7 @@ def _total_energy_consumed_kwh(entity: "IRobotEntity") -> StateType:
     if actual_mah is None:
         return None
 
-    cycles = active_charge_cycles(entity.battery_stats)
+    cycles = entity.battery_stats.active_charges
 
     if not cycles:
         return None
@@ -1053,9 +1051,9 @@ def _estimated_battery_eol(entity: "IRobotEntity") -> StateType:
 
     capacity_mah = _estcap_to_mah(entity)
     cycles = (
-        entity.battery_stats.get("nLithChrg")
-        or entity.battery_stats.get("nNimhChrg")
-        or entity.battery_stats.get("nAvail")
+        entity.battery_stats.lithium_charges
+        or entity.battery_stats.nimh_charges
+        or entity.battery_stats.available
     )
     if capacity_mah is None or not cycles:
         return None

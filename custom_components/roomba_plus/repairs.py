@@ -64,6 +64,7 @@ from .mission_status import MissionStatus
 from .robot_log import robot_logger
 from .reported_state import loaded_data, roomba_reported_state
 from .robot_command import map_in_use, region_ids_in
+from .robot_counters import ContactCounters
 from .room_seg_store import area_field, area_number
 
 _LOGGER = logging.getLogger(__name__)
@@ -1050,30 +1051,14 @@ _SMBERR_THRESHOLD = 10_000
 
 def _smberr_elevated(data: RoombaData) -> tuple[bool, int]:
     """(whether it is high, the count). 0 where the robot does not send it."""
-    vacuum_state = data.roomba_reported_state()
-    bbchg = vacuum_state.get("bbchg", {}) or {}
-    if "smberr" not in bbchg:
-        return False, 0
-    smberr = _safe_int_repairs(bbchg.get("smberr"))
+    smberr = ContactCounters.of(data.roomba_reported_state()).bus_errors or 0
     return smberr > _SMBERR_THRESHOLD, smberr
 
 
 def _smberr_text(data: RoombaData) -> str:
     """The count, or "–" where the robot does not send it."""
-    bbchg = data.roomba_reported_state().get("bbchg", {}) or {}
-    if "smberr" not in bbchg:
-        return "–"
-    return str(_safe_int_repairs(bbchg.get("smberr")))
-
-
-def _safe_int_repairs(val: Any, default: int = 0) -> int:
-    """`val` as an integer, else `default`. Some firmware sends the counters as text."""
-    if val is None:
-        return default
-    try:
-        return int(val)
-    except (TypeError, ValueError):
-        return default
+    errors = ContactCounters.of(data.roomba_reported_state()).bus_errors
+    return "–" if errors is None else str(errors)
 
 
 # Estimates.
@@ -1091,23 +1076,16 @@ async def async_check_dock_health(
     Why: docs/development/notices.md#contacts-and-battery
     """
     data: RoombaData = config_entry.runtime_data
-    vacuum_state = data.roomba_reported_state()
-    bbchg = vacuum_state.get("bbchg", {}) or {}
+    contacts = ContactCounters.of(data.roomba_reported_state())
 
-    if not any(k in bbchg for k in ("nChatters", "nKnockoffs", "nAborts")):
-        _LOGGER.debug(
-            "dock_health check: none of nChatters/nKnockoffs/nAborts present "
-            "in bbchg for %s (firmware reports keys: %s) — check inactive for "
-            "this firmware variant. See async_check_battery_contact_issue for "
-            "a firmware-version-independent alternative signal.",
-            config_entry.entry_id, sorted(bbchg.keys()),
-        )
+    if contacts.chatters is None and contacts.knockoffs is None and contacts.aborts is None:
+        _LOGGER.debug("Dock health is not checked for %s: it does not count its contacts", config_entry.entry_id)
         return
 
     totals = {
-        "nChatters": _safe_int_repairs(bbchg.get("nChatters")),
-        "nKnockoffs": _safe_int_repairs(bbchg.get("nKnockoffs")),
-        "nAborts": _safe_int_repairs(bbchg.get("nAborts")),
+        "nChatters": contacts.chatters or 0,
+        "nKnockoffs": contacts.knockoffs or 0,
+        "nAborts": contacts.aborts or 0,
     }
     issue_id = f"dock_contact_health_{config_entry.entry_id}"
 

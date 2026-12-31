@@ -35,7 +35,6 @@ from .dirt_threshold_manager import async_read_prime_clean_scores, qualified_roo
 from .prime_dirt import dirty_rooms
 from .battery_wait import AFTER_START, BatteryWait, Room, needed_battery
 from .const import (
-    lifetime_hours,
     prime_runtime_hours,
     SERVICE_DEBUG_CAPTURE_GET,
     SERVICE_DEBUG_CAPTURE_START,
@@ -123,6 +122,7 @@ from .robot_log import robot_logger
 from .reported_state import loaded_data, roomba_reported_state
 from .prime_rest import prime_rest
 from .robot_command import COMMAND_KEY, Region, RobotCommand
+from .robot_counters import lifetime_hours
 
 if TYPE_CHECKING:
     from .maintenance_store import MaintenanceStore

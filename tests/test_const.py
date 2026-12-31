@@ -533,40 +533,6 @@ class TestHasCleanBase:
         assert has_clean_base(state) is False
 
 
-class TestActiveChargeCycles:
-    """v2.9.0 DAILY-DIGEST — active_charge_cycles() chemistry-aware helper.
-
-    Shared between sensor.py (_total_energy_consumed_kwh) and callbacks.py
-    (battery_cycles snapshot at mission end) — same priority both places.
-    """
-
-    def test_nimh_wins_when_present(self):
-        from custom_components.roomba_plus.const import active_charge_cycles
-        # NiMH aftermarket battery after an OEM Li-ion period — nLithChrg
-        # stays at its old OEM count, must not be used.
-        bbchg3 = {"nNimhChrg": 12, "nLithChrg": 87}
-        assert active_charge_cycles(bbchg3) == 12
-
-    def test_falls_back_to_lith_when_no_nimh(self):
-        from custom_components.roomba_plus.const import active_charge_cycles
-        bbchg3 = {"nNimhChrg": 0, "nLithChrg": 87}
-        assert active_charge_cycles(bbchg3) == 87
-
-    def test_falls_back_to_navail_for_old_firmware(self):
-        from custom_components.roomba_plus.const import active_charge_cycles
-        bbchg3 = {"nAvail": 55}
-        assert active_charge_cycles(bbchg3) == 55
-
-    def test_empty_bbchg3_returns_none(self):
-        from custom_components.roomba_plus.const import active_charge_cycles
-        assert active_charge_cycles({}) is None
-
-    def test_nimh_key_missing_falls_through(self):
-        from custom_components.roomba_plus.const import active_charge_cycles
-        bbchg3 = {"nLithChrg": 10}
-        assert active_charge_cycles(bbchg3) == 10
-
-
 class TestIsMop:
     def test_braava_is_mop(self):
         assert is_mop(STATE_BRAAVA) is True
@@ -1571,66 +1537,6 @@ class TestBraavaDetectionAgainstRealSkus:
 
         assert is_mop(state) is True
         assert is_braava(state) is False
-
-
-# ── One hour meter: lifetime_hours() ─────────────────────────────────────
-#
-#: One hour meter for every maintenance read and write.
-#:
-#: @msva17, j9+ and j7+ on local MQTT, 4.2.22: the filter read 46 h and was
-#: counting down. The filter reset button was pressed, and 8 ms later the
-#: sensor read 0. The side brush and Clean Base bag sat at 0 and no reset
-#: moved them. `maintenance_due` stayed off throughout.
-#:
-#: One cause. The sensors compute with `run_stats`, where `runtimeStats.hr`
-#: -- the key an i/s/j-series carries -- wins. The reset buttons, the to-do
-#: list, the due check and the cloud hydration read `bbrun.hr` alone, which
-#: on these robots is 0. So the reset baseline was 0 while the sensor
-#: subtracted it from the real lifetime, and the due check, on a meter
-#: reading 0, never found anything due.
-#:
-#: THE STATE BELOW IS THE SHAPE, not a capture: `bbrun` present without
-#: `hr`, `runtimeStats.hr` carrying the lifetime. That is what the
-#: `run_stats` docstring documents for i/s/j-series, and the only shape
-#: that produces both observations at once -- remaining at 0 straight after
-#: a reset, and nothing ever due.
-
-
-from custom_components.roomba_plus.const import lifetime_hours  # noqa: E402
-
-_J_SERIES_STATE = {
-    "bbrun": {"nStuck": 12, "nPanics": 3},
-    "runtimeStats": {"hr": 512, "min": 7, "sqft": 1400},
-}
-
-
-class TestLifetimeHours:
-    def test_j_series_reads_runtime_stats(self) -> None:
-        assert lifetime_hours(_J_SERIES_STATE) == 512
-
-    def test_900_series_reads_bbrun(self) -> None:
-        assert lifetime_hours({"bbrun": {"hr": 2252}}) == 2252
-
-    def test_runtime_stats_wins_as_in_run_stats(self) -> None:
-        """The same priority the sensors use, so the two cannot disagree."""
-        assert lifetime_hours({"bbrun": {"hr": 9}, "runtimeStats": {"hr": 512}}) == 512
-
-    def test_a_zero_falls_through_to_the_other_meter(self) -> None:
-        assert lifetime_hours({"runtimeStats": {"hr": 0}, "bbrun": {"hr": 40}}) == 40
-
-    @pytest.mark.parametrize(
-        "state",
-        [
-            {},
-            {"bbrun": None, "runtimeStats": None},
-            {"bbrun": {"hr": None}},
-            {"runtimeStats": {"hr": "n/a"}},
-            {"runtimeStats": {"hr": True}},
-            {"bbrun": []},
-        ],
-    )
-    def test_unusable_values_read_as_zero(self, state: dict) -> None:
-        assert lifetime_hours(state) == 0
 
 
 class TestMaintenanceProfileHours:

@@ -41,7 +41,6 @@ from .const import (
     MAINTENANCE_SOON_SHARES,
     care_reminders_enabled,
     decode_not_ready,
-    lifetime_hours,
     maintenance_changed_signal,
     maintenance_event_signal,
     maintenance_items_signal,
@@ -64,6 +63,7 @@ from .prime_parts import (
     prime_part_role,
 )
 from .prime_rest import prime_rest
+from .robot_counters import lifetime_hours
 from .robot_parts import Bin
 
 if TYPE_CHECKING:
