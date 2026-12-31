@@ -45,7 +45,7 @@ KNOWN: dict[str, Counts] = {
     "api_views.py": Counts(1, 1),
     "button.py": Counts(1),
     "callbacks.py": Counts(3),
-    "cloud_coordinator.py": Counts(2),
+    "cloud_coordinator.py": Counts(1),
     "config_flow.py": Counts(1, 1),
     "device_trigger.py": Counts(1, 1),
     "grid_store.py": Counts(1),

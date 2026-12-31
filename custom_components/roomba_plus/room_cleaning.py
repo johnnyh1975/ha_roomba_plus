@@ -57,12 +57,12 @@ from .models import (
     prime_names_on_map,
     prime_reported_map,
 )
-from .cloud_coordinator import committed_pmapv_id, user_made_pmapv_id
 from .robot_log import robot_logger
 from .prime_rest import prime_rest
 from .prime_start_choice import prime_suction_pick_level, prime_wetness_pick_level
 from .reported_state import loaded_data
 from .robot_command import Region, RobotCommand, scheduled_commands
+from .robot_map import CloudMap, cloud_map_of, cloud_maps, robot_maps
 
 if TYPE_CHECKING:
     from .cloud_coordinator import IrobotCloudCoordinator
@@ -1265,16 +1265,7 @@ class ClassicRoomCleaning(RoomCleaningBackend):
             return {}
         if cloud is None or not cloud.data:
             return {}
-        names: dict[str, str] = {}
-        for pmap in cloud.data.get("pmaps", []) or []:
-            if not isinstance(pmap, dict):
-                continue
-            details = pmap.get("active_pmapv_details") or {}
-            header = details.get("map_header") or {}
-            pmap_id = (details.get("active_pmapv") or {}).get("pmap_id")
-            if pmap_id:
-                names[str(pmap_id)] = str(header.get("name") or pmap_id)
-        return names
+        return {cloud_map.id: cloud_map.name or cloud_map.id for cloud_map in cloud_maps(cloud.data)}
 
     async def available_rooms(self) -> dict[str, str]:
         coordinator = self._data.cloud_coordinator
@@ -1846,13 +1837,14 @@ def resolve_user_pmapv_id(
     favorites = cloud_data.get("favorites") if isinstance(cloud_data, dict) else None
     failed = _version_that_failed(state, pmap_id)
     stored = _app_stored_pmapv_id(state, pmap_id, favorites)
-    edited = user_made_pmapv_id(cloud_data, pmap_id)
+    cloud_map = cloud_map_of(cloud_data, pmap_id) or CloudMap()
+    edited = cloud_map.version if cloud_map.made_by_user else None
     from_schedule = stored != _app_stored_pmapv_id({}, pmap_id, favorites)
     candidates = (
         ("cloud map, newer than the schedule",
          edited if edited and stored and from_schedule and edited > stored else None),
         ("app favourite/schedule", stored),
-        ("cloud map", committed_pmapv_id(cloud_data, pmap_id)),
+        ("cloud map", cloud_map.version),
         ("robot state", _resolve_pmapv_id(state, pmap_id, favorites=favorites)),
     )
     found = [(source, value) for source, value in candidates if value]
@@ -1969,10 +1961,7 @@ def _resolve_pmapv_id(
     stored = _app_stored_pmapv_id(state, pmap_id, favorites)
     if stored:
         return stored
-    for pmap in state.get("pmaps", []):
-        if pmap_id in pmap:
-            return str(pmap[pmap_id])
-    return None
+    return robot_maps(state).get(pmap_id)
 
 
 def region_names_across_maps(

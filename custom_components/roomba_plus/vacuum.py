@@ -86,6 +86,7 @@ from .prime_start_choice import (
     suction_levels,
 )
 from .robot_command import Region, RobotCommand
+from .robot_map import robot_maps
 from .room_cleaning import (
     PrimeRoomCleaning,
     _selected_cleaning_mode,
@@ -1255,9 +1256,8 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
         from .room_cleaning import refresh_command_version  # noqa: PLC0415
 
         pmap_id: str | None = params.get("pmap_id")
-        pmaps: list[dict[str, Any]] = self.vacuum_state.get("pmaps", [])
-        if not pmap_id and pmaps:
-            pmap_id = next(iter(pmaps[0]), None)
+        if not pmap_id:
+            pmap_id = next(iter(robot_maps(self.vacuum_state)), None)
         if not pmap_id:
             raise ServiceValidationError(
                 "The map for these regions is not known, so the command "
