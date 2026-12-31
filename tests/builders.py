@@ -5,12 +5,15 @@ from unittest.mock import MagicMock
 from unittest.mock import patch
 import datetime
 
+from custom_components.roomba_plus.cloud_coordinator import IrobotCloudCoordinator
 from custom_components.roomba_plus.mission_archive import MissionArchive
 from custom_components.roomba_plus.mission_status import MissionStatus
 from custom_components.roomba_plus.mission_store import MissionStore
+from custom_components.roomba_plus.robot_map import cloud_maps
 from custom_components.roomba_plus.sensor import SENSORS
 from custom_components.roomba_plus.umf_aligner import UmfAligner
 from tests.clients import classic_client
+from tests.conftest import entry_mock, hass_mock
 from tests.config_entries import make_entry
 from tests.mission_records import archive_of
 from tests.mission_records import cloud_missions
@@ -55,6 +58,7 @@ def make_config_entry(has_cloud: bool = False, favorites=None, pmaps=None):
         "favorites": favorites or [],
         "mission_history": {},
     }
+    cc.maps = cloud_maps(cc.data)
     cc.active_pmap_id = (pmaps[0].get("active_pmapv_details", {}).get("active_pmapv", {}).get("pmap_id") if pmaps else None)
     runtime = runtime_data()
     set_cloud(runtime, has_cloud)
@@ -204,4 +208,14 @@ def make_mission_timeline_report(event_type: str, **event_kwargs):
     event_data = {"type": event_type, "ts": 1, **event_kwargs}
     return MissionTimelineReport(
         mission_id="m1", event=[MissionTimelineEvent.from_json(event_data)],
+    )
+
+
+def cloud_coordinator() -> IrobotCloudCoordinator:
+    """One that has read nothing yet, on a mock Home Assistant."""
+    hass = hass_mock()
+    hass.config.country = "US"
+    return IrobotCloudCoordinator(
+        hass=hass, config_entry=entry_mock(), blid="testblid",
+        username="user@example.com", password="secret",
     )

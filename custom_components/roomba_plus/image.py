@@ -127,7 +127,6 @@ from .image_prime import (
 )
 from .robot_command import RobotCommand
 from .robot_counters import MissionCounts, RUN_KEY
-from .robot_map import cloud_maps
 
 if TYPE_CHECKING:
     from .umf_aligner import UmfAligner
@@ -291,9 +290,8 @@ async def async_setup_entry(
     # Switched off until the user wants one: no cloud call for a picture nobody
     # looks at.
     cloud = data.cloud_coordinator if data.has_cloud else None
-    cloud_data = cloud.data if cloud is not None else None
-    if data.map_capability == MapCapability.SMART and isinstance(cloud_data, dict):
-        maps = [(cloud_map.id, cloud_map.name or cloud_map.id) for cloud_map in cloud_maps(cloud_data)]
+    if data.map_capability == MapCapability.SMART and cloud is not None and cloud.data is not None:
+        maps = [(cloud_map.id, cloud_map.name or cloud_map.id) for cloud_map in cloud.maps]
         entities.extend(
             RoombaFloorPlanImage(
                 data.roomba, data.blid, config_entry,

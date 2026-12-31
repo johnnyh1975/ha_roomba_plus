@@ -9,6 +9,7 @@ import pytest
 
 
 from custom_components.roomba_plus.button import pick_zone_selection
+from tests.builders import cloud_coordinator
 from tests.clients import classic_client, prime_client
 from tests.runtime_data import runtime_data
 from tests.robot_maps import rooms_of, zones_of
@@ -387,7 +388,7 @@ class TestZonesAcrossEveryMap:
             IrobotCloudCoordinator,
         )
 
-        coordinator = IrobotCloudCoordinator.__new__(IrobotCloudCoordinator)
+        coordinator = cloud_coordinator()
         coordinator.data = {
             "pmaps": [
                 {
@@ -416,7 +417,7 @@ class TestZonesAcrossEveryMap:
             IrobotCloudCoordinator,
         )
 
-        coordinator = IrobotCloudCoordinator.__new__(IrobotCloudCoordinator)
+        coordinator = cloud_coordinator()
         coordinator.data = {
             "pmaps": [
                 {

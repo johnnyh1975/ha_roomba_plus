@@ -8,7 +8,7 @@ test files; see git history for provenance.
 from __future__ import annotations
 
 
-from custom_components.roomba_plus.robot_map import cloud_maps, newest_map, read_maps
+from custom_components.roomba_plus.robot_map import CloudMap, cloud_maps, newest_map, read_maps
 from tests.runtime_data import let_robot_report, runtime_data, set_cloud
 from tests.config_entries import make_entry
 import pytest
@@ -78,8 +78,7 @@ def _bare_coordinator() -> IrobotCloudCoordinator:
 
 
 def _make_coordinator(umf_data=None, raw_records=None):
-    from custom_components.roomba_plus.cloud_coordinator import IrobotCloudCoordinator
-    coord = IrobotCloudCoordinator.__new__(IrobotCloudCoordinator)
+    coord = _bare_coordinator_m()
     coord.data = {
         "umf": umf_data or {},
         "missions": cloud_missions(raw_records or []),
@@ -239,6 +238,25 @@ class TestActivePmapId:
         cc = _bare_coordinator()
         cc.data = {"pmaps": [{"active_pmapv_details": {"active_pmapv": {}}}]}
         assert cc.active_pmap_id is None
+
+
+class TestTheMapsAreReadOnce:
+    def test_until_the_cloud_answers_again(self, monkeypatch):
+        reads = []
+        read = CloudMap.read.__func__
+        monkeypatch.setattr(
+            CloudMap, "read", classmethod(lambda cls, raw: reads.append(raw) or read(cls, raw)))
+        cc = _bare_coordinator()
+        cc.data = _make_data(pmaps=[_make_pmap("m1", [{"id": "1", "name": "Kitchen"}])])
+        for _message in range(3):
+            assert cc.active_pmap_id == "m1"
+            assert [room.name for room in cc.regions] == ["Kitchen"]
+            assert cc.regions_by_pmap == {"m1": {"1": "Kitchen"}}
+        assert len(reads) == 1
+
+        cc.data = _make_data(pmaps=[_make_pmap("m1", [{"id": "1", "name": "Pantry"}])])
+        assert [room.name for room in cc.regions] == ["Pantry"]
+        assert len(reads) == 2
 
 
 class TestRegions:
@@ -760,7 +778,7 @@ class TestCloudPmapvId:
     def test_active_user_pmapv_id_variant_b_lewis(self):
         """Variant B (lewis 22.52.10): last_user_pmapv_id is the active pmapv."""
         from custom_components.roomba_plus.cloud_coordinator import IrobotCloudCoordinator
-        cc = IrobotCloudCoordinator.__new__(IrobotCloudCoordinator)
+        cc = _bare_coordinator_m()
         cc.blid = "TEST"
         cc.data = {"pmaps": [{
             "active_pmapv_details": {
@@ -777,7 +795,7 @@ class TestCloudPmapvId:
     def test_active_user_pmapv_id_variant_a(self):
         """Variant A: active_pmapv_id is the primary key."""
         from custom_components.roomba_plus.cloud_coordinator import IrobotCloudCoordinator
-        cc = IrobotCloudCoordinator.__new__(IrobotCloudCoordinator)
+        cc = _bare_coordinator_m()
         cc.blid = "TEST"
         cc.data = {"pmaps": [{
             "active_pmapv_details": {
@@ -792,7 +810,7 @@ class TestCloudPmapvId:
 
     def test_active_user_pmapv_id_none_when_no_data(self):
         from custom_components.roomba_plus.cloud_coordinator import IrobotCloudCoordinator
-        cc = IrobotCloudCoordinator.__new__(IrobotCloudCoordinator)
+        cc = _bare_coordinator_m()
         cc.blid = "TEST"
         cc.data = None
         assert cc.active_user_pmapv_id is None
@@ -998,7 +1016,7 @@ class TestActivePmapNewest:
 
     def _make_coordinator(self, pmaps_data: list[dict]):
         from custom_components.roomba_plus.cloud_coordinator import IrobotCloudCoordinator
-        cc = object.__new__(IrobotCloudCoordinator)
+        cc = _bare_coordinator_m()
         cc.data = {"pmaps": pmaps_data}
         return cc
 
@@ -1158,7 +1176,7 @@ class TestSeedPmapNewest:
 
     def _make_cc(self):
         from custom_components.roomba_plus.cloud_coordinator import IrobotCloudCoordinator
-        cc = object.__new__(IrobotCloudCoordinator)
+        cc = _bare_coordinator_m()
         cc.data = None          # pre-cloud-fetch state
         cc.blid = "test"
         cc._seeded_pmap_id = None
@@ -1197,7 +1215,7 @@ class TestActivePmapIdSeedFallback:
     def test_returns_seed_when_cloud_data_has_no_valid_pmapv(self):
         """When all cloud pmaps lack ts, _seeded_pmap_id is used as fallback."""
         from custom_components.roomba_plus.cloud_coordinator import IrobotCloudCoordinator
-        cc = object.__new__(IrobotCloudCoordinator)
+        cc = _bare_coordinator_m()
         # Cloud data present but no last_user_pmapv_id / active_pmapv_id
         cc.data = {"pmaps": [
             {"active_pmapv_details": {"active_pmapv": {"pmap_id": "map_A"}}}
@@ -1326,7 +1344,7 @@ class TestActivePmapvDetailsNullRegression:
         so `regions` actually reaches the null-details pmap's `.get()` chain
         instead of short-circuiting on `if not active_id`."""
         from custom_components.roomba_plus.cloud_coordinator import IrobotCloudCoordinator
-        cc = object.__new__(IrobotCloudCoordinator)
+        cc = _bare_coordinator_m()
         cc.data = {"pmaps": [
             {"active_pmapv_details": None, "pmap_id": "p1"},
             _make_pmap("p2", [{"id": "r1", "name": "Kitchen"}]),
@@ -2390,7 +2408,7 @@ class TestCoordinatorSmart:
 
 class TestTheActiveMapsVersion:
     def test_the_active_user_pmapv_id_property_reads_the_same_way(self):
-        cc = IrobotCloudCoordinator.__new__(IrobotCloudCoordinator)
+        cc = _bare_coordinator_m()
         cc.blid = "TEST"
         cc.data = {"pmaps": [{"active_pmapv_details": {"active_pmapv": dict(
             pmap_id="map1",
@@ -2662,7 +2680,7 @@ class TestRegionNamesByType:
     def test_rooms_and_zones_per_map(self):
         from custom_components.roomba_plus.cloud_coordinator import IrobotCloudCoordinator
 
-        cc = object.__new__(IrobotCloudCoordinator)
+        cc = _bare_coordinator_m()
         cc.data = {"pmaps": [
             {"active_pmapv_details": {
                 "active_pmapv": {"pmap_id": "MAP_A"},
@@ -2683,7 +2701,7 @@ class TestRegionNamesByType:
     def test_no_data_no_names(self):
         from custom_components.roomba_plus.cloud_coordinator import IrobotCloudCoordinator
 
-        cc = object.__new__(IrobotCloudCoordinator)
+        cc = _bare_coordinator_m()
         cc.data = None
         assert cc.region_names_by_type == {}
 

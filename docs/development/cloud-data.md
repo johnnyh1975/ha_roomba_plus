@@ -91,6 +91,15 @@ A record of the cloud becomes a `CloudMap` with a `MapRegion` for each room and 
 **Code:** `newest_map` in [`robot_map.py`](../../custom_components/roomba_plus/robot_map.py),
 `displayed_pmap`, `ran_on_map`, `regions_by_pmap`, `region_names_by_type` in [`cloud_coordinator.py`](../../custom_components/roomba_plus/cloud_coordinator.py).
 
+### The maps are read once
+
+`coordinator.maps` keeps what `read_maps` made of the last answer until another one is there. Entities ask for the
+rooms and the active map with every message of the robot, about 44 times each; reading the records every time took
+more than half of the time Roomba+ needs for a message. A new answer is a new list, so code that changes the records
+of the maps in place would not be seen.
+
+**Code:** `maps`, `map_with_id` in [`cloud_coordinator.py`](../../custom_components/roomba_plus/cloud_coordinator.py).
+
 ## Which version
 
 After each mission the robot saves its map as a new version, and the cloud often makes that one the active one. A room command

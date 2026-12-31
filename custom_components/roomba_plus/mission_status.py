@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Any, Final
 
 from .const import MISSION_STOPPED_PHASES
 from .reported_state import merged_top_level
-from .robot_command import Region, RobotCommand
+from .robot_command import Region, read_regions
 
 if TYPE_CHECKING:
     from .models import RoombaConfigEntry, RoombaData
@@ -66,6 +66,7 @@ class MissionStatus:
         raw = state.get(MISSION_KEY)
         if not isinstance(raw, Mapping):
             return cls(battery=battery)
+        command = raw.get("cmd")
         return cls(
             phase=_text(raw.get("phase")) or "",
             cycle=_text(raw.get("cycle")) or "",
@@ -76,7 +77,7 @@ class MissionStatus:
             mission_id=_text(raw.get("missionId")),
             operating_mode=_int(raw.get("operatingMode")),
             map_id=_text(raw.get("p2mapId") or raw.get("p2map_id")),
-            regions=RobotCommand.read(raw.get("cmd")).regions,
+            regions=read_regions(command.get("regions")) if isinstance(command, Mapping) else (),
             started_ts=_int(raw.get("mssnStrtTm")),
             minutes=_int(raw.get("mssnM")),
             sqft=_int(raw.get("sqft")),
