@@ -47,6 +47,10 @@ What to look at:
   more cases. The event comes whenever the first person comes home while the
   robot cleans, whoever started it, and on Prime too. Until 4.9.3 it came on
   Classic only, and only right after Roomba+ had put its schedule hold back.
+- **A template that reads `cleaned_area` or `cleaning_time`** of the vacuum:
+  they have no value (`none`) while the robot does not report one, as on Prime
+  and on several Smart Map robots. Until 4.9.3 they were 0 then. A calculation
+  with them needs a default, for example `| float(0)`.
 
 What you may notice:
 
