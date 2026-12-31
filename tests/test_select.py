@@ -10,6 +10,7 @@ from __future__ import annotations
 
 
 from tests.builders import make_config_entry
+from tests.entities import built
 from tests.config_entries import make_entry
 from tests.clients import classic_client, prime_client
 from tests.runtime_data import runtime_data, set_cloud
@@ -41,7 +42,7 @@ def _boost_entity(carpet_boost=None, vac_high=None):
         state["vacHigh"] = vac_high
     roomba = classic_client()
     roomba.master_state = {"state": {"reported": state}}
-    s = CarpetBoostSelect.__new__(CarpetBoostSelect)
+    s = built(CarpetBoostSelect)
     s.entity_description = _CARPET_BOOST_DESC   # F-RB-6: set descriptor (bypassed __init__)
     s.vacuum = roomba
     # vacuum_state is a property reading from self.vacuum — pre-compute it
@@ -145,7 +146,7 @@ class TestCarpetBoostSelect:
     def test_options_list_contains_all_three(self):
         from custom_components.roomba_plus.select import CarpetBoostSelect
         from custom_components.roomba_plus.const import FAN_SPEEDS
-        s = CarpetBoostSelect.__new__(CarpetBoostSelect)
+        s = built(CarpetBoostSelect)
         s._attr_options = FAN_SPEEDS
         assert "automatic" in s._attr_options
         assert "eco" in s._attr_options
@@ -171,7 +172,7 @@ class TestCarpetBoostSelect:
 
     def test_unique_id_suffix(self):
         from custom_components.roomba_plus.select import CarpetBoostSelect
-        s = CarpetBoostSelect.__new__(CarpetBoostSelect)
+        s = built(CarpetBoostSelect)
         s._attr_unique_id = "test_blid_carpet_boost_select"
         assert s._attr_unique_id.endswith("_carpet_boost_select")
 
@@ -926,7 +927,7 @@ class TestSelectSetupEntryRouting:
         from homeassistant.helpers import issue_registry as ir
 
         entry = make_config_entry(has_cloud=True)
-        sel = SmartZoneSelect.__new__(SmartZoneSelect)
+        sel = built(SmartZoneSelect)
         sel._config_entry = entry
         sel._known_unlabelled = set()
 
@@ -961,7 +962,7 @@ def _zone_select_m(hass, *, has_cloud=False, account=None, options=None):
         cloud_coordinator=MagicMock(**({} if has_cloud else {"data": None}))
         if (has_cloud if account is None else account) else None,
     )
-    s = sel.SmartZoneSelect.__new__(sel.SmartZoneSelect)
+    s = built(sel.SmartZoneSelect)
     s._config_entry = entry
     s.hass = hass
     s._known_unlabelled = set()

@@ -921,7 +921,7 @@ class TestTrailCountersMeasureSurvival:
 
         from custom_components.roomba_plus.image import PrimeMapImage
 
-        entity = object.__new__(PrimeMapImage)
+        entity = built(PrimeMapImage)
         data = runtime_data(
             prime_positions=[],
             live_map_stats={"position_points": 0},
@@ -989,7 +989,7 @@ class TestWatcherFailuresReachDiagnostics:
     def _entity(self):
         from custom_components.roomba_plus.image import PrimeMapImage
 
-        entity = object.__new__(PrimeMapImage)
+        entity = built(PrimeMapImage)
         entity._blid = "BLID"
         entity._config_entry = make_entry()
         entity._config_entry.runtime_data = runtime_data(
@@ -1035,7 +1035,7 @@ class TestWatcherFailuresReachDiagnostics:
 
         from custom_components.roomba_plus.image import PrimeMapImage
 
-        entity = object.__new__(PrimeMapImage)
+        entity = built(PrimeMapImage)
         entity._blid = "B"
         entity._config_entry = make_entry()
         entity._config_entry.runtime_data = runtime_data(live_map_stats=None)
@@ -1142,7 +1142,7 @@ class TestTrailPointsAreActuallyAppended:
 
         from custom_components.roomba_plus.image import PrimeMapImage
 
-        entity = object.__new__(PrimeMapImage)
+        entity = built(PrimeMapImage)
         data = runtime_data(prime_positions=[], live_map_stats={})
         entity._config_entry = make_entry()
         entity._config_entry.runtime_data = data
@@ -1181,7 +1181,7 @@ class TestTrailPointsAreActuallyAppended:
 
         from custom_components.roomba_plus.image import PrimeMapImage
 
-        entity = object.__new__(PrimeMapImage)
+        entity = built(PrimeMapImage)
         data = runtime_data(prime_positions=[], live_map_stats={})
         entity._config_entry = make_entry()
         entity._config_entry.runtime_data = data

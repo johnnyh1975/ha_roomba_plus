@@ -10,6 +10,7 @@ from __future__ import annotations
 
 
 from tests.config_entries import make_entry
+from tests.entities import built
 import pytest
 
 from tests.clients import classic_client, prime_client
@@ -602,7 +603,7 @@ class TestRoombaOptimalCleanWindow:
         entry.runtime_data.presence_manager = pm
         entry.runtime_data.blid = "BLID"
         roomba.address = "192.0.2.10"
-        sensor = object.__new__(RoombaOptimalCleanWindow)
+        sensor = built(RoombaOptimalCleanWindow)
         sensor.vacuum = roomba
         sensor.vacuum_state = {}
         sensor._config_entry = entry
@@ -1037,7 +1038,7 @@ class TestGateBlocked:
         data.presence_manager = None
         data.blocking_manager = None
         entry.runtime_data = data
-        dtm = DirtThresholdManager.__new__(DirtThresholdManager)
+        dtm = built(DirtThresholdManager)
         dtm._entry = entry
         dtm._hass = MagicMock()
         return dtm

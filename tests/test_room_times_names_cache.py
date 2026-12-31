@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 from tests.config_entries import make_entry
+from tests.entities import built
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
@@ -38,7 +39,7 @@ def _store(*records: dict) -> MissionStore:
 def _sensor(store):
     from custom_components.roomba_plus.sensor_prime import PrimeRegionLastCleanedSensor
 
-    s = PrimeRegionLastCleanedSensor.__new__(PrimeRegionLastCleanedSensor)
+    s = built(PrimeRegionLastCleanedSensor)
     s._region_id = "11"
     s._pmap_id = None
     s._config_entry = make_entry(runtime_data=runtime_data(mission_store=store))

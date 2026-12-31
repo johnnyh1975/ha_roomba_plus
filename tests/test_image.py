@@ -90,7 +90,7 @@ def _make_entity(cell_count: int = 5, stuck_count: int = 2):
     config_entry.runtime_data = runtime_data()
     config_entry.entry_id = "test_entry"
 
-    entity = RoombaCoverageImage.__new__(RoombaCoverageImage)
+    entity = built(RoombaCoverageImage)
     entity._grid_store = gs
     entity._config_entry = config_entry
     entity._last_phase = ""
@@ -661,7 +661,7 @@ class TestTerminalMissionImageRefresh:
             listeners.setdefault(signal, []).append(listener)
             return lambda: None
 
-        coverage = RoombaCoverageImage.__new__(RoombaCoverageImage)
+        coverage = built(RoombaCoverageImage)
         coverage._config_entry = entry
         coverage._grid_store = entry.runtime_data.grid_store
         coverage._cache = b"old"
@@ -778,7 +778,7 @@ class TestTerminalMissionImageRefresh:
             listeners.setdefault(signal, []).append(listener)
             return lambda: None
 
-        coverage = RoombaCoverageImage.__new__(RoombaCoverageImage)
+        coverage = built(RoombaCoverageImage)
         coverage._config_entry = entry
         coverage._grid_store = gs
         coverage._cache = b"old"

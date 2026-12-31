@@ -9,6 +9,7 @@ from __future__ import annotations
 
 
 from tests.builders import find_desc, make_aligner
+from tests.entities import built
 from tests.config_entries import make_entry
 import asyncio
 
@@ -89,7 +90,7 @@ def _record(result="completed", initiator="schedule", dirt=10, sqft=200,
 
 
 def _make_entity(vacuum_state: dict):
-    entity = object.__new__(IRobotEntity)
+    entity = built(IRobotEntity)
     entity._blid = "test"
     entity._roomba = classic_client()
     entity.vacuum_state = vacuum_state
@@ -1853,7 +1854,7 @@ class TestRoombaCloudConnected:
         if wifistat is not None:
             reported["wifistat"] = wifistat
         roomba.master_state = {"state": {"reported": reported}}
-        s = RoombaCloudConnected.__new__(RoombaCloudConnected)
+        s = built(RoombaCloudConnected)
         s.vacuum = roomba
         return s
 
@@ -1889,7 +1890,7 @@ class TestRoombaFirmwareUpdated:
         entry = make_entry()
         entry.runtime_data.last_firmware_version = last_fw
         entry.runtime_data.firmware_updated_at = updated_at
-        s = RoombaFirmwareUpdated.__new__(RoombaFirmwareUpdated)
+        s = built(RoombaFirmwareUpdated)
         s.vacuum = roomba
         s._entry = entry
         return s
@@ -2496,7 +2497,7 @@ class TestIntegrationHealthPlainStatus:
         roomba = classic_client()
         roomba.master_state = {"state": {"reported": {}}}
         entry = self._make_entry()
-        sensor = RoombaIntegrationHealthSensor.__new__(RoombaIntegrationHealthSensor)
+        sensor = built(RoombaIntegrationHealthSensor)
         sensor._roomba = roomba
         sensor._blid = "test_blid"
         sensor._entry = entry

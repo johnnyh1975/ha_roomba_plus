@@ -9,6 +9,7 @@ from __future__ import annotations
 
 
 from tests.config_entries import make_entry
+from tests.entities import built
 from tests.runtime_data import runtime_data, set_cloud
 import asyncio
 import logging
@@ -374,7 +375,7 @@ def _make_reauth_flow(reauth_entry_data=None):
     from custom_components.roomba_plus.config_flow import RoombaPlusConfigFlow
     from custom_components.roomba_plus.const import CONF_BLID
 
-    flow = object.__new__(RoombaPlusConfigFlow)
+    flow = built(RoombaPlusConfigFlow)
     flow.hass = hass_mock()
     flow.context = {}
     flow.flow_id = "test_flow_id"
@@ -627,7 +628,7 @@ class TestCloudCredentialsStep:
     def _flow(self):
         from custom_components.roomba_plus.config_flow import RoombaPlusConfigFlow
 
-        flow = object.__new__(RoombaPlusConfigFlow)
+        flow = built(RoombaPlusConfigFlow)
         flow.hass = hass_mock()
         flow.hass.config.country = "DE"
         flow.name = "Rosie"
@@ -749,7 +750,7 @@ class TestLinkStep:
     def _flow(self, *, name=None):
         from custom_components.roomba_plus.config_flow import RoombaPlusConfigFlow
 
-        flow = object.__new__(RoombaPlusConfigFlow)
+        flow = built(RoombaPlusConfigFlow)
         flow.hass = hass_mock()
         flow.host = "192.0.2.10"
         flow.blid = "TESTBLID"
@@ -2003,7 +2004,7 @@ class TestReconfigureStep:
     def _flow(self, current_data: dict):
         from custom_components.roomba_plus.config_flow import RoombaPlusConfigFlow
 
-        flow = RoombaPlusConfigFlow.__new__(RoombaPlusConfigFlow)
+        flow = built(RoombaPlusConfigFlow)
         entry = entry_mock()
         entry.data = dict(current_data)
         entry.entry_id = "test_entry"
@@ -3080,7 +3081,7 @@ class TestReconfigureError:
 
     @pytest.mark.asyncio
     async def test_an_unreachable_new_address_is_an_error_not_a_save(self, monkeypatch):
-        flow = cf.RoombaPlusConfigFlow.__new__(cf.RoombaPlusConfigFlow)
+        flow = built(cf.RoombaPlusConfigFlow)
         entry = entry_mock()
         entry.data = {"host": "192.0.2.11", "blid": "B1", "password": "pw"}
         flow._get_reconfigure_entry = lambda: entry

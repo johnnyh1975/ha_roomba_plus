@@ -4,6 +4,7 @@ constructor sets up."""
 from __future__ import annotations
 
 from tests.config_entries import make_entry
+from tests.entities import built
 import contextlib
 
 import asyncio
@@ -580,7 +581,7 @@ class TestPrimePushFeedsTheFreshnessSignal:
             yield MagicMock(payload={"event": [{"type": "start", "ts": 1}]})
 
         robot.watch_mission_timeline = _one_event
-        coordinator = object.__new__(PrimeCoordinator)
+        coordinator = built(PrimeCoordinator)
         coordinator.blid = "B"
         coordinator.prime_robot = robot
         coordinator.prime_rest = coordinator.prime_robot
@@ -889,7 +890,7 @@ class TestTheRoomNameInItsOwnEvent:
             PrimeCoordinator,
         )
 
-        c = PrimeCoordinator.__new__(PrimeCoordinator)
+        c = built(PrimeCoordinator)
         entry = make_entry()
         entry.runtime_data.prime_room_names = names
         c.entry = entry
@@ -913,7 +914,7 @@ class TestTheRoomNameInItsOwnEvent:
 # commands waits before it reconnects, and nothing half-read replaces good data.
 
 def _sched(hass, **runtime):
-    c = pc.PrimeScheduleCoordinator.__new__(pc.PrimeScheduleCoordinator)
+    c = built(pc.PrimeScheduleCoordinator)
     c.hass = hass
     c.entry = make_entry()
     c.rest = prime_client()
@@ -936,7 +937,7 @@ def _status(hass):
 class TestRejectedCommandWatch:
 
     def _coord(self, streams):
-        c = pc.PrimeCoordinator.__new__(pc.PrimeCoordinator)
+        c = built(pc.PrimeCoordinator)
         c.prime_robot = prime_client()
         c.prime_rest = c.prime_robot
         it = iter(streams)
@@ -997,7 +998,7 @@ class TestRejectedCommandWatch:
 class TestPartsCoordinator:
 
     def _coord(self, parts=None, error=None, entry=True):
-        c = pc.PrimePartsCoordinator.__new__(pc.PrimePartsCoordinator)
+        c = built(pc.PrimePartsCoordinator)
         c.rest = prime_client()
         c.rest.get_robot_parts = AsyncMock(side_effect=error,
                                            return_value=SimpleNamespace(parts=parts or []))
@@ -1214,7 +1215,7 @@ class TestHistorySyncAfterMission:
 class TestSmallHelpers:
 
     def _pc(self, names):
-        c = pc.PrimeCoordinator.__new__(pc.PrimeCoordinator)
+        c = built(pc.PrimeCoordinator)
         c.entry = make_entry(runtime_data=runtime_data(prime_room_names=names))
         return c
 

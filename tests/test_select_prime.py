@@ -555,7 +555,7 @@ class TestAValueOutsideTheListIsShown:
             PrimeSettingSelect,
         )
 
-        entity = PrimeSettingSelect.__new__(PrimeSettingSelect)
+        entity = built(PrimeSettingSelect)
         # A model with the short list and the value 8 from another model's. In the full
         # list 8 is present, and the test would say nothing.
         entity._values = {
@@ -1449,7 +1449,7 @@ class TestThePadWetnessIsAStartPick:
 class TestSettingSelect:
 
     def _s(self, robot):
-        s = sp.PrimeSettingSelect.__new__(sp.PrimeSettingSelect)
+        s = built(sp.PrimeSettingSelect)
         s._config_entry = make_entry()
         s._config_entry.runtime_data.prime_robot = robot
         s._config_entry.runtime_data.prime_rest = s._config_entry.runtime_data.prime_robot
@@ -1527,7 +1527,7 @@ class TestCleaningModeSelect:
 async def test_a_prime_select_detaches_what_it_attaches(cls, monkeypatch):
     monkeypatch.setattr(IRobotEntity, "async_added_to_hass", AsyncMock())
     monkeypatch.setattr(room_cleaning, "async_get_room_cleaning_backend", lambda *_a: None)
-    e = cls.__new__(cls)
+    e = built(cls)
     e._config_entry = make_entry(runtime_data=prime_data())
     e._config_entry.entry_id = "e1"
     e._blid = "PRIMESEL01"
@@ -1628,7 +1628,7 @@ class TestTheZoneListIsReadWhenAMapChanges:
 class TestSettingShown:
 
     def _s(self, raw):
-        s = sp.PrimeSettingSelect.__new__(sp.PrimeSettingSelect)
+        s = built(sp.PrimeSettingSelect)
         s._config_entry = make_entry()
         s._config_entry.runtime_data.prime_status_coordinator = _status({"rw-settings": raw} if raw is not None else {})
         s.entity_description = SimpleNamespace(key="k", wire_key="k", model_attr="clean_mode")
@@ -1657,7 +1657,7 @@ class TestSmallSelectAccessors:
         assert built(sp.PrimeMapSelect).suggested_object_id == "prime_map"
         assert built(sp.PrimeCleaningModeSelect).suggested_object_id == \
             "prime_cleaning_mode"
-        s = sp.PrimeSettingSelect.__new__(sp.PrimeSettingSelect)
+        s = built(sp.PrimeSettingSelect)
         s.entity_description = SimpleNamespace(key="clean_mode")
         assert s.suggested_object_id == "clean_mode"
 

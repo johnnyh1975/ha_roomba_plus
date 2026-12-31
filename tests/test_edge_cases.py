@@ -7,6 +7,7 @@ from __future__ import annotations
 
 
 from tests.runtime_data import let_robot_report, set_cloud
+from tests.entities import built
 from tests.config_entries import make_entry
 from unittest.mock import MagicMock
 from unittest.mock import patch
@@ -293,7 +294,7 @@ class TestRidNoneInFinEvents:
 class TestEntityStatsNoneGuard:
     def _entity(self, state: dict):
         from custom_components.roomba_plus.entity import IRobotEntity
-        e = object.__new__(IRobotEntity)
+        e = built(IRobotEntity)
         e._blid = "test"
         e._roomba = classic_client()
         e.vacuum_state = state

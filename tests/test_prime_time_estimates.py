@@ -4,6 +4,7 @@ with the unit beside it."""
 
 from unittest.mock import MagicMock
 from tests.config_entries import make_entry
+from tests.entities import built
 from types import SimpleNamespace
 
 import pytest
@@ -94,7 +95,7 @@ class TestCalendarEventDuration:
     def _calendar(self, *, response=_RESPONSE):
         from custom_components.roomba_plus.calendar import PrimeScheduleCalendar
 
-        cal = object.__new__(PrimeScheduleCalendar)
+        cal = built(PrimeScheduleCalendar)
         cal._config_entry = _entry(response=response)
         return cal
 
@@ -149,7 +150,7 @@ class TestTheRobotOverridesTheEstimate:
     def _stopped(self, phase):
         from custom_components.roomba_plus.calendar import PrimeScheduleCalendar
 
-        cal = object.__new__(PrimeScheduleCalendar)
+        cal = built(PrimeScheduleCalendar)
         entry = entry_mock()
         entry.runtime_data.prime_status_coordinator = MagicMock()
         entry.runtime_data.prime_status_coordinator.data = {
@@ -197,7 +198,7 @@ class TestTheScheduleSModeSelectsTheEstimate:
                 ]}],
             }],
         }
-        cal = object.__new__(PrimeScheduleCalendar)
+        cal = built(PrimeScheduleCalendar)
         entry = entry_mock()
         entry.runtime_data = runtime_data(
             prime_time_estimates=TimeEstimates.from_json(response)

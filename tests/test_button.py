@@ -5,6 +5,7 @@ across the project. Scoped here to the one class touched by the
 ZoneStore -> RoomSegStore swap, not a full audit of every button class.
 """
 from tests.builders import make_config_entry
+from tests.entities import built
 from tests.config_entries import make_entry
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -71,7 +72,7 @@ class TestDockButtonAvailability:
         )
 
         command = next(c for c in PRIME_DOCK_COMMANDS if c.key == key)
-        button = PrimeDockButton.__new__(PrimeDockButton)
+        button = built(PrimeDockButton)
         button._command = command
         button._config_entry = make_entry()
         state = CurrentStateShadow(
@@ -322,7 +323,7 @@ class TestFavoriteButton:
 def _zone_button(monkeypatch, *, pickers=(), state=None, options=None, pmapv="v7"):
     from homeassistant.helpers import entity_platform as ep
 
-    b = btn.SmartZoneButton.__new__(btn.SmartZoneButton)
+    b = built(btn.SmartZoneButton)
     b.hass = MagicMock()
     b._blid = "B"
     b._config_entry = make_entry()

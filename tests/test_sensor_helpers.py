@@ -1,6 +1,7 @@
 """Sensor helper behaviour, including readiness decoding."""
 
 from tests.builders import FakeEntity, entity_reporting, utcnow_returning
+from tests.entities import built
 from tests.config_entries import make_entry
 import datetime
 from unittest.mock import MagicMock, patch
@@ -278,7 +279,7 @@ class TestParseNetinfoAddr:
 
         desc = next(d for d in SENSORS if d.key == "ip_address")
 
-        e = object.__new__(IRobotEntity)
+        e = built(IRobotEntity)
         e._blid = "test"
         e._roomba = classic_client()
         # Simulate 9-series uint32 addr

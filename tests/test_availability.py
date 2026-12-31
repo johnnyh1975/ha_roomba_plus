@@ -4,6 +4,7 @@ goes on reporting "cleaning, 99 %"."""
 from __future__ import annotations
 
 from tests.config_entries import make_entry
+from tests.entities import built
 import asyncio
 from datetime import timedelta
 from typing import Any
@@ -145,7 +146,7 @@ class TestTheEntityRule:
     """Only LIVE state of a CLASSIC robot goes unavailable."""
 
     def _entity(self, cls, *, vacuum: Any = "classic"):
-        e = cls.__new__(cls)
+        e = built(cls)
         e.vacuum = classic_client() if vacuum == "classic" else vacuum
         e._blid = BLID
         e._attr_available = True
@@ -293,7 +294,7 @@ class TestLiveEntitiesListenForTheSignal:
             return lambda: None
 
         monkeypatch.setattr(entity_mod, "async_dispatcher_connect", _connect)
-        e = cls.__new__(cls)
+        e = built(cls)
         e.vacuum = classic_client()
         e._blid = BLID
         e.hass = hass
@@ -341,7 +342,7 @@ class TestLiveEntitiesListenForTheSignal:
     def test_the_signal_makes_the_entity_re_render(self):
         from custom_components.roomba_plus.binary_sensor import RoombaMissionActive
 
-        e = RoombaMissionActive.__new__(RoombaMissionActive)
+        e = built(RoombaMissionActive)
         e.async_write_ha_state = MagicMock()
         e._on_local_availability(False)
 
@@ -362,7 +363,7 @@ class TestEntitiesUnsubscribeOnRemoval:
         from custom_components.roomba_plus.binary_sensor import RoombaMaintenanceDue
 
         unsub = MagicMock(name="unsubscribe")
-        e = RoombaMaintenanceDue.__new__(RoombaMaintenanceDue)
+        e = built(RoombaMaintenanceDue)
         e.vacuum = classic_client()
         e.vacuum.register_on_message_callback.return_value = unsub
         e._blid = BLID
@@ -384,7 +385,7 @@ class TestEntitiesUnsubscribeOnRemoval:
         from custom_components.roomba_plus.binary_sensor import RoombaConnectionStatus
 
         unsub_msg, unsub_disc = MagicMock(name="msg"), MagicMock(name="disc")
-        e = RoombaConnectionStatus.__new__(RoombaConnectionStatus)
+        e = built(RoombaConnectionStatus)
         e.vacuum = classic_client()
         e.vacuum.register_on_message_callback.return_value = unsub_msg
         e.vacuum.register_on_disconnect_callback.return_value = unsub_disc
@@ -646,7 +647,7 @@ class TestAnUnreadableConstatusIsNotAnOutage:
     def test_the_connectivity_sensor_shows_unknown_not_off(self, raw, erwartet):
         from custom_components.roomba_plus.binary_sensor import PrimeRobotConnectivitySensor
 
-        e = PrimeRobotConnectivitySensor.__new__(PrimeRobotConnectivitySensor)
+        e = built(PrimeRobotConnectivitySensor)
         e._config_entry = make_entry()
         e._config_entry.runtime_data.prime_status_coordinator = MagicMock()
         e._config_entry.runtime_data.prime_status_coordinator.data = {"rw-constatus": raw}

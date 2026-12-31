@@ -24,6 +24,7 @@ from custom_components.roomba_plus.geometry_store import UserDoor
 from custom_components.roomba_plus.geometry_store import UserObstacle
 from custom_components.roomba_plus.geometry_store import UserWall
 from tests.mission_records import cloud_missions
+from tests.entities import built
 
 
 ha_core = types.ModuleType("homeassistant.core")
@@ -45,7 +46,7 @@ def _make_aligner(door_candidates=None, gs_markers=None):
     geo = MagicMock()
     geo.door_markers = gs_markers or []
 
-    aligner = UmfAligner.__new__(UmfAligner)
+    aligner = built(UmfAligner)
     aligner._points2d = []
     aligner._regions = []
     aligner._geometry_store = geo

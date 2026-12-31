@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from tests.config_entries import make_entry
+from tests.entities import built
 from tests.runtime_data import prime_data
 import logging
 from unittest.mock import AsyncMock, MagicMock
@@ -772,7 +773,7 @@ def _dock_button(monkeypatch, state=None, *, ready_states=(301,), state_attr="st
     from custom_components.roomba_plus import button_prime as bp
     from custom_components.roomba_plus.entity import IRobotEntity
 
-    b = bp.PrimeDockButton.__new__(bp.PrimeDockButton)
+    b = built(bp.PrimeDockButton)
     b._config_entry = make_entry()
     b._blid = BLID
     b._live_state = False
@@ -818,7 +819,7 @@ class TestDockButtonLifecycle:
     def _bare(self):
         from custom_components.roomba_plus.button_prime import PrimeDockButton
 
-        b = PrimeDockButton.__new__(PrimeDockButton)
+        b = built(PrimeDockButton)
         b._config_entry = make_entry(runtime_data=prime_data())
         b._command = SimpleNamespace(key="evacuate", command="evac")
         return b
@@ -864,7 +865,7 @@ class TestZoneCleanButton:
 
         from custom_components.roomba_plus import button_prime as bp
 
-        b = bp.PrimeZoneCleanButton.__new__(bp.PrimeZoneCleanButton)
+        b = built(bp.PrimeZoneCleanButton)
         b._config_entry = make_entry()
         b._blid = BLID
         b.hass = MagicMock()
@@ -908,14 +909,14 @@ class TestFavoritesAndLocate:
     def test_a_favorite_button_names_its_favorite(self):
         from custom_components.roomba_plus.button_prime import PrimeFavoriteButton
 
-        b = PrimeFavoriteButton.__new__(PrimeFavoriteButton)
+        b = built(PrimeFavoriteButton)
         b._favorite_id = "fav-9"
         assert b.extra_state_attributes == {"favorite_id": "fav-9"}
 
     def test_the_locate_button_has_a_stable_object_id(self):
         from custom_components.roomba_plus.button_prime import PrimeLocateButton
 
-        assert PrimeLocateButton.__new__(PrimeLocateButton).suggested_object_id == "locate"
+        assert built(PrimeLocateButton).suggested_object_id == "locate"
 
 class TestPrimeStartButtonsAreWatched:
     """4.6.0: the Prime zone and favourite buttons get the command watch."""

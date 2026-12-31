@@ -12,6 +12,7 @@ from custom_components.roomba_plus.models import ConnectionType, MapCapability
 from unittest.mock import MagicMock
 import pytest
 from tests.runtime_data import runtime_data
+from tests.entities import built
 
 
 class TestConnectionType:
@@ -71,7 +72,7 @@ class TestModelAccessors:
     def test_silence_reference_falls_back_to_setup(self):
         from custom_components.roomba_plus.models import RoombaData
 
-        d = RoombaData.__new__(RoombaData)
+        d = built(RoombaData)
         d.last_mqtt_message_ts, d.setup_ts = None, 123.0
         assert d.silence_reference_ts == 123.0
         d.last_mqtt_message_ts = 456.0
@@ -80,7 +81,7 @@ class TestModelAccessors:
     def test_no_local_robot_has_no_reported_state(self):
         from custom_components.roomba_plus.models import RoombaData
 
-        d = RoombaData.__new__(RoombaData)
+        d = built(RoombaData)
         d.roomba = None
         assert d.roomba_reported_state() == {}
 
@@ -120,7 +121,7 @@ class TestModelAccessors:
     def test_asking_for_a_cloud_that_is_not_there_is_a_bug_not_none(self):
         from custom_components.roomba_plus.models import RoombaData
 
-        d = RoombaData.__new__(RoombaData)
+        d = built(RoombaData)
         d.cloud_coordinator = None
         with pytest.raises(RuntimeError, match="has_cloud"):
             _ = d.cloud

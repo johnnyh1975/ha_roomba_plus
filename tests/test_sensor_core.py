@@ -149,7 +149,7 @@ class TestRoombaSensorNativeValue:
     def _sensor(self, key, *, run_stats=None, options=None, store=None):
         from custom_components.roomba_plus.sensor_core import RoombaSensor, SENSORS
 
-        sensor = object.__new__(RoombaSensor)
+        sensor = built(RoombaSensor)
         entry = make_entry()
         entry.options = options or {}
         entry.runtime_data.maintenance_store = store
@@ -366,7 +366,7 @@ class TestRoombaSensorCountdownTick:
     def _sensor(self, key):
         from custom_components.roomba_plus.sensor_core import RoombaSensor
 
-        sensor = object.__new__(RoombaSensor)
+        sensor = built(RoombaSensor)
         sensor.entity_description = MagicMock(key=key)
         sensor._unsub_tick = None
         sensor.hass = MagicMock()
@@ -769,7 +769,7 @@ FIELDS = sorted({field for fields in WRITTEN_FOR for field in fields} | {"anythi
 
 
 def _sensor(key):
-    s = RoombaSensor.__new__(RoombaSensor)
+    s = built(RoombaSensor)
     s.entity_description = type("D", (), {"key": key})()
     return s
 
@@ -902,7 +902,7 @@ class TestSensorAttributes:
 # sensor_core.py, lifecycle and values — quality scale, test-coverage.
 
 def _s(key, **desc):
-    s = RoombaSensor.__new__(RoombaSensor)
+    s = built(RoombaSensor)
     base = dict(key=key, role=None, remaining=None, available_fn=None)
     base.update(desc)
     s.entity_description = SimpleNamespace(**base)
@@ -1035,7 +1035,7 @@ class TestWhereTheIntervalComesFrom:
         from custom_components.roomba_plus.maintenance_store import MaintenanceStore
         from custom_components.roomba_plus.sensor_core import RoombaSensor, SENSORS
 
-        sensor = object.__new__(RoombaSensor)
+        sensor = built(RoombaSensor)
         entry = make_entry()
         entry.options = options or {}
         entry.runtime_data.maintenance_store = store or MaintenanceStore()
@@ -1107,7 +1107,7 @@ class TestNextCareSensor:
     def _sensor(*, sku="R980020", store=None, options=None):
         from custom_components.roomba_plus.sensor_core import RoombaSensor, SENSORS
 
-        sensor = object.__new__(RoombaSensor)
+        sensor = built(RoombaSensor)
         entry = make_entry()
         entry.options = options or {}
         entry.runtime_data.maintenance_store = store

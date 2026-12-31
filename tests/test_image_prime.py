@@ -109,7 +109,7 @@ class TestPrimeMapImage:
 
     def _entity(self):
         from custom_components.roomba_plus.image_prime import PrimeMapImage
-        entity = object.__new__(PrimeMapImage)
+        entity = built(PrimeMapImage)
         entity._png_bytes = None
         return entity
 
@@ -135,7 +135,7 @@ class TestPrimeMapImageWatchRetry:
     def _entity(self, prime_robot=None, prime_rest=None, config_entry=None):
         from custom_components.roomba_plus.image_prime import PrimeMapImage
 
-        entity = object.__new__(PrimeMapImage)
+        entity = built(PrimeMapImage)
         entity._png_bytes = None
         entity._blid = "TESTBLID"
         entity.hass = hass_mock()
@@ -214,7 +214,7 @@ class TestPrimeMapImageBackgroundTask:
     async def test_uses_config_entry_background_task_not_bare_asyncio_create_task(self):
         from custom_components.roomba_plus.image_prime import PrimeMapImage
 
-        entity = object.__new__(PrimeMapImage)
+        entity = built(PrimeMapImage)
         entity._blid = "TESTBLID"
         entity._prime_robot = prime_client()
         entity._config_entry = entry_mock()
@@ -243,7 +243,7 @@ class TestPrimeMapSurvivesRestart:
     def _entity(self):
         from custom_components.roomba_plus.image_prime import PrimeMapImage
 
-        entity = object.__new__(PrimeMapImage)
+        entity = built(PrimeMapImage)
         entity.hass = hass_mock()
         entity._png_bytes = None
         entity._map_stored_at = None
@@ -407,7 +407,7 @@ class TestPrimeMapFlushOnRemoval:
 
         from custom_components.roomba_plus.image_prime import PrimeMapImage
 
-        entity = object.__new__(PrimeMapImage)
+        entity = built(PrimeMapImage)
         entity._watch_task = None
         entity._png_bytes = b"PNGDATA" if has_png else None
         entity._map_stored_at = None

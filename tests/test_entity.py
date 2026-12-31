@@ -3,6 +3,7 @@ robot's state; an error in its constructor would break every entity of that robo
 from __future__ import annotations
 
 from tests.config_entries import make_entry
+from tests.entities import built
 from unittest.mock import MagicMock, patch
 
 from custom_components.roomba_plus.entity import IRobotEntity
@@ -158,7 +159,7 @@ class TestPrimeNeverRenamesItsOwnDevice:
 
         from custom_components.roomba_plus.entity import IRobotEntity
 
-        entity = IRobotEntity.__new__(IRobotEntity)
+        entity = built(IRobotEntity)
         entity.vacuum = None
         entity.vacuum_state = {}
         entity._blid = "31B8091056099"
@@ -340,7 +341,7 @@ BLID = "SMALLGAPS01"
 def _bare_entity(vacuum_state=None, mission=None):
     from custom_components.roomba_plus.entity import IRobotEntity
 
-    e = IRobotEntity.__new__(IRobotEntity)
+    e = built(IRobotEntity)
     e.vacuum = classic_client()
     e.vacuum_state = vacuum_state or {}
     e._blid = BLID
@@ -523,7 +524,7 @@ class TestMaintenanceEntitiesFollowTheEntries:
             entity_mod, "async_dispatcher_connect",
             lambda _hass, signal, _target: connected.append(signal) or (lambda: None),
         )
-        e = RoombaMaintenanceDue.__new__(RoombaMaintenanceDue)
+        e = built(RoombaMaintenanceDue)
         e.vacuum = None
         e._blid = "B"
         e.hass = MagicMock()

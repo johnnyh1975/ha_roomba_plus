@@ -5,6 +5,7 @@ does not say where a millimetre lands, so a card that stretched it over
 the image misplaced its pins on every non-square floor plan.
 """
 from __future__ import annotations
+from tests.entities import built
 
 import io
 
@@ -76,7 +77,7 @@ def test_nothing_before_the_first_cell():
 def test_the_coverage_image_publishes_it():
     from custom_components.roomba_plus.image import RoombaCoverageImage
 
-    image = RoombaCoverageImage.__new__(RoombaCoverageImage)
+    image = built(RoombaCoverageImage)
     image._grid_store = _store([(0, 0), (5, 0)], (0, 0))
     image._attr_image_last_updated = None
     attrs = image.extra_state_attributes

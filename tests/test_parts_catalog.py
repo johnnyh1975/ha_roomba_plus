@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from tests.config_entries import make_entry
+from tests.entities import built
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -114,7 +115,7 @@ class TestTheSensorsShowTheGuide:
         from custom_components.roomba_plus.sensor_core import SENSORS, RoombaSensor
 
         description = next(d for d in SENSORS if d.consumable_role == "filter")
-        sensor = RoombaSensor.__new__(RoombaSensor)
+        sensor = built(RoombaSensor)
         sensor.entity_description = description
         entry = make_entry()
         entry.options = {}

@@ -6,6 +6,7 @@ would pass where the feature makes no switch."""
 from __future__ import annotations
 
 from tests.config_entries import make_entry
+from tests.entities import built
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -1197,7 +1198,7 @@ class TestScheduleSwitchEntity:
     def _switch(self, coordinator):
         from custom_components.roomba_plus.prime_schedule_switch import PrimeScheduleSwitch
 
-        s = PrimeScheduleSwitch.__new__(PrimeScheduleSwitch)
+        s = built(PrimeScheduleSwitch)
         s._config_entry = make_entry()
         s._config_entry.runtime_data.prime_schedule_coordinator = coordinator
         s._container_id, s._schedule_id = "c1", "s1"

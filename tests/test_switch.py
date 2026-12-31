@@ -4,6 +4,7 @@ on or off sends with set_preference."""
 from __future__ import annotations
 
 from tests.config_entries import make_entry
+from tests.entities import built
 from tests.runtime_data import prime_data
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -30,7 +31,7 @@ def _make(cls, state):
     for _coro in ("send_command", "set_preference", "connect", "disconnect"):
         setattr(roomba, _coro, AsyncMock())
     roomba.master_state = {"state": {"reported": state}}
-    s = cls.__new__(cls)
+    s = built(cls)
     s.vacuum = roomba
     s.vacuum_state = state
     s._blid = "test_blid"
@@ -400,7 +401,7 @@ class TestPrimeSettingSwitches:
 
         from custom_components.roomba_plus.switch import PrimeSettingSwitch
 
-        switch = object.__new__(PrimeSettingSwitch)
+        switch = built(PrimeSettingSwitch)
         switch.entity_description = self._descriptions()[0]
         entry = make_entry()
         entry.runtime_data.prime_status_coordinator = None
@@ -640,7 +641,7 @@ class TestPadDrySwitchDoesNotAskAPushCoordinatorToRefresh:
 
         from custom_components.roomba_plus.switch import PrimePadDrySwitch
 
-        sw = PrimePadDrySwitch.__new__(PrimePadDrySwitch)
+        sw = built(PrimePadDrySwitch)
         entry = make_entry()
         robot = prime_client()
         robot.send_simple_command = AsyncMock()
@@ -693,7 +694,7 @@ class TestPadDrySwitchReadsTheRightDockField:
 
         from custom_components.roomba_plus.switch import PrimePadDrySwitch
 
-        sw = PrimePadDrySwitch.__new__(PrimePadDrySwitch)
+        sw = built(PrimePadDrySwitch)
         entry = make_entry()
         coordinator = MagicMock()
         coordinator.data = {
@@ -793,7 +794,7 @@ class TestGentleModeAnswersToTwoNames:
 # only, and a Prime shadow may be absent. The switch is then unknown, never a guess.
 
 def _bare(cls, **attrs):
-    e = cls.__new__(cls)
+    e = built(cls)
     e._config_entry = make_entry()
     for k, v in attrs.items():
         setattr(e, k, v)

@@ -674,7 +674,7 @@ class TestOnPhaseOtherFlush:
 
     def _make_mts(self, run_sec: float, last_phase_ts: float) -> object:
         from custom_components.roomba_plus.mission_timer_store import MissionTimerStore
-        mts = MissionTimerStore.__new__(MissionTimerStore)
+        mts = built(MissionTimerStore)
         mts.run_sec = run_sec
         mts._last_phase_ts = last_phase_ts
         mts._save_task = None

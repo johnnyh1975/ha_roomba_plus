@@ -4,6 +4,7 @@ lock, whether a schedule is the only one in its container, and that nothing is w
 after a read that failed."""
 
 from tests.config_entries import make_entry
+from tests.entities import built
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -326,7 +327,7 @@ class TestFourSilentSignatureBugs:
             PrimeStatusCoordinator,
         )
 
-        coordinator = object.__new__(PrimeStatusCoordinator)
+        coordinator = built(PrimeStatusCoordinator)
         PrimeStatusCoordinator.__init__(
             coordinator, MagicMock(), MagicMock(), "BLID", MagicMock()
         )

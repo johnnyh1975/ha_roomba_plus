@@ -84,7 +84,7 @@ def _make_last_mission_summary_sensor(mission_store=None, cloud_coordinator=None
         cloud_coordinator=cloud_coordinator,
         umf_aligner=umf_aligner,
     )
-    sensor = RoombaLastMissionSummarySensor.__new__(RoombaLastMissionSummarySensor)
+    sensor = built(RoombaLastMissionSummarySensor)
     sensor._roomba = roomba
     sensor._blid = "test_blid"
     sensor._entry = entry
@@ -290,7 +290,7 @@ def _make_room_cleaning_history_sensor(mission_store=None):
     roomba = classic_client()
     roomba.master_state = {"state": {"reported": {}}}
     entry = sensor_entry(mission_store=mission_store)
-    sensor = RoombaRoomCleaningHistorySensor.__new__(RoombaRoomCleaningHistorySensor)
+    sensor = built(RoombaRoomCleaningHistorySensor)
     sensor._roomba = roomba
     sensor._blid = "test_blid"
     sensor._entry = entry
@@ -417,7 +417,7 @@ def _make_room_areas_sensor(umf_aligner=None, regions=None):
     rd.umf_aligner = umf_aligner
     rd.cloud_coordinator = cc if umf_aligner is not None else None
     entry.runtime_data = rd
-    sensor = RoombaRoomAreasSensor.__new__(RoombaRoomAreasSensor)
+    sensor = built(RoombaRoomAreasSensor)
     sensor._roomba = roomba
     sensor._blid = "test_blid"
     sensor._entry = entry
@@ -565,7 +565,7 @@ def _make_room_accessibility_sensor(
     rd.grid_store = grid_store
     rd.mission_archive = mission_archive
     entry.runtime_data = rd
-    sensor = RoombaRoomAccessibilityScoresSensor.__new__(RoombaRoomAccessibilityScoresSensor)
+    sensor = built(RoombaRoomAccessibilityScoresSensor)
     sensor._roomba = roomba
     sensor._blid = "test_blid"
     sensor._entry = entry
@@ -759,7 +759,7 @@ class TestRoomsOverdueSensor:
     def _sensor(self, records, options=None, rps=None):
         from custom_components.roomba_plus.sensor import RoombaRoomsOverdueSensor
         from custom_components.roomba_plus.mission_store import MissionStore
-        entity = object.__new__(RoombaRoomsOverdueSensor)
+        entity = built(RoombaRoomsOverdueSensor)
         entry = make_entry()
         entry.options = options or {}
         ms = MissionStore()
@@ -842,7 +842,7 @@ class TestDirtCorrelationSensor:
         from custom_components.roomba_plus.robot_profile_store import (
             RobotProfileStore,
         )
-        entity = object.__new__(RoombaDirtCorrelationSensor)
+        entity = built(RoombaDirtCorrelationSensor)
         entry = make_entry()
         rps = RobotProfileStore()
         rps.correlation_results = MagicMock(return_value=results)
@@ -981,7 +981,7 @@ class TestSuggestedIntervalsResolveAcrossMaps:
             RoombaRoomsOverdueSensor,
         )
 
-        sensor = RoombaRoomsOverdueSensor.__new__(RoombaRoomsOverdueSensor)
+        sensor = built(RoombaRoomsOverdueSensor)
         entry = make_entry()
         entry.options = {}
         sensor._config_entry = entry
@@ -1097,7 +1097,7 @@ class TestRoombaEdgeCoverageSensorRetainsLastValidRatio:
             RoombaEdgeCoverageSensor,
         )
 
-        sensor = object.__new__(RoombaEdgeCoverageSensor)
+        sensor = built(RoombaEdgeCoverageSensor)
         entry = sensor_entry()
         entry.runtime_data.grid_store = grid_store
         entry.runtime_data.robot_profile_store = None
@@ -1801,7 +1801,7 @@ class TestSmartTierRoomState:
 class TestEdgeCoverageAndRelocalisation:
 
     def _edge(self, grid, rps=None):
-        e = sr.RoombaEdgeCoverageSensor.__new__(sr.RoombaEdgeCoverageSensor)
+        e = built(sr.RoombaEdgeCoverageSensor)
         e._config_entry = make_entry()
         e._config_entry.runtime_data.grid_store = grid
         e._config_entry.runtime_data.robot_profile_store = rps
@@ -1820,7 +1820,7 @@ class TestEdgeCoverageAndRelocalisation:
         assert "coverage_vs_baseline" not in self._edge(grid, rps).extra_state_attributes
 
     def _reloc(self, rps):
-        e = sr.RoombaRelocalisationRateSensor.__new__(sr.RoombaRelocalisationRateSensor)
+        e = built(sr.RoombaRelocalisationRateSensor)
         e._config_entry = make_entry()
         e._entry = e._config_entry      # the name this class uses
         e._config_entry.runtime_data.robot_profile_store = rps

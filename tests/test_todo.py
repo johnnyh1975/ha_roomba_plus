@@ -4,6 +4,7 @@ points to a task, open from "due" on, and ticking one is maintenance_done."""
 from __future__ import annotations
 
 from tests.config_entries import make_entry
+from tests.entities import built
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -18,7 +19,7 @@ _ZONES = "custom_components.roomba_plus.todo.unlabelled_zone_ids"
 def _make_todo(items=(), *, prime=False, tracker="stub", vacuum_state=None, **options):
     from custom_components.roomba_plus.todo import RoombaMaintenanceTodo
 
-    todo = RoombaMaintenanceTodo.__new__(RoombaMaintenanceTodo)
+    todo = built(RoombaMaintenanceTodo)
     todo._blid = "TESTBLID"
     todo.vacuum_state = vacuum_state if vacuum_state is not None else {"sku": "R980020"}
     todo.hass = MagicMock()

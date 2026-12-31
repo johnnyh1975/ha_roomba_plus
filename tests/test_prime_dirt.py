@@ -1,4 +1,5 @@
 from tests.config_entries import make_entry
+from tests.entities import built
 import pytest
 from unittest.mock import AsyncMock, MagicMock
 """Which rooms a Prime robot considers dirty.
@@ -159,7 +160,7 @@ class TestThePrimeEvaluationPath:
             DirtThresholdManager,
         )
 
-        mgr = object.__new__(DirtThresholdManager)
+        mgr = built(DirtThresholdManager)
         robot = prime_client()
         robot.get_clean_score_raw.return_value = scores
         entry = make_entry()

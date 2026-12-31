@@ -25,7 +25,7 @@ def _mission_sensor(cycle="none", phase=""):
     roomba.master_state = {"state": {"reported": {
         "cleanMissionStatus": {"cycle": cycle, "phase": phase}
     }}}
-    s = RoombaMissionActive.__new__(RoombaMissionActive)
+    s = built(RoombaMissionActive)
     s.vacuum = roomba
     return s
 
@@ -73,7 +73,7 @@ class TestMissionActiveSensor:
 
     def test_unique_id_suffix(self):
         from custom_components.roomba_plus.binary_sensor import RoombaMissionActive
-        s = RoombaMissionActive.__new__(RoombaMissionActive)
+        s = built(RoombaMissionActive)
         s._attr_unique_id = "test_blid_mission_active"
         assert s._attr_unique_id.endswith("_mission_active")
 
@@ -97,7 +97,7 @@ class TestMissionActiveSensor:
         }}}
 
         active = _mission_sensor("clean", "run")
-        recharge = RoombaMidMissionRecharge.__new__(RoombaMidMissionRecharge)
+        recharge = built(RoombaMidMissionRecharge)
         recharge.vacuum = roomba
 
         assert active.is_on is True
@@ -150,7 +150,7 @@ def _mqtt_stale_sensor(
     entry.runtime_data.last_mqtt_message_ts = last_mqtt_message_ts
     entry.runtime_data.last_run_transition_ts = last_run_transition_ts
 
-    s = RoombaMqttStale.__new__(RoombaMqttStale)
+    s = built(RoombaMqttStale)
     s.vacuum = roomba
     s._entry = entry
     s.hass = hass_mock()
@@ -1193,7 +1193,7 @@ def _make_layout_change_sensor(grid_store=None):
     roomba.master_state = {"state": {"reported": {}}}
     entry = entry_mock()
     entry.runtime_data.grid_store = grid_store
-    sensor = RoombaLayoutChangeDetected.__new__(RoombaLayoutChangeDetected)
+    sensor = built(RoombaLayoutChangeDetected)
     sensor._roomba = roomba
     sensor._blid = "test_blid"
     sensor._entry = entry
@@ -1666,7 +1666,7 @@ class TestDockErrorNamesTheReason:
 
         state = MagicMock()
         state.dock.error = error_code
-        sensor = object.__new__(PrimeDockErrorSensor)
+        sensor = built(PrimeDockErrorSensor)
 
         with patch.object(
             PrimeDockErrorSensor,
@@ -1772,7 +1772,7 @@ class TestQuietHoursAreReadOnly:
 
         from custom_components.roomba_plus.binary_sensor import PrimeQuietHoursSensor
 
-        sensor = PrimeQuietHoursSensor.__new__(PrimeQuietHoursSensor)
+        sensor = built(PrimeQuietHoursSensor)
         patcher = patch.object(
             PrimeQuietHoursSensor, "_windows", new_callable=PropertyMock,
             return_value=windows,
@@ -1825,7 +1825,7 @@ class TestQuietHoursPrefersTheEndpointItWritesTo:
             PrimeQuietHoursSensor,
         )
 
-        sensor = PrimeQuietHoursSensor.__new__(PrimeQuietHoursSensor)
+        sensor = built(PrimeQuietHoursSensor)
         sensor._config_entry = make_entry()
         sensor._config_entry.runtime_data.prime_schedule_coordinator = (
             SimpleNamespace(quiet_hours=dnd, data=containers)
@@ -1912,7 +1912,7 @@ class TestAPlainDockHasNoBag:
 # fault that blocks vacuuming but not mopping says exactly that.
 
 def _prime_blocked(monkeypatch, *, faults, state=True):
-    s = bs.PrimeStartBlockedSensor.__new__(bs.PrimeStartBlockedSensor)
+    s = built(bs.PrimeStartBlockedSensor)
     s._config_entry = make_entry()
     s.hass = MagicMock()
     s.hass.config.language = "de"
@@ -1995,7 +1995,7 @@ class TestPrimeStartBlocked:
 class TestDemandCleanBlocked:
 
     def _s(self, dtm):
-        s = bs.RoombaDemandCleanBlocked.__new__(bs.RoombaDemandCleanBlocked)
+        s = built(bs.RoombaDemandCleanBlocked)
         s._config_entry = make_entry()
         s._config_entry.runtime_data.dirt_threshold_manager = dtm
         return s
@@ -2014,7 +2014,7 @@ class TestDemandCleanBlocked:
 @pytest.mark.asyncio
 async def test_a_prime_binary_sensor_detaches_what_it_attaches(cls, monkeypatch):
     monkeypatch.setattr(IRobotEntity, "async_added_to_hass", AsyncMock())
-    s = cls.__new__(cls)
+    s = built(cls)
     s._config_entry = make_entry(runtime_data=prime_data())
     s._blid = "PRIMEBIN01"
     s.hass = MagicMock()

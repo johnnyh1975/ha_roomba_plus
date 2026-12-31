@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from custom_components.roomba_plus.robot_map import CloudMap, cloud_maps, newest_map, read_maps
 from tests.runtime_data import let_robot_report, runtime_data, set_cloud
+from tests.entities import built
 from tests.config_entries import make_entry
 import pytest
 
@@ -383,7 +384,7 @@ class TestRoombaDataHasCloud:
     """Tests for the RoombaData.has_cloud convenience property."""
 
     def _roomba_data(self, cloud_coordinator=None):
-        rd = object.__new__(RoombaData)
+        rd = built(RoombaData)
         rd.cloud_coordinator = cloud_coordinator
         return rd
 

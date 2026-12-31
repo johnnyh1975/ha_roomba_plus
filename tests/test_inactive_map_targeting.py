@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from tests.config_entries import make_entry
+from tests.entities import built
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
@@ -77,7 +78,7 @@ class TestRoomsFromEveryMap:
         coordinator.regions_by_pmap = by_pmap
         coordinator.active_pmap_id = active_id
 
-        backend = ClassicRoomCleaning.__new__(ClassicRoomCleaning)
+        backend = built(ClassicRoomCleaning)
         backend._config_entry = SimpleNamespace(options={})
         backend._data = runtime_data(cloud_coordinator=coordinator)
         return backend
@@ -200,7 +201,7 @@ class TestZonesGoOutAsZones:
         coordinator.regions_by_pmap = {}
         coordinator.active_pmap_id = "map1"
 
-        backend = ClassicRoomCleaning.__new__(ClassicRoomCleaning)
+        backend = built(ClassicRoomCleaning)
         backend._config_entry = SimpleNamespace(options={})
         backend._data = runtime_data(cloud_coordinator=coordinator)
         backend._pmap_by_region = {}
@@ -254,7 +255,7 @@ class TestARoomAndAZoneWithTheSameId:
         coordinator.regions_by_pmap = {}
         coordinator.active_pmap_id = "map1"
 
-        backend = ClassicRoomCleaning.__new__(ClassicRoomCleaning)
+        backend = built(ClassicRoomCleaning)
         backend._config_entry = SimpleNamespace(options=options or {})
         backend._data = runtime_data()
         backend._data.blid = "BLID1"
@@ -516,7 +517,7 @@ class TestKnowingWhichFloorTheRobotIsOn:
             PrimeRoomCleaning,
         )
 
-        backend = PrimeRoomCleaning.__new__(PrimeRoomCleaning)
+        backend = built(PrimeRoomCleaning)
         backend._data = runtime_data()
         backend._data.blid = "BLID1"
         backend._data.last_known_map_id = None
@@ -591,7 +592,7 @@ class TestARoomOnAnotherMapKeepsItsMap:
     def _build(coordinator):
         from custom_components.roomba_plus.room_cleaning import ClassicRoomCleaning
 
-        backend = ClassicRoomCleaning.__new__(ClassicRoomCleaning)
+        backend = built(ClassicRoomCleaning)
         backend._config_entry = SimpleNamespace(options={})
         backend._data = runtime_data()
         backend._data.blid = "BLID1"

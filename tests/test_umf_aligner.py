@@ -10,6 +10,7 @@ from __future__ import annotations
 
 
 from tests.builders import make_aligner
+from tests.entities import built
 from tests.config_entries import make_entry
 import math
 from dataclasses import dataclass
@@ -759,7 +760,7 @@ class TestU1ValidateTransform:
             def __init__(self):
                 self.door_markers = [_Marker(1000.0, 0.0)]
 
-        a = UmfAligner.__new__(UmfAligner)
+        a = built(UmfAligner)
         a._geometry_store = _GS()
         a._door_candidates = [(1000.0, 0.0)]  # already in mm
         a._transform = (0.0, 0.0, 0.0)        # identity: rot=0, tx=0, ty=0
@@ -784,7 +785,7 @@ class TestU1ValidateTransform:
             def __init__(self):
                 self.door_markers = [_Marker(0.0, 0.0)]
 
-        a = UmfAligner.__new__(UmfAligner)
+        a = built(UmfAligner)
         a._geometry_store = _GS()
         a._door_candidates = [(5000.0, 0.0)]  # 5m away from marker
         a._transform = (0.0, 0.0, 0.0)        # identity

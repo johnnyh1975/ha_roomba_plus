@@ -10,6 +10,7 @@ from __future__ import annotations
 
 
 from tests.builders import pixels_of
+from tests.entities import built
 import pytest
 from pathlib import Path
 from custom_components.roomba_plus.map_renderer import MapRenderer
@@ -1061,20 +1062,20 @@ class TestRenderKeeputZones:
 
     def test_empty_list_returns_none(self):
         from custom_components.roomba_plus.map_renderer import MapRenderer
-        r = object.__new__(MapRenderer)
+        r = built(MapRenderer)
         r._last_png = self._valid_png()
         assert r.render_keepout_zones([]) is None
 
     def test_no_last_png_returns_none(self):
         from custom_components.roomba_plus.map_renderer import MapRenderer
-        r = object.__new__(MapRenderer)
+        r = built(MapRenderer)
         r._last_png = None
         result = r.render_keepout_zones([[(0, 0), (1, 0), (1, 1)]])
         assert result is None
 
     def test_valid_polygon_returns_bytes(self):
         from custom_components.roomba_plus.map_renderer import MapRenderer
-        r = object.__new__(MapRenderer)
+        r = built(MapRenderer)
         r._last_png = self._valid_png()
         result = r.render_keepout_zones([[(0, 0), (1, 0), (1, 1)]])
         assert isinstance(result, bytes)
@@ -1082,7 +1083,7 @@ class TestRenderKeeputZones:
 
     def test_updates_last_png(self):
         from custom_components.roomba_plus.map_renderer import MapRenderer
-        r = object.__new__(MapRenderer)
+        r = built(MapRenderer)
         original = self._valid_png()
         r._last_png = original
         result = r.render_keepout_zones([[(0, 0), (1, 0), (1, 1)]])
@@ -1102,20 +1103,20 @@ class TestRenderObservedZones:
 
     def test_empty_list_returns_none(self):
         from custom_components.roomba_plus.map_renderer import MapRenderer
-        r = object.__new__(MapRenderer)
+        r = built(MapRenderer)
         r._last_png = self._valid_png()
         assert r.render_observed_zones([]) is None
 
     def test_no_last_png_returns_none(self):
         from custom_components.roomba_plus.map_renderer import MapRenderer
-        r = object.__new__(MapRenderer)
+        r = built(MapRenderer)
         r._last_png = None
         assert r.render_observed_zones([(50, 50, 10)]) is None
 
     def test_valid_circle_returns_png_bytes(self):
         """Single circle produces valid PNG bytes and updates _last_png."""
         from custom_components.roomba_plus.map_renderer import MapRenderer
-        r = object.__new__(MapRenderer)
+        r = built(MapRenderer)
         r._last_png = self._valid_png()
         result = r.render_observed_zones([(50, 50, 10)])
         assert isinstance(result, bytes)

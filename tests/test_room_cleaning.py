@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from tests.runtime_data import let_robot_report, runtime_data as make_runtime_data, set_cloud
+from tests.entities import built
 from tests.config_entries import make_entry
 from unittest.mock import AsyncMock, MagicMock
 
@@ -1751,7 +1752,7 @@ class TestClassicMopParamsMatchTheCapture:
 
         from custom_components.roomba_plus.room_cleaning import ClassicRoomCleaning
 
-        backend = ClassicRoomCleaning.__new__(ClassicRoomCleaning)
+        backend = built(ClassicRoomCleaning)
         backend._data = runtime_data()
         backend._data.blid = "BLID1"
         backend._config_entry = make_entry()
@@ -2074,7 +2075,7 @@ class TestAdamvigsRoomsAndZones:
     def _backend(self):
         from custom_components.roomba_plus.room_cleaning import ClassicRoomCleaning
 
-        backend = ClassicRoomCleaning.__new__(ClassicRoomCleaning)
+        backend = built(ClassicRoomCleaning)
         data = runtime_data()
         data.blid = "0123456789ABCDEF"
         set_cloud(data, True)
@@ -2131,7 +2132,7 @@ class TestClassicOffersEveryMapToo:
             ClassicRoomCleaning,
         )
 
-        backend = ClassicRoomCleaning.__new__(ClassicRoomCleaning)
+        backend = built(ClassicRoomCleaning)
         data = runtime_data()
         data.blid = "BLID1"
         set_cloud(data, True)
@@ -2254,7 +2255,7 @@ class TestBothGenerationsNameTheirMaps:
                 / "irobot_pmaps_i3plus.json"
             ).read_text(encoding="utf-8")
         )
-        backend = ClassicRoomCleaning.__new__(ClassicRoomCleaning)
+        backend = built(ClassicRoomCleaning)
         data = runtime_data()
         cloud = MagicMock()
         cloud.data = {"pmaps": pmaps}
@@ -2268,7 +2269,7 @@ class TestBothGenerationsNameTheirMaps:
             ClassicRoomCleaning,
         )
 
-        backend = ClassicRoomCleaning.__new__(ClassicRoomCleaning)
+        backend = built(ClassicRoomCleaning)
         data = runtime_data()
         data.cloud_coordinator = None
         backend._data = data
@@ -2738,7 +2739,7 @@ class TestClassicKnowsWhichFloorItIsOn:
             ClassicRoomCleaning,
         )
 
-        backend = ClassicRoomCleaning.__new__(ClassicRoomCleaning)
+        backend = built(ClassicRoomCleaning)
         backend._data = runtime_data()
         backend._data.blid = "BLID1"
         backend._data.roomba_reported_state = MagicMock(
@@ -3232,7 +3233,7 @@ class TestTheRoomListSurvivesACloudOutage:
             ClassicRoomCleaning,
         )
 
-        backend = ClassicRoomCleaning.__new__(ClassicRoomCleaning)
+        backend = built(ClassicRoomCleaning)
         backend._config_entry = SimpleNamespace(
             options={"smart_zone_data": saved}
         )
@@ -3271,7 +3272,7 @@ class TestTheRoomListSurvivesACloudOutage:
 # carries the map and its version.
 
 def _classic(*, regions=None, by_pmap=None, active="p1", pmapv="v7", labels=None):
-    b = rc.ClassicRoomCleaning.__new__(rc.ClassicRoomCleaning)
+    b = built(rc.ClassicRoomCleaning)
     b._data = runtime_data()
     b._data.cloud_coordinator = SimpleNamespace(
         active_pmap_id=active,
@@ -3616,7 +3617,7 @@ class TestBackendDefaults:
             async def get_segments(self):
                 return []
 
-        b = _Minimal.__new__(_Minimal)
+        b = built(_Minimal)
         assert await rc.RoomCleaningBackend.map_names(b) == {}
         assert await rc.RoomCleaningBackend._all_map_ids(b) == []
         assert await rc.RoomCleaningBackend._current_map_id(b) is None
@@ -3762,7 +3763,7 @@ class TestOneVersionForEveryRoomCommand:
     async def test_repeat_last_mission_sends_the_active_version(self):
         from custom_components.roomba_plus import button as btn
 
-        b = btn.RepeatLastMissionButton.__new__(btn.RepeatLastMissionButton)
+        b = built(btn.RepeatLastMissionButton)
         b.vacuum = classic_client(send_command=AsyncMock())
         b.vacuum_state = {
             "pmaps": [{self._MAP: self._BAD}],

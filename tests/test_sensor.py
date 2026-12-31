@@ -54,7 +54,7 @@ def _make_sensor_v270_consolidated_sensors(cls, records=None, data=None, mission
     roomba.master_state = {"state": {"reported": {}}}
     cc = make_coordinator(records=records, data=data)
     entry = sensor_entry(mission_store=mission_store)
-    sensor = cls.__new__(cls)
+    sensor = built(cls)
     sensor._roomba = roomba
     sensor._blid = "test_blid"
     sensor._coordinator = cc
@@ -66,7 +66,7 @@ def _make_sensor_v270_consolidated_sensors(cls, records=None, data=None, mission
 def _make_entity_v280_field_sensors(vacuum_state: dict):
     """Build a minimal IRobotEntity-like object with the given MQTT state."""
     from custom_components.roomba_plus.entity import IRobotEntity
-    entity = object.__new__(IRobotEntity)
+    entity = built(IRobotEntity)
     entity._blid = "test"
     entity._roomba = classic_client()
     # vacuum_state is normally set in __init__ via roomba_reported_state(roomba).
@@ -223,7 +223,7 @@ class TestRoombaSensorPeriodicTick:
         from custom_components.roomba_plus.sensor import RoombaSensor, SENSORS
 
         desc = next(s for s in SENSORS if s.key == "mission_recharge_minutes")
-        sensor = object.__new__(RoombaSensor)
+        sensor = built(RoombaSensor)
         sensor.entity_description = desc
 
         cancelled = []
@@ -240,7 +240,7 @@ class TestRoombaSensorPeriodicTick:
         from custom_components.roomba_plus.sensor import RoombaSensor, SENSORS
 
         desc = next(s for s in SENSORS if s.key == "mission_recharge_minutes")
-        sensor = object.__new__(RoombaSensor)
+        sensor = built(RoombaSensor)
         sensor.entity_description = desc
         sensor._unsub_tick = None
 
