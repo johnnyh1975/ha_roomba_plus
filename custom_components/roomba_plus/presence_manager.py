@@ -45,6 +45,7 @@ from .const import (
     SCHEDULE_OWNER_OTHER,
 )
 from .robot_log import robot_logger
+from .prime_coordinator import prime_current_state
 from .prime_rest import prime_rest
 from . import schedule_ownership as _ownership
 from .reported_state import loaded_data
@@ -92,6 +93,8 @@ class PresenceManager:
         self._away_task: asyncio.Task[None] | None = None
         self._managed_hold: bool = False
         self._did_unfreeze: bool = False  # True only when PM actually performed the unfreeze
+        #: Until the first of them is home again.
+        self._everyone_was_away: bool = False
         #: The Prime schedules this manager switched off.
         #: Why: docs/development/schedules.md#only-what-roomba-changed-is-changed-back
         self._paused_schedule_ids: set[str] = set()
@@ -216,11 +219,42 @@ class PresenceManager:
             for eid in person_ids
         )
 
+    def _someone_home(self) -> bool:
+        """Whether a tracked person is home for certain, not only unknown."""
+        return any(
+            (st := self._hass.states.get(eid)) is not None and st.state in _HOME_STATES
+            for eid in self._entry.options.get(CONF_PRESENCE_ENTITIES, [])
+        )
+
+    def _is_cleaning(self) -> bool:
+        """Whether the robot is on a mission and cleans, Classic or Prime."""
+        data = self._entry.runtime_data
+        # Empty for a Prime robot, whose state comes from the cloud.
+        mission = data.roomba_reported_state().get("cleanMissionStatus") or {}
+        status = getattr(prime_current_state(data), "clean_mission_status", None)
+        phase = mission.get("phase") or getattr(status, "phase", None)
+        cycle = mission.get("cycle") or getattr(status, "cycle", None)
+        # The dock empties the bin after the mission too.
+        return phase in _ACTIVE_CLEANING_PHASES and cycle not in ("none", "evac")
+
+    def _note_arrival(self, all_away: bool) -> None:
+        """Tell when the first person comes home while the robot cleans.
+
+        Why: docs/development/schedules.md#coming-home-is-told-whoever-started-the-cleaning
+        """
+        if all_away:
+            self._everyone_was_away = True
+        elif self._everyone_was_away and self._someone_home():
+            self._everyone_was_away = False
+            if self._is_cleaning():
+                self._hass.bus.async_fire(EVENT_PERSON_DETECTED_DURING_CLEAN, self._robot())
+
     async def _evaluate_presence(self) -> None:
         """Check all tracked persons and act on the result."""
         all_away = self._all_away()
         if all_away is None:
             return  # safety guard: no entities configured
+        self._note_arrival(all_away)
         self._cancel_retry()
         # In a task of its own: an error not caught here would surface nowhere.
         try:
@@ -415,10 +449,6 @@ class PresenceManager:
             self._managed_hold = True
             self._did_unfreeze = False
             await self._async_save()
-
-            phase = (state.get("cleanMissionStatus") or {}).get("phase", "")
-            if phase in _ACTIVE_CLEANING_PHASES:
-                self._hass.bus.async_fire(EVENT_PERSON_DETECTED_DURING_CLEAN, self._robot())
 
     async def _set_schedules_paused(self, paused: bool) -> None:
         """Pause or resume the schedules: `schedHold` on Classic, `enabled` of each on Prime.

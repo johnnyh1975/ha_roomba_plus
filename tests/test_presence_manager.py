@@ -36,7 +36,7 @@ from custom_components.roomba_plus.robot_profile_store import RobotProfileStore
 from custom_components.roomba_plus.mission_timer_store import MissionTimerStore
 from custom_components.roomba_plus.maintenance_store import MaintenanceStore
 import time
-from tests.runtime_data import let_robot_report, runtime_data
+from tests.runtime_data import let_robot_report, prime_data, runtime_data
 
 
 _selector = types.ModuleType("homeassistant.helpers.selector")
@@ -389,37 +389,80 @@ class TestHandleSomeoneHome:
         # Should NOT call set_preference
         assert manager._entry.runtime_data.roomba.preference_calls == []
 
-    @pytest.mark.asyncio
-    async def test_fires_person_detected_event_during_clean(self):
-        manager, hass = _make_manager(
-            {"person.alice": "home"},
-            sched_hold=False,
-            phase="run",   # robot is actively cleaning
-        )
-        # Simulate that PM previously performed the unfreeze
-        manager._did_unfreeze = True
-        await manager._handle_someone_home()
-        from custom_components.roomba_plus.const import EVENT_PERSON_DETECTED_DURING_CLEAN
-        assert EVENT_PERSON_DETECTED_DURING_CLEAN in hass.bus.fired
-        assert (
-            EVENT_PERSON_DETECTED_DURING_CLEAN, {"entry_id": "e1", "name": "Upstairs"}
-        ) in hass.bus.payloads
+
+class TestSomebodyComesHomeDuringACleaning:
+    """The event for an automation that, say, pauses the robot."""
+
+    EVENT = "roomba_plus_person_detected_during_clean"
+
+    @staticmethod
+    def _robot_of(generation, phase, cycle):
+        mission = {"phase": phase, "cycle": cycle}
+        if generation == "classic":
+            data = runtime_data(roomba=_FakeRoomba())
+            let_robot_report(data, {"schedHold": True, "cleanMissionStatus": mission})
+            return data
+        data = prime_data()
+        data.prime_status_coordinator.data = {"ro-currentstate": {"cleanMissionStatus": mission}}
+        return data
+
+    async def _told(
+        self, *steps, generation="prime", mode="always_ask", phase="run", cycle="clean",
+    ):
+        """How often the event fires while the people move through `steps`."""
+        manager, hass = _make_manager({}, options={
+            "presence_entities": ["person.alice", "person.bob"],
+            "away_delay_min": 60, "presence_mode": mode,
+        })
+        manager._entry.runtime_data = self._robot_of(generation, phase, cycle)
+        for alice, bob in steps:
+            hass.states._states.update({"person.alice": alice, "person.bob": bob})
+            await manager._evaluate_presence()
+        for name, payload in hass.bus.payloads:
+            assert (name, payload) == (self.EVENT, {"entry_id": "e1", "name": "Upstairs"})
+        return hass.bus.fired.count(self.EVENT)
 
     @pytest.mark.asyncio
-    async def test_explicit_null_clean_mission_status_does_not_raise(self):
-        """v3.4.2 NULL-REGRESSION — cleanMissionStatus: null must not crash
-        the event-fire check, same confirmed-real bug class as bbrun/bin/cap
-        elsewhere (see test_edge_cases.py)."""
-        manager, hass = _make_manager(
-            {"person.alice": "home"}, sched_hold=False,
-        )
-        manager._entry.runtime_data.roomba.master_state["state"]["reported"][
-            "cleanMissionStatus"
-        ] = None
-        manager._did_unfreeze = True
-        await manager._handle_someone_home()  # must not raise
-        from custom_components.roomba_plus.const import EVENT_PERSON_DETECTED_DURING_CLEAN
-        assert EVENT_PERSON_DETECTED_DURING_CLEAN not in hass.bus.fired
+    @pytest.mark.parametrize("generation", ["classic", "prime"])
+    @pytest.mark.parametrize("mode", ["always_ask", "away_only"])
+    async def test_the_first_one_home_is_told_once(self, generation, mode):
+        assert await self._told(
+            ("not_home", "not_home"), ("home", "not_home"), ("home", "home"),
+            generation=generation, mode=mode,
+        ) == 1
+
+    @pytest.mark.asyncio
+    async def test_not_when_the_home_was_never_empty(self):
+        assert await self._told(("home", "not_home"), ("home", "home")) == 0
+
+    @pytest.mark.asyncio
+    async def test_a_lost_tracker_is_not_an_arrival(self):
+        """But the arrival after it is."""
+        lost = [("not_home", "not_home"), ("unavailable", "not_home")]
+        assert await self._told(*lost) == 0
+        assert await self._told(*lost, ("home", "not_home")) == 1
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("generation", ["classic", "prime"])
+    @pytest.mark.parametrize(("phase", "cycle"), [
+        ("charge", "none"), ("stop", "clean"), ("evac", "none"), ("evac", "evac"), (None, None),
+    ])
+    async def test_not_when_the_robot_does_not_clean(self, generation, phase, cycle):
+        assert await self._told(
+            ("not_home", "not_home"), ("home", "not_home"),
+            generation=generation, phase=phase, cycle=cycle,
+        ) == 0
+
+    @pytest.mark.asyncio
+    async def test_a_robot_without_a_state_does_not_raise(self):
+        manager, hass = _make_manager({"person.alice": "home"})
+        manager._entry.runtime_data = prime_data(prime_status_coordinator=None)
+        manager._everyone_was_away = True
+        await manager._evaluate_presence()
+        let_robot_report(manager._entry.runtime_data, {"cleanMissionStatus": None})
+        manager._everyone_was_away = True
+        await manager._evaluate_presence()
+        assert self.EVENT not in hass.bus.fired
 
 
 class TestSchedHoldNotSupported:

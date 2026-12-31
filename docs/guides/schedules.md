@@ -107,7 +107,16 @@ Configure → **Presence-aware scheduling**
 | Mode | *Unfreeze when all away*, or *Fire event (manual control)* | Unfreeze when all away |
 | Delay after leaving | Minutes to wait before releasing the hold (0–60) | 5 min |
 
-Roomba+ only puts back a hold it set itself; a hold you set with the *Schedule hold* switch is left alone. While the schedule is on hold, by either, `sensor.{name}_next_clean` is unknown, since the robot will not run it, and its attribute `held` is `true`. Events: `roomba_plus_all_away` and `roomba_plus_person_detected_during_clean`.
+Roomba+ only puts back a hold it set itself; a hold you set with the *Schedule hold* switch is left alone. While the schedule is on hold, by either, `sensor.{name}_next_clean` is unknown, since the robot will not run it, and its attribute `held` is `true`.
+
+Two events are there for your own automations, on Classic and Prime alike:
+
+| Event | When it fires |
+|---|---|
+| `roomba_plus_all_away` | Everyone has left and the delay is over; only with *Fire event (manual control)* |
+| `roomba_plus_person_detected_during_clean` | Everyone was away, the first person comes home, and the robot is cleaning. In both modes, whether a schedule, an automation or you started it. Not when somebody was home all along |
+
+[An automation that pauses the robot then](../AUTOMATIONS.md#pause-when-someone-comes-home-mid-clean).
 
 **On Prime** the robot has no schedule hold, so Roomba+ switches the robot's schedules off instead, and the iRobot app shows them off:
 
