@@ -317,11 +317,11 @@ MUTATIONS: tuple[Mutation, ...] = (
         ("tests/test_callbacks.py",),
     ),
     Mutation(
-        "N1", "a capability sent as null ends the setup again (@hdrelon)",
-        "capabilities.py",
-        "    return value if isinstance(value, int) and not isinstance(value, bool) else 0\n",
-        "    return value  # type: ignore[no-any-return]\n",
-        ("tests/test_init.py", "tests/test_capabilities.py"),
+        'N1', 'a capability sent as null ends the setup again (@hdrelon)',
+        'robot_parts.py',
+        '    return value if isinstance(value, int) and not isinstance(value, bool) else None\n',
+        '    return value  # type: ignore[no-any-return]\n',
+        ('tests/test_robot_parts.py',),
     ),
     Mutation(
         "T2", "the robot's device as an action's target fails its schema (review 4.8, C4)",
@@ -513,11 +513,11 @@ MUTATIONS: tuple[Mutation, ...] = (
         ("tests/test_vacuum.py",),
     ),
     Mutation(
-        "X25", "the Smart Scrub capability is never reported (Card I23)",
-        "capabilities.py",
-        "    return None if not isinstance(level, int) else level >= 1\n",
-        "    return None\n",
-        ("tests/test_capabilities.py",),
+        'X25', 'the Smart Scrub capability is never reported (Card I23)',
+        'capabilities.py',
+        '    return None if level is None else level >= 1\n',
+        '    return None\n',
+        ('tests/test_capabilities.py',),
     ),
     Mutation(
         'X26', 'a Prime room name with a slash is taken for an id again (review 4.9.0b1, K1)',
@@ -1074,16 +1074,16 @@ MUTATIONS: tuple[Mutation, ...] = (
     ),
     Mutation(
         'X105', 'an empty fwVer key counts as a Clean Base (#285)',
-        'const.py',
-        '    return bool(dock.get("fwVer") or dock.get("pn"))\n',
-        '    return "fwVer" in dock\n',
+        'robot_parts.py',
+        '        return bool(self.firmware or self.part_number)\n',
+        '        return self.told\n',
         ('tests/test_const.py',),
     ),
     Mutation(
         'X106', 'a plain dock gets the dock firmware sensor for an empty fwVer (#285)',
         'sensor_core.py',
-        '        filter_fn=lambda s: bool((s.get("dock") or {}).get("fwVer")),\n',
-        '        filter_fn=lambda s: "fwVer" in (s.get("dock") or {}),\n',
+        '        filter_fn=lambda s: bool(RobotDock.of(s).firmware),\n',
+        '        filter_fn=lambda s: RobotDock.of(s).told,\n',
         ('tests/test_sensor.py',),
     ),
     Mutation(
@@ -1152,15 +1152,15 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X116', 'a silent Clean Base that answered before is no Clean Base (#285 follow-up)',
         'const.py',
-        '        state.get(CLEAN_BASE_SEEN_KEY) is True and dock_is_silent(state)\n',
+        '        state.get(CLEAN_BASE_SEEN_KEY) is True and dock.silent\n',
         '        False\n',
         ('tests/test_const.py',),
     ),
     Mutation(
         'X117', 'a remembered Clean Base outvotes a plain dock that speaks (#285 follow-up)',
-        'const.py',
-        '    return all(empty(v) for k, v in dock.items() if k != "known")\n',
-        '    return True\n',
+        'robot_parts.py',
+        '            silent=told and _empty(v for k, v in raw.items() if k != "known"),\n',
+        '            silent=told,\n',
         ('tests/test_const.py',),
     ),
     Mutation(
@@ -1452,9 +1452,9 @@ MUTATIONS: tuple[Mutation, ...] = (
     ),
     Mutation(
         'X159', 'a dock state in the 300s counts as a Clean Base again (#286)',
-        'const.py',
-        '    return bool(dock.get("fwVer") or dock.get("pn"))\n',
-        '    return bool(dock.get("fwVer") or dock.get("pn")) or dock.get("state") in range(300, 400)\n',
+        'robot_parts.py',
+        '        return bool(self.firmware or self.part_number)\n',
+        '        return bool(self.firmware or self.part_number) or self.state in range(300, 400)\n',
         ('tests/test_capabilities.py',),
     ),
     Mutation(
@@ -1953,8 +1953,8 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X229', 'a drive home for a full bin is taken for the battery (review of 4.9.0b5, S2)',
         'callbacks.py',
-        "        ms.home_for_battery = not merged_top_level(entry, reported, \"bin\").get(\"full\")\n",
-        "        ms.home_for_battery = True\n",
+        '        ms.home_for_battery = not Bin.of({BIN_KEY: merged_top_level(entry, reported, BIN_KEY)}).full\n',
+        '        ms.home_for_battery = True\n',
         ('tests/test_recorded_missions.py',),
     ),
     Mutation(
@@ -2105,11 +2105,10 @@ MUTATIONS: tuple[Mutation, ...] = (
         ('tests/test_room_cleaning.py',),
     ),
     Mutation(
-        'X251', 'a full bin reported after the drive home leaves it the battery\'s (@msva17, #286)',
+        'X251', "a full bin reported after the drive home leaves it the battery's (@msva17, #286)",
         'callbacks.py',
-        "        ms.home_for_battery = not merged_top_level(entry, reported, \"bin\").get(\"full\")\n",
-        "        if not merged_top_level(entry, reported, \"bin\").get(\"full\"):\n"
-        "            ms.home_for_battery = True\n",
+        '        ms.home_for_battery = not Bin.of({BIN_KEY: merged_top_level(entry, reported, BIN_KEY)}).full\n',
+        '        if not Bin.of({BIN_KEY: merged_top_level(entry, reported, BIN_KEY)}).full:\n            ms.home_for_battery = True\n',
         ('tests/test_recorded_missions.py',),
     ),
     Mutation(

@@ -22,6 +22,7 @@ from .const import (
     maintenance_items_signal,
     mission_store_changed_signal,
 )
+from .robot_parts import RobotDock
 
 if TYPE_CHECKING:
     from .models import RoombaConfigEntry
@@ -198,7 +199,7 @@ class IRobotEntity(Entity):
     @property
     def dock_tank_level(self) -> int | None:
         """Dock tank fill level."""
-        return (self.vacuum_state.get("dock") or {}).get("tankLvl")
+        return RobotDock.of(self.vacuum_state).tank_level
 
     @property
     def last_mission(self) -> Any | None:

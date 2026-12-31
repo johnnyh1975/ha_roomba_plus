@@ -57,6 +57,7 @@ from .reported_state import loaded_data, roomba_reported_state
 from .prime_rest import prime_rest
 from .robot_command import RobotCommand, tells_command
 from .robot_map import cloud_map_of, cloud_maps, prime_maps, robot_maps, version_report
+from .robot_parts import RobotDock
 
 if TYPE_CHECKING:
     from .umf_aligner import UmfAligner
@@ -1325,9 +1326,9 @@ def _prime_robot_state(data: RoombaData, _shadow_state: dict[str, Any]) -> dict[
         "dock": _shadow_state.get("dock") or {},
         "tank_present": _shadow_state.get("tankPresent"),
         "dock_identity": {
-            "hw_rev": (_shadow_state.get("dock") or {}).get("hwRev"),
-            "var_id": (_shadow_state.get("dock") or {}).get("varID"),
-            "part_number": (_shadow_state.get("dock") or {}).get("pn"),
+            "hw_rev": RobotDock.of(_shadow_state).hardware,
+            "var_id": RobotDock.of(_shadow_state).variant,
+            "part_number": RobotDock.of(_shadow_state).part_number,
         },
     }
 
@@ -1719,10 +1720,10 @@ async def _classic_diagnostics(
 
         # They name the dock model, as `dock_hw{N}_var{M}` in the firmware.
         "dock_identity": {
-            "hw_rev": (state.get("dock") or {}).get("hwRev"),
-            "var_id": (state.get("dock") or {}).get("varID"),
-            "part_number": (state.get("dock") or {}).get("pn"),
-            "fw_version": (state.get("dock") or {}).get("fwVer"),
+            "hw_rev": RobotDock.of(state).hardware,
+            "var_id": RobotDock.of(state).variant,
+            "part_number": RobotDock.of(state).part_number,
+            "fw_version": RobotDock.of(state).firmware,
         },
 
         "robot_profile": _classic_robot_profile(data),

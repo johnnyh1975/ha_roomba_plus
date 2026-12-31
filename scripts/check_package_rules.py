@@ -533,6 +533,8 @@ ONE_READER: dict[str, str] = {
     "lastCommand": "robot_command.py",
     "active_pmapv_details": "robot_map.py",
     "p2maps": "robot_map.py",
+    "mopReady": "robot_parts.py",
+    "batInfo": "robot_parts.py",
 }
 
 

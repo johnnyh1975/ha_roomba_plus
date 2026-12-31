@@ -232,7 +232,7 @@ Base stays one while it is silent (`CLEAN_BASE_SEEN_KEY`, which Roomba+ adds to 
 
 **Seen on:** #249, #285, #286; a j7+ whose Clean Base was silent before a mission.
 
-**Code:** `clean_base_answers`, `dock_is_silent`, `has_clean_base` in [`const.py`](../../custom_components/roomba_plus/const.py).
+**Code:** `RobotDock` in [`robot_parts.py`](../../custom_components/roomba_plus/robot_parts.py), `has_clean_base` in [`const.py`](../../custom_components/roomba_plus/const.py).
 
 ### The series is the first character of the part number
 

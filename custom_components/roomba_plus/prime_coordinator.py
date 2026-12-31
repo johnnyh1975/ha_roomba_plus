@@ -48,6 +48,7 @@ from .models import RoombaConfigEntry, prime_names_here
 from .prime_rest import prime_rest
 from .reported_state import loaded_data
 from .robot_command import RobotCommand
+from .robot_parts import RobotDock
 
 if TYPE_CHECKING:
     from .mission_timer_store import MissionTimerStore
@@ -886,10 +887,7 @@ def _dock_reports_itself(config_entry: RoombaConfigEntry) -> bool:
     """
     coordinator = config_entry.runtime_data.prime_status_coordinator
     state = ((coordinator.data if coordinator is not None else None) or {}).get("ro-currentstate") or {}
-    dock = state.get("dock")
-    if not isinstance(dock, dict) or "known" not in dock:
-        return True
-    return bool(dock["known"])
+    return RobotDock.of(state).known is not False
 
 
 def get_prime_capability_flags(config_entry: RoombaConfigEntry) -> tuple[Any | None, Any | None]:

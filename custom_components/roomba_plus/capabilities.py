@@ -23,12 +23,13 @@ from .const import (
     DOCKED_PHASES,
     DOMAIN,
     RobotProfile,
-    clean_base_answers,
+    has_carpet_boost,
     get_robot_profile,
     has_clean_base,
 )
 from .models import ConnectionType, MapCapability, RoombaConfigEntry
 from .reported_state import loaded_data, roomba_reported_state
+from .robot_parts import Abilities, RobotDock
 
 if TYPE_CHECKING:
     from .models import RoombaData
@@ -124,35 +125,21 @@ def _map_tier(transport: ConnectionType, reported: Mapping[str, Any]) -> MapCapa
         return MapCapability.SMART
     if reported.get("pmaps"):
         return MapCapability.SMART
-    cap = reported.get("cap")
-    if isinstance(cap, dict) and (cap.get("pose") or 0) >= 1:
+    if Abilities.of(reported).claims_position:
         return MapCapability.EPHEMERAL
     return MapCapability.NONE
-
-
-def _pose_claimed(reported: Mapping[str, Any]) -> bool:
-    cap = reported.get("cap")
-    return isinstance(cap, dict) and (cap.get("pose") or 0) >= 1
 
 
 def _position(reported: Mapping[str, Any]) -> Position:
     if reported.get("pose") is not None:
         return "pose"
-    return "claimed" if _pose_claimed(reported) else "none"
+    return "claimed" if Abilities.of(reported).claims_position else "none"
 
 
 def _dock(reported: Mapping[str, Any]) -> Dock:
     if has_clean_base(dict(reported)):
         return "clean_base"
-    return "plain" if isinstance(reported.get("dock"), dict) else "unknown"
-
-
-def _carpet_boost(reported: Mapping[str, Any]) -> bool:
-    # Robots without the hardware send the keys too, so the block counts where there is one.
-    cap = reported.get("cap")
-    if isinstance(cap, dict) and cap:
-        return cap.get("carpetBoost") == 1
-    return "carpetBoost" in reported and "vacHigh" in reported
+    return "plain" if RobotDock.of(reported).told else "unknown"
 
 
 def compute(
@@ -173,11 +160,11 @@ def compute(
         transport=transport,
         map_tier=_map_tier(transport, state),
         position=_position(state),
-        pose_claimed=_pose_claimed(state),
+        pose_claimed=Abilities.of(state).claims_position,
         kind=_kind(state, robot_sku),
         has_pad="detectedPad" in state,
         dock=_dock(state),
-        carpet_boost=False if prime else _carpet_boost(state),
+        carpet_boost=False if prime else has_carpet_boost(state),
         cloud=prime or cloud,
         parts_counter="cloud" if (prime or cloud) else "integration",
         sku_prefix=robot_sku[:1].lower() if robot_sku else None,
@@ -193,11 +180,11 @@ def smart_scrub(entry: RoombaConfigEntry) -> bool | None:
     data = loaded_data(entry)
     if data is not None and data.connection_type is ConnectionType.CLOUD_ONLY:
         shadows = (data.prime_status_coordinator.data if data.prime_status_coordinator is not None else None) or {}
-        cap = (shadows.get(_PRIME_THING_SHADOW) or {}).get("cap")
+        state = shadows.get(_PRIME_THING_SHADOW)
     else:
-        cap = roomba_reported_state(data.roomba if data is not None else None).get("cap")
-    level = cap.get("scrub") if isinstance(cap, dict) else None
-    return None if not isinstance(level, int) else level >= 1
+        state = roomba_reported_state(data.roomba if data is not None else None)
+    level = Abilities.of(state).scrub
+    return None if level is None else level >= 1
 
 
 def _prime_pp_wet_lvl(entry: RoombaConfigEntry) -> int | None:
@@ -207,9 +194,7 @@ def _prime_pp_wet_lvl(entry: RoombaConfigEntry) -> int | None:
     if data.connection_type is not ConnectionType.CLOUD_ONLY:
         return None
     shadows = (data.prime_status_coordinator.data if data.prime_status_coordinator is not None else None) or {}
-    cap = (shadows.get(_PRIME_THING_SHADOW) or {}).get("cap")
-    level = cap.get("ppWetLvl") if isinstance(cap, dict) else None
-    return level if isinstance(level, int) and not isinstance(level, bool) else None
+    return Abilities.of(shadows.get(_PRIME_THING_SHADOW)).pad_wetness
 
 
 def pad_wetness_levels(entry: Any) -> int | None:
@@ -234,21 +219,8 @@ def local_map_tier(caps: RobotCapabilities, *, map_enabled: bool) -> MapCapabili
 
 def keeps_no_persistent_map(reported: Mapping[str, Any] | None) -> bool:
     """Whether it says that it keeps no map. A new i-series only has none yet."""
-    cap = reported.get("cap") if isinstance(reported, Mapping) else None
-    if not isinstance(cap, dict) or not cap:
-        return False
-    return not keeps_persistent_maps(cap)
-
-
-def cap_number(cap: Any, key: str) -> int:
-    """A number of the block, 0 for anything else: some firmware sends null."""
-    value = cap.get(key) if isinstance(cap, Mapping) else None
-    return value if isinstance(value, int) and not isinstance(value, bool) else 0
-
-
-def keeps_persistent_maps(cap: Any) -> bool:
-    """Whether it says that it keeps maps."""
-    return cap_number(cap, "pmaps") > 0 or cap_number(cap, "maps") > 1
+    abilities = Abilities.of(reported)
+    return abilities.told and not abilities.keeps_maps
 
 
 def clean_area_offer(
@@ -403,7 +375,7 @@ def make_classic_listener(
         if (
             isinstance(delta, Mapping) and "dock" in delta
             and reported.get(CLEAN_BASE_SEEN_KEY) is not True
-            and clean_base_answers(reported)
+            and RobotDock.of(reported).answers_as_clean_base
         ):
             _remember(reported)
         data.capabilities = refresh(data.capabilities, delta, reported, cloud=cloud)
@@ -561,7 +533,7 @@ async def async_recall_clean_base(
     """At setup, first: a silent Clean Base is one. Never raises."""
     try:
         store = CapabilityStore(hass, entry_id)
-        if clean_base_answers(reported):
+        if RobotDock.of(reported).answers_as_clean_base:
             await store.async_note_clean_base()
             reported[CLEAN_BASE_SEEN_KEY] = True
         elif await store.async_clean_base_seen():

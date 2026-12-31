@@ -8,6 +8,7 @@ from __future__ import annotations
 import asyncio
 import datetime
 import logging
+from collections.abc import Mapping
 from typing import Any, Final
 
 from homeassistant.components.vacuum import (
@@ -87,6 +88,7 @@ from .prime_start_choice import (
 )
 from .robot_command import Region, RobotCommand
 from .robot_map import robot_maps
+from .robot_parts import Abilities, Bin, MopTank, PAD_WETNESS_KEY, PadWetness, operating_modes
 from .room_cleaning import (
     PrimeRoomCleaning,
     _selected_cleaning_mode,
@@ -725,22 +727,12 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
         await self.vacuum.send_command("start", payload)
         record_command(self._config_entry, "start (mode)", payload)
 
-    def _robot_o_mode(self) -> object:
+    def _robot_o_mode(self) -> int | None:
         """`cap.oMode`, from the state on Classic and from a shadow on Prime."""
         state = self.vacuum_state if self._connection_type is not ConnectionType.CLOUD_ONLY else None
-        if isinstance(state, dict):
-            caps = state.get("cap")
-            if isinstance(caps, dict) and caps.get("oMode") is not None:
-                return caps["oMode"]
         data = loaded_data(self._config_entry)
         coordinator = data.prime_status_coordinator if data is not None else None
-        shadows = coordinator.data if coordinator is not None else None
-        if isinstance(shadows, dict):
-            for body in shadows.values():
-                block = body.get("cap") if isinstance(body, dict) else None
-                if isinstance(block, dict) and block.get("oMode") is not None:
-                    return block["oMode"]
-        return None
+        return operating_modes(state, coordinator.data if coordinator is not None else None)
 
     def _start_mode(self) -> int | None:
         """The mode a start of the whole home takes along, None for a plain start.
@@ -749,7 +741,7 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
         Why: docs/development/vacuum.md#a-start-takes-the-chosen-mode-along
         """
         o_mode = self._robot_o_mode()
-        if not isinstance(o_mode, int) or isinstance(o_mode, bool):
+        if o_mode is None:
             return None
         if not o_mode & (4 | 256):
             # A level goes with rooms only. One that was picked, not the last one used.
@@ -1155,8 +1147,7 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
         Why: docs/development/vacuum.md#skipping-needs-the-room
         """
         state = self.vacuum_state
-        cap = state.get("cap")
-        if not isinstance(cap, dict) or cap.get("mc") not in (2, 3):
+        if not Abilities.of(state).skips_rooms:
             raise ServiceValidationError(
                 "This robot does not offer skipping a room.",
                 translation_domain=DOMAIN, translation_key="skip_not_supported",
@@ -1370,6 +1361,13 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
             self.schedule_update_ha_state()
 
 
+def _bin_attributes(state: Mapping[str, Any]) -> dict[str, bool]:
+    """What the robot says about its bin."""
+    dust_bin = Bin.of(state)
+    told = {ATTR_BIN_PRESENT: dust_bin.present, ATTR_BIN_FULL: dust_bin.full}
+    return {name: value for name, value in told.items() if value is not None}
+
+
 class RoombaVacuum(IRobotVacuum):
     """A Roomba: adds the bin."""
 
@@ -1377,12 +1375,7 @@ class RoombaVacuum(IRobotVacuum):
     def extra_state_attributes(self) -> dict[str, Any]:
         """With the state of the bin."""
         attrs = super().extra_state_attributes
-        bin_raw = self.vacuum_state.get("bin") or {}
-        if bin_raw.get("present") is not None:
-            attrs[ATTR_BIN_PRESENT] = bin_raw["present"]
-        if bin_raw.get("full") is not None:
-            attrs[ATTR_BIN_FULL] = bin_raw["full"]
-        return attrs
+        return attrs | _bin_attributes(self.vacuum_state)
 
 
 class RoombaVacuumCarpetBoost(RoombaVacuum):
@@ -1462,8 +1455,7 @@ class BraavaJet(IRobotVacuum):
         behaviour = (
             behaviour_map.get(rank_overlap) if rank_overlap is not None else None
         )
-        pad_wetness = self.vacuum_state.get("padWetness") or {}
-        spray_value = pad_wetness.get("disposable")
+        spray_value = PadWetness.of(self.vacuum_state).disposable
         if behaviour is None or spray_value is None:
             return None
         return f"{behaviour}-{spray_value}"
@@ -1496,7 +1488,7 @@ class BraavaJet(IRobotVacuum):
         overlap = overlap_map[behaviour]
 
         await self.vacuum.set_preference("rankOverlap", overlap)
-        await self.vacuum.set_preference("padWetness", {"disposable": spray, "reusable": spray})
+        await self.vacuum.set_preference(PAD_WETNESS_KEY, {"disposable": spray, "reusable": spray})
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
@@ -1506,17 +1498,11 @@ class BraavaJet(IRobotVacuum):
         state = self.vacuum_state
 
         attrs[ATTR_DETECTED_PAD] = state.get("detectedPad")
-        mop_ready = state.get("mopReady") or {}
-        attrs[ATTR_LID_CLOSED] = mop_ready.get("lidClosed")
-        attrs[ATTR_TANK_PRESENT] = mop_ready.get("tankPresent") or state.get(
+        tank = MopTank.of(state) or MopTank()
+        attrs[ATTR_LID_CLOSED] = tank.lid_closed
+        attrs[ATTR_TANK_PRESENT] = tank.present or state.get(
             "tankPresent"
         )
         attrs[ATTR_TANK_LEVEL] = state.get("tankLvl")
 
-        bin_raw = state.get("bin") or {}
-        if bin_raw.get("present") is not None:
-            attrs[ATTR_BIN_PRESENT] = bin_raw["present"]
-        if bin_raw.get("full") is not None:
-            attrs[ATTR_BIN_FULL] = bin_raw["full"]
-
-        return attrs
+        return attrs | _bin_attributes(state)

@@ -61,6 +61,7 @@ from .structural_failures import record_failure, record_success
 from .stuck import fire_stuck
 from .robot_log import robot_logger
 from .robot_map import robot_maps, user_map_versions
+from .robot_parts import BIN_KEY, Bin
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -1291,7 +1292,7 @@ def _note_who_ends_it(
     # battery, unless the bin is full; `bin.full` can come a moment later, so it
     # is read at each message. On the dock `notReady` 16 says the bin.
     if phase == "hmMidMsn" and ms.had_cleaning_phase:
-        ms.home_for_battery = not merged_top_level(entry, reported, "bin").get("full")
+        ms.home_for_battery = not Bin.of({BIN_KEY: merged_top_level(entry, reported, BIN_KEY)}).full
     elif phase == "charge" and cycle_open and mission.recharge_ts:
         # It recharges: the battery, whether or not the bin was full too.
         ms.home_for_battery = ms.had_cleaning_phase

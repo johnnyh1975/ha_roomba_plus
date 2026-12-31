@@ -62,6 +62,7 @@ from .sensor_prime import (
 )
 
 from .prime_coordinator import add_prime_entities_when_available, prime_reported_state
+from .robot_parts import RobotDock
 from .sensor_core import (
     RoombaSensor,
     RoombaSensorDescription,  # noqa: F401 — for the tests
@@ -217,9 +218,8 @@ async def async_setup_entry(
         entities.append(PrimeJobInitiatorSensor(data.blid, config_entry))
         # By the field: `dock.cap` does not say which docks report it.
         coordinator = config_entry.runtime_data.prime_status_coordinator
-        raw_dock = (((coordinator.data if coordinator is not None else None) or {})
-                    .get("ro-currentstate") or {}).get("dock") or {}
-        if isinstance(raw_dock, dict) and raw_dock.get("tankLvl") is not None:
+        shadows = (coordinator.data if coordinator is not None else None) or {}
+        if RobotDock.of(shadows.get("ro-currentstate")).tank_level is not None:
             entities.append(PrimeDockTankLevelSensor(data.blid, config_entry))
 
         # By the store and not by `has_cloud`, which is the account of a Classic robot.

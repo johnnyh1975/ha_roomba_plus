@@ -5,6 +5,7 @@ import re
 from typing import TYPE_CHECKING, Any
 
 from .reported_state import loaded_data
+from .robot_parts import RobotDock
 
 if TYPE_CHECKING:
     from .models import RoombaConfigEntry
@@ -27,9 +28,7 @@ def parts_the_robot_cannot_have(config_entry: RoombaConfigEntry) -> set[str]:
         return set()
     caps: dict[str, Any] = {}
     for body in shadows.values():
-        dock = body.get("dock") if isinstance(body, dict) else None
-        if isinstance(dock, dict) and isinstance(dock.get("cap"), dict):
-            caps.update(dock["cap"])
+        caps.update(RobotDock.of(body).abilities)
     if not caps:
         return set()
     return {

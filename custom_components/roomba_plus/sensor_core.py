@@ -102,6 +102,7 @@ from .sensor_helpers import (
     gone_silent,
 )
 from .reported_state import loaded_data
+from .robot_parts import Battery, RobotDock, MopTank, PAD_WETNESS_KEY, WifiSignal
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -371,7 +372,7 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
             # Why: docs/development/sensors.md#battery-cycles-are-in-two-places
             (e.battery_stats.get("nLithChrg") or 0) + (e.battery_stats.get("nNimhChrg") or 0)
             if "nLithChrg" in e.battery_stats
-            else e.vacuum_state.get("batInfo", {}).get("cCount")
+            else (Battery.of(e.vacuum_state) or Battery()).charge_cycles
         ),
     ),
 
@@ -472,12 +473,12 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
         name="Battery – BMS cycle count",
         state_class=SensorStateClass.TOTAL_INCREASING,
         entity_category=EntityCategory.DIAGNOSTIC,
-        filter_fn=lambda s: s.get("batInfo") is not None,
+        filter_fn=lambda s: Battery.of(s) is not None,
         entity_registry_enabled_default=False,
-        value_fn=lambda e: e.vacuum_state.get("batInfo", {}).get("cCount"),
+        value_fn=lambda e: (Battery.of(e.vacuum_state) or Battery()).charge_cycles,
         extra_attributes_fn=lambda e: {
-            "manufacturer": e.vacuum_state.get("batInfo", {}).get("mName"),
-            "is_oem":       e.vacuum_state.get("batInfo", {}).get("mName") == "PanasonicEnergy",
+            "manufacturer": (Battery.of(e.vacuum_state) or Battery()).maker,
+            "is_oem":       (Battery.of(e.vacuum_state) or Battery()).maker == "PanasonicEnergy",
         },
     ),
     RoombaSensorDescription(
@@ -490,7 +491,7 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
         state_class=SensorStateClass.MEASUREMENT,
         entity_category=EntityCategory.DIAGNOSTIC,
         entity_registry_enabled_default=False,
-        filter_fn=lambda s: bool((s.get("batInfo") or {}).get("mDate")),
+        filter_fn=lambda s: bool((Battery.of(s) or Battery()).made_on),
         value_fn=lambda e: _battery_age_days(e),
     ),
     RoombaSensorDescription(
@@ -573,7 +574,7 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
         state_class=SensorStateClass.MEASUREMENT,
         entity_category=EntityCategory.DIAGNOSTIC,
         entity_registry_enabled_default=False,
-        value_fn=lambda e: e.vacuum_state.get("signal", {}).get("rssi"),
+        value_fn=lambda e: WifiSignal.of(e.vacuum_state).strength,
     ),
     RoombaSensorDescription(
         key="snr",
@@ -585,7 +586,7 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
         state_class=SensorStateClass.MEASUREMENT,
         entity_category=EntityCategory.DIAGNOSTIC,
         entity_registry_enabled_default=False,
-        value_fn=lambda e: e.vacuum_state.get("signal", {}).get("snr"),
+        value_fn=lambda e: WifiSignal.of(e.vacuum_state).to_noise,
     ),
     RoombaSensorDescription(
         key="signal_noise",
@@ -596,7 +597,7 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
         state_class=SensorStateClass.MEASUREMENT,
         entity_category=EntityCategory.DIAGNOSTIC,
         entity_registry_enabled_default=False,
-        value_fn=lambda e: e.vacuum_state.get("signal", {}).get("noise"),
+        value_fn=lambda e: WifiSignal.of(e.vacuum_state).noise,
     ),
     RoombaSensorDescription(
         key="ip_address",
@@ -730,8 +731,9 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
         name="Clean Base status",
         entity_category=EntityCategory.DIAGNOSTIC,
         filter_fn=lambda s: capabilities.of_state(s).has_clean_base,
-        value_fn=lambda e: CLEAN_BASE_STATUS_SLUGS.get(
-            (e.vacuum_state.get("dock") or {}).get("state", -2), "unknown"
+        value_fn=lambda e: (
+            "unknown" if (state := RobotDock.of(e.vacuum_state).state) is None
+            else CLEAN_BASE_STATUS_SLUGS.get(state, "unknown")
         ),
     ),
     RoombaSensorDescription(
@@ -741,8 +743,8 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
         entity_category=EntityCategory.DIAGNOSTIC,
         entity_registry_enabled_default=False,  # rarely needed; the robot's firmware sensor stays on
         # A plain dock sends an empty one.
-        filter_fn=lambda s: bool((s.get("dock") or {}).get("fwVer")),
-        value_fn=lambda e: (e.vacuum_state.get("dock") or {}).get("fwVer"),
+        filter_fn=lambda s: bool(RobotDock.of(s).firmware),
+        value_fn=lambda e: RobotDock.of(e.vacuum_state).firmware,
     ),
     RoombaSensorDescription(
         key="dock_tank_level",
@@ -751,7 +753,7 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
         name="Dock – Tank level",
         native_unit_of_measurement=PERCENTAGE,
         entity_category=EntityCategory.DIAGNOSTIC,
-        filter_fn=lambda s: "tankLvl" in (s.get("dock") or {}),
+        filter_fn=lambda s: RobotDock.of(s).tank_level is not None,
         value_fn=lambda e: e.dock_tank_level,
     ),
     RoombaSensorDescription(
@@ -804,7 +806,7 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
         device_class=SensorDeviceClass.ENUM,
         options=["dry", "wet", "unknown"],
         entity_category=EntityCategory.DIAGNOSTIC,
-        filter_fn=lambda s: "padWetness" in s,
+        filter_fn=lambda s: PAD_WETNESS_KEY in s,
         value_fn=_mop_clean_mode,
     ),
     RoombaSensorDescription(
@@ -815,7 +817,7 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
         device_class=SensorDeviceClass.ENUM,
         options=["ready", "fill_tank", "lid_open", "tank_missing", "unknown"],
         entity_category=EntityCategory.DIAGNOSTIC,
-        filter_fn=lambda s: "mopReady" in s,
+        filter_fn=lambda s: MopTank.of(s) is not None,
         value_fn=_mop_tank_status,
     ),
     RoombaSensorDescription(

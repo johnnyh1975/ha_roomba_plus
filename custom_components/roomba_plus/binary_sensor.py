@@ -42,6 +42,7 @@ from .models import ConnectionType, RoombaConfigEntry
 from .prime_coordinator import prime_reported_state
 from .sensor_prime import _blocking_faults, get_localized_error_entry
 from .prime_schedule_switch import prime_quiet_hours_windows
+from .robot_parts import BIN_KEY, Bin, MOP_KEY, MopTank
 from .stuck import fire_stuck
 
 PARALLEL_UPDATES = 0
@@ -73,10 +74,7 @@ def _prime_reports_bin_presence(config_entry: RoombaConfigEntry) -> bool | None:
     Why: docs/development/prime-robots.md#a-sensor-needs-its-field
     """
     current = _prime_current_state(config_entry)
-    if current is None:
-        return None
-    bin_part = current.get("bin")
-    return isinstance(bin_part, dict) and "present" in bin_part
+    return None if current is None else Bin.of(current).present is not None
 
 
 async def async_setup_entry(
@@ -220,12 +218,8 @@ class ReportedStateDescription(BinarySensorEntityDescription):
     attributes: Callable[[dict[str, Any]], dict[str, Any]] | None = None
 
 
-def _bin(state: dict[str, Any]) -> dict[str, Any]:
-    return state.get("bin") or {}
-
-
-def _mop_ready(state: dict[str, Any]) -> dict[str, Any]:
-    return state.get("mopReady") or {}
+def _tank(state: dict[str, Any]) -> MopTank:
+    return MopTank.of(state) or MopTank()
 
 
 def _not_ready(state: dict[str, Any]) -> int:
@@ -240,17 +234,17 @@ REPORTED_STATE_SENSORS: tuple[ReportedStateDescription, ...] = (
         name="Bin full",
         translation_key="bin_full",
         device_class=BinarySensorDeviceClass.PROBLEM,
-        state_key="bin",
-        exists=lambda state: "full" in _bin(state),
-        is_on=lambda state: bool(_bin(state).get("full", False)),
+        state_key=BIN_KEY,
+        exists=lambda state: Bin.of(state).full is not None,
+        is_on=lambda state: bool(Bin.of(state).full),
     ),
     ReportedStateDescription(
         key="bin_present",
         name="Bin present",
         translation_key="bin_present",
-        state_key="bin",
-        exists=lambda state: "present" in _bin(state),
-        is_on=lambda state: bool(_bin(state).get("present", True)),
+        state_key=BIN_KEY,
+        exists=lambda state: Bin.of(state).present is not None,
+        is_on=lambda state: Bin.of(state).present is not False,
     ),
     # A problem, so on means that the Braava cannot mop: tank out or lid open.
     ReportedStateDescription(
@@ -258,23 +252,21 @@ REPORTED_STATE_SENSORS: tuple[ReportedStateDescription, ...] = (
         name="Mop problem",
         translation_key="mop_ready",
         device_class=BinarySensorDeviceClass.PROBLEM,
-        state_key="mopReady",
-        exists=lambda state: "mopReady" in state,
-        is_on=lambda state: not (
-            _mop_ready(state).get("tankPresent", True) and _mop_ready(state).get("lidClosed", True)
-        ),
+        state_key=MOP_KEY,
+        exists=lambda state: MopTank.of(state) is not None,
+        is_on=lambda state: _tank(state).missing or _tank(state).lid_open,
         attributes=lambda state: {
-            "tank_present": _mop_ready(state).get("tankPresent"),
-            "lid_closed": _mop_ready(state).get("lidClosed"),
+            "tank_present": _tank(state).present,
+            "lid_closed": _tank(state).lid_closed,
         },
     ),
     ReportedStateDescription(
         key="mop_tank_present",
         name="Mop tank present",
         translation_key="mop_tank_present",
-        state_key="mopReady",
-        exists=lambda state: "mopReady" in state,
-        is_on=lambda state: bool(_mop_ready(state).get("tankPresent", True)),
+        state_key=MOP_KEY,
+        exists=lambda state: MopTank.of(state) is not None,
+        is_on=lambda state: not _tank(state).missing,
     ),
     # On means open, as for a door.
     ReportedStateDescription(
@@ -282,9 +274,9 @@ REPORTED_STATE_SENSORS: tuple[ReportedStateDescription, ...] = (
         name="Mop lid open",
         translation_key="mop_lid_closed",
         device_class=BinarySensorDeviceClass.OPENING,
-        state_key="mopReady",
-        exists=lambda state: "mopReady" in state,
-        is_on=lambda state: not _mop_ready(state).get("lidClosed", True),
+        state_key=MOP_KEY,
+        exists=lambda state: MopTank.of(state) is not None,
+        is_on=lambda state: _tank(state).lid_open,
     ),
     # While it saves or loads the map, the robot accepts a room command and
     # drops it. An automation waits for this to go off.

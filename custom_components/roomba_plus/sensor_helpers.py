@@ -35,6 +35,7 @@ from .mission_record import FINISHED_RESULTS, MissionRecord
 from .entity import IRobotEntity
 from .parts_catalog import help_url_for, not_ready_help_url_for
 from .reported_state import loaded_data
+from .robot_parts import Battery, MopTank, PadWetness
 
 if TYPE_CHECKING:
     from .mission_store import MissionStore
@@ -874,15 +875,8 @@ def _raw_wifi_stability(records: list[MissionRecord]) -> StateType:
 
 def _mop_clean_mode(entity: "IRobotEntity") -> StateType:
     """`dry` for level 1 of the pad, `wet` for 2 and 3."""
-    level = entity.vacuum_state.get("padWetness", {})
-    if isinstance(level, dict):
-        level = level.get("disposable") or level.get("reusable")
-    if level is None:
-        return "unknown"
-    try:
-        level = int(level)
-    except (TypeError, ValueError):
-        return "unknown"
+    wetness = PadWetness.of(entity.vacuum_state)
+    level = wetness.disposable or wetness.reusable
     if level == 1:
         return "dry"
     if level in (2, 3):
@@ -892,17 +886,14 @@ def _mop_clean_mode(entity: "IRobotEntity") -> StateType:
 
 def _mop_tank_status(entity: "IRobotEntity") -> StateType:
     """The first that applies: tank missing, lid open, fill it, ready. "unknown" without `mopReady`."""
-    state = entity.vacuum_state
-    if "mopReady" not in state:
+    tank = MopTank.of(entity.vacuum_state)
+    if tank is None:
         return "unknown"
-    ready = state["mopReady"]
-    if not isinstance(ready, dict):
-        return "unknown"
-    if not ready.get("tankPresent", True):
+    if tank.missing:
         return "tank_missing"
-    if not ready.get("lidClosed", True):
+    if tank.lid_open:
         return "lid_open"
-    if ready.get("fillRequired", False):
+    if tank.fill_required:
         return "fill_tank"
     return "ready"
 
@@ -980,8 +971,8 @@ _ESTCAP_REMAINING_CYCLES_SANITY_CAP = 10_000
 
 def _battery_age_days(entity: "IRobotEntity") -> StateType:
     """Days since the battery was made, `batInfo.mDate`. Only i and s series."""
-    bat_info = entity.vacuum_state.get("batInfo") or {}
-    mdate_str = bat_info.get("mDate")
+    battery = Battery.of(entity.vacuum_state)
+    mdate_str = battery.made_on if battery is not None else None
     if not mdate_str:
         return None
     try:

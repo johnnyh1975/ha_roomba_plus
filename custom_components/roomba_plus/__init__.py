@@ -176,6 +176,7 @@ from . import capabilities, cloud_errors, cloud_map_store, local_password, log_r
 from .reported_state import loaded_data, roomba_reported_state
 from .cloud_account import async_acquire, async_release
 from .robot_log import robot_logger
+from .robot_parts import Abilities
 
 from roombapy_prime import (
     AuthCredentialsError,
@@ -483,7 +484,7 @@ async def _phase_spatial(ctx: _SetupContext) -> None:
     else:
         _LOGGER.debug(
             "Roomba+ map: NONE (cap.pose=%s, pmaps=%s, map_enabled=%s)",
-            state.get("cap", {}).get("pose"), state.get("pmaps"), map_enabled,
+            Abilities.of(state).position, state.get("pmaps"), map_enabled,
         )
 
     grid_store: GridStore | None = None
@@ -2176,8 +2177,7 @@ async def async_connect_or_timeout(
                     _NAME_WAIT, name,
                 )
             await asyncio.sleep(2)
-            cap = roomba_reported_state(roomba).get("cap")
-            if capabilities.keeps_persistent_maps(cap):
+            if Abilities.of(roomba_reported_state(roomba)).keeps_maps:
                 for _ in range(6):
                     if roomba_reported_state(roomba).get("pmaps"):
                         break

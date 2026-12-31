@@ -64,6 +64,7 @@ from .prime_parts import (
     prime_part_role,
 )
 from .prime_rest import prime_rest
+from .robot_parts import Bin
 
 if TYPE_CHECKING:
     from .models import RoombaConfigEntry, RoombaData
@@ -293,11 +294,7 @@ def care_cause(state: Mapping[str, Any]) -> int | str | None:
     reason = NOT_READY_REASONS.get(decode_not_ready(status.not_ready) or 0)
     if reason is not None:
         return reason
-    bin_state = state.get("bin")
-    if (
-        isinstance(bin_state, Mapping) and bin_state.get("full") is True
-        and not capabilities.of_state(state).has_clean_base
-    ):
+    if Bin.of(state).full and not capabilities.of_state(state).has_clean_base:
         return "bin_full"
     return error
 
