@@ -11,6 +11,7 @@ here go into detail.
 | [Missions](missions.md) | when a mission starts and ends, how it ended, what is stored, what the cloud adds |
 | [Rooms](rooms.md) | which room the robot is in, which rooms count as cleaned, how long a room takes |
 | [Room commands](room-commands.md) | which rooms are offered, what their ids mean, which map and version a command carries |
+| [The vacuum](vacuum.md) | which state it shows, what its buttons send, and what every entity gets: availability, id, device |
 | [Switches and buttons](controls.md) | which settings and commands get an entity, when it can be used, how it follows the robot |
 | [Schedules](schedules.md) | what a robot can store, whose a schedule is, how it is written, what the calendar and presence do with it |
 | [Actions](actions.md) | what an action accepts, how a command the robot ignored is noticed, what a backup holds |

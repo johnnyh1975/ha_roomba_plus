@@ -2439,17 +2439,6 @@ class TestOnlyARealBraavaGetsTheBraavaClass:
 
         return inspect.getsource(vacuum.async_setup_entry)
 
-    def test_the_braava_exclusion_itself_is_left_alone(self):
-        """It is correct for the robot it was written for. The bug was
-        which robots reached it, not what it does."""
-        import inspect
-
-        from custom_components.roomba_plus.vacuum import BraavaJet
-
-        doc = inspect.getdoc(BraavaJet.supported_features)
-
-        assert "never CLEAN_AREA" in doc
-
     def test_a_combo_is_not_a_braava(self):
         """c755020 starts with "c". The whole substitution turns on
         that one letter."""
@@ -2618,30 +2607,19 @@ class TestDockOnADockedRobotIsAnEvacuation:
     reliable enough for that on either generation. A wrong guess
     swallows a real recall and leaves a robot stranded mid-floor, which
     is worse than an unwanted bin empty. The behaviour is documented
-    instead -- in the docstring, and in TROUBLESHOOTING.md where a user
+    instead -- in docs/development/vacuum.md, and in TROUBLESHOOTING.md where a user
     wondering why the bin emptied will actually look.
     """
 
-    def test_the_docstring_no_longer_claims_it_is_a_no_op(self) -> None:
-        import inspect
+    @pytest.mark.asyncio
+    async def test_dock_is_sent_to_a_docked_robot_too(self, monkeypatch) -> None:
+        v = _make_vacuum_entity({})
+        monkeypatch.setattr(type(v), "activity", VacuumActivity.DOCKED)
+        v.vacuum.send_command = AsyncMock()
 
-        from custom_components.roomba_plus.vacuum import IRobotVacuum
+        await v.async_return_to_base()
 
-        doc = inspect.getdoc(IRobotVacuum.async_return_to_base) or ""
-
-        assert "no-op on robot side" not in doc
-        assert "EVACUATION" in doc
-
-    def test_the_reason_for_not_guarding_is_written_down(self) -> None:
-        """A future reader will want to add the guard. The argument
-        against it has to be somewhere they will see it."""
-        import inspect
-
-        from custom_components.roomba_plus.vacuum import IRobotVacuum
-
-        doc = inspect.getdoc(IRobotVacuum.async_return_to_base) or ""
-
-        assert "swallow a recall" in doc
+        v.vacuum.send_command.assert_awaited_once_with("dock")
 
     def test_users_are_told_where_they_will_look(self) -> None:
         import pathlib

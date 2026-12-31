@@ -48,7 +48,8 @@ When a mission starts and ends is not decided by the phase alone: see [Missions]
 
 ### A phase nobody has seen is not guessed
 
-An unknown phase writes a warning and leaves the vacuum as it was. A guessed one would be wrong without a sign.
+With an unknown phase a Classic vacuum shows an error, and the log names the phase. A guessed one would be wrong without a sign.
+On Prime the [timeline](vacuum.md#on-prime-the-phase-comes-before-the-timeline) is asked instead.
 So a phase goes into the table when a robot has sent it. For Prime there is an exception: `room`, `zone` and
 `refill` were seen before the list in the firmware was read, and the other names of that list are taken from it.
 They are marked **ASSUMED** in the code.

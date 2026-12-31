@@ -44,7 +44,6 @@ class Counts(NamedTuple):
 KNOWN: dict[str, Counts] = {
     "api_views.py": Counts(17, 18),
     "area_resolver.py": Counts(1, 7),
-    "availability.py": Counts(1, 2),
     "battery_wait.py": Counts(0, 1),
     "blocking_manager.py": Counts(3, 2),
     "blueprint_install.py": Counts(0, 1),
@@ -63,7 +62,6 @@ KNOWN: dict[str, Counts] = {
     "device_trigger.py": Counts(8, 2),
     "dirt_threshold_manager.py": Counts(6, 7),
     "edt.py": Counts(0, 1),
-    "entity.py": Counts(10, 11),
     "entity_cleanup.py": Counts(0, 5),
     "error_translations.py": Counts(0, 1),
     "estimate_quality.py": Counts(0, 1),
@@ -143,7 +141,6 @@ KNOWN: dict[str, Counts] = {
     "stuck.py": Counts(0, 2),
     "todo.py": Counts(0, 3),
     "travel_rooms.py": Counts(0, 1),
-    "vacuum.py": Counts(45, 28),
     "watershed.py": Counts(0, 2),
     "withheld_features.py": Counts(0, 2),
     "zone_naming.py": Counts(0, 7),
