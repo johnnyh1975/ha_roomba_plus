@@ -733,7 +733,7 @@ NOT_CALLED = {
 }
 
 #: Started without an entry, because its action has none.
-WITHOUT_AN_ENTRY = {("services.py", "_start_task")}
+WITHOUT_AN_ENTRY = {("services.py", "_start_task"), ("config_flow.py", "async_step_search")}
 
 
 def tasks_belong_to_the_entry(modules: Modules) -> list[str]:

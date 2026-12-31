@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from tests.config_entries import make_entry
 from tests.runtime_data import runtime_data, set_cloud
+import asyncio
 import logging
 from pathlib import Path
 from unittest.mock import AsyncMock
@@ -952,7 +953,11 @@ from custom_components.roomba_plus.const import CONF_SMART_ZONE_ALIASES
 from custom_components.roomba_plus.const import CONF_SMART_ZONE_HIDDEN
 from custom_components.roomba_plus.models import MapCapability
 from custom_components.roomba_plus.config_flow import RoombaPlusConfigFlow
-from custom_components.roomba_plus.config_flow import _SETUP_ACCOUNT, _SETUP_MANUAL
+from custom_components.roomba_plus.config_flow import (
+    _SETUP_ACCOUNT,
+    _SETUP_MANUAL,
+    _SETUP_SEARCH,
+)
 from custom_components.roomba_plus.config_flow import _is_prime_sku
 from custom_components.roomba_plus.const import CONF_CONNECTION_TYPE
 from homeassistant.const import CONF_HOST
@@ -1619,14 +1624,14 @@ class TestMapManagementOptionsStep:
         return flow
 
     @pytest.mark.asyncio
-    async def test_with_no_zones_at_all_it_just_closes(self):
-        """Nothing to manage — showing an empty picker would be worse."""
+    async def test_with_no_zones_at_all_it_says_so(self):
+        """It closed with "Success" before, as if something had been saved."""
         flow = _make_options_flow(room_seg_store=None)
         flow._config_entry.runtime_data.cloud_coordinator = None
 
         result = await flow.async_step_map_management()
 
-        assert result["type"] == "create_entry"
+        assert result["reason"] == "no_zones_yet"
 
     @pytest.mark.asyncio
     async def test_it_shows_the_zone_picker_without_input(self):
@@ -2573,6 +2578,24 @@ class TestDiscovery:
         assert ids == [BLID]
 
 
+async def _search(hass):
+    """Add Roomba+, and look for robots on the network."""
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
+    return await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"host": _SETUP_SEARCH}
+    )
+
+
+async def _after_the_search(hass):
+    result = await _search(hass)
+    if result["type"] == "progress":
+        await hass.async_block_till_done()
+        result = await hass.config_entries.flow.async_configure(result["flow_id"])
+    return result
+
+
 @pytest.mark.usefixtures('_custom')
 class TestUserAndManual:
 
@@ -2594,17 +2617,49 @@ class TestUserAndManual:
     @pytest.mark.asyncio
     async def test_unknown_skus_are_reported_not_offered(self, hass, caplog):
         with _discovery([_device(sku="Z999999", name="Mystery")]):
-            await hass.config_entries.flow.async_init(
+            result = await _after_the_search(hass)
+        assert "Mystery (SKU Z999999)" in caplog.text
+        assert (result["step_id"], result["errors"]) == ("manual", {"base": "no_robots_found"})
+
+    @pytest.mark.asyncio
+    async def test_the_dialog_opens_without_a_search(self, hass):
+        """The search takes half a minute, and an account needs none."""
+        with _discovery([_device()]) as search:
+            result = await hass.config_entries.flow.async_init(
                 DOMAIN, context={"source": config_entries.SOURCE_USER}
             )
-        assert "Mystery (SKU Z999999)" in caplog.text
+        search.assert_not_awaited()
+        assert _setup_methods(result) == [_SETUP_ACCOUNT, _SETUP_SEARCH, _SETUP_MANUAL]
+
+    @pytest.mark.asyncio
+    async def test_a_search_shows_that_it_runs_and_ends_with_the_dialog(self, hass):
+        ended = asyncio.Event()
+
+        async def endless(*_args):
+            try:
+                await asyncio.Event().wait()
+            finally:
+                ended.set()
+
+        with patch.object(cf, "_async_discover_roombas", endless):
+            result = await _search(hass)
+            assert (result["type"], result["progress_action"]) == ("progress", "search")
+            hass.config_entries.flow.async_abort(result["flow_id"])
+            await asyncio.wait_for(ended.wait(), 1)
+
+    @pytest.mark.asyncio
+    async def test_a_robot_missing_in_the_list_is_added_by_hand(self, hass):
+        with _discovery([_device()]):
+            result = await _after_the_search(hass)
+            result = await hass.config_entries.flow.async_configure(
+                result["flow_id"], {"host": _SETUP_MANUAL}
+            )
+        assert (result["step_id"], result["errors"]) == ("manual", None)
 
     @pytest.mark.asyncio
     async def test_picking_a_discovered_robot_starts_linking(self, hass):
         with _discovery([_device()]):
-            result = await hass.config_entries.flow.async_init(
-                DOMAIN, context={"source": config_entries.SOURCE_USER}
-            )
+            result = await _after_the_search(hass)
             result = await hass.config_entries.flow.async_configure(
                 result["flow_id"], {"host": HOST}
             )
@@ -3081,25 +3136,19 @@ def _setup_methods(result) -> list[str]:
 
 
 def _make_flow() -> RoombaPlusConfigFlow:
-    """Bare-construct RoombaPlusConfigFlow -- see this module's own
-    docstring for why (mirrors _make_reauth_flow() in
-    test_config_flow.py)."""
-    flow = object.__new__(RoombaPlusConfigFlow)
+    flow = RoombaPlusConfigFlow()
     flow.hass = MagicMock()
     flow.context = {}
     flow.flow_id = "test_flow_id"
     flow.handler = "roomba_plus"
-    flow.name = None
-    flow.blid = ""
-    flow.host = None
-    flow.discovered_robots = {}
-    flow._pending_config = {}
-    flow._prime_account_username = ""
-    flow._prime_account_password = ""
-    flow._prime_account_robots = {}
-    flow._prime_selected_blid = None
-    flow._prime_account = None
     return flow
+
+
+async def _found_by(flow: RoombaPlusConfigFlow):
+    """The step after a search, with what `_async_discover_roombas` returns now."""
+    flow._search = asyncio.ensure_future(cf._async_discover_roombas(flow.hass))
+    await flow._search
+    return await flow.async_step_robots()
 
 
 def _auth_error(name: str) -> Exception:
@@ -3633,12 +3682,9 @@ class TestAsyncStepUserFiltersPrimeDevicesFromLocalDiscovery:
             new=AsyncMock(return_value=[prime_device]),
         ):
             with patch.object(flow, "_async_current_ids", return_value=set()):
-                result = await flow.async_step_user()
+                result = await _found_by(flow)
 
-        assert result["type"] == "form"
-        choices = _setup_methods(result)
-        assert "192.0.2.13" not in choices
-        assert _SETUP_ACCOUNT in choices
+        assert result["step_id"] == "manual"
 
     @pytest.mark.asyncio
     async def test_classic_device_still_shown_normally(self):
@@ -3650,7 +3696,7 @@ class TestAsyncStepUserFiltersPrimeDevicesFromLocalDiscovery:
             new=AsyncMock(return_value=[classic_device]),
         ):
             with patch.object(flow, "_async_current_ids", return_value=set()):
-                result = await flow.async_step_user()
+                result = await _found_by(flow)
 
         choices = _setup_methods(result)
         assert "192.0.2.18" in choices
@@ -4223,7 +4269,7 @@ class TestAnUnknownSkuTakesThePrimePath:
         devices = [_device(ip="192.0.2.19", blid="B1", sku="R980020", name="Classic"),
                    _device(ip="192.0.2.12", blid="B2", sku=UNKNOWN_SKU, name="New")]
         with _discovery(devices), patch.object(flow, "_async_current_ids", return_value=set()):
-            result = await flow.async_step_user()
+            result = await _found_by(flow)
         choices = _setup_methods(result)
         assert "192.0.2.19" in choices
         assert "192.0.2.12" not in choices

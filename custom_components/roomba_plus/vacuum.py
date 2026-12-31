@@ -1260,13 +1260,18 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
                 translation_domain=DOMAIN, translation_key="room_map_unknown",
             )
 
-        regions = params.get("regions", [])
-        normalised_regions = []
-        for region in regions:
-            if isinstance(region, dict):
-                normalised_regions.append(region)
-            elif str(region).isdigit():
-                normalised_regions.append({"region_id": str(region), "type": "rid"})
+        regions = params["regions"] if isinstance(params["regions"], list) else [params["regions"]]
+        names = [str(r) for r in regions if not isinstance(r, dict) and not str(r).isdigit()]
+        if names or not regions:
+            raise ServiceValidationError(
+                f"A start takes regions by their number, not {', '.join(names) or 'none'}.",
+                translation_domain=DOMAIN, translation_key="regions_need_numbers",
+                translation_placeholders={"regions": ", ".join(names) or "–"},
+            )
+        normalised_regions = [
+            region if isinstance(region, dict) else {"region_id": str(region), "type": "rid"}
+            for region in regions
+        ]
 
         command: dict[str, Any] = {
             "ordered": 1,

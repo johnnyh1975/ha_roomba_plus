@@ -17,7 +17,19 @@
           "host": "Setup method"
         },
         "data_description": {
-          "host": "An iRobot account finds all your robots without pressing HOME. Local robots need an IP address; we’ll ask if it isn’t found. Choose manual setup if yours is missing."
+          "host": "An iRobot account finds all your robots without pressing HOME. The network search finds Classic robots that need no account. With manual setup you enter the IP address."
+        }
+      },
+      "search": {
+        "title": "Find a robot on my network"
+      },
+      "robots": {
+        "title": "Choose a robot",
+        "data": {
+          "host": "Robot"
+        },
+        "data_description": {
+          "host": "These robots answered on your network. Choose manual setup if yours is missing."
         }
       },
       "manual": {
@@ -135,6 +147,9 @@
         "description": "Use {account} for {name} ({model})? We’ll find local robots on your network."
       }
     },
+    "progress": {
+      "search": "Looking for robots on your network. This takes about half a minute."
+    },
     "error": {
       "cannot_connect": "Couldn’t connect. Check the robot’s IP address and Wi-Fi connection. If rest980 or another app is using the robot’s local connection, disconnect it and try again.",
       "invalid_auth": "Check the robot ID and local password.",
@@ -159,7 +174,8 @@
       "account_password_refused": "The robot did not accept the password from your iRobot account, so it has to be fetched from the robot itself.",
       "robot_password_needed": "This entry has no iRobot account to take the robot password from. Enter it, or hold the HOME button on the robot to retrieve it.",
       "robot_password_not_in_account": "Your iRobot account did not return a password for this robot. Enter it by hand.",
-      "core_roomba_holds_robot": "The built-in Roomba integration is connected to this robot, and a robot takes one local connection at a time. Disable the robot's entry in the built-in Roomba integration (⋮ → Disable), then try again."
+      "core_roomba_holds_robot": "The built-in Roomba integration is connected to this robot, and a robot takes one local connection at a time. Disable the robot's entry in the built-in Roomba integration (⋮ → Disable), then try again.",
+      "no_robots_found": "No new robot answered on the network. A robot asleep answers after you press its button. Or enter its address."
     },
     "abort": {
       "already_configured": "This robot is already configured.",
@@ -569,7 +585,8 @@
       "naming_needs_account": "Roomba+ knows this robot's rooms only by number, and without a map there is no way to tell which number is which room. Add your iRobot account to this robot (Configure → iRobot cloud credentials): Roomba+ then takes every room and zone name from the account and draws the room map. If you already know a room's number, you can enter it under Configure → Rooms & zones → Manually enter Smart Map zones.",
       "account_rooms_not_loaded": "Roomba+ has not read the rooms from your iRobot account yet. Try again in a minute; if this stays, the Home Assistant log says why the account could not be read.",
       "naming_needs_map": "Naming needs the robot's map, so you can see which number is which room, and Roomba+ has no map to show yet. On a Smart Map robot it is the Room map, drawn from your iRobot account. On a robot without a Smart Map it is the Cleaning path map: turn on “Enable live map” under Configure → Map and let the robot clean once. Either way the map's image entity must be enabled.",
-      "care_guides_unavailable": "The care guides could not be loaded. The log says why."
+      "care_guides_unavailable": "The care guides could not be loaded. The log says why.",
+      "no_zones_yet": "No zones yet. Zones appear after the robot has cleaned and mapped your home, or once your iRobot account is added."
     }
   },
   "entity": {
@@ -3275,12 +3292,16 @@
     },
     "schedule_room_passes_cloud_only": {
       "message": "Rooms with their own settings (room_passes: two_pass / gentle) only work on a locally connected (Classic) robot. This robot's schedule is in the cloud, which has no field for them."
+    },
+    "regions_need_numbers": {
+      "message": "A start takes regions by their number, but got: {regions}. For names use the action roomba_plus.clean_room."
     }
   },
   "selector": {
     "setup_method": {
       "options": {
         "account": "Set up with my iRobot account (recommended)",
+        "search": "Find a robot on my network",
         "manual": "Add manually"
       }
     },

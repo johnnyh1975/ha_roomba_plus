@@ -2519,7 +2519,7 @@ class TestRegionCommand:
 
         monkeypatch.setattr(room_cleaning, "resolve_user_pmapv_id", lambda _s, _c, _p: None)
         v = _make_vacuum_entity({"pmaps": [{"p1": "v1"}]})
-        cmd = v._build_region_command({"regions": ["3", {"region_id": "5", "type": "zid"}, "junk"]})
+        cmd = v._build_region_command({"regions": ["3", {"region_id": "5", "type": "zid"}]})
         # No version the resolver confirms means no version (4.7.0b4):
         # the robot's own `pmaps` entry is the uncommitted one (#183).
         assert cmd["pmap_id"] == "p1"
@@ -2533,8 +2533,16 @@ class TestRegionCommand:
 
         monkeypatch.setattr(room_cleaning, "resolve_user_pmapv_id", lambda _s, _c, _p: "v9")
         v = _make_vacuum_entity({"pmaps": [{"p1": "v1"}]})
-        cmd = v._build_region_command({"pmap_id": "p1", "user_pmapv_id": "v1", "regions": []})
+        cmd = v._build_region_command({"pmap_id": "p1", "user_pmapv_id": "v1", "regions": ["3"]})
         assert cmd["user_pmapv_id"] == "v9"
+
+    @pytest.mark.parametrize("regions", [["Kitchen"], ["3", "Kitchen"], "Kitchen", []])
+    def test_a_room_by_name_is_refused_and_not_left_out(self, regions):
+        """Left out, the robot cleaned the other rooms only, or roombapy failed on no room."""
+        v = _make_vacuum_entity({"pmaps": [{"p1": "v1"}]})
+        with pytest.raises(ServiceValidationError) as refused:
+            v._build_region_command({"regions": regions})
+        assert refused.value.translation_key == "regions_need_numbers"
 
     def test_the_cloud_version_wins_over_the_robots_own(self):
         """#183: this path read the robot's `pmaps`, which reports the

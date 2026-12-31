@@ -326,6 +326,7 @@ DEFAULT_OPTIONS = {CONF_CONTINUOUS: DEFAULT_CONTINUOUS, CONF_DELAY: DEFAULT_DELA
 
 # The two setup methods that are not a robot found on the network.
 _SETUP_ACCOUNT = "account"
+_SETUP_SEARCH = "search"
 _SETUP_MANUAL = "manual"
 
 
@@ -521,6 +522,7 @@ class RoombaPlusConfigFlow(ConfigFlow, domain=DOMAIN):
         #: By address and password: one login serves every step.
         self._flow_accounts: dict[str, CloudAccount] = {}
         self._discovered = {}
+        self._search: asyncio.Task[list[RoombaInfo]] | None = None
 
     @staticmethod
     @callback
@@ -584,9 +586,10 @@ class RoombaPlusConfigFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Choose the account, a Classic robot found on the network, or an address by hand.
+        """Choose the account, a search on the network, or an address by hand.
 
-        A found robot goes on directly: Classic to its pairing, any other to the account.
+        A robot that Home Assistant found goes on directly: Classic to its pairing, any
+        other to the account.
         Why: docs/development/dialogs.md#the-account-comes-first
         """
         if ROOMBAPY_IMPORT_ERROR is not None:
@@ -602,30 +605,12 @@ class RoombaPlusConfigFlow(ConfigFlow, domain=DOMAIN):
             chosen = user_input.get(CONF_HOST)
             if chosen == _SETUP_ACCOUNT:
                 return await self.async_step_prime_account()
-            if not chosen or chosen == _SETUP_MANUAL:
-                return await self.async_step_manual()
-            if chosen in self.discovered_robots:
-                self.host = chosen
-                return await self._async_start_link()
+            if chosen == _SETUP_SEARCH:
+                return await self.async_step_search()
+            return await self.async_step_manual()
 
-        already_configured = self._async_current_ids(False)
-        devices = await _async_discover_roombas(self.hass, self.host)
-
-        if devices:
-            self.discovered_robots = {
-                device.ip: device
-                for device in devices
-                if device.blid not in already_configured and _is_classic_sku(device.sku)
-            }
-
-            self._unknown_sku_devices = [
-                device
-                for device in devices
-                if device.blid not in already_configured
-                and not _is_classic_sku(device.sku)
-                and not _is_prime_sku(device.sku)
-            ]
-            _log_unknown_skus(self._unknown_sku_devices)
+        devices = await _async_discover_roombas(self.hass, self.host) if self.host else []
+        self._sort_found(devices)
 
         if self.host and self.host in self.discovered_robots:
             self.context["title_placeholders"] = {
@@ -640,23 +625,34 @@ class RoombaPlusConfigFlow(ConfigFlow, domain=DOMAIN):
             if matching is not None and _goes_to_prime(matching.sku):
                 return await self.async_step_prime_account()
 
-        # The first and the last get their words from the translations.
-        methods = [
-            SelectOptionDict(value=_SETUP_ACCOUNT, label=_SETUP_ACCOUNT),
-            *(
-                SelectOptionDict(value=device.ip, label=f"{device.robot_name} ({device.ip})")
-                for device in devices
-                if device.blid not in already_configured and not _goes_to_prime(device.sku)
-            ),
-            SelectOptionDict(value=_SETUP_MANUAL, label=_SETUP_MANUAL),
-        ]
+        return self._show_methods("user", [_SETUP_ACCOUNT, _SETUP_SEARCH, _SETUP_MANUAL])
 
+    def _sort_found(self, devices: list[RoombaInfo]) -> None:
+        """Keep the new Classic robots to choose from, and name the unknown ones in the log."""
+        already_configured = self._async_current_ids(False)
+        new = [device for device in devices if device.blid not in already_configured]
+        self.discovered_robots = {
+            device.ip: device for device in new if _is_classic_sku(device.sku)
+        }
+        _log_unknown_skus([
+            device for device in new
+            if not _is_classic_sku(device.sku) and not _is_prime_sku(device.sku)
+        ])
+
+    def _show_methods(
+        self, step_id: str, options: list[SelectOptionDict | str]
+    ) -> ConfigFlowResult:
+        """A list to choose from. The words of the methods come from the translations."""
         return self.async_show_form(
-            step_id="user",
+            step_id=step_id,
             data_schema=vol.Schema({
                 vol.Optional(CONF_HOST): SelectSelector(
                     SelectSelectorConfig(
-                        options=methods,
+                        options=[
+                            SelectOptionDict(value=option, label=option)
+                            if isinstance(option, str) else option
+                            for option in options
+                        ],
                         mode=SelectSelectorMode.LIST,
                         translation_key="setup_method",
                     )
@@ -664,13 +660,58 @@ class RoombaPlusConfigFlow(ConfigFlow, domain=DOMAIN):
             }),
         )
 
+    async def async_step_search(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Look for robots on the network, which takes about half a minute."""
+        if self._search is None:
+            self._search = self.hass.async_create_task(
+                _async_discover_roombas(self.hass), "roomba_plus_search"
+            )
+        if not self._search.done():
+            return self.async_show_progress(
+                step_id="search", progress_action="search", progress_task=self._search
+            )
+        return self.async_show_progress_done(next_step_id="robots")
+
+    @callback
+    def async_remove(self) -> None:
+        """End a search nobody waits for any more."""
+        if self._search is not None:
+            self._search.cancel()
+
+    async def async_step_robots(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Choose one of the robots the search found. Without any, ask for the address."""
+        # Home Assistant hands on the answer of the step before when the search ends at once.
+        if user_input is not None and user_input.get(CONF_HOST) != _SETUP_SEARCH:
+            chosen = user_input.get(CONF_HOST)
+            if chosen in self.discovered_robots:
+                self.host = chosen
+                return await self._async_start_link()
+            return await self.async_step_manual()
+
+        self._sort_found(self._search.result() if self._search is not None else [])
+        if not self.discovered_robots:
+            return await self.async_step_manual()
+        return self._show_methods("robots", [
+            *(
+                SelectOptionDict(value=ip, label=f"{device.robot_name} ({ip})")
+                for ip, device in self.discovered_robots.items()
+            ),
+            _SETUP_MANUAL,
+        ])
+
     async def async_step_manual(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Handle manual host entry (no auto-discovery)."""
+        """Ask for the address, also after a search that found no robot."""
         if user_input is None:
+            searched = self._search is not None and not self.discovered_robots
             return self.async_show_form(
                 step_id="manual",
+                errors={"base": "no_robots_found"} if searched else None,
                 description_placeholders={AUTH_HELP_URL_KEY: AUTH_HELP_URL_VALUE},
                 data_schema=vol.Schema(
                     {vol.Required(CONF_HOST, default=self.host): str}
@@ -2278,7 +2319,7 @@ class RoombaPlusOptionsFlow(OptionsFlow):
 
         zone_options = self._build_zone_index_options(data, options)
         if not zone_options:
-            return self.async_create_entry(title="", data=options)
+            return self.async_abort(reason="no_zones_yet")
 
         summary_lines = []
         for opt in zone_options:
@@ -2912,6 +2953,7 @@ async def _async_discover_roombas(
         if host and host in discovered_hosts:
             return devices
 
-        await asyncio.sleep(ROOMBA_WAKE_TIME)
+        if attempt < discover_attempts:
+            await asyncio.sleep(ROOMBA_WAKE_TIME)
 
     return devices

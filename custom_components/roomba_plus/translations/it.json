@@ -17,7 +17,19 @@
           "host": "Metodo di configurazione"
         },
         "data_description": {
-          "host": "Un account iRobot trova tutti i robot senza premere HOME. I robot locali richiedono un indirizzo IP; verrà richiesto se non viene trovato. Scegli la configurazione manuale se manca il tuo robot."
+          "host": "Un account iRobot trova tutti i robot senza premere HOME. La ricerca in rete trova i robot Classic, che non richiedono un account. Nella configurazione manuale inserisci l’indirizzo IP."
+        }
+      },
+      "search": {
+        "title": "Cerca un robot nella mia rete"
+      },
+      "robots": {
+        "title": "Scegli un robot",
+        "data": {
+          "host": "Robot"
+        },
+        "data_description": {
+          "host": "Questi robot hanno risposto nella tua rete. Scegli la configurazione manuale se manca il tuo."
         }
       },
       "manual": {
@@ -135,6 +147,9 @@
         "description": "Usare {account} per {name} ({model})? Cercheremo i robot locali sulla tua rete."
       }
     },
+    "progress": {
+      "search": "Ricerca dei robot nella rete in corso. Richiede circa mezzo minuto."
+    },
     "error": {
       "cannot_connect": "Connessione al robot non riuscita. Verifica l’indirizzo IP e che il robot sia online. Se un’altra app o un servizio come rest980 è connesso in locale, disconnettilo e riprova.",
       "invalid_auth": "Controlla l’ID del robot e la password locale.",
@@ -159,7 +174,8 @@
       "account_password_refused": "Il robot non ha accettato la password del tuo account iRobot, quindi va recuperata dal robot stesso.",
       "robot_password_needed": "Questa voce non ha un account iRobot da cui prendere la password del robot. Inseriscila, oppure tieni premuto il pulsante HOME del robot per recuperarla.",
       "robot_password_not_in_account": "Il tuo account iRobot non ha restituito una password per questo robot. Inseriscila a mano.",
-      "core_roomba_holds_robot": "L'integrazione Roomba integrata è collegata a questo robot, e un robot accetta una sola connessione locale alla volta. Disattiva la voce del robot nell'integrazione Roomba integrata (⋮ → Disattiva), poi riprova."
+      "core_roomba_holds_robot": "L'integrazione Roomba integrata è collegata a questo robot, e un robot accetta una sola connessione locale alla volta. Disattiva la voce del robot nell'integrazione Roomba integrata (⋮ → Disattiva), poi riprova.",
+      "no_robots_found": "Nessun nuovo robot ha risposto nella rete. Un robot in standby risponde dopo aver premuto il suo pulsante. Oppure inserisci il suo indirizzo."
     },
     "abort": {
       "already_configured": "Questo robot è già configurato.",
@@ -569,7 +585,8 @@
       "naming_needs_account": "Roomba+ conosce le stanze di questo robot solo per numero e, senza una mappa, non c'è modo di capire quale numero sia quale stanza. Aggiungi il tuo account iRobot a questo robot (Configura → Credenziali cloud iRobot): Roomba+ prenderà allora tutti i nomi di stanze e zone dall'account e disegnerà la mappa delle stanze. Se conosci già il numero di una stanza, puoi inserirlo in Configura → Stanze e zone → Inserisci manualmente le zone Smart Map.",
       "account_rooms_not_loaded": "Roomba+ non ha ancora letto le stanze dal tuo account iRobot. Riprova tra un minuto; se la situazione resta questa, il registro di Home Assistant indica perché non è stato possibile leggere l'account.",
       "naming_needs_map": "Per assegnare i nomi serve la mappa del robot, per vedere quale numero è quale stanza, e Roomba+ non ha ancora una mappa da mostrare. Su un robot con Smart Map è la Mappa delle stanze, ricavata dal tuo account iRobot. Su un robot senza Smart Map è la mappa «Percorso di pulizia»: attiva «Abilita mappa in tempo reale» in Configura → Mappa e lascia che il robot pulisca una volta. In entrambi i casi l'entità immagine della mappa deve essere abilitata.",
-      "care_guides_unavailable": "Non è stato possibile caricare le guide alla cura. Il registro indica il motivo."
+      "care_guides_unavailable": "Non è stato possibile caricare le guide alla cura. Il registro indica il motivo.",
+      "no_zones_yet": "Ancora nessuna zona. Le zone compaiono dopo che il robot ha pulito e mappato la casa, o quando aggiungi il tuo account iRobot."
     }
   },
   "entity": {
@@ -3275,12 +3292,16 @@
     },
     "schedule_room_passes_cloud_only": {
       "message": "Le stanze con impostazioni proprie (room_passes: two_pass / gentle) funzionano solo su un robot con connessione locale (Classic). Il programma di questo robot è nel cloud, che non ha un campo per esse."
+    },
+    "regions_need_numbers": {
+      "message": "Un avvio accetta le regioni con il loro numero, ma ha ricevuto: {regions}. Per i nomi usa l’azione roomba_plus.clean_room."
     }
   },
   "selector": {
     "setup_method": {
       "options": {
         "account": "Configura con il mio account iRobot (consigliato)",
+        "search": "Cerca un robot nella mia rete",
         "manual": "Aggiungi manualmente"
       }
     },

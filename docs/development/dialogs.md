@@ -63,14 +63,15 @@ the [setup](home-assistant.md), when there is a diagnostics download to send.
 
 It works for every robot, finds all of them at once and needs no button. For a Classic robot it brings the local password, and only the
 address is missing. That is looked for on the network by the robot's id, and asked for when it is not found. The network
-stays for those who want no account.
+stays for those who want no account. Its search takes about half a minute, so it starts only when it is chosen, and shows that
+it runs.
 
 An account another entry already uses is offered, so nobody types it again. It still logs in: only a new login
 lists a robot added since.
 
 **Seen on:** a user with two i7 read that the account was "for newer models", and extracted his password with a script.
 
-**Code:** `async_step_user`, `async_step_known_account`, `async_step_prime_classic_ip` in [`config_flow.py`](../../custom_components/roomba_plus/config_flow.py).
+**Code:** `async_step_user`, `async_step_search`, `async_step_known_account`, `async_step_prime_classic_ip` in [`config_flow.py`](../../custom_components/roomba_plus/config_flow.py).
 
 ### A robot that is found costs no login
 
