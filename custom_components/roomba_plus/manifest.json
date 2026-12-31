@@ -46,7 +46,7 @@
     "roombapy>=2.0.2",
     "roombapy-prime[map]==1.2.0"
   ],
-  "version": "4.9.3b2",
+  "version": "4.9.3b3",
   "zeroconf": [
     {
       "name": "irobot-*",
