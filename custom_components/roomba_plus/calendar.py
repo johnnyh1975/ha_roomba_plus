@@ -917,8 +917,6 @@ class PrimeScheduleCalendar(IRobotEntity, CalendarEntity):
         cycle = status.get("cycle")
         if cycle is not None and str(cycle) not in ("none", ""):
             return False
-        mission = None
-        del mission
         return phase in ("charge", "stop", "hmPostMsn", "hmUsrDock")
 
     @property
