@@ -6267,6 +6267,31 @@ class TestTheLearningDoesNotNeedTheCleaningPathEntity:
         await replay.unload()
         assert learning() == []
 
+    async def test_saved_map_options_write_no_state(
+        self, hass, monkeypatch, enable_custom_integrations, caplog
+    ):
+        """Without an entity Home Assistant refuses to write a state."""
+        from homeassistant.helpers import entity_registry as er
+        from homeassistant.helpers.dispatcher import async_dispatcher_send
+
+        from custom_components.roomba_plus.const import DOMAIN, map_options_changed_signal
+        from tests.replay import BLID, Replay
+
+        er.async_get(hass).async_get_or_create(
+            "image", DOMAIN, f"roomba_plus_{BLID}_map",
+            disabled_by=er.RegistryEntryDisabler.USER,
+        )
+        replay = Replay(hass, monkeypatch)
+        await replay.setup(_LEARNING_ROBOT, platforms=("image",))
+        caplog.clear()
+
+        async_dispatcher_send(hass, map_options_changed_signal(BLID))
+        await hass.async_block_till_done()
+
+        assert "Exception" not in caplog.text
+        assert hass.states.get("image.robbie_map") is None
+        await replay.unload()
+
 
 class TestAReplayAfterARestartKeepsThePath:
     """@cburrell16: the replay guard (4.5.2) lived in memory only. Home

@@ -1,19 +1,14 @@
 """Binary sensor platform for Roomba+.
 
-Entities:
-  RoombaBinStatus         — True when the bin is full
-  RoombaBinPresentStatus  — True when the bin is present/inserted
-  RoombaConnectionStatus  — True when the robot is reachable via MQTT
-  RoombaMopReadyStatus    — True when the Braava mop is ready to start
-                            (tank present AND lid closed)
-  RoombaMapSavingStatus   — True when the robot is saving/updating its
-                            Smart Map (notReady bit 6 set). Only created
-                            for Smart Map robots (i/s/j/Braava m6).
+`REPORTED_STATE_SENSORS` lists the Classic sensors that show one value the
+robot reports. The others, Prime's among them, are classes.
 """
 from __future__ import annotations
 
 import datetime as _dt
 import time as _time_mod
+from collections.abc import Callable
+from dataclasses import dataclass
 from typing import Any
 
 from homeassistant.components.binary_sensor import (
@@ -202,28 +197,14 @@ async def async_setup_entry(
 
     entities = []
 
-    # Bin full: only create when the robot reports bin.full
-    if "full" in (state.get("bin") or {}):
-        entities.append(RoombaBinStatus(roomba, blid))
-
-    # Bin present: only create when the robot reports bin.present
-    if "present" in (state.get("bin") or {}):
-        entities.append(RoombaBinPresentStatus(roomba, blid))
+    entities.extend(
+        ReportedStateSensor(roomba, blid, description)
+        for description in REPORTED_STATE_SENSORS
+        if description.exists(state)
+    )
 
     # Connection sensor: always created
     entities.append(RoombaConnectionStatus(roomba, blid))
-
-    # Mop ready: only for Braava (mopReady dict present in state)
-    if "mopReady" in state:
-        entities.append(RoombaMopReadyStatus(roomba, blid))
-        entities.append(RoombaMopTankPresentStatus(roomba, blid))
-        entities.append(RoombaMopLidClosedStatus(roomba, blid))
-
-    # Map saving: only for Smart Map robots (i/s/j/Braava m6).
-    # Reads notReady bit 6 — set while the robot is saving or uploading
-    # its Smart Map after a training run or boundary edit.
-    if capabilities.of_state(state).has_smart_map:
-        entities.append(RoombaMapSavingStatus(roomba, blid))
 
     # v1.7.0 L2 — Maintenance due sensor
     if config_entry.runtime_data.maintenance_store is not None:
@@ -240,12 +221,6 @@ async def async_setup_entry(
     # v1.8.0 L6 — Schedule hold active sensor (only when robot supports schedHold)
     if "schedHold" in state:
         entities.append(RoombaScheduleHoldActive(roomba, blid, config_entry))
-
-    # v1.9.0 — Braava lid and tank direct sensors
-    if "lidOpen" in state:
-        entities.append(RoombaMopLidOpen(roomba, blid))
-    if "tankPresent" in state:
-        entities.append(RoombaMopTankPresentDirect(roomba, blid))
 
     # v1.9.3 — Mid-mission recharge sensor (all robots)
     entities.append(RoombaMidMissionRecharge(roomba, blid, config_entry))
@@ -331,76 +306,142 @@ class _FollowsPrimeShadows(IRobotEntity):
             )
 
 
-class RoombaBinStatus(IRobotEntity, BinarySensorEntity):
-    """Binary sensor that is ON when the Roomba's bin is full."""
+@dataclass(frozen=True, kw_only=True)
+class ReportedStateDescription(BinarySensorEntityDescription):
+    """A sensor for one value a Classic robot reports."""
 
-    _live_state = True  # unavailable while the robot is unreachable (availability.py)
+    entity_category: EntityCategory | None = EntityCategory.DIAGNOSTIC
+    #: The part of the state it reads: a message without it changes nothing.
+    state_key: str
+    exists: Callable[[dict[str, Any]], bool]
+    is_on: Callable[[dict[str, Any]], bool]
+    attributes: Callable[[dict[str, Any]], dict[str, Any]] | None = None
 
-    entity_description = BinarySensorEntityDescription(
+
+def _bin(state: dict[str, Any]) -> dict[str, Any]:
+    return state.get("bin") or {}
+
+
+def _mop_ready(state: dict[str, Any]) -> dict[str, Any]:
+    return state.get("mopReady") or {}
+
+
+def _not_ready(state: dict[str, Any]) -> int:
+    return (state.get("cleanMissionStatus") or {}).get("notReady") or 0
+
+
+# Bin and tank have no device class: "presence" is for people, and Home
+# Assistant would show them as home or away.
+REPORTED_STATE_SENSORS: tuple[ReportedStateDescription, ...] = (
+    ReportedStateDescription(
         key="bin_full",
         name="Bin full",
         translation_key="bin_full",
-    )
-
-    _attr_device_class = BinarySensorDeviceClass.PROBLEM
-    _attr_entity_category = EntityCategory.DIAGNOSTIC
-
-    def __init__(self, roomba: Any, blid: str) -> None:
-        super().__init__(roomba, blid)
-        self._attr_unique_id = f"{self.robot_unique_id}_bin_full"
-
-    @property
-    def is_on(self) -> bool:
-        """Return True when the bin is full."""
-        return bool((roomba_reported_state(self.vacuum).get("bin") or {}).get("full", False))
-
-    def new_state_filter(self, new_state: dict[str, Any]) -> bool:
-        return "bin" in new_state
-
-
-class RoombaBinPresentStatus(IRobotEntity, BinarySensorEntity):
-    """Binary sensor that is ON when the dust bin is inserted.
-
-    Relevant for i-series robots where the bin is removed by the Clean Base
-    during evacuation and may accidentally be left out. When OFF (bin missing),
-    the robot cannot start a cleaning mission.
-    """
-
-    _live_state = True  # unavailable while the robot is unreachable (availability.py)
-
-    entity_description = BinarySensorEntityDescription(
+        device_class=BinarySensorDeviceClass.PROBLEM,
+        state_key="bin",
+        exists=lambda state: "full" in _bin(state),
+        is_on=lambda state: bool(_bin(state).get("full", False)),
+    ),
+    ReportedStateDescription(
         key="bin_present",
         name="Bin present",
         translation_key="bin_present",
-    )
+        state_key="bin",
+        exists=lambda state: "present" in _bin(state),
+        is_on=lambda state: bool(_bin(state).get("present", True)),
+    ),
+    # A problem, so on means that the Braava cannot mop: tank out or lid open.
+    ReportedStateDescription(
+        key="mop_ready",
+        name="Mop problem",
+        translation_key="mop_ready",
+        device_class=BinarySensorDeviceClass.PROBLEM,
+        state_key="mopReady",
+        exists=lambda state: "mopReady" in state,
+        is_on=lambda state: not (
+            _mop_ready(state).get("tankPresent", True) and _mop_ready(state).get("lidClosed", True)
+        ),
+        attributes=lambda state: {
+            "tank_present": _mop_ready(state).get("tankPresent"),
+            "lid_closed": _mop_ready(state).get("lidClosed"),
+        },
+    ),
+    ReportedStateDescription(
+        key="mop_tank_present",
+        name="Mop tank present",
+        translation_key="mop_tank_present",
+        state_key="mopReady",
+        exists=lambda state: "mopReady" in state,
+        is_on=lambda state: bool(_mop_ready(state).get("tankPresent", True)),
+    ),
+    # On means open, as for a door.
+    ReportedStateDescription(
+        key="mop_lid_closed",
+        name="Mop lid open",
+        translation_key="mop_lid_closed",
+        device_class=BinarySensorDeviceClass.OPENING,
+        state_key="mopReady",
+        exists=lambda state: "mopReady" in state,
+        is_on=lambda state: not _mop_ready(state).get("lidClosed", True),
+    ),
+    # While it saves or loads the map, the robot accepts a room command and
+    # drops it. An automation waits for this to go off.
+    ReportedStateDescription(
+        key="map_saving",
+        name="Smart Map saving",
+        translation_key="map_saving",
+        device_class=BinarySensorDeviceClass.UPDATE,
+        state_key="cleanMissionStatus",
+        exists=lambda state: capabilities.of_state(state).has_smart_map,
+        is_on=lambda state: _not_ready(state) in NOT_READY_MAP_WORK,
+        attributes=lambda state: {"not_ready_bitmask": _not_ready(state)},
+    ),
+    ReportedStateDescription(
+        key="mop_lid_open",
+        name="Lid open",
+        translation_key="mop_lid_open",
+        device_class=BinarySensorDeviceClass.OPENING,
+        state_key="lidOpen",
+        exists=lambda state: "lidOpen" in state,
+        is_on=lambda state: bool(state.get("lidOpen", False)),
+    ),
+    # Off by default: "Robot water tank" says it for everyday use.
+    ReportedStateDescription(
+        key="mop_tank_present_direct",
+        name="Tank present",
+        translation_key="mop_tank_present_direct",
+        entity_registry_enabled_default=False,
+        state_key="tankPresent",
+        exists=lambda state: "tankPresent" in state,
+        is_on=lambda state: bool(state.get("tankPresent", True)),
+    ),
+)
 
-    # CORRECTED (this session, real field report -- chairstacker):
-    # BinarySensorDeviceClass.PRESENCE makes HA display this as
-    # "Home"/"Away", which is meaningless (and actively confusing) for a
-    # water tank -- that device class exists for people/device trackers.
-    # Removing it displays a plain On/Off instead. SAFE for existing
-    # automations: a binary_sensor's STATE is always "on"/"off"
-    # regardless of device_class; device_class only changes the label
-    # the frontend renders. Applied to all five physical-component
-    # presence sensors (bin + mop tank, Classic and V4/Prime alike) --
-    # the same wrong label affected every one of them equally, and
-    # fixing only the one that happened to be reported would have left
-    # the others inconsistent for no reason.
-    _attr_entity_category = EntityCategory.DIAGNOSTIC
 
-    def __init__(self, roomba: Any, blid: str) -> None:
+class ReportedStateSensor(IRobotEntity, BinarySensorEntity):
+    """One of `REPORTED_STATE_SENSORS`."""
+
+    _live_state = True  # unavailable while the robot is unreachable (availability.py)
+    entity_description: ReportedStateDescription
+
+    def __init__(self, roomba: Any, blid: str, description: ReportedStateDescription) -> None:
         super().__init__(roomba, blid)
-        self._attr_unique_id = f"{self.robot_unique_id}_bin_present"
+        self.entity_description = description
+        self._attr_unique_id = f"{self.robot_unique_id}_{description.key}"
 
     @property
     def is_on(self) -> bool:
-        """Return True when the bin is present."""
-        return bool(
-            (roomba_reported_state(self.vacuum).get("bin") or {}).get("present", True)
-        )
+        """What the robot reports now."""
+        return self.entity_description.is_on(roomba_reported_state(self.vacuum))
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        """The raw values behind the state, where it combines or interprets them."""
+        attributes = self.entity_description.attributes
+        return attributes(roomba_reported_state(self.vacuum)) if attributes else None
 
     def new_state_filter(self, new_state: dict[str, Any]) -> bool:
-        return "bin" in new_state
+        return self.entity_description.state_key in new_state
 
 
 class RoombaConnectionStatus(IRobotEntity, BinarySensorEntity):
@@ -450,210 +491,6 @@ class RoombaConnectionStatus(IRobotEntity, BinarySensorEntity):
     def new_state_filter(self, new_state: dict[str, Any]) -> bool:
         return True
 
-
-class RoombaMopReadyStatus(IRobotEntity, BinarySensorEntity):
-    """Binary sensor that is ON when the Braava mop is ready to start.
-
-    Combines two conditions from mopReady:
-      - tankPresent: the water tank is inserted
-      - lidClosed:   the lid is closed
-
-    Both must be True for the mop to start a mission. When either is False,
-    the entity is OFF, making it easy to build an automation that warns the
-    user before a scheduled mopping mission.
-
-    Only created when mopReady is present in the state (Braava m6).
-    """
-
-    _live_state = True  # unavailable while the robot is unreachable (availability.py)
-
-    entity_description = BinarySensorEntityDescription(
-        key="mop_ready",
-        name="Mop problem",
-        translation_key="mop_ready",
-    )
-
-    _attr_device_class = BinarySensorDeviceClass.PROBLEM
-    _attr_entity_category = EntityCategory.DIAGNOSTIC
-
-    def __init__(self, roomba: Any, blid: str) -> None:
-        super().__init__(roomba, blid)
-        self._attr_unique_id = f"{self.robot_unique_id}_mop_ready"
-
-    @property
-    def is_on(self) -> bool:
-        """Return True when the mop has a problem (not ready).
-
-        We use PROBLEM device class: ON = problem = mop NOT ready.
-        This ensures the entity shows as a warning in the UI when attention
-        is needed, consistent with how bin_full works.
-        """
-        mop_ready = roomba_reported_state(self.vacuum).get("mopReady", {})
-        tank_present = mop_ready.get("tankPresent", True)
-        lid_closed = mop_ready.get("lidClosed", True)
-        # PROBLEM=ON when mop is NOT ready
-        return not (tank_present and lid_closed)
-
-    @property
-    def extra_state_attributes(self) -> dict[str, Any]:
-        """Return individual mop-ready conditions as attributes."""
-        mop_ready = self.vacuum_state.get("mopReady", {})
-        return {
-            "tank_present": mop_ready.get("tankPresent"),
-            "lid_closed": mop_ready.get("lidClosed"),
-        }
-
-    def new_state_filter(self, new_state: dict[str, Any]) -> bool:
-        return "mopReady" in new_state
-
-
-class RoombaMopTankPresentStatus(IRobotEntity, BinarySensorEntity):
-    """Binary sensor that is ON when the Braava water tank is inserted.
-
-    Separate from the combined mop_ready sensor to allow automations that
-    specifically check whether the tank has been removed or forgotten.
-    Only created on Braava m6 (mopReady present in state).
-    """
-
-    _live_state = True  # unavailable while the robot is unreachable (availability.py)
-
-    entity_description = BinarySensorEntityDescription(
-        key="mop_tank_present",
-        name="Mop tank present",
-        translation_key="mop_tank_present",
-    )
-
-    # CORRECTED (this session, real field report -- chairstacker):
-    # BinarySensorDeviceClass.PRESENCE makes HA display this as
-    # "Home"/"Away", which is meaningless (and actively confusing) for a
-    # water tank -- that device class exists for people/device trackers.
-    # Removing it displays a plain On/Off instead. SAFE for existing
-    # automations: a binary_sensor's STATE is always "on"/"off"
-    # regardless of device_class; device_class only changes the label
-    # the frontend renders. Applied to all five physical-component
-    # presence sensors (bin + mop tank, Classic and V4/Prime alike) --
-    # the same wrong label affected every one of them equally, and
-    # fixing only the one that happened to be reported would have left
-    # the others inconsistent for no reason.
-    _attr_entity_category = EntityCategory.DIAGNOSTIC
-
-    def __init__(self, roomba: Any, blid: str) -> None:
-        super().__init__(roomba, blid)
-        self._attr_unique_id = f"{self.robot_unique_id}_mop_tank_present"
-
-    @property
-    def is_on(self) -> bool:
-        """Return True when the water tank is inserted."""
-        return bool(
-            roomba_reported_state(self.vacuum)
-            .get("mopReady", {})
-            .get("tankPresent", True)
-        )
-
-    def new_state_filter(self, new_state: dict[str, Any]) -> bool:
-        return "mopReady" in new_state
-
-
-class RoombaMopLidClosedStatus(IRobotEntity, BinarySensorEntity):
-    """Binary sensor that is ON when the Braava lid is closed.
-
-    Separate from the combined mop_ready sensor to allow automations that
-    specifically alert when the lid has been left open after a pad change.
-    Only created on Braava m6 (mopReady present in state).
-    """
-
-    _live_state = True  # unavailable while the robot is unreachable (availability.py)
-
-    entity_description = BinarySensorEntityDescription(
-        key="mop_lid_closed",
-        name="Mop lid open",
-        translation_key="mop_lid_closed",
-    )
-
-    _attr_device_class = BinarySensorDeviceClass.OPENING
-    _attr_entity_category = EntityCategory.DIAGNOSTIC
-
-    def __init__(self, roomba: Any, blid: str) -> None:
-        super().__init__(roomba, blid)
-        self._attr_unique_id = f"{self.robot_unique_id}_mop_lid_closed"
-
-    @property
-    def is_on(self) -> bool:
-        """Return True when the lid is OPEN (OPENING device class: ON = open).
-
-        Note the inversion: OPENING is ON when open. The lid being open is
-        the alert condition, consistent with door/window sensors in HA.
-        """
-        return not bool(
-            roomba_reported_state(self.vacuum)
-            .get("mopReady", {})
-            .get("lidClosed", True)
-        )
-
-    def new_state_filter(self, new_state: dict[str, Any]) -> bool:
-        return "mopReady" in new_state
-
-
-class RoombaMapSavingStatus(IRobotEntity, BinarySensorEntity):
-    """Binary sensor that is ON while the robot is saving its Smart Map.
-
-    The iRobot firmware sets notReady bit 6 (value 64) during Smart Map
-    save/upload operations that follow a training run or boundary edit in
-    the iRobot app. While this bit is set:
-      - The robot does not respond to region-targeted clean commands
-      - Any clean_room or Smart Zone button press will be silently refused
-        (the integration already guards against this with error 224)
-
-    This sensor makes that state visible in HA so users can:
-      - Build automations that wait for the map save to complete
-        before issuing a zone clean
-      - Show a warning in the dashboard when commands are blocked
-      - Trigger notifications ("Smart Map is updating, please wait")
-
-    Only created for Smart Map robots (i/s/j/Braava m6). The notReady
-    field is not present on 900-series or 600-series robots.
-
-    Device class UPDATE: ON = update in progress (map save running),
-    OFF = idle (map save complete, commands accepted normally).
-    """
-
-    _live_state = True  # unavailable while the robot is unreachable (availability.py)
-
-    entity_description = BinarySensorEntityDescription(
-        key="map_saving",
-        name="Smart Map saving",
-        translation_key="map_saving",
-    )
-
-    _attr_device_class = BinarySensorDeviceClass.UPDATE
-    _attr_entity_category = EntityCategory.DIAGNOSTIC
-
-    def __init__(self, roomba: Any, blid: str) -> None:
-        super().__init__(roomba, blid)
-        self._attr_unique_id = f"{self.robot_unique_id}_map_saving"
-
-    @property
-    def is_on(self) -> bool:
-        """On while the robot saves its Smart Map or loads it again."""
-        not_ready: int = (
-            roomba_reported_state(self.vacuum)
-            .get("cleanMissionStatus", {})
-            .get("notReady") or 0
-        )
-        return not_ready in NOT_READY_MAP_WORK
-
-    @property
-    def extra_state_attributes(self) -> dict[str, Any]:
-        """Return full notReady bitmask value for diagnostics."""
-        not_ready: int = (
-            roomba_reported_state(self.vacuum)
-            .get("cleanMissionStatus", {})
-            .get("notReady") or 0
-        )
-        return {"not_ready_bitmask": not_ready}
-
-    def new_state_filter(self, new_state: dict[str, Any]) -> bool:
-        return "cleanMissionStatus" in new_state
 
 class RoombaMaintenanceDue(IRobotEntity, BinarySensorEntity):
     """ON when a part to replace is due or overdue.
@@ -869,86 +706,6 @@ class RoombaScheduleHoldActive(IRobotEntity, BinarySensorEntity):
 
     def new_state_filter(self, new_state: dict[str, Any]) -> bool:
         return "schedHold" in new_state
-
-
-class RoombaMopLidOpen(IRobotEntity, BinarySensorEntity):
-    """Binary sensor: ON when the Braava lid is open.
-
-    A pre-clean alert — if the lid is open the robot refuses to start a
-    mission. Pair with an automation that warns the user before a scheduled
-    mopping run begins.
-
-    Reads the top-level `lidOpen` MQTT field.
-    Only created when `lidOpen` is present in the initial state.
-    """
-
-    _live_state = True  # unavailable while the robot is unreachable (availability.py)
-
-    entity_description = BinarySensorEntityDescription(
-        key="mop_lid_open",
-        name="Lid open",
-        translation_key="mop_lid_open",
-    )
-
-    _attr_device_class = BinarySensorDeviceClass.OPENING
-    _attr_entity_category = EntityCategory.DIAGNOSTIC
-
-    def __init__(self, roomba: Any, blid: str) -> None:
-        super().__init__(roomba, blid)
-        self._attr_unique_id = f"{self.robot_unique_id}_mop_lid_open"
-
-    @property
-    def is_on(self) -> bool:
-        return bool(roomba_reported_state(self.vacuum).get("lidOpen", False))
-
-    def new_state_filter(self, new_state: dict[str, Any]) -> bool:
-        return "lidOpen" in new_state
-
-
-class RoombaMopTankPresentDirect(IRobotEntity, BinarySensorEntity):
-    """Binary sensor: ON when the Braava water tank is physically present.
-
-    Reads the top-level `tankPresent` MQTT field — distinct from
-    `mopReady.tankPresent` which combines tank presence with lid state.
-    Both sensors coexist without conflict.
-
-    Only created when `tankPresent` is present as a top-level state key.
-    """
-
-    _live_state = True  # unavailable while the robot is unreachable (availability.py)
-
-    entity_description = BinarySensorEntityDescription(
-        key="mop_tank_present_direct",
-        name="Tank present",
-        translation_key="mop_tank_present_direct",
-        # 4.8-3: Robot water tank covers this for everyday use.
-        entity_registry_enabled_default=False,
-    )
-
-    # CORRECTED (this session, real field report -- chairstacker):
-    # BinarySensorDeviceClass.PRESENCE makes HA display this as
-    # "Home"/"Away", which is meaningless (and actively confusing) for a
-    # water tank -- that device class exists for people/device trackers.
-    # Removing it displays a plain On/Off instead. SAFE for existing
-    # automations: a binary_sensor's STATE is always "on"/"off"
-    # regardless of device_class; device_class only changes the label
-    # the frontend renders. Applied to all five physical-component
-    # presence sensors (bin + mop tank, Classic and V4/Prime alike) --
-    # the same wrong label affected every one of them equally, and
-    # fixing only the one that happened to be reported would have left
-    # the others inconsistent for no reason.
-    _attr_entity_category = EntityCategory.DIAGNOSTIC
-
-    def __init__(self, roomba: Any, blid: str) -> None:
-        super().__init__(roomba, blid)
-        self._attr_unique_id = f"{self.robot_unique_id}_mop_tank_present_direct"
-
-    @property
-    def is_on(self) -> bool:
-        return bool(roomba_reported_state(self.vacuum).get("tankPresent", True))
-
-    def new_state_filter(self, new_state: dict[str, Any]) -> bool:
-        return "tankPresent" in new_state
 
 
 class RoombaMidMissionRecharge(_FollowsPrimeShadows, BinarySensorEntity):
@@ -1543,25 +1300,10 @@ class _PrimeStatusSensorBase(IRobotEntity):
     own docstring). Not itself a full entity -- concrete subclasses mix
     this in alongside BinarySensorEntity."""
 
-    def __init__(
-        self, blid: str, config_entry: RoombaConfigEntry, *, disabled: bool = False
-    ) -> None:
+    def __init__(self, blid: str, config_entry: RoombaConfigEntry) -> None:
         IRobotEntity.__init__(self, roomba=None, blid=blid, config_entry=config_entry)
         self._config_entry = config_entry
-        # CREATED BUT DISABLED, rather than not created (PR #76,
-        # @jouwdan).
-        #
-        # A capability a robot reports as absent used to mean no entity
-        # at all. That hides the decision: nothing tells the owner the
-        # entity was considered and withheld, and nothing lets them
-        # override a capability report that is wrong for their hardware.
-        #
-        # Registered-but-disabled says both. It also avoids the orphan
-        # problem -- an entity that appears and disappears as a
-        # capability flips leaves a dead registry entry behind, which is
-        # exactly the "Unmanageable" row @chairstacker found for a
-        # favourite.
-        self._attr_entity_registry_enabled_default = not disabled
+        self._attr_unique_id = f"{self.robot_unique_id}_{self.entity_description.key}"
 
     @property
     def _current_state(self) -> Any:
@@ -1585,7 +1327,7 @@ class _PrimeStatusSensorBase(IRobotEntity):
 
 
 class PrimeBinPresentSensor(_PrimeStatusSensorBase, BinarySensorEntity):
-    """V4/Prime equivalent of RoombaBinPresentStatus above -- same
+    """V4/Prime equivalent of the Classic `bin_present` -- same
     entity_description/device_class/translation_key, so it presents
     identically regardless of connection type. Reads
     CurrentStateShadow.bin.present (confirmed live, chairstacker) --
@@ -1598,25 +1340,7 @@ class PrimeBinPresentSensor(_PrimeStatusSensorBase, BinarySensorEntity):
         name="Bin present",
         translation_key="bin_present",
     )
-    # CORRECTED (this session, real field report -- chairstacker):
-    # BinarySensorDeviceClass.PRESENCE makes HA display this as
-    # "Home"/"Away", which is meaningless (and actively confusing) for a
-    # water tank -- that device class exists for people/device trackers.
-    # Removing it displays a plain On/Off instead. SAFE for existing
-    # automations: a binary_sensor's STATE is always "on"/"off"
-    # regardless of device_class; device_class only changes the label
-    # the frontend renders. Applied to all five physical-component
-    # presence sensors (bin + mop tank, Classic and V4/Prime alike) --
-    # the same wrong label affected every one of them equally, and
-    # fixing only the one that happened to be reported would have left
-    # the others inconsistent for no reason.
     _attr_entity_category = EntityCategory.DIAGNOSTIC
-
-    def __init__(
-        self, blid: str, config_entry: RoombaConfigEntry, *, disabled: bool = False
-    ) -> None:
-        super().__init__(blid, config_entry, disabled=disabled)
-        self._attr_unique_id = f"{self.robot_unique_id}_bin_present"
 
     @property
     def is_on(self) -> bool | None:
@@ -1655,7 +1379,7 @@ class PrimeTankPresentSensor(_PrimeStatusSensorBase, BinarySensorEntity):
     dock does not report them or they arrive somewhere this integration
     does not read is the open question now, and it is a different one.
 
-    V4/Prime equivalent of RoombaMopTankPresentStatus above -- same
+    V4/Prime equivalent of the Classic `mop_tank_present` -- same
     entity_description/device_class/translation_key. Reads
     CurrentStateShadow.tank_present directly (confirmed live,
     chairstacker: a plain boolean, genuinely distinct from any numeric
@@ -1667,25 +1391,7 @@ class PrimeTankPresentSensor(_PrimeStatusSensorBase, BinarySensorEntity):
         name="Mop tank present",
         translation_key="mop_tank_present",
     )
-    # CORRECTED (this session, real field report -- chairstacker):
-    # BinarySensorDeviceClass.PRESENCE makes HA display this as
-    # "Home"/"Away", which is meaningless (and actively confusing) for a
-    # water tank -- that device class exists for people/device trackers.
-    # Removing it displays a plain On/Off instead. SAFE for existing
-    # automations: a binary_sensor's STATE is always "on"/"off"
-    # regardless of device_class; device_class only changes the label
-    # the frontend renders. Applied to all five physical-component
-    # presence sensors (bin + mop tank, Classic and V4/Prime alike) --
-    # the same wrong label affected every one of them equally, and
-    # fixing only the one that happened to be reported would have left
-    # the others inconsistent for no reason.
     _attr_entity_category = EntityCategory.DIAGNOSTIC
-
-    def __init__(
-        self, blid: str, config_entry: RoombaConfigEntry, *, disabled: bool = False
-    ) -> None:
-        super().__init__(blid, config_entry, disabled=disabled)
-        self._attr_unique_id = f"{self.robot_unique_id}_mop_tank_present"
 
     @property
     def is_on(self) -> bool | None:
@@ -1714,12 +1420,6 @@ class PrimeDockErrorSensor(_PrimeStatusSensorBase, BinarySensorEntity):
     )
     _attr_device_class = BinarySensorDeviceClass.PROBLEM
     _attr_entity_category = EntityCategory.DIAGNOSTIC
-
-    def __init__(
-        self, blid: str, config_entry: RoombaConfigEntry, *, disabled: bool = False
-    ) -> None:
-        super().__init__(blid, config_entry, disabled=disabled)
-        self._attr_unique_id = f"{self.robot_unique_id}_prime_dock_error"
 
     @property
     def is_on(self) -> bool | None:
@@ -1859,12 +1559,6 @@ class PrimeStartBlockedSensor(_PrimeStatusSensorBase, BinarySensorEntity):
         translation_key="prime_start_blocked",
         device_class=BinarySensorDeviceClass.PROBLEM,
     )
-
-    def __init__(
-        self, blid: str, config_entry: RoombaConfigEntry, *, disabled: bool = False
-    ) -> None:
-        super().__init__(blid, config_entry, disabled=disabled)
-        self._attr_unique_id = f"{self.robot_unique_id}_prime_start_blocked"
 
     @property
     def _blocking(self) -> dict[int, frozenset[str]]:

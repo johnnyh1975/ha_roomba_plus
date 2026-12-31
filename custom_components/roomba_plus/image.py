@@ -672,11 +672,10 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
 
         return _stop
 
-    def async_write_ha_state(self) -> None:
-        """No state without an entity."""
-        if self._without_entity:
-            return
-        super().async_write_ha_state()
+    def _write_state(self) -> None:
+        """No state without an entity. Home Assistant's own method is final."""
+        if not self._without_entity:
+            self.async_write_ha_state()
 
     def schedule_update_ha_state(self, force_refresh: bool = False) -> None:
         """No state without an entity."""
@@ -1543,7 +1542,7 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
         self._renderer.add_pose(x, y, heading)
         self._position_source = POSITION_SOURCE_REQUEST
         self._attr_image_last_updated = dt_util.now(datetime.timezone.utc)
-        self.async_write_ha_state()
+        self._write_state()
 
     def _live_position_turn(self) -> float:
         """The turn of this mission, read at its first position."""
@@ -1628,7 +1627,7 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
         self._note_live_turn()
         self._attr_image_last_updated = dt_util.now(datetime.timezone.utc)
         if write_state:
-            self.async_write_ha_state()
+            self._write_state()
         return True
 
     @callback
@@ -1637,7 +1636,7 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
         moved = self._apply_canvas_options()
         turned = self._sync_live_turn(write_state=False)
         self._attr_image_last_updated = dt_util.now(datetime.timezone.utc)
-        self.async_write_ha_state()
+        self._write_state()
         if (
             (moved or turned)
             and not self._had_cleaning_phase
@@ -1655,7 +1654,7 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
         running mission at its end.
         """
         self._attr_image_last_updated = dt_util.now(datetime.timezone.utc)
-        self.async_write_ha_state()
+        self._write_state()
         if not self._had_cleaning_phase and self._config_entry is not None:
             self._config_entry.async_create_task(
                 self.hass, self._async_save_map_state()
@@ -2158,7 +2157,7 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
                 self.hass, _async_send_coverage_signal(self.hass, self._config_entry.entry_id)
             )
         if self.hass is not None and self.entity_id:
-            self.async_write_ha_state()
+            self._write_state()
 
     async def _async_segment_rooms_after_mission(
         self,
