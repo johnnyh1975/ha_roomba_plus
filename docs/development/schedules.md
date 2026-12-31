@@ -349,6 +349,17 @@ either ends both.
 
 **Code:** `_away_delay` in [`presence_manager.py`](../../custom_components/roomba_plus/presence_manager.py).
 
+### Coming home is told, whoever started the cleaning
+
+`roomba_plus_person_detected_during_clean` fires when the first person comes home to an empty house and the robot cleans. Whether Roomba+ then
+changes a schedule is a separate question: with *Fire event* it changes none, and there the user's automation needs the event most.
+
+A person whose tracker is lost might be home, so nothing is released. That is no arrival either: the event waits for a person who is home for certain.
+
+**Tried before:** firing it beside the renewed hold. It never came with *Fire event*, on Prime, or for a cleaning in a hold the user had set.
+
+**Code:** `_note_arrival`, `_is_cleaning` in [`presence_manager.py`](../../custom_components/roomba_plus/presence_manager.py).
+
 ---
 
 [Development](README.md) · [Room commands](room-commands.md) · [Prime robots](prime-robots.md) · [Documentation home](../README.md)
