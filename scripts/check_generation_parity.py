@@ -122,6 +122,7 @@ DELIBERATE: dict[str, dict[str, str]] = {
         "from_json": "parses the Prime shadow; Classic has no such payload",
         "getattr": "reads Prime shadow attributes defensively",
         "get": "reads the Prime status coordinator's raw shadow dict",
+        "next": "picks the refusal for what the Prime dock reports",
         "isinstance": (
             "DockState is an IntEnum on the model and a plain int on older "
             "payloads; both have to compare correctly"

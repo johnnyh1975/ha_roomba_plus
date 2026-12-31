@@ -2882,8 +2882,17 @@
     "favorite_not_found": {
       "message": "Brak wykonywalnego ulubionego o identyfikatorze {favorite_id}"
     },
-    "dock_operation_in_progress": {
-      "message": "Stacja jest zajęta ({operation}). Robot nie przyjmie poleceń, dopóki nie skończy."
+    "dock_emptying_bin": {
+      "message": "Stacja opróżnia pojemnik robota. Spróbuj ponownie, gdy skończy."
+    },
+    "dock_refilling_tank": {
+      "message": "Stacja napełnia zbiornik wody robota. Spróbuj ponownie, gdy skończy."
+    },
+    "dock_washing_pad": {
+      "message": "Stacja pierze nakładkę mopującą. Spróbuj ponownie, gdy skończy."
+    },
+    "dock_drying_pad": {
+      "message": "Stacja suszy nakładkę mopującą. Spróbuj ponownie, gdy skończy."
     },
     "quiet_hours_incomplete": {
       "message": "Godziny ciszy wymagają początku i końca, albo żadnego z nich."
@@ -3150,7 +3159,7 @@
       "message": "Ten robot nie oferuje pomijania pomieszczenia."
     },
     "skip_not_cleaning": {
-      "message": "Pomieszczenie można pominąć tylko podczas sprzątania (robot jest w fazie {phase})."
+      "message": "Pomieszczenie można pominąć tylko podczas sprzątania."
     },
     "skip_not_room_mission": {
       "message": "Tylko misja pomieszczeń uruchomiona z mapą może pominąć pomieszczenie."
@@ -3256,6 +3265,12 @@
     }
   },
   "selector": {
+    "setup_method": {
+      "options": {
+        "account": "Skonfiguruj z moim kontem iRobot (zalecane)",
+        "manual": "Dodaj ręcznie"
+      }
+    },
     "link_method": {
       "options": {
         "account": "Konto iRobot (zalecane)",

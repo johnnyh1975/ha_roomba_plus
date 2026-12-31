@@ -82,6 +82,8 @@ KEY_AT_RUNTIME = {
     "part_done_mop_pads", "part_done_mop_washing_system",
     "part_done_multi_surface_brush", "part_done_pad_wash_cleaning",
     "part_done_pad_wash_replacement",
+    # A refusal while the dock works (vacuum.IRobotVacuum._DOCK_BUSY).
+    "dock_emptying_bin", "dock_refilling_tank", "dock_washing_pad", "dock_drying_pad",
 }
 
 #: Icons kept for entities no longer made (v3.0) that an installation can
@@ -164,7 +166,7 @@ def error_texts_are_used(modules: Modules, exceptions: dict[str, Any]) -> list[s
                     found.append(f"{where}: {part.value} does not use {sorted(spare)}")
     found += [
         f"strings.json: exceptions.{key} is raised nowhere"
-        for key in sorted(set(exceptions) - used) if not key.startswith(tuple(prefixes) or "\0")
+        for key in sorted(set(exceptions) - used - KEY_AT_RUNTIME) if not key.startswith(tuple(prefixes) or "\0")
     ]
     return found
 

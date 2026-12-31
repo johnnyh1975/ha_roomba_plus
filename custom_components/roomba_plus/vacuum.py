@@ -821,11 +821,14 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
             return False
         return (mission_status.get("cycle") or "none") == "none"
 
-    #: `dock.state` 302: empties the bin, 403: refills the tank.
+    #: (field of the dock, value, the refusal that names it).
     #: Why: docs/development/vacuum.md#while-the-dock-works-a-prime-robot-takes-no-command
-    _DOCK_BUSY_STATES: Final[frozenset[int]] = frozenset({302, 403})
-    _DOCK_BUSY_PAD_WASH: Final[int] = 602
-    _DOCK_BUSY_PAD_DRY: Final[int] = 702
+    _DOCK_BUSY: Final[tuple[tuple[str, int, str], ...]] = (
+        ("state", 302, "dock_emptying_bin"),
+        ("state", 403, "dock_refilling_tank"),
+        ("pw_state", 602, "dock_washing_pad"),
+        ("pd_state", 702, "dock_drying_pad"),
+    )
 
     #: Not `find`.
     _DOCK_GUARDED_VERBS: Final[frozenset[str]] = frozenset(
@@ -833,7 +836,7 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
     )
 
     def _dock_operation_in_progress(self) -> str | None:
-        """What the dock is doing during a mission, for the refusal. None for nothing.
+        """The refusal for what the dock does during a mission, as its key. None for nothing.
 
         Prime only.
         Why: docs/development/vacuum.md#while-the-dock-works-a-prime-robot-takes-no-command
@@ -864,13 +867,9 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
             raw_value = getattr(raw_value, "value", raw_value)
             return raw_value if isinstance(raw_value, int) else None
 
-        if _value("state") in self._DOCK_BUSY_STATES:
-            return "emptying the bin or refilling the tank"
-        if _value("pw_state") == self._DOCK_BUSY_PAD_WASH:
-            return "washing the mop pad"
-        if _value("pd_state") == self._DOCK_BUSY_PAD_DRY:
-            return "drying the mop pad"
-        return None
+        return next(
+            (key for field, busy, key in self._DOCK_BUSY if _value(field) == busy), None
+        )
 
     async def _async_send_verb(self, verb: str) -> None:
         """Send a plain command, on Prime only when the dock is not at work.
@@ -886,8 +885,7 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
         if busy is not None:
             raise ServiceValidationError(
                 translation_domain=DOMAIN,
-                translation_key="dock_operation_in_progress",
-                translation_placeholders={"operation": busy},
+                translation_key=busy,
             )
 
         if self._connection_type is ConnectionType.CLOUD_ONLY:
@@ -1199,7 +1197,6 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
             raise ServiceValidationError(
                 "A room can only be skipped while the robot cleans.",
                 translation_domain=DOMAIN, translation_key="skip_not_cleaning",
-                translation_placeholders={"phase": str(status.get("phase") or "-")},
             )
         data = loaded_data(self._config_entry)
         held = data.mission_command if data is not None else None

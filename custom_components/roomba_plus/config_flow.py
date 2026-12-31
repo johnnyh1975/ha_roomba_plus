@@ -321,8 +321,9 @@ AUTH_HELP_URL_VALUE = (
 
 DEFAULT_OPTIONS = {CONF_CONTINUOUS: DEFAULT_CONTINUOUS, CONF_DELAY: DEFAULT_DELAY}
 
-# None already means "Add manually".
-_CLOUD_ACCOUNT_SENTINEL = "__cloud_account__"
+# The two setup methods that are not a robot found on the network.
+_SETUP_ACCOUNT = "account"
+_SETUP_MANUAL = "manual"
 
 
 def _is_prime_sku(sku: str | None) -> bool:
@@ -613,9 +614,9 @@ class RoombaPlusConfigFlow(ConfigFlow, domain=DOMAIN):
 
         if user_input is not None:
             chosen = user_input.get(CONF_HOST)
-            if chosen == _CLOUD_ACCOUNT_SENTINEL:
+            if chosen == _SETUP_ACCOUNT:
                 return await self.async_step_prime_account()
-            if not chosen:
+            if not chosen or chosen == _SETUP_MANUAL:
                 return await self.async_step_manual()
             if chosen in self.discovered_robots:
                 self.host = chosen
@@ -653,22 +654,28 @@ class RoombaPlusConfigFlow(ConfigFlow, domain=DOMAIN):
             if matching is not None and _goes_to_prime(matching.sku):
                 return await self.async_step_prime_account()
 
-        hosts: dict[str | None, str] = {
-            _CLOUD_ACCOUNT_SENTINEL: (
-                "Set up with my iRobot account (recommended -- works for any "
-                "robot, finds all robots on the account, no button to press)"
-            ),
-            **{
-                device.ip: f"{device.robot_name} ({device.ip})"
+        # The first and the last get their words from the translations.
+        methods = [
+            SelectOptionDict(value=_SETUP_ACCOUNT, label=_SETUP_ACCOUNT),
+            *(
+                SelectOptionDict(value=device.ip, label=f"{device.robot_name} ({device.ip})")
                 for device in devices
                 if device.blid not in already_configured and not _goes_to_prime(device.sku)
-            },
-            None: "Add manually (I know my robot's local IP)",
-        }
+            ),
+            SelectOptionDict(value=_SETUP_MANUAL, label=_SETUP_MANUAL),
+        ]
 
         return self.async_show_form(
             step_id="user",
-            data_schema=vol.Schema({vol.Optional(CONF_HOST): vol.In(hosts)}),
+            data_schema=vol.Schema({
+                vol.Optional(CONF_HOST): SelectSelector(
+                    SelectSelectorConfig(
+                        options=methods,
+                        mode=SelectSelectorMode.LIST,
+                        translation_key="setup_method",
+                    )
+                ),
+            }),
         )
 
     async def async_step_manual(

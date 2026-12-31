@@ -2159,12 +2159,34 @@ class TestCommandsAreRefusedWhileTheDockWorks:
     _IDLE = {"state": 301, "pw_state": 601, "pd_state": 701}
 
     def test_each_running_dock_operation_is_named(self):
-        """The refusal says WHICH operation is in the way. "Try again
-        later" without a reason is what this project had to correct when
-        eight unrelated readiness states all reported a map update."""
-        assert "bin" in self._busy(dock={**self._IDLE, "state": 302})
-        assert "washing" in self._busy(dock={**self._IDLE, "pw_state": 602})
-        assert "drying" in self._busy(dock={**self._IDLE, "pd_state": 702})
+        """The refusal says which operation is in the way."""
+        assert self._busy(dock={**self._IDLE, "state": 302}) == "dock_emptying_bin"
+        assert self._busy(dock={**self._IDLE, "state": 403}) == "dock_refilling_tank"
+        assert self._busy(dock={**self._IDLE, "pw_state": 602}) == "dock_washing_pad"
+        assert self._busy(dock={**self._IDLE, "pd_state": 702}) == "dock_drying_pad"
+
+    @pytest.mark.asyncio
+    async def test_the_refusal_is_a_whole_sentence_in_every_language(
+        self, hass, enable_custom_integrations
+    ):
+        """English words put into a translated sentence stayed English."""
+        from homeassistant.exceptions import ServiceValidationError
+        from homeassistant.helpers.translation import async_get_translations
+
+        for _field, _value, key in IRobotVacuum._DOCK_BUSY:
+            entity = built(IRobotVacuum)
+            with (
+                patch.object(entity, "_dock_operation_in_progress", return_value=key),
+                pytest.raises(ServiceValidationError) as refused,
+            ):
+                await entity._async_send_verb("pause")
+            assert not refused.value.translation_placeholders
+            name = f"component.roomba_plus.exceptions.{refused.value.translation_key}.message"
+            texts = {
+                (await async_get_translations(hass, lang, "exceptions", {"roomba_plus"}))[name]
+                for lang in ("en", "de", "es", "fr", "it", "nl", "pl", "pt")
+            }
+            assert len(texts) == 8
 
     def test_an_idle_dock_blocks_nothing(self):
         assert self._busy(dock=self._IDLE) is None
@@ -3739,6 +3761,7 @@ class TestSkipTheCurrentRoom:
             await v.async_send_command("skip")
 
         assert err.value.translation_key == key
+        assert not err.value.translation_placeholders   # no phase of the robot in the text
         v.vacuum.send_command.assert_not_awaited()
         assert not data.skip_attempts
 
