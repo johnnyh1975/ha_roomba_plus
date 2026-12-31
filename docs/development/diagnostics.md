@@ -1,0 +1,106 @@
+[Roomba+](../../README.md) › [Documentation](../README.md) › [Development](README.md) › Diagnostics
+
+# The diagnostics download
+
+What the download is built for, what must never be in it, and how to read the fields that mislead.
+
+**Applies to:** all robots. A robot reached through the cloud gets `_prime_diagnostics`, one on the local network
+`_classic_diagnostics`. What users should know before they send one is in [Data and privacy](../DATA_PRIVACY.md#what-is-in-a-diagnostics-download).
+
+| You want to … | |
+|---|---|
+| add a section or a field | [Before you change something](#before-you-change-something) |
+| know what must not be in it | [Nothing private leaves](#nothing-private-leaves) |
+| read a download somebody sent | [How to read it](#how-to-read-it) |
+
+## Before you change something
+
+| To change … | Where | Tests |
+|---|---|---|
+| what is taken out | `_redact_secrets_everywhere`, `_redact_values`, `_SHADOW_REDACT` in [`diagnostics.py`](../../custom_components/roomba_plus/diagnostics.py) | `TestCredentialsNeverReachTheDump`, `TestTheBlidSurvivesNowhere`, `TestTheRobotsAddressStaysOut` in [`test_diagnostics.py`](../../tests/test_diagnostics.py) |
+| a section for a cloud robot | `_prime_diagnostics` in [`diagnostics.py`](../../custom_components/roomba_plus/diagnostics.py) | `TestCloudOnlyDiagnostics`, `TestTheWholeDownload` in [`test_diagnostics.py`](../../tests/test_diagnostics.py) |
+| a section for a local robot | `_classic_diagnostics` in [`diagnostics.py`](../../custom_components/roomba_plus/diagnostics.py) | `TestTheWholeDownload` in [`test_diagnostics.py`](../../tests/test_diagnostics.py) |
+| the room and position sections | `_room_tracking_summary`, `_position_chain` in [`diagnostics.py`](../../custom_components/roomba_plus/diagnostics.py) | `TestAFailedAlignmentSaysWhy`, `TestLivePositionInThePositionChain` in [`test_diagnostics.py`](../../tests/test_diagnostics.py) |
+
+Ask of each new section whether the other kind of robot has it too. Most need nothing but the runtime data, and the state of
+a cloud robot has the same shape: `prime_reported_state`.
+
+## Nothing private leaves
+
+The file is made to be put into a public issue.
+
+### Everything is cleaned once more on the way out
+
+`async_get_config_entry_diagnostics` cleans the finished file, whatever section a value came from:
+
+1. **By name.** Every key that sounds like a password, token, key or hash goes, seen before or not.
+2. **By content.** The robot's id goes from every text, and so does everything that looks like a MAC address. Map ids contain the robot's id.
+
+Both are needed: a map id has no telling name, and an address of the cloud no telling content. A new section
+is covered without its author thinking of it.
+
+**Tried before:** a list of keys, applied by each section itself. A password hash and the robot's id got out.
+
+**Code:** `_redact_secrets_everywhere`, `_redact_values` in [`diagnostics.py`](../../custom_components/roomba_plus/diagnostics.py).
+
+### Positions only with debug logging
+
+The path of a mission is the floor plan of a home. The path and the robot's place are only in the file while debug
+logging is on for Roomba+. Otherwise it says that they exist and how to get them. Counts, angles and shares are
+always there.
+
+**Code:** `_withheld_unless_debug`, `_classic_map` in [`diagnostics.py`](../../custom_components/roomba_plus/diagnostics.py).
+
+### A payload nobody knows is shown by its shape
+
+`_shape_of` gives keys and types, numbers, and texts cut to eight characters. Of an object of roombapy-prime it gives the types
+only, since a room event holds the corners of an area.
+
+**Code:** `_shape_of` in [`diagnostics.py`](../../custom_components/roomba_plus/diagnostics.py).
+
+## A section says why it is empty
+
+An empty list has many causes: nothing there, not read, not asked, looked for in the wrong place. The section says which, and
+where it looked (`source`).
+
+A section that fails reports its failure and does not stop the download, which is wanted most when something is
+broken. An entry whose setup failed gets one too, with what the entry holds and the last log lines.
+
+A section shows what the integration uses, not a second calculation of it: that could succeed where the real one fails.
+
+**Tried before:** the favorites of a Classic robot were looked up in the Prime list and read 0, while six buttons worked.
+
+**Code:** `_favourites_diagnostics`, `_prime_room_last_settings`, `_build_diagnostics` in [`diagnostics.py`](../../custom_components/roomba_plus/diagnostics.py).
+
+## How to read it
+
+| Field | Read it like this |
+|---|---|
+| `last_update_success` | the last message was good. It stays true when no more come, so look at `push_freshness` |
+| `push_freshness` | time since the last message, on Prime for each stream. None after a restart is normal for a robot that stands on its dock |
+| `robot_cloud_connection` | whether the robot itself is connected. No messages and `false` here: its Wi-Fi. No messages and `true`: our side |
+| `irbt_topic_prefix_present` | `false`: no live map and no timeline, while everything else works |
+| `topic_prefix_matches_robot_deployment` | `false`: commands are confirmed and ignored. The robot has moved to another part of iRobot's cloud |
+| `sent_commands` | what Roomba+ sent. `ok` means that it was confirmed, not that the robot did it. The robot's `lastCommand` is what it received |
+| `mission_data_shape` | empty until the first mission after a restart |
+| `cloud: null` on a Prime robot | normal, that section belongs to Classic |
+| `pmap_versions`, `version_for_room_commands` | the versions the cloud has for each map, and the one a room command would carry now: [The version must be the one the robot committed to](room-commands.md#the-version-must-be-the-one-the-robot-committed-to) |
+| `aligner_aligned: false` | no fault in itself. A robot without positions cannot be aligned, its rooms still work, only the drawn map has no outlines |
+| `outline_points`, `door_markers`, `missions_with_traversals` | what the alignment had to work with. The first 0 says where it stopped |
+| `requested_path_turn_deg` | what a mission starting now gets. `requested_path_turn_in_picture_deg` is the turn of the path shown |
+| `last_mission_room_events` | `cleaned` are the rooms for the history, `finished` those that count for the end and the times: [A room reached is not a room cleaned](rooms.md#a-room-reached-is-not-a-room-cleaned) |
+| `has_timeline` | `false`: the cloud's report has not come. A missing room list then does not mean that no room was cleaned |
+| `elapsed_run_min: 0` after a mission | the phases do not reach the timer |
+| `room_progress_observed` | `false`: the room display has never moved |
+| `nav_telemetry` | the robot writes it after a mission, so during one it is usually that of the mission before. The section says which |
+| `prime_schedules` | `count` is what Roomba+ read, `raw_count` what the cloud sent. They should be the same |
+| `never_succeeded` | code that has failed each time it ran. Empty is good |
+| `vendor_capabilities` | what iRobot's app offers on this robot. Nothing is switched by it |
+| `withheld_features`, `robot_capabilities` | what this robot is not offered and why, and what it is |
+
+**Seen on:** a robot parked since the restart, taken for a dead connection; two i7+ whose telemetry was read as that of the running
+mission; a map on the screen while the download said there was none.
+
+---
+
+[Development](README.md) · [Prime robots](prime-robots.md) · [Classic robots](classic-robots.md) · [Documentation home](../README.md)

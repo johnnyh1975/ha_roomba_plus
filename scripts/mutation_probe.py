@@ -3582,8 +3582,8 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         "Y27", "the battery clock and the estimates leave the Classic download (rc4, #286)",
         "diagnostics.py",
-        '        # @msva17 found neither in his.\n        "battery_clock": _battery_clock_summary(data),\n',
-        '        # @msva17 found neither in his.\n',
+        '        # Only a Classic robot\'s level is carried forward.\n        "battery_clock": _battery_clock_summary(data),\n',
+        '        # Only a Classic robot\'s level is carried forward.\n',
         ("tests/test_diagnostics.py",),
     ),
     # ── 4.9.1 ──
