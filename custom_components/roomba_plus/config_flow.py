@@ -2466,8 +2466,10 @@ class RoombaPlusOptionsFlow(OptionsFlow):
         classic = self._loaded_data.connection_type != ConnectionType.CLOUD_ONLY
         errors: dict[str, str] = {}
         if user_input is not None:
+            # Only when somebody chooses it: it is the default, and the list is off by default.
             if (
                 user_input.get(CONF_CARE_GUIDE_ON_ERROR) == "list"
+                and options.get(CONF_CARE_GUIDE_ON_ERROR, DEFAULT_CARE_GUIDE_ON_ERROR) != "list"
                 and not user_input.get(CONF_ENABLE_MAINTENANCE_LIST)
             ):
                 errors[CONF_CARE_GUIDE_ON_ERROR] = "maintenance_list_needed"
@@ -3438,20 +3440,24 @@ class RoombaPlusOptionsFlow(OptionsFlow):
         errors: dict[str, str] = getattr(self, "_cloud_cred_errors", {})
         self._cloud_cred_errors: dict[str, str] = {}
         current_user = self.config_entry.data.get(CONF_IROBOT_USERNAME, "")
+        shown_user = current_user
 
         if user_input is not None:
             # Store pending credentials and route to the test step.
             # Clearing both fields skips the test and goes straight to save.
-            self._pending_cloud_creds = {
-                "username": user_input.get(CONF_IROBOT_USERNAME, "").strip(),
-                "password": user_input.get(CONF_IROBOT_PASSWORD, "").strip(),
-            }
-            return await self.async_step_test_cloud_connection()
+            username = user_input.get(CONF_IROBOT_USERNAME, "").strip()
+            password = user_input.get(CONF_IROBOT_PASSWORD, "").strip()
+            if bool(username) == bool(password):
+                self._pending_cloud_creds = {"username": username, "password": password}
+                return await self.async_step_test_cloud_connection()
+            # The form opens with the address and no password, so OK is no wish to sign out.
+            errors = {"base": "cloud_credentials_incomplete"}
+            shown_user = username
 
         return self.async_show_form(
             step_id="cloud_credentials",
             data_schema=vol.Schema({
-                vol.Optional(CONF_IROBOT_USERNAME, default=current_user): str,
+                vol.Optional(CONF_IROBOT_USERNAME, default=shown_user): str,
                 vol.Optional(CONF_IROBOT_PASSWORD, default=""): str,
             }),
             errors=errors,

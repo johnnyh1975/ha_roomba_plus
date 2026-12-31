@@ -545,6 +545,7 @@
       "cloud_server_error": "La nube de iRobot tiene un problema propio. Es un problema de iRobot y suele ser temporal; inténtalo más tarde.",
       "cloud_response_malformed": "La nube de iRobot envió una respuesta que no se pudo leer. Si persiste, infórmalo adjuntando una descarga de diagnóstico.",
       "cloud_unknown": "La nube de iRobot informó de un error sin causa conocida.",
+      "cloud_credentials_incomplete": "Introduce el correo electrónico y la contraseña. Para quitar la cuenta, vacía ambos campos.",
       "maintenance_list_needed": "Esto necesita la lista de mantenimiento activada.",
       "maintenance_done_failed": "No se pudo marcar como hecho: {error}"
     },

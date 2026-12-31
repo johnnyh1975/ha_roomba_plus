@@ -545,6 +545,7 @@
       "cloud_server_error": "Le cloud iRobot rencontre un problème qui lui est propre. Le problème vient d'iRobot et est généralement temporaire ; réessayez plus tard.",
       "cloud_response_malformed": "Le cloud iRobot a envoyé une réponse illisible. Si cela persiste, signalez-le avec un téléchargement des diagnostics.",
       "cloud_unknown": "Le cloud iRobot a signalé une erreur de cause inconnue.",
+      "cloud_credentials_incomplete": "Saisissez l’adresse e-mail et le mot de passe. Pour retirer le compte, videz les deux champs.",
       "maintenance_list_needed": "Cela nécessite la liste d'entretien activée.",
       "maintenance_done_failed": "Impossible de signaler comme fait : {error}"
     },
