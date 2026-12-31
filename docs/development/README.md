@@ -24,6 +24,8 @@ here go into detail.
 | [Prime robots](prime-robots.md) | how their state is read and kept, what happens after an outage, what the cloud is asked for |
 | [Maintenance](maintenance.md) | how long a part lasts, when a cleaning task is due, which part an id is |
 | [Diagnostics](diagnostics.md) | what a download holds, what is taken out of it, how to read it |
+| [Data from the cloud](cloud-data.md) | when the cloud is asked for a Classic robot, which of its maps and versions count |
+| [Notices and events](notices.md) | when a notice comes, when only an event, what the notices about contacts and furniture look at |
 | [The iRobot account](account.md) | when a login is made, what a rejected one does, where a robot's local password comes from |
 | [Dialogs](dialogs.md) | which way a robot takes into Home Assistant, what a new password changes, what an option needs |
 | [Home Assistant](home-assistant.md) | how an entry is set up, reloaded and removed |
