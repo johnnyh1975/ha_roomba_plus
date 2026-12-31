@@ -910,27 +910,6 @@ class TestTheUsersPickIsTheFallback:
             await _select().async_select_option("polish")
 
 
-class TestNothingIsSentWhenNothingIsChosen:
-    def test_no_mode_means_the_key_is_omitted(self):
-        """A default here would decide for people who never touched the
-        control."""
-        operating_mode = None
-        params = {
-            "noAutoPasses": False,
-            **({"operatingMode": operating_mode} if operating_mode is not None else {}),
-        }
-
-        assert "operatingMode" not in params
-
-    def test_a_chosen_mode_is_included(self):
-        operating_mode = 512
-        params = {
-            **({"operatingMode": operating_mode} if operating_mode is not None else {}),
-        }
-
-        assert params["operatingMode"] == 512
-
-
 class TestSuctionOnTheVacuumCard:
     """@arielgr went looking for suction and cleaning mode on the card
     that opens when you click the robot, because that is where the
@@ -989,30 +968,6 @@ class TestTheServiceFieldOutranksTheSelect:
     and never read -- the service accepted it and threw it away, and the
     select's value was used regardless.
     """
-
-    def _mode_for(self, operating_mode, index, selected=2):
-        if operating_mode:
-            per_room = (
-                operating_mode[index] if index < len(operating_mode)
-                else operating_mode[0] if len(operating_mode) == 1
-                else None
-            )
-            if per_room is not None:
-                return per_room
-        return selected
-
-    def test_a_single_choice_applies_to_every_room(self):
-        """The service passes `[mode]` for one choice. Reading it
-        positionally would give room one the caller's mode and every
-        other room the select's -- a run that mops the kitchen and
-        vacuums the hall, from one field nobody meant that way."""
-        assert [self._mode_for([512], i) for i in range(3)] == [512, 512, 512]
-
-    def test_per_room_modes_are_honoured(self):
-        assert [self._mode_for([4, 32, None], i) for i in range(3)] == [4, 32, 2]
-
-    def test_saying_nothing_falls_back_to_the_select(self):
-        assert [self._mode_for(None, i) for i in range(3)] == [2, 2, 2]
 
     def test_the_service_translates_the_name_to_a_wire_value(self):
         """A caller names a mode; the robot needs a number.

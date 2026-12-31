@@ -732,66 +732,6 @@ class TestCliffCounterSensors:
         assert desc.value_fn(e) is None
 
 
-# ── TestPadWetnessSelect ──────────────────────────────────────────────────────
-
-class TestPadWetnessSelect:
-    def test_options_are_string_integers(self):
-        from custom_components.roomba_plus.select import _PAD_WET_OPTIONS
-        assert _PAD_WET_OPTIONS == ["1", "2", "3"]
-
-    def test_disposable_current_option_reads_disposable_key(self):
-        # current_option: vacuum_state.get("padWetness", {}).get("disposable")
-        state = {"padWetness": {"disposable": 2, "reusable": 3}}
-        val = state.get("padWetness", {}).get("disposable")
-        assert str(val) == "2"
-
-    def test_reusable_current_option_reads_reusable_key(self):
-        state = {"padWetness": {"disposable": 1, "reusable": 3}}
-        val = state.get("padWetness", {}).get("reusable")
-        assert str(val) == "3"
-
-    def test_current_option_none_when_padwetness_absent(self):
-        state = {}
-        val = state.get("padWetness", {}).get("disposable")
-        assert val is None
-
-    def test_disposable_write_preserves_reusable(self):
-        """When writing disposable=2, reusable value from state is preserved."""
-        state = {"padWetness": {"disposable": 1, "reusable": 3}}
-        level = 2
-        current = state.get("padWetness", {})
-        payload = {"disposable": level, "reusable": current.get("reusable", level)}
-        assert payload == {"disposable": 2, "reusable": 3}
-
-    def test_reusable_write_preserves_disposable(self):
-        """When writing reusable=1, disposable value from state is preserved."""
-        state = {"padWetness": {"disposable": 2, "reusable": 3}}
-        level = 1
-        current = state.get("padWetness", {})
-        payload = {"disposable": current.get("disposable", level), "reusable": level}
-        assert payload == {"disposable": 2, "reusable": 1}
-
-    def test_write_uses_fallback_when_other_key_absent(self):
-        """If only one key is present, fallback to the new level for the missing one."""
-        state = {"padWetness": {"disposable": 2}}
-        level = 3
-        current = state.get("padWetness", {})
-        payload = {"disposable": current.get("disposable", level), "reusable": level}
-        assert payload == {"disposable": 2, "reusable": 3}
-
-    def test_new_state_filter_padwetness(self):
-        assert "padWetness" in {"padWetness": {"disposable": 2}}
-        assert "padWetness" not in {"batPct": 80}
-
-    def test_disposable_only_created_when_padwetness_in_state(self):
-        state = {"padWetness": {"disposable": 2, "reusable": 3}}
-        assert "padWetness" in state
-
-    def test_options_count(self):
-        from custom_components.roomba_plus.select import _PAD_WET_OPTIONS
-        assert len(_PAD_WET_OPTIONS) == 3
-
-
 # ── TestMapTrainingButton ─────────────────────────────────────────────────────
 
 class TestMapTrainingButton:
@@ -1941,4 +1881,3 @@ def test_a_new_battery_forgets_the_estcap_series():
     assert rps.estcap_noise_mean is None
     rps.record_estcap_observation(2500.0)
     assert rps.estcap_noise_count == 0, "the first reading of the new pack is no delta"
-

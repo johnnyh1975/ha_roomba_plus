@@ -747,14 +747,21 @@ class TestLastErrorAtStartup:
     """The last error sensor must show the last error after a restart —
     read back from the stored missions, newest first."""
 
-    @pytest.mark.parametrize("records,code,zone", [
+    @pytest.mark.parametrize("records,code,at,zone", [
         ([record_of({"result": "completed"}), record_of({"result": "error", "error_code": 17, "ended_at": "t2", "zones": ["Hall"]})],
-         17, "Hall"),
+         17, "t2", "Hall"),
         ([record_of({"result": "error", "error_code": 5, "ended_at": "t1"}), record_of({"result": "stuck_and_abandoned", "ended_at": "t2"})],
-         None, None),
+         None, "t2", None),
+        # A mission done since then does not clear it.
+        ([record_of({"result": "error", "error_code": 17, "ended_at": "t1"}), record_of({"result": "completed", "ended_at": "t2"})],
+         17, "t1", None),
+        # An error without a code says nothing.
+        ([record_of({"result": "error", "error_code": 5, "ended_at": "t1"}), record_of({"result": "error", "ended_at": "t2"})],
+         5, "t1", None),
+        ([], None, None, None),
     ])
     @pytest.mark.asyncio
-    async def test_the_newest_error_or_stuck_mission_wins(self, hass, records, code, zone, monkeypatch):
+    async def test_the_newest_error_or_stuck_mission_wins(self, hass, records, code, at, zone, monkeypatch):
         from custom_components.roomba_plus import _phase_data, _phase_spatial
         from custom_components.roomba_plus.mission_store import MissionStore
 
@@ -769,7 +776,7 @@ class TestLastErrorAtStartup:
         monkeypatch.setattr(MissionStore, "async_load", _load)
         await _phase_data(ctx)
         assert ctx.last_error_code == code
-        assert ctx.last_error_at == records[-1].ended_at
+        assert ctx.last_error_at == at
         assert ctx.last_error_zone == zone
 
 
@@ -1744,6 +1751,9 @@ class TestReloadOnOptionsChangeIncludesCalendar:
         await _async_reload_on_options_change(hass, config_entry)
 
         hass.config_entries.async_reload.assert_awaited_once_with("entry1")
+        # What is in force now, so that the next change starts from it.
+        stored = hass.config_entries.async_update_entry.call_args.kwargs["data"]
+        assert stored["enable_maintenance_list"] is True
 
     @pytest.mark.asyncio
     async def test_choosing_correlation_sensors_reloads(self):
@@ -2266,6 +2276,22 @@ class TestPhaseCloudGatesOnCredentialsAndCapability:
         await _phase_cloud(ctx)
 
         assert ctx.cloud_coordinator is None
+
+    @pytest.mark.parametrize(("state", "has_pmaps"), [
+        (_STATE_POSE_ONLY, False),
+        (_STATE_SMART_MAP_NO_POSE, True),
+    ])
+    @pytest.mark.asyncio
+    async def test_the_cloud_is_asked_for_maps_only_with_a_smart_map(
+        self, hass: Any, monkeypatch: pytest.MonkeyPatch, state: dict, has_pmaps: bool
+    ) -> None:
+        ctx = self._ctx_with(hass, state=state, creds=True)
+        await _phase_spatial(ctx)
+        made = MagicMock(side_effect=RuntimeError("made"))
+        monkeypatch.setattr(init_mod, "IrobotCloudCoordinator", made)
+        with pytest.raises(RuntimeError, match="made"):
+            await init_mod._phase_cloud(ctx)
+        assert made.call_args.kwargs["has_pmaps"] is has_pmaps
 
     @pytest.mark.asyncio
     async def test_pose_derived_stores_are_attached_either_way(

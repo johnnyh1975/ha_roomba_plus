@@ -331,49 +331,6 @@ def _find_desc(key: str):
     return None
 
 
-class TestNStuckDelta:
-    """nStuck result uses delta, not lifetime counter."""
-
-    def test_no_new_stuck_in_mission(self):
-        """nStuck same at start and end -> result not stuck."""
-        nstuck_at_start = 159
-        nstuck_at_end   = 159
-        delta = max(0, nstuck_at_end - nstuck_at_start)
-        result = "stuck" if delta > 0 else "completed"
-        assert result == "completed"
-
-    def test_one_new_stuck_in_mission(self):
-        """nStuck incremented -> result stuck."""
-        nstuck_at_start = 159
-        nstuck_at_end   = 160
-        delta = max(0, nstuck_at_end - nstuck_at_start)
-        result = "stuck" if delta > 0 else "completed"
-        assert result == "stuck"
-
-    def test_high_lifetime_nstuck_does_not_falsely_mark_stuck(self):
-        """Lifetime counter of 159 should NOT mark a clean mission as stuck."""
-        nstuck_at_start = 159
-        nstuck_at_end   = 159  # no change this mission
-        delta = max(0, nstuck_at_end - nstuck_at_start)
-        # Old logic: bbrun.get("nStuck", 0) = 159 -> truthy -> "stuck" (BUG)
-        old_logic_result = "stuck" if nstuck_at_end > 0 else "completed"
-        new_logic_result  = "stuck" if delta > 0 else "completed"
-        assert old_logic_result == "stuck"   # confirms the old bug
-        assert new_logic_result == "completed"  # confirms the fix
-
-    def test_error_takes_priority_over_stuck(self):
-        """error_code > 0 -> result=error regardless of nStuck delta."""
-        error_code = 17
-        nstuck_delta = 1
-        if error_code:
-            result = "error"
-        elif nstuck_delta > 0:
-            result = "stuck"
-        else:
-            result = "completed"
-        assert result == "error"
-
-
 class TestMissionRechargeMinutes:
     def test_returns_none_when_zero(self):
         desc = _get_sensor("mission_recharge_minutes")
@@ -464,101 +421,6 @@ class TestMissionId:
         # Back to run
         e3 = _make_entity({"phase": "run", "cycle": "clean", "missionId": mission_id})
         assert desc.value_fn(e1) == desc.value_fn(e2) == desc.value_fn(e3) == mission_id
-
-
-class TestMidMissionRechargeBinary:
-    """Test is_on logic directly (without HA setup)."""
-
-    def _is_on(self, phase: str, cycle: str) -> bool:
-        """Replicate RoombaMidMissionRecharge.is_on logic."""
-        return phase == "charge" and cycle != "none"
-
-    def test_on_when_phase_charge_cycle_active(self):
-        assert self._is_on("charge", "clean") is True
-
-    def test_off_when_phase_charge_cycle_none(self):
-        """Completed charging — not mid-mission."""
-        assert self._is_on("charge", "none") is False
-
-    def test_off_when_phase_run(self):
-        assert self._is_on("run", "clean") is False
-
-    def test_off_when_phase_stop(self):
-        """User-paused mid-mission — NOT a mid-mission recharge."""
-        assert self._is_on("stop", "clean") is False
-
-    def test_off_when_phase_hmMidMsn(self):
-        """Robot heading to dock mid-mission — recharge not started yet."""
-        assert self._is_on("hmMidMsn", "clean") is False
-
-    def test_off_when_phase_empty(self):
-        assert self._is_on("", "none") is False
-
-    def test_distinguishes_pause_from_recharge(self):
-        """Key distinction: stop=user-pause vs charge=recharge."""
-        assert self._is_on("stop", "clean") is False   # paused by user
-        assert self._is_on("charge", "clean") is True  # mid-mission recharge
-
-    def test_new_state_filter(self):
-        """Only update when cleanMissionStatus changes."""
-        assert "cleanMissionStatus" in {"cleanMissionStatus": {}, "batPct": 80}
-        assert "cleanMissionStatus" not in {"batPct": 80}
-
-
-class TestVacuumMissionPhaseAttributes:
-    """Test the v1.9.3 extra_state_attributes additions."""
-
-    def _compute_attrs(self, mission: dict) -> dict:
-        """Replicate the v1.9.3 attribute logic from vacuum.py."""
-        cycle = mission.get("cycle", "none")
-        phase = mission.get("phase", "")
-        attrs = {}
-        attrs["mid_mission_recharge"] = (phase == "charge" and cycle != "none")
-        recharge_m = mission.get("rechrgM", 0)
-        attrs["recharge_minutes_remaining"] = recharge_m if recharge_m else None
-        expire_m = mission.get("expireM", 0)
-        attrs["expire_minutes_remaining"] = expire_m if expire_m else None
-        attrs["mission_id"] = mission.get("missionId") or None
-        return attrs
-
-    def test_mid_mission_recharge_true(self):
-        attrs = self._compute_attrs({"phase": "charge", "cycle": "clean"})
-        assert attrs["mid_mission_recharge"] is True
-
-    def test_mid_mission_recharge_false_when_done(self):
-        attrs = self._compute_attrs({"phase": "charge", "cycle": "none"})
-        assert attrs["mid_mission_recharge"] is False
-
-    def test_recharge_minutes_populated(self):
-        attrs = self._compute_attrs({"rechrgM": 45, "phase": "charge", "cycle": "clean"})
-        assert attrs["recharge_minutes_remaining"] == 45
-
-    def test_recharge_minutes_none_when_zero(self):
-        attrs = self._compute_attrs({"rechrgM": 0})
-        assert attrs["recharge_minutes_remaining"] is None
-
-    def test_expire_minutes_populated(self):
-        attrs = self._compute_attrs({"expireM": 120})
-        assert attrs["expire_minutes_remaining"] == 120
-
-    def test_expire_minutes_none_when_zero(self):
-        attrs = self._compute_attrs({"expireM": 0})
-        assert attrs["expire_minutes_remaining"] is None
-
-    def test_mission_id_populated(self):
-        attrs = self._compute_attrs({"missionId": "01KSTCFX8GX27T5R8SZJ8KG0C2"})
-        assert attrs["mission_id"] == "01KSTCFX8GX27T5R8SZJ8KG0C2"
-
-    def test_mission_id_none_when_absent(self):
-        attrs = self._compute_attrs({})
-        assert attrs["mission_id"] is None
-
-    def test_all_keys_present(self):
-        attrs = self._compute_attrs({})
-        assert "mid_mission_recharge" in attrs
-        assert "recharge_minutes_remaining" in attrs
-        assert "expire_minutes_remaining" in attrs
-        assert "mission_id" in attrs
 
 
 # Moved to a module-specific test file (August 2026).
@@ -1364,36 +1226,6 @@ class TestConsecutiveMissionAnomalies:
 
 
 # ── Signal sensors (SNR, Noise, IP) ──────────────────────────────────────────
-
-class TestSignalSensors:
-    def _entity(self, signal=None, netinfo=None):
-        state = {}
-        if signal:
-            state["signal"] = signal
-        if netinfo:
-            state["netinfo"] = netinfo
-        return _FakeEntity(state)
-
-    def test_snr_present(self):
-        e = self._entity(signal={"rssi": -60, "snr": 25, "noise": -85})
-        assert e.vacuum_state.get("signal", {}).get("snr") == 25
-
-    def test_noise_present(self):
-        e = self._entity(signal={"rssi": -60, "snr": 25, "noise": -85})
-        assert e.vacuum_state.get("signal", {}).get("noise") == -85
-
-    def test_ip_address_present(self):
-        e = self._entity(netinfo={"addr": "192.0.2.10"})
-        assert e.vacuum_state.get("netinfo", {}).get("addr") == "192.0.2.10"
-
-    def test_snr_missing_returns_none(self):
-        e = self._entity(signal={"rssi": -60})
-        assert e.vacuum_state.get("signal", {}).get("snr") is None
-
-    def test_ip_missing_returns_none(self):
-        e = _FakeEntity({})
-        assert e.vacuum_state.get("netinfo", {}).get("addr") is None
-
 
 # ── v2.8.3 — FW-SENSOR ────────────────────────────────────────────────────────
 
@@ -2874,3 +2706,17 @@ def test_a_prime_robot_with_a_mission_store_gets_the_analytics():
             "room_areas", "room_accessibility_scores",
             # 4.8-10, with outside sensors chosen
             "dirt_weather_correlation"} <= keys
+
+
+class TestTheWifiSensorsReadTheirField:
+
+    @pytest.mark.parametrize(("key", "shown"), [
+        ("snr", 25), ("signal_noise", -85), ("ip_address", "192.0.2.10"),
+    ])
+    def test_each_shows_its_own_value(self, key, shown):
+        reported = {
+            "signal": {"rssi": -60, "snr": 25, "noise": -85},
+            "netinfo": {"addr": "192.0.2.10", "mask": "255.255.255.0"},
+        }
+        assert _find_desc(key).value_fn(_FakeEntity(reported)) == shown
+        assert _find_desc(key).value_fn(_FakeEntity({})) is None

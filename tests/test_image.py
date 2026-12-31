@@ -3360,6 +3360,24 @@ class TestMissionEnd:
         (mid,), = [c.args for c in geo.update_from_midpoints.call_args_list]
         assert mid == [(2400.0 + door / 2, 0.0)]
 
+    @pytest.mark.parametrize(("points", "gap", "doorway"), [
+        (25, MAX_DOOR_WIDTH_MM, True),
+        (25, MAX_DOOR_WIDTH_MM + 1, False),
+        (25, max(GAP_THRESHOLD_MM, MIN_DOOR_WIDTH_MM) - 1, False),
+        (19, MAX_DOOR_WIDTH_MM, True),
+        (18, MAX_DOOR_WIDTH_MM, False),
+    ])
+    def test_a_doorway_needs_a_doors_width_and_twenty_points(self, points, gap, doorway):
+        geo = MagicMock()
+        entry, _s = _entry(geometry_store=geo)
+        m = _map(MapCapability.SMART, entry)
+        path = _path(points)
+        x, y = path[-1]
+        m._mission_points = [*path, (x, y + gap)]
+        m._handle_mission_end("charge")
+        assert [c.args for c in geo.update_from_midpoints.call_args_list] == (
+            [([(x, y + gap / 2)],)] if doorway else [])
+
 
 class TestGridAtMissionEnd:
 

@@ -3399,6 +3399,7 @@ class TestFixFlowRouting:
 
     @pytest.mark.asyncio
     async def test_a_naming_issue_opens_the_naming_flow_for_its_entry(self, hass):
+        MockConfigEntry(domain=DOMAIN, data={"blid": "A"}).add_to_hass(hass)
         entry = MockConfigEntry(domain=DOMAIN, data={"blid": "B"})
         entry.add_to_hass(hass)
         flow = await rp.async_create_fix_flow(hass, f"smart_zones_need_naming_{entry.entry_id}", None)

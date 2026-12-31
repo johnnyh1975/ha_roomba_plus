@@ -736,6 +736,15 @@ class TestPrimeRoomsRender:
         im = _decode(r._render_png())
         assert im.size[0] > 0
 
+    @pytest.mark.parametrize(("x_mm", "drawn"), [(850.0, True), (1100.0, False)])
+    def test_a_jump_leaves_a_gap_in_the_trail(self, x_mm, drawn):
+        """500 mm between two positions still join, more do not."""
+        path = [(300.0, 1500.0, 0.0), (400.0, 1500.0, 0.0), (x_mm, 1500.0, 0.0), (x_mm + 100.0, 1500.0, 0.0)]
+        r = _rooms_image(positions=path)
+        im = _decode(r._render_png()).convert("RGB")
+        x, y = r._renderer._mm_to_px_fit((400.0 + x_mm) / 2, 1500.0)
+        assert (im.getpixel((round(x), round(y))) == (120, 200, 255)) is drawn
+
     @staticmethod
     def _mode_map(hass, bundle, *, positions=(), cycle=None, show_live=True):
         entry = _real_entry(hass)
@@ -1122,7 +1131,7 @@ class TestLiveZonesBelongToTheirMap:
 
         live_layer = {"features": ["live"]}
         stored_layer = {"features": ["stored"]}
-        r = _rooms_image(live={"manifest": {"pmap_id": bundle_map} if bundle_map else "odd",
+        r = _rooms_image(live={"manifest": bundle_map if bundle_map in ("odd", {}) else {"pmap_id": bundle_map},
                                "cleanZones": live_layer})
         r._floor_plan = PrimeFloorPlan(
             room_names={}, room_polygons={}, floor_plan=[], borders=[], carpet=[], furniture=[],
@@ -1139,8 +1148,9 @@ class TestLiveZonesBelongToTheirMap:
     def test_a_bundle_from_another_map_does_not(self):
         assert self._render("m2") == (False, True)
 
-    def test_a_bundle_that_names_no_map_is_trusted(self):
-        assert self._render(None) == (True, False)
+    @pytest.mark.parametrize("manifest", ["odd", {}])
+    def test_a_bundle_that_names_no_map_is_trusted(self, manifest):
+        assert self._render(manifest) == (True, False)
 
 
 class TestLiveBundleFetch:

@@ -218,26 +218,19 @@ def _make_hass() -> MagicMock:
 
 
 class TestAllAwayDetection:
-    def test_all_away_when_all_not_home(self):
-        manager, hass = _make_manager({"person.alice": "not_home"})
-        # Internal check: all persons not in _HOME_STATES
-        from custom_components.roomba_plus.presence_manager import _HOME_STATES
-        states = [hass.states.get("person.alice")]
-        all_away = all(s is not None and s.state not in _HOME_STATES for s in states)
-        assert all_away is True
+    @pytest.mark.parametrize(("persons", "away"), [
+        ({"person.alice": "not_home"}, True),
+        ({"person.alice": "home"}, False),
+        ({"person.alice": "not_home", "person.bob": "home"}, False),
+        # Not known: that person might be home.
+        ({"person.alice": "not_home", "person.bob": "unavailable"}, False),
+        ({"person.alice": "not_home", "person.bob": "unknown"}, False),
+        ({}, None),
+    ])
+    def test_everybody_has_to_be_away_for_certain(self, persons, away):
+        manager, _hass = _make_manager(persons)
+        assert manager._all_away() is away
 
-    def test_not_all_away_when_someone_home(self):
-        manager, hass = _make_manager({
-            "person.alice": "not_home",
-            "person.bob": "home",
-        })
-        from custom_components.roomba_plus.presence_manager import _HOME_STATES
-        person_ids = ["person.alice", "person.bob"]
-        all_away = all(
-            (st := hass.states.get(eid)) is not None and st.state not in _HOME_STATES
-            for eid in person_ids
-        )
-        assert all_away is False
 
     def test_home_states_include_on_and_true(self):
         from custom_components.roomba_plus.presence_manager import _HOME_STATES
@@ -1167,42 +1160,6 @@ class TestGateBlocked:
         blocked, reason = dtm.gate_blocked()
         assert blocked is True
         assert reason == "blocking_sensor_queued"
-
-
-class TestPresenceUnavailable:
-    """PM: unavailable/unknown person entities treated as 'might be home'."""
-
-    def _all_away(self, states: dict) -> bool:
-        from custom_components.roomba_plus.presence_manager import (
-            _HOME_STATES, _PRESENCE_UNUSABLE
-        )
-        return all(
-            (st := states.get(eid)) is not None
-            and st not in _PRESENCE_UNUSABLE
-            and st not in _HOME_STATES
-            for eid in states
-        )
-
-    def test_away_state_triggers_all_away(self):
-        assert self._all_away({"person.alice": "away"}) is True
-
-    def test_home_state_blocks_all_away(self):
-        assert self._all_away({"person.alice": "home"}) is False
-
-    def test_unavailable_state_blocks_all_away(self):
-        """unavailable → might be home → NOT all_away."""
-        assert self._all_away({"person.alice": "unavailable"}) is False
-
-    def test_unknown_state_blocks_all_away(self):
-        """unknown → might be home → NOT all_away."""
-        assert self._all_away({"person.alice": "unknown"}) is False
-
-    def test_mixed_away_and_unavailable_blocks(self):
-        """One away + one unavailable → NOT all_away (safe default)."""
-        assert self._all_away({
-            "person.alice": "away",
-            "person.bob": "unavailable",
-        }) is False
 
 
 class TestTheCleanDelayIsHonoured:
