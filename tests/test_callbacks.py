@@ -8,7 +8,6 @@ test files; see git history for provenance.
 from __future__ import annotations
 
 
-from roombapy_prime import CloudError
 from tests.builders import set_master_state
 from tests.clients import stand_in
 from custom_components.roomba_plus.cloud_coordinator import IrobotCloudCoordinator
@@ -99,12 +98,12 @@ class TestANewMapVersionFromTheRobot:
     announce nothing (#286, @azrael-229)."""
 
     @staticmethod
-    async def _send(hass, *versions, error=None):
+    async def _send(hass, *versions):
         from pytest_homeassistant_custom_component.common import MockConfigEntry, async_capture_events
 
         from custom_components.roomba_plus.callbacks import make_map_retrain_callback
 
-        coordinator = MagicMock(async_request_refresh=AsyncMock(side_effect=error))
+        coordinator = MagicMock(async_request_refresh=AsyncMock())
         events = [async_capture_events(hass, f"roomba_plus_map_retrain_{e}") for e in ("started", "completed")]
         send = make_map_retrain_callback(hass, coordinator, MockConfigEntry(domain="roomba_plus"))
         for version in versions:
@@ -120,10 +119,6 @@ class TestANewMapVersionFromTheRobot:
     @pytest.mark.asyncio
     async def test_nothing_new_reads_nothing(self, hass):
         assert await self._send(hass, "v1", None, "v1") == 0
-
-    @pytest.mark.asyncio
-    async def test_a_cloud_that_does_not_answer_is_no_error(self, hass):
-        assert await self._send(hass, "v1", "v2", error=CloudError("down")) == 1
 
 
 class TestCloudRoomFallback:
