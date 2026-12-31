@@ -30,7 +30,8 @@ of a config entry, `mission_id` of a Prime report); such a read is in
 
 AN OBJECT READS ITS OWN ATTRIBUTES DIRECTLY TOO. `getattr(self, "x", ...)`
 is refused everywhere: set the attribute in the constructor. A name built
-from a table (`f"{slot}_reset_hr"`) is fine.
+from a table (`f"{slot}_reset_hr"`) is fine, and so is a property of Home
+Assistant that not every supported version has (`HOME_ASSISTANTS_OWN`).
 
 A RATCHET. `KNOWN` and `KNOWN_FIELDS` hold the reads left. In `KNOWN` the
 field's name comes from a table. A module may only go down.
@@ -55,6 +56,10 @@ KNOWN: dict[str, int] = {
     "reported_state.py": 1,  # loaded_data() itself
     "services.py": 1,  # restore_backup: the stores in _BACKUP_STORES
 }
+
+#: Properties of Home Assistant's own entity classes that came after the
+#: oldest version we support: there is no constructor of ours to set them in.
+HOME_ASSISTANTS_OWN = {"last_seen_segments"}  # StateVacuumEntity, 2026.3
 
 #: The stores and coordinators whose attributes are read by name.
 _CLASSES = {
@@ -152,6 +157,7 @@ def self_reads(path: Path) -> list[int]:
         and isinstance(node.args[0], ast.Name)
         and node.args[0].id == "self"
         and isinstance(node.args[1], ast.Constant)
+        and node.args[1].value not in HOME_ASSISTANTS_OWN
     )
 
 

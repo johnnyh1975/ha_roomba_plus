@@ -4326,6 +4326,13 @@ MUTATIONS: tuple[Mutation, ...] = (
         "    return counts\n",
         ("tests/test_sensor.py",),
     ),
+    Mutation(
+        "AB04", "a cloud refresh fails before Home Assistant 2026.3 (4.9.3)",
+        "vacuum.py",
+        "        last_seen = getattr(self, \"last_seen_segments\", None)\n",
+        "        last_seen = self.last_seen_segments\n",
+        ("tests/test_vacuum.py",),
+    ),
 )
 
 

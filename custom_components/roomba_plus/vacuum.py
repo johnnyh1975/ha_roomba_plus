@@ -1372,7 +1372,7 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
             return
 
         # Why: docs/development/vacuum.md#what-home-assistant-owns-is-not-set-here
-        last_seen = self.last_seen_segments  # type: ignore[attr-defined]
+        last_seen = getattr(self, "last_seen_segments", None)
         if last_seen is None:
             return  # never configured — suppress Repair Issue
 
