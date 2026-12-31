@@ -202,20 +202,10 @@ def _anchor(title: str) -> str:
 
 
 def _prime_settings() -> set[str]:
-    """The option keys the settings form shows a Prime robot: the fields
-    of its CLOUD_ONLY branch in config_flow.async_step_settings."""
-    tree = ast.parse((CC / "config_flow.py").read_text(encoding="utf-8"))
-    step = next(n for n in ast.walk(tree)
-                if isinstance(n, ast.AsyncFunctionDef) and n.name == "async_step_settings")
-    branch = next(n for n in step.body
-                  if isinstance(n, ast.If) and "CLOUD_ONLY" in ast.unparse(n.test))
-    const = vars(_module(CC / "const.py"))
-    return {
-        const[call.args[0].id]
-        for node in branch.body for call in ast.walk(node)
-        if isinstance(call, ast.Call) and getattr(call.func, "attr", None) == "Optional"
-        and call.args and isinstance(call.args[0], ast.Name) and call.args[0].id in const
-    }
+    """The option keys the settings form shows a Prime robot."""
+    from custom_components.roomba_plus import config_flow
+
+    return {str(field) for field in config_flow._prime_settings({})}
 
 
 def options_page() -> str:

@@ -41,13 +41,10 @@ class Counts(NamedTuple):
 #: module without a large function leaves the table.
 #: `migrations.py` stays: a step per version, read one after the other.
 KNOWN: dict[str, Counts] = {
-    "__init__.py": Counts(4, 1),
-    "api_views.py": Counts(1, 1),
+    "__init__.py": Counts(3),
     "button.py": Counts(1),
     "callbacks.py": Counts(3),
     "cloud_coordinator.py": Counts(1),
-    "config_flow.py": Counts(1, 1),
-    "device_trigger.py": Counts(1, 1),
     "grid_store.py": Counts(1),
     "image.py": Counts(2),
     "image_prime.py": Counts(1),
@@ -60,9 +57,8 @@ KNOWN: dict[str, Counts] = {
     "repairs.py": Counts(1),
     "room_cleaning.py": Counts(4),
     "select.py": Counts(1),
-    "sensor.py": Counts(1, 1),
     "sensor_rooms.py": Counts(2),
-    "services.py": Counts(4, 1),
+    "services.py": Counts(3),
     "vacuum.py": Counts(1),
 }
 

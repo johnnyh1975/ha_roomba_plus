@@ -35,7 +35,7 @@ What leaving an option off costs you: [What leaving an option off costs you](../
 
 How this robot's maps are drawn. Nothing here changes how the robot cleans.
 
-**Applies to:** Classic robots; a Prime robot shows *Draw room names on the map image*, *Draw clean zones*, *Draw keep-out zones*, *Draw no-mop zones*.
+**Applies to:** Classic robots; a Prime robot shows *Wall thickness (cm)*, *Door width (cm)*, *Draw room names on the map image*, *Draw clean zones*, *Draw keep-out zones*, *Draw no-mop zones*.
 
 | Option | What it does |
 |---|---|

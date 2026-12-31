@@ -11,7 +11,7 @@ import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
 from collections.abc import Awaitable, Callable, Mapping
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 import voluptuous as vol
 from homeassistant.util import dt as dt_util
@@ -29,7 +29,7 @@ from .mission_record import MissionRecord
 from .command_record import record_command
 from .favorites import async_run_classic_favorite, async_run_favorite
 from .prime_commands import raise_if_not_delivered, start_verb
-from .service_guard import ONE_ROBOT, for_admins, register as register_guarded
+from .service_guard import ONE_ROBOT, Handler, for_admins, register as register_guarded
 from .dirt_threshold_manager import async_read_prime_clean_scores, qualified_room_id
 from .prime_dirt import dirty_rooms
 from .battery_wait import AFTER_START, BatteryWait, Room, needed_battery
@@ -2211,412 +2211,6 @@ async def async_handle_set_quiet_hours(call: ServiceCall) -> None:
         )
 
 
-def async_register_services(hass: HomeAssistant) -> None:
-    """Register all actions, once for all entries.
-
-    Why: docs/development/actions.md#a-field-stands-in-three-places
-    """
-    # Late import: it leads back here through the package.
-    from .prime_schedule_services import (  # noqa: PLC0415
-        async_register_schedule_services,
-    )
-
-    async_register_schedule_services(hass)
-
-    _RESET_SCHEMA = vol.Schema({vol.Required("entity_id"): cv.entity_ids})
-
-    if not hass.services.has_service(DOMAIN, SERVICE_CLEAN_ROOM):
-        register_guarded(hass, 
-            DOMAIN,
-            SERVICE_CLEAN_ROOM,
-            async_handle_clean_room,
-            schema=vol.Schema({
-                vol.Required("entity_id"): cv.entity_ids,
-                # The list first: `cv.string` would turn a list from a template into text.
-                # Why: docs/development/actions.md#names-are-taken-as-people-write-them
-                vol.Optional(ATTR_ROOM_NAME): vol.Any(
-                    vol.All(cv.ensure_list, [cv.string]),
-                    cv.string,
-                ),
-                vol.Optional(ATTR_TWO_PASS): cv.boolean,
-                vol.Optional(ATTR_CLEANING_MODE): cv.string,
-                vol.Optional(ATTR_SMART_SCRUB): cv.boolean,
-                vol.Optional(ATTR_RUN_PAD_WETNESS): vol.Coerce(int),
-                vol.Optional(ATTR_RUN_SUCTION_LEVEL): cv.string,
-                vol.Optional(ATTR_ORDERED, default=True): cv.boolean,
-                vol.Optional(ATTR_MIN_BATTERY): _MIN_BATTERY,
-                vol.Optional(ATTR_MAX_WAIT, default=DEFAULT_MAX_WAIT_MIN): vol.All(
-                    vol.Coerce(int), vol.Range(min=0, max=1440),
-                ),
-                vol.Optional(ATTR_AFTER_MAX_WAIT, default="start"): vol.In(["start", "cancel"]),
-                # For example [{name: Kitchen, two_pass: true}, {name: Hall}].
-                vol.Optional(ATTR_ROOM_PASSES): vol.All(cv.ensure_list, [
-                    vol.Schema({
-                        vol.Required("name"): cv.string,
-                        vol.Optional(ATTR_TWO_PASS): cv.boolean,
-                        vol.Optional(ATTR_CLEANING_MODE): cv.string,
-                        vol.Optional(ATTR_SMART_SCRUB): cv.boolean,
-                        vol.Optional(ATTR_RUN_PAD_WETNESS): vol.Coerce(int),
-                        # For the whole robot there is a switch.
-                        vol.Optional(ATTR_GENTLE): cv.boolean,
-                    })
-                ]),
-            }),
-            supports_response=SupportsResponse.NONE,
-        )
-        _LOGGER.debug("Registered %s.%s action", DOMAIN, SERVICE_CLEAN_ROOM)
-
-    if not hass.services.has_service(DOMAIN, SERVICE_CLEAN_ZONE):
-        register_guarded(hass, 
-            DOMAIN,
-            SERVICE_CLEAN_ZONE,
-            async_handle_clean_zone,
-            schema=vol.Schema({
-                vol.Required("entity_id"): cv.entity_ids,
-                # Exactly one: checked in the handler, which can say what is wrong.
-                vol.Optional("zone_name"): vol.All(cv.ensure_list, [cv.string]),
-                vol.Optional("zone_id"): vol.All(cv.ensure_list, [cv.string]),
-                vol.Optional(ATTR_CLEANING_MODE): cv.string,
-                vol.Optional(ATTR_SMART_SCRUB): cv.boolean,
-                vol.Optional(ATTR_RUN_PAD_WETNESS): vol.Coerce(int),
-                vol.Optional(ATTR_RUN_SUCTION_LEVEL): cv.string,
-                vol.Optional(ATTR_MIN_BATTERY): _MIN_BATTERY,
-                vol.Optional(ATTR_MAX_WAIT, default=DEFAULT_MAX_WAIT_MIN): vol.All(
-                    vol.Coerce(int), vol.Range(min=0, max=1440),
-                ),
-                vol.Optional(ATTR_AFTER_MAX_WAIT, default="start"): vol.In(["start", "cancel"]),
-                vol.Optional(ATTR_TWO_PASS): cv.boolean,
-            }),
-        )
-        _LOGGER.debug("Registered %s.%s action", DOMAIN, SERVICE_CLEAN_ZONE)
-
-    if not hass.services.has_service(DOMAIN, SERVICE_SET_QUIET_HOURS):
-        register_guarded(hass, 
-            DOMAIN,
-            SERVICE_SET_QUIET_HOURS,
-            async_handle_set_quiet_hours,
-            schema=vol.Schema({
-                vol.Required("entity_id"): cv.entity_ids,
-                # Checked in the handler, which can say what is wrong.
-                vol.Optional("start"): cv.time,
-                vol.Optional("end"): cv.time,
-                vol.Optional("ends_at"): cv.datetime,
-            }),
-        )
-        _LOGGER.debug("Registered %s.%s action", DOMAIN, SERVICE_SET_QUIET_HOURS)
-
-    if not hass.services.has_service(DOMAIN, SERVICE_SMART_START):
-        register_guarded(hass, 
-            DOMAIN,
-            SERVICE_SMART_START,
-            async_handle_smart_start,
-            schema=vol.Schema({
-                vol.Required("entity_id"): cv.entity_ids,
-                vol.Optional(ATTR_ROOMS): vol.All(cv.ensure_list, [cv.string]),
-                vol.Optional(ATTR_OVERRIDE_BLOCKING, default=False): cv.boolean,
-                vol.Optional(ATTR_MIN_BATTERY): _MIN_BATTERY,
-                vol.Optional(ATTR_MAX_WAIT, default=DEFAULT_MAX_WAIT_MIN): vol.All(
-                    vol.Coerce(int), vol.Range(min=0, max=1440),
-                ),
-                vol.Optional(ATTR_AFTER_MAX_WAIT, default="start"): vol.In(["start", "cancel"]),
-            }),
-        )
-        _LOGGER.debug("Registered %s.%s action", DOMAIN, SERVICE_SMART_START)
-    if not hass.services.has_service(DOMAIN, SERVICE_CANCEL_WAITING_START):
-        register_guarded(hass,
-            DOMAIN,
-            SERVICE_CANCEL_WAITING_START,
-            async_handle_cancel_waiting_start,
-            schema=vol.Schema({vol.Required("entity_id"): cv.entity_ids}),
-        )
-
-    if not hass.services.has_service(DOMAIN, SERVICE_CLEAN_OVERDUE_ROOMS):
-        register_guarded(hass, 
-            DOMAIN,
-            SERVICE_CLEAN_OVERDUE_ROOMS,
-            async_handle_clean_overdue_rooms,
-            schema=vol.Schema({
-                vol.Required("entity_id"): cv.entity_ids,
-                vol.Optional("max_rooms"): vol.All(
-                    vol.Coerce(int), vol.Range(min=1)
-                ),
-            }),
-        )
-        _LOGGER.debug(
-            "Registered %s.%s action", DOMAIN, SERVICE_CLEAN_OVERDUE_ROOMS
-        )
-
-    if not hass.services.has_service(DOMAIN, SERVICE_AUTO_CLEAN_DIRTY_ROOMS):
-        register_guarded(hass, 
-            DOMAIN,
-            SERVICE_AUTO_CLEAN_DIRTY_ROOMS,
-            async_handle_auto_clean_dirty_rooms,
-            schema=vol.Schema({
-                vol.Required("entity_id"): cv.entity_ids,
-                vol.Optional("max_rooms"): vol.All(
-                    vol.Coerce(int), vol.Range(min=1)
-                ),
-            }),
-        )
-        _LOGGER.debug(
-            "Registered %s.%s action", DOMAIN, SERVICE_AUTO_CLEAN_DIRTY_ROOMS
-        )
-
-    for _part in ("filter", "brush", "battery", "pad"):
-        svc = f"reset_{_part}"
-        if not hass.services.has_service(DOMAIN, svc):
-            _p = _part
-
-            async def _make_reset_handler(
-                call: ServiceCall, p: str = _p
-            ) -> None:
-                await _handle_reset_service(call.hass, call, p)
-
-            register_guarded(hass, 
-                DOMAIN,
-                svc,
-                _make_reset_handler,
-                schema=_RESET_SCHEMA,
-            )
-
-    for _component in ("wheel", "contact", "bin"):
-        svc = f"reset_{_component}_cleaning"
-        if not hass.services.has_service(DOMAIN, svc):
-            _c = _component
-
-            async def _make_inspect_handler(
-                call: ServiceCall, c: str = _c
-            ) -> None:
-                await _handle_inspect_reset_service(call.hass, call, c)
-
-            register_guarded(hass, 
-                DOMAIN,
-                svc,
-                _make_inspect_handler,
-                schema=_RESET_SCHEMA,
-            )
-
-    if not hass.services.has_service(DOMAIN, "reset_robot_profile"):
-        register_guarded(hass, 
-            DOMAIN,
-            "reset_robot_profile",
-            async_handle_reset_robot_profile,
-            schema=_RESET_SCHEMA,
-        )
-
-    if not hass.services.has_service(DOMAIN, SERVICE_CLEAN_SEQUENCE):
-        register_guarded(hass, 
-            DOMAIN,
-            SERVICE_CLEAN_SEQUENCE,
-            async_handle_clean_sequence,
-            schema=_CLEAN_SEQUENCE_SCHEMA,
-        )
-        _LOGGER.debug("Registered %s.%s action", DOMAIN, SERVICE_CLEAN_SEQUENCE)
-
-    if not hass.services.has_service(DOMAIN, SERVICE_EXPLAIN_MISSION):
-        register_guarded(hass, 
-            DOMAIN,
-            SERVICE_EXPLAIN_MISSION,
-            async_handle_explain_mission,
-            schema=vol.Schema({
-                vol.Required("entity_id"): ONE_ROBOT,
-                vol.Optional("mission_id"): cv.string,
-            }),
-            supports_response=SupportsResponse.ONLY,
-        )
-        _LOGGER.debug("Registered %s.%s action", DOMAIN, SERVICE_EXPLAIN_MISSION)
-
-    if not hass.services.has_service(DOMAIN, SERVICE_EXCLUDE_MISSION_FROM_LEARNING):
-        register_guarded(hass,
-            DOMAIN,
-            SERVICE_EXCLUDE_MISSION_FROM_LEARNING,
-            async_handle_exclude_mission_from_learning,
-            schema=vol.Schema({
-                vol.Required("entity_id"): ONE_ROBOT,
-                vol.Required("mission_id"): cv.string,
-                vol.Optional("excluded", default=True): cv.boolean,
-            }),
-            supports_response=SupportsResponse.OPTIONAL,
-        )
-        _LOGGER.debug("Registered %s.%s action", DOMAIN, SERVICE_EXCLUDE_MISSION_FROM_LEARNING)
-
-    if not hass.services.has_service(DOMAIN, SERVICE_DEBUG_CAPTURE_START):
-        register_guarded(hass,
-            DOMAIN,
-            SERVICE_DEBUG_CAPTURE_START,
-            async_handle_debug_capture_start,
-            schema=vol.Schema({
-                vol.Optional("minutes", default=DEBUG_DEFAULT_MINUTES): vol.All(
-                    vol.Coerce(int), vol.Range(min=1, max=DEBUG_MAX_MINUTES),
-                ),
-            }),
-        )
-    if not hass.services.has_service(DOMAIN, SERVICE_DEBUG_CAPTURE_STOP):
-        register_guarded(hass,
-            DOMAIN,
-            SERVICE_DEBUG_CAPTURE_STOP,
-            async_handle_debug_capture_stop,
-            schema=vol.Schema({}),
-            supports_response=SupportsResponse.OPTIONAL,
-        )
-    if not hass.services.has_service(DOMAIN, SERVICE_DEBUG_CAPTURE_GET):
-        register_guarded(hass,
-            DOMAIN,
-            SERVICE_DEBUG_CAPTURE_GET,
-            async_handle_debug_capture_get,
-            schema=vol.Schema({}),
-            supports_response=SupportsResponse.ONLY,
-        )
-
-    if not hass.services.has_service(DOMAIN, SERVICE_MISSION_RECORDING_START):
-        register_guarded(hass,
-            DOMAIN,
-            SERVICE_MISSION_RECORDING_START,
-            async_handle_mission_recording_start,
-            schema=vol.Schema({
-                vol.Required("entity_id"): cv.entity_ids,
-                vol.Optional("minutes", default=mission_recorder.DEFAULT_MINUTES): vol.All(
-                    vol.Coerce(int), vol.Range(min=1, max=mission_recorder.MAX_MINUTES),
-                ),
-            }),
-        )
-    if not hass.services.has_service(DOMAIN, SERVICE_MISSION_RECORDING_STOP):
-        register_guarded(hass,
-            DOMAIN,
-            SERVICE_MISSION_RECORDING_STOP,
-            async_handle_mission_recording_stop,
-            schema=vol.Schema({vol.Required("entity_id"): cv.entity_ids}),
-            supports_response=SupportsResponse.OPTIONAL,
-        )
-    if not hass.services.has_service(DOMAIN, SERVICE_MISSION_RECORDING_GET):
-        register_guarded(hass,
-            DOMAIN,
-            SERVICE_MISSION_RECORDING_GET,
-            async_handle_mission_recording_get,
-            schema=vol.Schema({vol.Required("entity_id"): cv.entity_ids}),
-            supports_response=SupportsResponse.ONLY,
-        )
-
-    if not hass.services.has_service(DOMAIN, SERVICE_RETRY_MISSED_ROOMS):
-        register_guarded(hass,
-            DOMAIN,
-            SERVICE_RETRY_MISSED_ROOMS,
-            async_handle_retry_missed_rooms,
-            schema=vol.Schema({
-                vol.Required("entity_id"): ONE_ROBOT,
-                vol.Optional("mission_id"): cv.string,
-            }),
-        )
-
-    for _name, _handler, _schema in (
-        (SERVICE_GET_ROOMS, async_handle_get_rooms, vol.Schema({
-            vol.Required("entity_id"): ONE_ROBOT,
-        })),
-        (SERVICE_GET_MISSIONS, async_handle_get_missions, vol.Schema({
-            vol.Required("entity_id"): ONE_ROBOT,
-            vol.Optional("limit", default=20): vol.All(vol.Coerce(int), vol.Range(min=1, max=200)),
-            vol.Optional("days"): vol.All(vol.Coerce(int), vol.Range(min=1, max=3650)),
-        })),
-        (SERVICE_GET_MISSION, async_handle_get_mission, vol.Schema({
-            vol.Required("entity_id"): ONE_ROBOT,
-            vol.Optional("mission_id"): cv.string,
-        })),
-        (SERVICE_PLAN_CLEAN, async_handle_plan_clean, vol.Schema({
-            vol.Required("entity_id"): ONE_ROBOT,
-            vol.Optional(ATTR_ROOM_NAME): vol.Any(cv.string, [cv.string]),
-            vol.Optional("end_by"): cv.datetime,
-        })),
-    ):
-        if not hass.services.has_service(DOMAIN, _name):
-            register_guarded(hass,
-                DOMAIN,
-                _name,
-                _handler,
-                schema=_schema,
-                supports_response=SupportsResponse.ONLY,
-            )
-
-    if not hass.services.has_service(DOMAIN, SERVICE_CREATE_BACKUP):
-        register_guarded(hass, 
-            DOMAIN,
-            SERVICE_CREATE_BACKUP,
-            for_admins(async_handle_create_backup),
-            schema=vol.Schema({vol.Required("entity_id"): ONE_ROBOT}),
-            supports_response=SupportsResponse.ONLY,
-        )
-        _LOGGER.debug("Registered %s.%s action", DOMAIN, SERVICE_CREATE_BACKUP)
-
-    if not hass.services.has_service(DOMAIN, SERVICE_RESTORE_BACKUP):
-        register_guarded(hass, 
-            DOMAIN,
-            SERVICE_RESTORE_BACKUP,
-            for_admins(async_handle_restore_backup),
-            schema=vol.Schema({
-                vol.Required("entity_id"): ONE_ROBOT,
-                vol.Required("path"): cv.string,
-            }),
-            supports_response=SupportsResponse.ONLY,
-        )
-        _LOGGER.debug("Registered %s.%s action", DOMAIN, SERVICE_RESTORE_BACKUP)
-
-    if not hass.services.has_service(DOMAIN, "advance_room"):
-        register_guarded(hass, 
-            DOMAIN,
-            "advance_room",
-            async_handle_advance_room,
-            schema=vol.Schema({vol.Required("entity_id"): cv.entity_ids}),
-        )
-        _LOGGER.debug("Registered %s.advance_room action", DOMAIN)
-
-    if not hass.services.has_service(DOMAIN, SERVICE_MAINTENANCE_DONE):
-        register_guarded(hass,
-            DOMAIN,
-            SERVICE_MAINTENANCE_DONE,
-            async_handle_maintenance_done,
-            schema=vol.Schema({
-                vol.Required("entity_id"): cv.entity_ids,
-                vol.Required("item"): cv.string,
-                vol.Optional("action"): vol.In(["replace", "clean"]),
-            }),
-        )
-    if not hass.services.has_service(DOMAIN, SERVICE_MAINTENANCE_SNOOZE):
-        register_guarded(hass,
-            DOMAIN,
-            SERVICE_MAINTENANCE_SNOOZE,
-            async_handle_maintenance_snooze,
-            schema=vol.Schema({
-                vol.Required("entity_id"): cv.entity_ids,
-                vol.Required("item"): cv.string,
-                vol.Optional("days", default=1): vol.All(
-                    vol.Coerce(float), vol.Range(min=0.04, max=90)
-                ),
-            }),
-        )
-
-    if not hass.services.has_service(DOMAIN, SERVICE_MAINTENANCE_FORGET_LEARNED):
-        register_guarded(hass,
-            DOMAIN,
-            SERVICE_MAINTENANCE_FORGET_LEARNED,
-            async_handle_maintenance_forget_learned,
-            schema=vol.Schema({
-                vol.Required("entity_id"): cv.entity_ids,
-                vol.Optional("item", default=[]): vol.All(cv.ensure_list, [cv.string]),
-            }),
-        )
-
-    if not hass.services.has_service(DOMAIN, "run_favorite"):
-        register_guarded(hass, 
-            DOMAIN,
-            "run_favorite",
-            async_handle_run_favorite,
-            schema=vol.Schema({
-                vol.Required("entity_id"): cv.entity_ids,
-                vol.Required("favorite_id"): cv.string,
-            }),
-        )
-        _LOGGER.debug("Registered %s.run_favorite action", DOMAIN)
-
-
 SERVICE_MAINTENANCE_DONE = "maintenance_done"
 SERVICE_MAINTENANCE_SNOOZE = "maintenance_snooze"
 SERVICE_MAINTENANCE_FORGET_LEARNED = "maintenance_forget_learned"
@@ -2981,3 +2575,342 @@ async def async_handle_restore_backup(
     }
 
 
+_RESET_SCHEMA = vol.Schema({vol.Required("entity_id"): cv.entity_ids})
+
+
+class _Action(NamedTuple):
+    """An action as Home Assistant is told of it."""
+
+    name: str
+    handler: Handler
+    schema: vol.Schema
+    supports_response: SupportsResponse = SupportsResponse.NONE
+
+
+#: All actions but the resets and those of the schedules.
+_ACTIONS = (
+    _Action(
+        SERVICE_CLEAN_ROOM,
+        async_handle_clean_room,
+        schema=vol.Schema({
+            vol.Required("entity_id"): cv.entity_ids,
+            # The list first: `cv.string` would turn a list from a template into text.
+            # Why: docs/development/actions.md#names-are-taken-as-people-write-them
+            vol.Optional(ATTR_ROOM_NAME): vol.Any(
+                vol.All(cv.ensure_list, [cv.string]),
+                cv.string,
+            ),
+            vol.Optional(ATTR_TWO_PASS): cv.boolean,
+            vol.Optional(ATTR_CLEANING_MODE): cv.string,
+            vol.Optional(ATTR_SMART_SCRUB): cv.boolean,
+            vol.Optional(ATTR_RUN_PAD_WETNESS): vol.Coerce(int),
+            vol.Optional(ATTR_RUN_SUCTION_LEVEL): cv.string,
+            vol.Optional(ATTR_ORDERED, default=True): cv.boolean,
+            vol.Optional(ATTR_MIN_BATTERY): _MIN_BATTERY,
+            vol.Optional(ATTR_MAX_WAIT, default=DEFAULT_MAX_WAIT_MIN): vol.All(
+                vol.Coerce(int), vol.Range(min=0, max=1440),
+            ),
+            vol.Optional(ATTR_AFTER_MAX_WAIT, default="start"): vol.In(["start", "cancel"]),
+            # For example [{name: Kitchen, two_pass: true}, {name: Hall}].
+            vol.Optional(ATTR_ROOM_PASSES): vol.All(cv.ensure_list, [
+                vol.Schema({
+                    vol.Required("name"): cv.string,
+                    vol.Optional(ATTR_TWO_PASS): cv.boolean,
+                    vol.Optional(ATTR_CLEANING_MODE): cv.string,
+                    vol.Optional(ATTR_SMART_SCRUB): cv.boolean,
+                    vol.Optional(ATTR_RUN_PAD_WETNESS): vol.Coerce(int),
+                    # For the whole robot there is a switch.
+                    vol.Optional(ATTR_GENTLE): cv.boolean,
+                })
+            ]),
+        }),
+    ),
+    _Action(
+        SERVICE_CLEAN_ZONE,
+        async_handle_clean_zone,
+        schema=vol.Schema({
+            vol.Required("entity_id"): cv.entity_ids,
+            # Exactly one: checked in the handler, which can say what is wrong.
+            vol.Optional("zone_name"): vol.All(cv.ensure_list, [cv.string]),
+            vol.Optional("zone_id"): vol.All(cv.ensure_list, [cv.string]),
+            vol.Optional(ATTR_CLEANING_MODE): cv.string,
+            vol.Optional(ATTR_SMART_SCRUB): cv.boolean,
+            vol.Optional(ATTR_RUN_PAD_WETNESS): vol.Coerce(int),
+            vol.Optional(ATTR_RUN_SUCTION_LEVEL): cv.string,
+            vol.Optional(ATTR_MIN_BATTERY): _MIN_BATTERY,
+            vol.Optional(ATTR_MAX_WAIT, default=DEFAULT_MAX_WAIT_MIN): vol.All(
+                vol.Coerce(int), vol.Range(min=0, max=1440),
+            ),
+            vol.Optional(ATTR_AFTER_MAX_WAIT, default="start"): vol.In(["start", "cancel"]),
+            vol.Optional(ATTR_TWO_PASS): cv.boolean,
+        }),
+    ),
+    _Action(
+        SERVICE_SET_QUIET_HOURS,
+        async_handle_set_quiet_hours,
+        schema=vol.Schema({
+            vol.Required("entity_id"): cv.entity_ids,
+            # Checked in the handler, which can say what is wrong.
+            vol.Optional("start"): cv.time,
+            vol.Optional("end"): cv.time,
+            vol.Optional("ends_at"): cv.datetime,
+        }),
+    ),
+    _Action(
+        SERVICE_SMART_START,
+        async_handle_smart_start,
+        schema=vol.Schema({
+            vol.Required("entity_id"): cv.entity_ids,
+            vol.Optional(ATTR_ROOMS): vol.All(cv.ensure_list, [cv.string]),
+            vol.Optional(ATTR_OVERRIDE_BLOCKING, default=False): cv.boolean,
+            vol.Optional(ATTR_MIN_BATTERY): _MIN_BATTERY,
+            vol.Optional(ATTR_MAX_WAIT, default=DEFAULT_MAX_WAIT_MIN): vol.All(
+                vol.Coerce(int), vol.Range(min=0, max=1440),
+            ),
+            vol.Optional(ATTR_AFTER_MAX_WAIT, default="start"): vol.In(["start", "cancel"]),
+        }),
+    ),
+    _Action(
+        SERVICE_CANCEL_WAITING_START,
+        async_handle_cancel_waiting_start,
+        schema=vol.Schema({vol.Required("entity_id"): cv.entity_ids}),
+    ),
+    _Action(
+        SERVICE_CLEAN_OVERDUE_ROOMS,
+        async_handle_clean_overdue_rooms,
+        schema=vol.Schema({
+            vol.Required("entity_id"): cv.entity_ids,
+            vol.Optional("max_rooms"): vol.All(
+                vol.Coerce(int), vol.Range(min=1)
+            ),
+        }),
+    ),
+    _Action(
+        SERVICE_AUTO_CLEAN_DIRTY_ROOMS,
+        async_handle_auto_clean_dirty_rooms,
+        schema=vol.Schema({
+            vol.Required("entity_id"): cv.entity_ids,
+            vol.Optional("max_rooms"): vol.All(
+                vol.Coerce(int), vol.Range(min=1)
+            ),
+        }),
+    ),
+    _Action(
+        "reset_robot_profile",
+        async_handle_reset_robot_profile,
+        schema=_RESET_SCHEMA,
+    ),
+    _Action(
+        SERVICE_CLEAN_SEQUENCE,
+        async_handle_clean_sequence,
+        schema=_CLEAN_SEQUENCE_SCHEMA,
+    ),
+    _Action(
+        SERVICE_EXPLAIN_MISSION,
+        async_handle_explain_mission,
+        schema=vol.Schema({
+            vol.Required("entity_id"): ONE_ROBOT,
+            vol.Optional("mission_id"): cv.string,
+        }),
+        supports_response=SupportsResponse.ONLY,
+    ),
+    _Action(
+        SERVICE_EXCLUDE_MISSION_FROM_LEARNING,
+        async_handle_exclude_mission_from_learning,
+        schema=vol.Schema({
+            vol.Required("entity_id"): ONE_ROBOT,
+            vol.Required("mission_id"): cv.string,
+            vol.Optional("excluded", default=True): cv.boolean,
+        }),
+        supports_response=SupportsResponse.OPTIONAL,
+    ),
+    _Action(
+        SERVICE_DEBUG_CAPTURE_START,
+        async_handle_debug_capture_start,
+        schema=vol.Schema({
+            vol.Optional("minutes", default=DEBUG_DEFAULT_MINUTES): vol.All(
+                vol.Coerce(int), vol.Range(min=1, max=DEBUG_MAX_MINUTES),
+            ),
+        }),
+    ),
+    _Action(
+        SERVICE_DEBUG_CAPTURE_STOP,
+        async_handle_debug_capture_stop,
+        schema=vol.Schema({}),
+        supports_response=SupportsResponse.OPTIONAL,
+    ),
+    _Action(
+        SERVICE_DEBUG_CAPTURE_GET,
+        async_handle_debug_capture_get,
+        schema=vol.Schema({}),
+        supports_response=SupportsResponse.ONLY,
+    ),
+    _Action(
+        SERVICE_MISSION_RECORDING_START,
+        async_handle_mission_recording_start,
+        schema=vol.Schema({
+            vol.Required("entity_id"): cv.entity_ids,
+            vol.Optional("minutes", default=mission_recorder.DEFAULT_MINUTES): vol.All(
+                vol.Coerce(int), vol.Range(min=1, max=mission_recorder.MAX_MINUTES),
+            ),
+        }),
+    ),
+    _Action(
+        SERVICE_MISSION_RECORDING_STOP,
+        async_handle_mission_recording_stop,
+        schema=vol.Schema({vol.Required("entity_id"): cv.entity_ids}),
+        supports_response=SupportsResponse.OPTIONAL,
+    ),
+    _Action(
+        SERVICE_MISSION_RECORDING_GET,
+        async_handle_mission_recording_get,
+        schema=vol.Schema({vol.Required("entity_id"): cv.entity_ids}),
+        supports_response=SupportsResponse.ONLY,
+    ),
+    _Action(
+        SERVICE_RETRY_MISSED_ROOMS,
+        async_handle_retry_missed_rooms,
+        schema=vol.Schema({
+            vol.Required("entity_id"): ONE_ROBOT,
+            vol.Optional("mission_id"): cv.string,
+        }),
+    ),
+    _Action(
+        SERVICE_GET_ROOMS,
+        async_handle_get_rooms,
+        schema=vol.Schema({
+            vol.Required("entity_id"): ONE_ROBOT,
+        }),
+        supports_response=SupportsResponse.ONLY,
+    ),
+    _Action(
+        SERVICE_GET_MISSIONS,
+        async_handle_get_missions,
+        schema=vol.Schema({
+            vol.Required("entity_id"): ONE_ROBOT,
+            vol.Optional("limit", default=20): vol.All(vol.Coerce(int), vol.Range(min=1, max=200)),
+            vol.Optional("days"): vol.All(vol.Coerce(int), vol.Range(min=1, max=3650)),
+        }),
+        supports_response=SupportsResponse.ONLY,
+    ),
+    _Action(
+        SERVICE_GET_MISSION,
+        async_handle_get_mission,
+        schema=vol.Schema({
+            vol.Required("entity_id"): ONE_ROBOT,
+            vol.Optional("mission_id"): cv.string,
+        }),
+        supports_response=SupportsResponse.ONLY,
+    ),
+    _Action(
+        SERVICE_PLAN_CLEAN,
+        async_handle_plan_clean,
+        schema=vol.Schema({
+            vol.Required("entity_id"): ONE_ROBOT,
+            vol.Optional(ATTR_ROOM_NAME): vol.Any(cv.string, [cv.string]),
+            vol.Optional("end_by"): cv.datetime,
+        }),
+        supports_response=SupportsResponse.ONLY,
+    ),
+    _Action(
+        SERVICE_CREATE_BACKUP,
+        for_admins(async_handle_create_backup),
+        schema=vol.Schema({vol.Required("entity_id"): ONE_ROBOT}),
+        supports_response=SupportsResponse.ONLY,
+    ),
+    _Action(
+        SERVICE_RESTORE_BACKUP,
+        for_admins(async_handle_restore_backup),
+        schema=vol.Schema({
+            vol.Required("entity_id"): ONE_ROBOT,
+            vol.Required("path"): cv.string,
+        }),
+        supports_response=SupportsResponse.ONLY,
+    ),
+    _Action(
+        "advance_room",
+        async_handle_advance_room,
+        schema=vol.Schema({vol.Required("entity_id"): cv.entity_ids}),
+    ),
+    _Action(
+        SERVICE_MAINTENANCE_DONE,
+        async_handle_maintenance_done,
+        schema=vol.Schema({
+            vol.Required("entity_id"): cv.entity_ids,
+            vol.Required("item"): cv.string,
+            vol.Optional("action"): vol.In(["replace", "clean"]),
+        }),
+    ),
+    _Action(
+        SERVICE_MAINTENANCE_SNOOZE,
+        async_handle_maintenance_snooze,
+        schema=vol.Schema({
+            vol.Required("entity_id"): cv.entity_ids,
+            vol.Required("item"): cv.string,
+            vol.Optional("days", default=1): vol.All(
+                vol.Coerce(float), vol.Range(min=0.04, max=90)
+            ),
+        }),
+    ),
+    _Action(
+        SERVICE_MAINTENANCE_FORGET_LEARNED,
+        async_handle_maintenance_forget_learned,
+        schema=vol.Schema({
+            vol.Required("entity_id"): cv.entity_ids,
+            vol.Optional("item", default=[]): vol.All(cv.ensure_list, [cv.string]),
+        }),
+    ),
+    _Action(
+        "run_favorite",
+        async_handle_run_favorite,
+        schema=vol.Schema({
+            vol.Required("entity_id"): cv.entity_ids,
+            vol.Required("favorite_id"): cv.string,
+        }),
+    ),
+)
+
+
+def _register_resets(hass: HomeAssistant) -> None:
+    """The resets of the parts and of the cleaning reminders, one action for each."""
+    for part in ("filter", "brush", "battery", "pad"):
+        service = f"reset_{part}"
+        if hass.services.has_service(DOMAIN, service):
+            continue
+
+        async def reset_part(call: ServiceCall, part: str = part) -> None:
+            await _handle_reset_service(call.hass, call, part)
+
+        register_guarded(hass, DOMAIN, service, reset_part, schema=_RESET_SCHEMA)
+
+    for part in ("wheel", "contact", "bin"):
+        service = f"reset_{part}_cleaning"
+        if hass.services.has_service(DOMAIN, service):
+            continue
+
+        async def reset_cleaning(call: ServiceCall, part: str = part) -> None:
+            await _handle_inspect_reset_service(call.hass, call, part)
+
+        register_guarded(hass, DOMAIN, service, reset_cleaning, schema=_RESET_SCHEMA)
+
+
+def async_register_services(hass: HomeAssistant) -> None:
+    """Register all actions, once for all entries.
+
+    Why: docs/development/actions.md#a-field-stands-in-three-places
+    """
+    # Late import: it leads back here through the package.
+    from .prime_schedule_services import (  # noqa: PLC0415
+        async_register_schedule_services,
+    )
+
+    async_register_schedule_services(hass)
+    _register_resets(hass)
+    for action in _ACTIONS:
+        if hass.services.has_service(DOMAIN, action.name):
+            continue
+        register_guarded(
+            hass, DOMAIN, action.name, action.handler,
+            schema=action.schema, supports_response=action.supports_response,
+        )
+        _LOGGER.debug("Registered %s.%s action", DOMAIN, action.name)

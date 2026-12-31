@@ -1456,6 +1456,51 @@ class RoombaPlusConfigFlow(ConfigFlow, domain=DOMAIN):
             },
         )
 
+def _field(options: Mapping[str, Any], key: str, default: Any) -> vol.Optional:
+    """An option as a field, filled with what is stored."""
+    return vol.Optional(key, default=options.get(key, default))
+
+
+def _dropdown(choices: list[str], translation_key: str) -> SelectSelector:
+    return SelectSelector(SelectSelectorConfig(
+        options=choices, translation_key=translation_key, mode=SelectSelectorMode.DROPDOWN,
+    ))
+
+
+_SENSORS = SelectorEntitySelector(SelectorEntitySelectorConfig(domain="sensor", multiple=True))
+
+
+def _prime_settings(options: Mapping[str, Any]) -> dict[Any, Any]:
+    """The fields of a Prime robot."""
+    return {
+        _field(options, CONF_ENABLE_SCHEDULE_CALENDAR, DEFAULT_ENABLE_SCHEDULE_CALENDAR): bool,
+        # Why: docs/development/dialogs.md#two-options-are-off-for-a-reason
+        _field(options, CONF_PRIME_FAVORITE_BUTTONS, DEFAULT_PRIME_FAVORITE_BUTTONS): bool,
+        _field(options, CONF_REGION_SENSORS, DEFAULT_REGION_SENSORS): bool,
+        _field(options, CONF_RESEND_SWALLOWED, DEFAULT_RESEND_SWALLOWED): bool,
+        _field(options, CONF_CORRELATION_ENTITIES, []): _SENSORS,
+        _field(options, CONF_PAUSE_TIMEOUT_MIN, DEFAULT_PAUSE_TIMEOUT_MIN): _PAUSE_MINUTES,
+        _field(options, CONF_MAP_ROOM_LABELS, DEFAULT_MAP_ROOM_LABELS): bool,
+        # Why: docs/development/dialogs.md#two-options-are-off-for-a-reason
+        _field(options, CONF_MAP_CLEAN_ZONES, DEFAULT_MAP_ZONES): bool,
+        _field(options, CONF_MAP_KEEPOUT_ZONES, DEFAULT_MAP_ZONES): bool,
+        _field(options, CONF_MAP_NOMOP_ZONES, DEFAULT_MAP_ZONES): bool,
+        **_wall_and_door_fields(options),
+    }
+
+
+def _live_position_fields(options: Mapping[str, Any]) -> dict[Any, Any]:
+    """For a robot that sends no position by itself."""
+    return {
+        _field(options, CONF_LIVE_POSITION_REQUESTS, DEFAULT_LIVE_POSITION_REQUESTS): bool,
+        # "auto" reads the turn from the map; an angle is for a robot where that is wrong.
+        vol.Optional(
+            CONF_LIVE_PATH_TURN,
+            default=str(options.get(CONF_LIVE_PATH_TURN, DEFAULT_LIVE_PATH_TURN)),
+        ): _dropdown([*LIVE_PATH_TURN_CHOICES], "live_path_turn"),
+    }
+
+
 def _wall_and_door_fields(options: Mapping[str, Any]) -> dict[Any, Any]:
     """Wall thickness and door width, in whole centimetres."""
     return {
@@ -1645,215 +1690,53 @@ class RoombaPlusOptionsFlow(OptionsFlow):
 
         Why: docs/development/dialogs.md#a-dialog-shows-what-works-on-this-robot
         """
-        from homeassistant.helpers import selector
-
         options = self.config_entry.options
-
-        if self._loaded_data.connection_type == ConnectionType.CLOUD_ONLY:
-            if user_input is not None:
-                updated = dict(options)
-                updated.update(user_input)
-                return self.async_create_entry(title="", data=updated)
-            return self._show_settings(
-                    {
-                        vol.Optional(
-                            CONF_ENABLE_SCHEDULE_CALENDAR,
-                            default=options.get(
-                                CONF_ENABLE_SCHEDULE_CALENDAR, DEFAULT_ENABLE_SCHEDULE_CALENDAR
-                            ),
-                        ): bool,
-                        # Why: docs/development/dialogs.md#two-options-are-off-for-a-reason
-                        vol.Optional(
-                            CONF_PRIME_FAVORITE_BUTTONS,
-                            default=options.get(
-                                CONF_PRIME_FAVORITE_BUTTONS,
-                                DEFAULT_PRIME_FAVORITE_BUTTONS,
-                            ),
-                        ): bool,
-                        vol.Optional(
-                            CONF_REGION_SENSORS,
-                            default=options.get(
-                                CONF_REGION_SENSORS, DEFAULT_REGION_SENSORS
-                            ),
-                        ): bool,
-                        vol.Optional(
-                            CONF_RESEND_SWALLOWED,
-                            default=options.get(
-                                CONF_RESEND_SWALLOWED, DEFAULT_RESEND_SWALLOWED
-                            ),
-                        ): bool,
-                        vol.Optional(
-                            CONF_CORRELATION_ENTITIES,
-                            default=options.get(CONF_CORRELATION_ENTITIES, []),
-                        ): SelectorEntitySelector(
-                            SelectorEntitySelectorConfig(domain="sensor", multiple=True)
-                        ),
-                        vol.Optional(
-                            CONF_PAUSE_TIMEOUT_MIN,
-                            default=options.get(
-                                CONF_PAUSE_TIMEOUT_MIN, DEFAULT_PAUSE_TIMEOUT_MIN
-                            ),
-                        ): _PAUSE_MINUTES,
-                        vol.Optional(
-                            CONF_MAP_ROOM_LABELS,
-                            default=options.get(
-                                CONF_MAP_ROOM_LABELS,
-                                DEFAULT_MAP_ROOM_LABELS,
-                            ),
-                        ): bool,
-                        # Why: docs/development/dialogs.md#two-options-are-off-for-a-reason
-                        vol.Optional(
-                            CONF_MAP_CLEAN_ZONES,
-                            default=options.get(
-                                CONF_MAP_CLEAN_ZONES, DEFAULT_MAP_ZONES
-                            ),
-                        ): bool,
-                        vol.Optional(
-                            CONF_MAP_KEEPOUT_ZONES,
-                            default=options.get(
-                                CONF_MAP_KEEPOUT_ZONES, DEFAULT_MAP_ZONES
-                            ),
-                        ): bool,
-                        vol.Optional(
-                            CONF_MAP_NOMOP_ZONES,
-                            default=options.get(
-                                CONF_MAP_NOMOP_ZONES, DEFAULT_MAP_ZONES
-                            ),
-                        ): bool,
-                        **_wall_and_door_fields(options),
-                    },
-                    section,
-            )
-
+        # First, also for an answer: without a loaded entry the dialog closes and says so.
+        is_prime = self._loaded_data.connection_type == ConnectionType.CLOUD_ONLY
         if user_input is not None:
-            updated = dict(self.config_entry.options)
-            updated.update(user_input)
-            return self.async_create_entry(title="", data=updated)
+            return self.async_create_entry(title="", data={**options, **user_input})
+        if is_prime:
+            return self._show_settings(_prime_settings(options), section)
+        return self._show_settings(self._classic_settings(options), section)
 
-        schema: dict[Any, Any] = {
-            vol.Optional(
-                CONF_MAP_ENABLED,
-                default=options.get(CONF_MAP_ENABLED, DEFAULT_MAP_ENABLED),
-            ): bool,
-        }
+    def _classic_settings(self, options: Mapping[str, Any]) -> dict[Any, Any]:
+        """The fields of a Classic robot, less those it can do nothing with."""
+        schema: dict[Any, Any] = {_field(options, CONF_MAP_ENABLED, DEFAULT_MAP_ENABLED): bool}
         # Not for a robot that sends its position, nor without a map to draw it on.
-        if options.get(
-            CONF_MAP_ENABLED, DEFAULT_MAP_ENABLED
-        ) and self._robot_reports_no_pose():
-            schema[
-                vol.Optional(
-                    CONF_LIVE_POSITION_REQUESTS,
-                    default=options.get(
-                        CONF_LIVE_POSITION_REQUESTS, DEFAULT_LIVE_POSITION_REQUESTS
-                    ),
-                )
-            ] = bool
-            # "auto" reads the turn from the map; an angle is for a robot where that is wrong.
-            schema[
-                vol.Optional(
-                    CONF_LIVE_PATH_TURN,
-                    default=str(
-                        options.get(CONF_LIVE_PATH_TURN, DEFAULT_LIVE_PATH_TURN)
-                    ),
-                )
-            ] = selector.SelectSelector(
-                selector.SelectSelectorConfig(
-                    options=[*LIVE_PATH_TURN_CHOICES],
-                    translation_key="live_path_turn",
-                    mode=selector.SelectSelectorMode.DROPDOWN,
-                )
-            )
-        schema.update(
-            {
-                vol.Optional(
-                    CONF_MAP_SIZE_PX,
-                    default=options.get(CONF_MAP_SIZE_PX, DEFAULT_MAP_SIZE_PX),
-                ): vol.All(int, vol.Range(min=400, max=1200)),
-                vol.Optional(
-                    CONF_MAP_SCALE,
-                    default=float(options.get(CONF_MAP_SCALE, DEFAULT_MAP_SCALE)),
-                ): vol.All(vol.Coerce(float), vol.Range(min=5.0, max=30.0)),
-                # "Up" is how the robot left the dock, so the user chooses.
-                vol.Optional(
-                    CONF_MAP_ROTATION,
-                    default=str(options.get(CONF_MAP_ROTATION, DEFAULT_MAP_ROTATION)),
-                ): selector.SelectSelector(
-                    selector.SelectSelectorConfig(
-                        options=["0", "90", "180", "270"],
-                        translation_key="map_rotation",
-                        mode=selector.SelectSelectorMode.DROPDOWN,
-                    )
-                ),
-                # Why: docs/development/dialogs.md#two-options-are-off-for-a-reason
-                vol.Optional(
-                    CONF_REGION_SENSORS,
-                    default=options.get(
-                        CONF_REGION_SENSORS, DEFAULT_REGION_SENSORS
-                    ),
-                ): bool,
-                vol.Optional(
-                    CONF_RESEND_SWALLOWED,
-                    default=options.get(
-                        CONF_RESEND_SWALLOWED, DEFAULT_RESEND_SWALLOWED
-                    ),
-                ): bool,
-                vol.Optional(
-                    CONF_PAUSE_TIMEOUT_MIN,
-                    default=options.get(
-                        CONF_PAUSE_TIMEOUT_MIN, DEFAULT_PAUSE_TIMEOUT_MIN
-                    ),
-                ): _PAUSE_MINUTES,
-                vol.Optional(
-                    CONF_MAP_ROOM_LABELS,
-                    default=options.get(
-                        CONF_MAP_ROOM_LABELS,
-                        DEFAULT_MAP_ROOM_LABELS,
-                    ),
-                ): bool,
-                vol.Optional(
-                    CONF_FLOOR,
-                    default=options.get(CONF_FLOOR, ""),
-                ): str,
-                vol.Optional(
-                    CONF_CORRELATION_ENTITIES,
-                    default=options.get(CONF_CORRELATION_ENTITIES, []),
-                ): SelectorEntitySelector(
-                    SelectorEntitySelectorConfig(
-                        domain="sensor",
-                        multiple=True,
-                    )
-                ),
-                vol.Optional(
-                    CONF_ENABLE_SCHEDULE_CALENDAR,
-                    default=options.get(
-                        CONF_ENABLE_SCHEDULE_CALENDAR, DEFAULT_ENABLE_SCHEDULE_CALENDAR
-                    ),
-                ): bool,
-            }
-        )
+        if options.get(CONF_MAP_ENABLED, DEFAULT_MAP_ENABLED) and self._robot_reports_no_pose():
+            schema.update(_live_position_fields(options))
+        schema.update({
+            _field(options, CONF_MAP_SIZE_PX, DEFAULT_MAP_SIZE_PX): vol.All(
+                int, vol.Range(min=400, max=1200)),
+            vol.Optional(
+                CONF_MAP_SCALE,
+                default=float(options.get(CONF_MAP_SCALE, DEFAULT_MAP_SCALE)),
+            ): vol.All(vol.Coerce(float), vol.Range(min=5.0, max=30.0)),
+            # "Up" is how the robot left the dock, so the user chooses.
+            vol.Optional(
+                CONF_MAP_ROTATION,
+                default=str(options.get(CONF_MAP_ROTATION, DEFAULT_MAP_ROTATION)),
+            ): _dropdown(["0", "90", "180", "270"], "map_rotation"),
+        })
+        # The thickness decides which sides of two rooms are one wall.
+        if self._loaded_data.map_capability in (MapCapability.EPHEMERAL, MapCapability.SMART):
+            schema.update(_wall_and_door_fields(options))
+        schema.update({
+            # Why: docs/development/dialogs.md#two-options-are-off-for-a-reason
+            _field(options, CONF_REGION_SENSORS, DEFAULT_REGION_SENSORS): bool,
+            _field(options, CONF_RESEND_SWALLOWED, DEFAULT_RESEND_SWALLOWED): bool,
+            _field(options, CONF_PAUSE_TIMEOUT_MIN, DEFAULT_PAUSE_TIMEOUT_MIN): _PAUSE_MINUTES,
+            _field(options, CONF_MAP_ROOM_LABELS, DEFAULT_MAP_ROOM_LABELS): bool,
+            _field(options, CONF_FLOOR, ""): str,
+            _field(options, CONF_CORRELATION_ENTITIES, []): _SENSORS,
+            _field(options, CONF_ENABLE_SCHEDULE_CALENDAR, DEFAULT_ENABLE_SCHEDULE_CALENDAR): bool,
+        })
         # For a robot with a camera and an account. One that is on can always be switched off.
         if options.get(CONF_OBSTACLE_REVIEW) or (
-            self._loaded_data.has_cloud
-            and self._robot_has_camera()
+            self._loaded_data.has_cloud and self._robot_has_camera()
         ):
-            schema[
-                vol.Optional(
-                    CONF_OBSTACLE_REVIEW,
-                    default=options.get(CONF_OBSTACLE_REVIEW, DEFAULT_OBSTACLE_REVIEW),
-                )
-            ] = bool
-        # The thickness decides which sides of two rooms are one wall.
-        if self._loaded_data.map_capability in (
-            MapCapability.EPHEMERAL, MapCapability.SMART,
-        ):
-            layout_fields = _wall_and_door_fields(options)
-            ordered: dict[Any, Any] = {}
-            for key, value in schema.items():
-                ordered[key] = value
-                if key == CONF_MAP_ROTATION:
-                    ordered.update(layout_fields)
-            schema = ordered
-        return self._show_settings(schema, section)
+            schema[_field(options, CONF_OBSTACLE_REVIEW, DEFAULT_OBSTACLE_REVIEW)] = bool
+        return schema
 
     def _robot_has_camera(self) -> bool:
         """Whether iRobot's app reviews pictures for this SKU."""

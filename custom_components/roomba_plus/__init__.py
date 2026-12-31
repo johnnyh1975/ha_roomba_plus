@@ -721,171 +721,199 @@ async def _phase_cloud(ctx: _SetupContext) -> None:
     irobot_username = config_entry.data.get(CONF_IROBOT_USERNAME)
     irobot_password = config_entry.data.get(CONF_IROBOT_PASSWORD)
 
-    cloud_coordinator: IrobotCloudCoordinator | None = None
+    cloud: IrobotCloudCoordinator | None = None
     if map_capability != MapCapability.NONE and irobot_username and irobot_password:
-        has_pmaps = map_capability == MapCapability.SMART
-        cloud_coordinator = IrobotCloudCoordinator(
+        cloud = IrobotCloudCoordinator(
             hass=hass,
             config_entry=config_entry,
             blid=config_entry.data[CONF_BLID],
             username=irobot_username,
             password=irobot_password,
-            has_pmaps=has_pmaps,
+            has_pmaps=map_capability == MapCapability.SMART,
             mission_store=ctx.mission_store,
             mission_archive=ctx.mission_archive,
         )
-        cloud_coordinator.seed_pmap_id_from_local(ctx.state)
-        _from_storage = await cloud_coordinator.async_load_stored_maps()
-        try:
-            await cloud_coordinator.async_config_entry_first_refresh()
-            _LOGGER.info(
-                "Roomba+ cloud: coordinator active for %s (%d pmap(s), mode=%s)",
-                config_entry.data[CONF_BLID],
-                len(cloud_coordinator.data.get("pmaps", [])),
-                map_capability.value,
-            )
-            if cloud_coordinator.cloud_missions and ctx.mission_store is not None:
-                # The cloud's numbers for a mission that ended before a restart.
-                _bf = backfill_and_reassess(
-                    hass, config_entry, ctx.mission_store,
-                    cloud_coordinator.cloud_missions,
-                )
-                # Why: docs/development/missions.md#missions-nobody-saw-are-taken-from-the-cloud
-                _adopted = ctx.mission_store.adopt_missing_from_cloud(
-                    cloud_coordinator.cloud_missions,
-                    since_ts=entry_created_ts(config_entry),
-                )
-                _names = region_names_across_maps(cloud_coordinator)
-                _rooms = ctx.mission_store.store_rooms_from_timelines(
-                    _names, cloud_coordinator.regions_by_pmap,
-                )
-                if _bf.corrected or _bf.enriched or _adopted or _rooms:
-                    await ctx.mission_store.async_save(hass, config_entry.entry_id)
-                # Room times from the timelines are learned on the first
-                # cloud refresh after setup, once the robot profile store
-                # exists (callbacks.learn_room_times_from_store).
-
-                if ctx.grid_store is not None:
-                    centroids = cloud_coordinator.observed_zone_centroids
-                    if centroids:
-                        seeded = ctx.grid_store.seed_from_observed_zones(centroids)
-                        if seeded:
-                            await ctx.grid_store.async_save(hass, config_entry.entry_id)
-                            _LOGGER.debug(
-                                "Roomba+: seeded %d GridStore cell(s) from UMF "
-                                "observed_zones for %s",
-                                seeded, config_entry.data[CONF_BLID],
-                            )
-
-            # After the start in _phase_data, which it replaces.
-            # Why: docs/development/maintenance.md#counting-starts-today
-            if ctx.maintenance_store is not None:
-                _parts = cloud_coordinator.parts
-                _hr = lifetime_hours(ctx.state)
-                if _parts and ctx.maintenance_store.hydrate_from_cloud_parts(
-                    _parts, _hr
-                ):
-                    await ctx.maintenance_store.async_save(
-                        hass, config_entry.entry_id
-                    )
-        except exceptions.ConfigEntryAuthFailed:
-            # Why: docs/development/account.md#a-local-robot-runs-without-its-account
-            robot_logger(_LOGGER, config_entry).warning(
-                "Roomba+ cloud: iRobot rejected the credentials for %s — "
-                "Home Assistant asks for new ones. Local operation "
-                "continues%s",
-                config_entry.data[CONF_BLID],
-                _stored_rooms_note(cloud_coordinator),
-            )
-            config_entry.async_start_reauth(hass)
-            if not _from_storage:
-                _reload_once_the_cloud_answers(hass, config_entry, cloud_coordinator)
-        except Exception as exc:  # noqa: BLE001
-            # The cause: Home Assistant's own error around it is empty on 2025.5.
-            cause = exc.__cause__ or exc
-            retry = cloud_coordinator.update_interval
-            _LOGGER.warning(
-                "Roomba+ cloud: initial fetch failed for %s: %s: %s — "
-                "local operation continues%s. Next attempt in %d minutes",
-                config_entry.data[CONF_BLID],
-                type(cause).__name__,
-                cause,
-                _stored_rooms_note(cloud_coordinator),
-                retry.total_seconds() // 60 if retry else 0,
-            )
-            _LOGGER.debug(
-                "Roomba+ cloud: initial fetch traceback for %s",
-                config_entry.data[CONF_BLID],
-                exc_info=True,
-            )
-            if not _from_storage:
-                _reload_once_the_cloud_answers(hass, config_entry, cloud_coordinator)
+        cloud.seed_pmap_id_from_local(ctx.state)
+        await _first_cloud_refresh(ctx, cloud)
     elif not irobot_username or not irobot_password:
         await cloud_map_store.async_remove(hass, config_entry.entry_id)
+    ctx.cloud_coordinator = cloud
 
-    outline_store: OutlineStore | None = None
     if (map_capability == MapCapability.EPHEMERAL
             and config_entry.options.get(CONF_MAP_ENABLED, DEFAULT_MAP_ENABLED)):
-        outline_store = OutlineStore()
-        await outline_store.async_load(hass, config_entry.entry_id)
-        _LOGGER.debug(
-            "Roomba+ OutlineStore: loaded %d points for %s",
-            outline_store.contour_point_count, config_entry.data[CONF_BLID],
-        )
+        await _load_drawn_map_stores(ctx)
 
-    trajectory_store: MissionTrajectoryStore | None = None
-    if (map_capability == MapCapability.EPHEMERAL
-            and config_entry.options.get(CONF_MAP_ENABLED, DEFAULT_MAP_ENABLED)):
-        trajectory_store = MissionTrajectoryStore()
-        await trajectory_store.async_load(hass, config_entry.entry_id)
-        _LOGGER.debug(
-            "Roomba+ MissionTrajectoryStore: loaded %d mission(s) for %s",
-            trajectory_store.mission_count, config_entry.data[CONF_BLID],
-        )
-
-    freeze_snapshot_store: FreezeSnapshotStore | None = None
-    if (map_capability == MapCapability.EPHEMERAL
-            and config_entry.options.get(CONF_MAP_ENABLED, DEFAULT_MAP_ENABLED)):
-        freeze_snapshot_store = FreezeSnapshotStore()
-        await freeze_snapshot_store.async_load(hass, config_entry.entry_id)
-        _LOGGER.debug(
-            "Roomba+ FreezeSnapshotStore: loaded snapshot from %s for %s",
-            freeze_snapshot_store.snapshotted_at or "(none yet)",
-            config_entry.data[CONF_BLID],
-        )
-
-    dirt_threshold_manager: DirtThresholdManager | None = None
     if (map_capability == MapCapability.SMART
-            and cloud_coordinator is not None
+            and cloud is not None
             and config_entry.options.get(CONF_DEMAND_CLEANING_ENABLED, False)):
-        dirt_threshold_manager = DirtThresholdManager(hass, config_entry)
-        await dirt_threshold_manager.async_load(config_entry.entry_id)
+        ctx.dirt_threshold_manager = DirtThresholdManager(hass, config_entry)
+        await ctx.dirt_threshold_manager.async_load(config_entry.entry_id)
         _LOGGER.debug(
             "Roomba+ DirtThresholdManager: active for %s", config_entry.data[CONF_BLID]
         )
 
-    robot_profile_store = RobotProfileStore()
-    await robot_profile_store.async_load(hass, config_entry.entry_id)
+    ctx.robot_profile_store = RobotProfileStore()
+    await ctx.robot_profile_store.async_load(hass, config_entry.entry_id)
     _LOGGER.debug("RobotProfileStore: loaded for %s", config_entry.data[CONF_BLID])
+    await _learn_from_history(ctx, cloud, ctx.robot_profile_store)
 
+    if map_capability == MapCapability.SMART and cloud is not None:
+        ctx.mission_timer_store = MissionTimerStore()
+        await ctx.mission_timer_store.async_load(hass, config_entry.entry_id)
+        _LOGGER.debug("MissionTimerStore: loaded for %s", config_entry.data[CONF_BLID])
+
+    if cloud is not None and ctx.geometry_store is not None:
+        await _align_rooms(ctx, cloud, ctx.geometry_store)
+
+
+async def _first_cloud_refresh(ctx: _SetupContext, cloud: IrobotCloudCoordinator) -> None:
+    """The first answer of the cloud. Without one the robot runs locally, with the stored maps."""
+    hass, config_entry = ctx.hass, ctx.config_entry
+    _from_storage = await cloud.async_load_stored_maps()
+    try:
+        await cloud.async_config_entry_first_refresh()
+        _LOGGER.info(
+            "Roomba+ cloud: coordinator active for %s (%d pmap(s), mode=%s)",
+            config_entry.data[CONF_BLID],
+            len(cloud.data.get("pmaps", [])),
+            ctx.map_capability.value,
+        )
+        await _take_from_cloud(ctx, cloud)
+    except exceptions.ConfigEntryAuthFailed:
+        # Why: docs/development/account.md#a-local-robot-runs-without-its-account
+        robot_logger(_LOGGER, config_entry).warning(
+            "Roomba+ cloud: iRobot rejected the credentials for %s — "
+            "Home Assistant asks for new ones. Local operation "
+            "continues%s",
+            config_entry.data[CONF_BLID],
+            _stored_rooms_note(cloud),
+        )
+        config_entry.async_start_reauth(hass)
+        if not _from_storage:
+            _reload_once_the_cloud_answers(hass, config_entry, cloud)
+    except Exception as exc:  # noqa: BLE001
+        # The cause: Home Assistant's own error around it is empty on 2025.5.
+        cause = exc.__cause__ or exc
+        retry = cloud.update_interval
+        _LOGGER.warning(
+            "Roomba+ cloud: initial fetch failed for %s: %s: %s — "
+            "local operation continues%s. Next attempt in %d minutes",
+            config_entry.data[CONF_BLID],
+            type(cause).__name__,
+            cause,
+            _stored_rooms_note(cloud),
+            retry.total_seconds() // 60 if retry else 0,
+        )
+        _LOGGER.debug(
+            "Roomba+ cloud: initial fetch traceback for %s",
+            config_entry.data[CONF_BLID],
+            exc_info=True,
+        )
+        if not _from_storage:
+            _reload_once_the_cloud_answers(hass, config_entry, cloud)
+
+
+async def _take_from_cloud(ctx: _SetupContext, cloud: IrobotCloudCoordinator) -> None:
+    """What the first answer adds to the stores: missions, rooms, stuck places, parts."""
+    hass, config_entry = ctx.hass, ctx.config_entry
+    if cloud.cloud_missions and ctx.mission_store is not None:
+        # The cloud's numbers for a mission that ended before a restart.
+        _bf = backfill_and_reassess(
+            hass, config_entry, ctx.mission_store,
+            cloud.cloud_missions,
+        )
+        # Why: docs/development/missions.md#missions-nobody-saw-are-taken-from-the-cloud
+        _adopted = ctx.mission_store.adopt_missing_from_cloud(
+            cloud.cloud_missions,
+            since_ts=entry_created_ts(config_entry),
+        )
+        _names = region_names_across_maps(cloud)
+        _rooms = ctx.mission_store.store_rooms_from_timelines(
+            _names, cloud.regions_by_pmap,
+        )
+        if _bf.corrected or _bf.enriched or _adopted or _rooms:
+            await ctx.mission_store.async_save(hass, config_entry.entry_id)
+        # Room times from the timelines are learned on the first
+        # cloud refresh after setup, once the robot profile store
+        # exists (callbacks.learn_room_times_from_store).
+
+        if ctx.grid_store is not None:
+            centroids = cloud.observed_zone_centroids
+            if centroids:
+                seeded = ctx.grid_store.seed_from_observed_zones(centroids)
+                if seeded:
+                    await ctx.grid_store.async_save(hass, config_entry.entry_id)
+                    _LOGGER.debug(
+                        "Roomba+: seeded %d GridStore cell(s) from UMF "
+                        "observed_zones for %s",
+                        seeded, config_entry.data[CONF_BLID],
+                    )
+
+    # After the start in _phase_data, which it replaces.
+    # Why: docs/development/maintenance.md#counting-starts-today
+    if ctx.maintenance_store is not None:
+        _parts = cloud.parts
+        _hr = lifetime_hours(ctx.state)
+        if _parts and ctx.maintenance_store.hydrate_from_cloud_parts(
+            _parts, _hr
+        ):
+            await ctx.maintenance_store.async_save(
+                hass, config_entry.entry_id
+            )
+
+
+async def _load_drawn_map_stores(ctx: _SetupContext) -> None:
+    """The stores of a robot whose map is drawn from its positions."""
+    hass, config_entry = ctx.hass, ctx.config_entry
+    outline_store = OutlineStore()
+    await outline_store.async_load(hass, config_entry.entry_id)
+    _LOGGER.debug(
+        "Roomba+ OutlineStore: loaded %d points for %s",
+        outline_store.contour_point_count, config_entry.data[CONF_BLID],
+    )
+    ctx.outline_store = outline_store
+
+    trajectory_store = MissionTrajectoryStore()
+    await trajectory_store.async_load(hass, config_entry.entry_id)
+    _LOGGER.debug(
+        "Roomba+ MissionTrajectoryStore: loaded %d mission(s) for %s",
+        trajectory_store.mission_count, config_entry.data[CONF_BLID],
+    )
+    ctx.trajectory_store = trajectory_store
+
+    freeze_snapshot_store = FreezeSnapshotStore()
+    await freeze_snapshot_store.async_load(hass, config_entry.entry_id)
+    _LOGGER.debug(
+        "Roomba+ FreezeSnapshotStore: loaded snapshot from %s for %s",
+        freeze_snapshot_store.snapshotted_at or "(none yet)",
+        config_entry.data[CONF_BLID],
+    )
+    ctx.freeze_snapshot_store = freeze_snapshot_store
+
+
+async def _learn_from_history(
+    ctx: _SetupContext, cloud: IrobotCloudCoordinator | None, profile: RobotProfileStore,
+) -> None:
+    """Fill the robot's profile from the missions already stored."""
+    hass, config_entry = ctx.hass, ctx.config_entry
     # For the history already stored: the next refresh may be a mission away.
-    if cloud_coordinator is not None and ctx.mission_store is not None:
+    if cloud is not None and ctx.mission_store is not None:
         _learned, _added = learn_into(
             ctx.mission_store,
-            robot_profile_store,
-            region_names_across_maps(cloud_coordinator),
-            cloud_coordinator.regions_by_pmap,
+            profile,
+            region_names_across_maps(cloud),
+            cloud.regions_by_pmap,
             robot_default_mode(ctx.state if isinstance(ctx.state, dict) else {}),
         )
         if _learned or _added:
             # One save for the figures and the missions they came from.
-            await robot_profile_store.async_save(hass, config_entry.entry_id)
+            await profile.async_save(hass, config_entry.entry_id)
 
     if ctx.mission_archive is not None and ctx.mission_archive.initial_load_done:
         try:
             await _async_seed_l5_from_archive(
-                hass, config_entry.entry_id, ctx.mission_archive, robot_profile_store,
-                cloud_coordinator,
+                hass, config_entry.entry_id, ctx.mission_archive, profile,
+                cloud,
             )
             if ctx.mission_store is not None:
                 await _async_seed_l3_from_archive(
@@ -898,54 +926,43 @@ async def _phase_cloud(ctx: _SetupContext) -> None:
                 exc_info=True,
             )
 
-    mission_timer_store: MissionTimerStore | None = None
-    if map_capability == MapCapability.SMART and cloud_coordinator is not None:
-        mission_timer_store = MissionTimerStore()
-        await mission_timer_store.async_load(hass, config_entry.entry_id)
-        _LOGGER.debug("MissionTimerStore: loaded for %s", config_entry.data[CONF_BLID])
 
-    umf_aligner: Any = None
-    if cloud_coordinator is not None and ctx.geometry_store is not None:
-        _points2d    = cloud_coordinator.umf_data.get("points2d")
-        _umf_regions = cloud_coordinator.umf_data.get("regions") or []
-        _regions     = _umf_regions or cloud_coordinator.regions
-        if not _points2d:
-            _LOGGER.debug(
-                "Roomba+ UmfAligner: skipped for %s — no points2d in UMF data "
-                "(umf_data keys: %s). rooms_map will show fallback until UMF "
-                "geometry is available from the cloud.",
-                config_entry.data[CONF_BLID],
-                list(cloud_coordinator.umf_data.keys()),
-            )
-        elif not _regions:
-            _LOGGER.debug(
-                "Roomba+ UmfAligner: skipped for %s — no regions from cloud coordinator.",
-                config_entry.data[CONF_BLID],
-            )
-        else:
-            from .umf_aligner import aligner_from_umf
-            _aligner = aligner_from_umf(
-                cloud_coordinator.umf_data,
-                cloud_coordinator.regions,
-                ctx.geometry_store,
-                door_mm=door_width_mm(config_entry.options),
-            )
-            assert _aligner is not None  # noqa: S101 -- inputs checked above
-            _conf = await async_align(hass, _aligner, cloud_coordinator)
-            umf_aligner = _aligner
-            _LOGGER.info(
-                "Roomba+ UmfAligner: confidence=%.2f aligned=%s for %s",
-                _conf, _aligner.aligned, config_entry.data[CONF_BLID],
-            )
-
-    ctx.cloud_coordinator = cloud_coordinator
-    ctx.umf_aligner = umf_aligner
-    ctx.outline_store = outline_store
-    ctx.trajectory_store = trajectory_store
-    ctx.freeze_snapshot_store = freeze_snapshot_store
-    ctx.dirt_threshold_manager = dirt_threshold_manager
-    ctx.robot_profile_store = robot_profile_store
-    ctx.mission_timer_store = mission_timer_store
+async def _align_rooms(
+    ctx: _SetupContext, cloud: IrobotCloudCoordinator, geometry_store: GeometryStore,
+) -> None:
+    """Lay the cloud's map over the robot's own coordinates."""
+    hass, config_entry = ctx.hass, ctx.config_entry
+    _points2d    = cloud.umf_data.get("points2d")
+    _umf_regions = cloud.umf_data.get("regions") or []
+    _regions     = _umf_regions or cloud.regions
+    if not _points2d:
+        _LOGGER.debug(
+            "Roomba+ UmfAligner: skipped for %s — no points2d in UMF data "
+            "(umf_data keys: %s). rooms_map will show fallback until UMF "
+            "geometry is available from the cloud.",
+            config_entry.data[CONF_BLID],
+            list(cloud.umf_data.keys()),
+        )
+    elif not _regions:
+        _LOGGER.debug(
+            "Roomba+ UmfAligner: skipped for %s — no regions from cloud coordinator.",
+            config_entry.data[CONF_BLID],
+        )
+    else:
+        from .umf_aligner import aligner_from_umf
+        _aligner = aligner_from_umf(
+            cloud.umf_data,
+            cloud.regions,
+            geometry_store,
+            door_mm=door_width_mm(config_entry.options),
+        )
+        assert _aligner is not None  # noqa: S101 -- inputs checked above
+        _conf = await async_align(hass, _aligner, cloud)
+        ctx.umf_aligner = _aligner
+        _LOGGER.info(
+            "Roomba+ UmfAligner: confidence=%.2f aligned=%s for %s",
+            _conf, _aligner.aligned, config_entry.data[CONF_BLID],
+        )
 
 
 def _build_runtime_data(ctx: _SetupContext) -> RoombaData:
