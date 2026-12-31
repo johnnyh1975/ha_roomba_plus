@@ -1201,21 +1201,21 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X123', 'a held Classic schedule still shows its next clean (4.9, Card)',
         'sensor_core.py',
-        '        if self.vacuum_state.get("schedHold"):\n            return None\n',
+        '        if RobotSettings.of(self.vacuum_state).schedule_held:\n            return None\n',
         '',
         ('tests/test_sensor_core.py',),
     ),
     Mutation(
         'X124', 'next_clean does not say its schedule is held (4.9, Card)',
         'sensor_core.py',
-        '        extra_attributes_fn=lambda e: {"held": bool(e.vacuum_state.get("schedHold"))},\n',
+        '        extra_attributes_fn=lambda e: {"held": bool(RobotSettings.of(e.vacuum_state).schedule_held)},\n',
         '',
         ('tests/test_sensor_core.py',),
     ),
     Mutation(
         'X125', 'next_clean is not updated when a hold starts or ends (4.9, Card)',
         'sensor_core.py',
-        '            return any(k in new_state for k in ("cleanSchedule2", "cleanSchedule", "schedHold"))\n',
+        '            return any(k in new_state for k in ("cleanSchedule2", "cleanSchedule", SCHEDULE_HOLD_KEY))\n',
         '            return any(k in new_state for k in ("cleanSchedule2", "cleanSchedule"))\n',
         ('tests/test_sensor_core.py',),
     ),
@@ -1389,9 +1389,9 @@ MUTATIONS: tuple[Mutation, ...] = (
     ),
     Mutation(
         'X150', 'a schedHold of 1 still shows a next clean (independent review 8.12.)',
-        'sensor_core.py',
-        '        if self.vacuum_state.get("schedHold"):\n',
-        '        if self.vacuum_state.get("schedHold") is True:\n',
+        'robot_settings.py',
+        '            schedule_held=_flag(raw.get(SCHEDULE_HOLD_KEY)),\n',
+        '            schedule_held=raw.get(SCHEDULE_HOLD_KEY) is True,\n',
         ('tests/test_sensor_core.py',),
     ),
     Mutation(
@@ -2647,8 +2647,8 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X328', "a Classic room clean ignores the robot's own two-pass setting (mutmut, room_cleaning)",
         'room_cleaning.py',
-        '            robot_two_pass=bool(state.get("twoPass", False)),\n',
-        '            robot_two_pass=bool(state.get("twoPass", True)),\n',
+        '            robot_two_pass=bool(settings.two_passes),\n',
+        '            robot_two_pass=settings.two_passes is not False,\n',
         ('tests/test_room_cleaning.py',),
     ),
     Mutation(
@@ -2675,8 +2675,8 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X332', 'a Classic room clean always asks for the given order (mutmut, room_cleaning)',
         'room_cleaning.py',
-        '            ordered=ordered,\n            robot_two_pass=bool(state.get("twoPass", False)),\n',
-        '            ordered=True,\n            robot_two_pass=bool(state.get("twoPass", False)),\n',
+        '            ordered=ordered,\n            robot_two_pass=bool(settings.two_passes),\n',
+        '            ordered=True,\n            robot_two_pass=bool(settings.two_passes),\n',
         ('tests/test_room_cleaning.py',),
     ),
     Mutation(
