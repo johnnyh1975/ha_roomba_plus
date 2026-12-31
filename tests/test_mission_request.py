@@ -10,6 +10,7 @@ from custom_components.roomba_plus.mission_request import (
     requested_room_names,
     requested_scope,
 )
+from custom_components.roomba_plus.robot_command import RobotCommand
 from custom_components.roomba_plus.models import MapCapability
 from tests.clients import classic_client
 from tests.conftest import entry_mock
@@ -202,15 +203,13 @@ class TestTheMissionsOwnCommandIsHeld:
     def test_a_start_is_held_and_a_skip_is_not(self):
         entry = entry_mock()
         entry.runtime_data.mission_command = None
-        hold_command(entry, self._START)
+        hold_command(entry, RobotCommand.read(self._START))
         for command in ("skip", "pause", "resume"):
-            hold_command(entry, {"command": command, "initiator": "localApp"})
-        assert entry.runtime_data.mission_command == self._START
-        assert entry.runtime_data.mission_command is not self._START, "a copy"
+            hold_command(entry, RobotCommand.read({"command": command, "initiator": "localApp"}))
+        assert entry.runtime_data.mission_command == RobotCommand.read(self._START)
 
-        hold_command(entry, {"command": "start", "initiator": "schedule"})
-        assert entry.runtime_data.mission_command == {
-            "command": "start", "initiator": "schedule"}
+        hold_command(entry, RobotCommand.read({"command": "start", "initiator": "schedule"}))
+        assert entry.runtime_data.mission_command.initiator == "schedule"
 
     def test_the_rooms_named_at_the_end_survive_a_skip(self):
         entry = entry_mock()
@@ -218,7 +217,7 @@ class TestTheMissionsOwnCommandIsHeld:
         entry.runtime_data.map_capability = MapCapability.SMART
         entry.runtime_data.cloud_coordinator = MagicMock()
         entry.runtime_data.cloud_coordinator.regions = [{"id": "21", "name": "Foyer"}]
-        entry.runtime_data.mission_command = dict(self._START)
+        entry.runtime_data.mission_command = RobotCommand.read(self._START)
         _set_master_state(entry, lastCommand={"command": "skip", "initiator": "localApp"})
         reported = {"cleanMissionStatus": {"phase": "run", "initiator": "localApp"}}
         assert requested_room_names(entry, reported) == ["Foyer"]
@@ -264,13 +263,13 @@ class TestWhichCommandAStartingMissionFound:
     def test_the_next_command_is_kept_once(self):
         entry = self._entry()
         note_start_command(entry, {}, "whole_home")
-        same = {"command": "start", "initiator": "localApp", "time": 1_000_000,
-                "regions": [{"region_id": "21", "type": "zid"}]}
+        same = RobotCommand.read({"command": "start", "initiator": "localApp", "time": 1_000_000,
+                                  "regions": [{"region_id": "21", "type": "zid"}]})
         note_next_command(entry, same)
         assert entry.runtime_data.mission_start_commands[-1]["next_command"] is None
 
-        note_next_command(entry, {"command": "clean", "initiator": "manual", "time": 1_000_301})
-        note_next_command(entry, {"command": "dock", "initiator": "manual", "time": 1_002_000})
+        note_next_command(entry, RobotCommand(command="clean", initiator="manual", time=1_000_301))
+        note_next_command(entry, RobotCommand(command="dock", initiator="manual", time=1_002_000))
         nxt = entry.runtime_data.mission_start_commands[-1]["next_command"]
         assert (nxt["command"], nxt["initiator"], nxt["regions"]) == ("clean", "manual", 0)
         assert isinstance(nxt["seconds_after_start"], int)

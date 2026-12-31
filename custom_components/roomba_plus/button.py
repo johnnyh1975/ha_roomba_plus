@@ -41,6 +41,7 @@ from .const import (
 from .entity import IRobotEntity
 from .mission_handoff import NOT_READY_MAP_WORK
 from .models import ConnectionType, RoombaConfigEntry
+from .robot_command import RobotCommand, tells_command
 from .robot_log import robot_logger
 
 _LOGGER = logging.getLogger(__name__)
@@ -362,7 +363,7 @@ async def async_setup_entry(
     )
 
 
-    if state.get("lastCommand"):
+    if RobotCommand.of(state).sent:
         entities.append(RepeatLastMissionButton(roomba, blid, config_entry))
 
     if robot_offers_skip(state):
@@ -515,7 +516,7 @@ class RepeatLastMissionButton(IRobotEntity, ButtonEntity):
         self._config_entry = config_entry
 
     async def async_press(self) -> None:
-        last = self.vacuum_state.get("lastCommand", {})
+        last = RobotCommand.of(self.vacuum_state).sent
         if not last:
             robot_logger(_LOGGER, self._config_entry).warning("RepeatLastMission: no lastCommand in state")
             raise ServiceValidationError(
@@ -546,7 +547,7 @@ class RepeatLastMissionButton(IRobotEntity, ButtonEntity):
         )
 
     def new_state_filter(self, new_state: dict[str, Any]) -> bool:
-        return "lastCommand" in new_state
+        return tells_command(new_state)
 
 
 def robot_offers_skip(state: dict[str, Any]) -> bool:
@@ -689,14 +690,10 @@ class SmartZoneButton(IRobotEntity, ButtonEntity):
             pmap_id = zone_data.get(str(region_id), {}).get("pmap_id") or None
 
         if not region_id or not pmap_id:
-            last = self.vacuum_state.get("lastCommand", {})
-            if not pmap_id:
-                pmap_id = last.get("pmap_id")
-            if not region_id:
-                regions = last.get("regions", [])
-                if regions:
-                    from .const import extract_region_id
-                    region_id = extract_region_id(regions[0]) or None
+            last = RobotCommand.of(self.vacuum_state)
+            pmap_id = pmap_id or last.map_id
+            if not region_id and last.regions:
+                region_id = last.regions[0].id or None
 
         if not region_id or not pmap_id:
             robot_logger(_LOGGER, self._config_entry).warning(

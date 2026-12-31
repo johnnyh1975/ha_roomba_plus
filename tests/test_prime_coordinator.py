@@ -28,6 +28,7 @@ from roombapy_prime import ShadowConnectionError, ShadowError, ShadowSSLError
 from roombapy_prime.mqtt_client import ShadowResponse, SubscriptionRejectedError
 from types import SimpleNamespace
 from homeassistant.helpers.update_coordinator import UpdateFailed
+from custom_components.roomba_plus.robot_command import RobotCommand
 from custom_components.roomba_plus import prime_coordinator as pc
 from custom_components.roomba_plus.prime_coordinator import add_prime_entities_when_available
 from tests.clients import prime_client
@@ -1920,11 +1921,12 @@ class TestAMissionStartedElsewhereGetsAPlan:
         from custom_components.roomba_plus.prime_coordinator import _regions_of_start
 
         status = {"mssnStrtTm": 1794988230}
-        assert _regions_of_start(self._APP_START, status_of(status)) == ["10", "21", "18"]
-        assert _regions_of_start({"command": "start", "time": 1794988230}, status_of(status)) == []
-        assert _regions_of_start({"command": "dock"}, status_of(status)) is None
+        assert _regions_of_start(RobotCommand.read(self._APP_START), status_of(status)) == ["10", "21", "18"]
+        assert _regions_of_start(RobotCommand(command="start", time=1794988230), status_of(status)) == []
+        assert _regions_of_start(RobotCommand(command="dock"), status_of(status)) is None
         # No time on the command: taken as it is.
-        assert _regions_of_start({"command": "start", "regions": [{"region_id": 3}]}, status_of({})) == ["3"]
+        by_number = RobotCommand.read({"command": "start", "regions": [{"region_id": 3}]})
+        assert _regions_of_start(by_number, status_of({})) == ["3"]
 
 
 class TestEachSettingsReportIsLogged:

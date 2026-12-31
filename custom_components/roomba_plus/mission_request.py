@@ -11,7 +11,8 @@ from homeassistant.util import dt as dt_util
 from .mission_status import MissionStatus
 from .const import IN_MISSION_COMMANDS
 from .mission_rules import mission_command, mission_command_regions, mission_scope
-from .reported_state import loaded_data, merged_top_level
+from .reported_state import loaded_data
+from .robot_command import RobotCommand, tells_command
 from .room_cleaning import region_names_for_command
 
 if TYPE_CHECKING:
@@ -34,38 +35,31 @@ def requested_room_names(
             if r.confirmed and not r.hidden
         ))
     if data.map_capability == MapCapability.SMART:
-        last_cmd = merged_top_level(entry, reported, "lastCommand")
+        last = RobotCommand.merged(entry, reported)
         held = data.mission_command
         # Not from a start at the robot's buttons (mission_command_regions).
         regions = [
             r for r in mission_command_regions(
-                MissionStatus.merged(entry, reported), last_cmd, held,
+                MissionStatus.merged(entry, reported), last, held,
             )
-            if isinstance(r, dict) and r.get("region_id")
+            if r.id
         ]
         if regions and data.cloud_coordinator:
             # By the command's map and each region's type: ids repeat across maps, and
             # between rooms and zones.
-            command = mission_command(last_cmd, held)
-            pmap_id = command.get("pmap_id") if isinstance(command, dict) else None
             return region_names_for_command(
-                data.cloud_coordinator, regions,
-                str(pmap_id) if pmap_id else None,
+                data.cloud_coordinator, regions, mission_command(last, held).map_id
             )
     return []  # NONE (600-series) or SMART without cloud
 
 
 def requested_map(entry: RoombaConfigEntry, reported: dict[str, Any]) -> str | None:
     """The map the running mission's rooms were asked for on, or None."""
-    last_cmd = merged_top_level(entry, reported, "lastCommand")
+    last = RobotCommand.merged(entry, reported)
     held = entry.runtime_data.mission_command
-    if not mission_command_regions(
-        MissionStatus.merged(entry, reported), last_cmd, held,
-    ):
+    if not mission_command_regions(MissionStatus.merged(entry, reported), last, held):
         return None
-    command = mission_command(last_cmd, held)
-    pmap_id = command.get("pmap_id") if isinstance(command, dict) else None
-    return str(pmap_id) if pmap_id else None
+    return mission_command(last, held).map_id
 
 
 def requested_scope(entry: RoombaConfigEntry, reported: dict[str, Any]) -> str:
@@ -76,25 +70,19 @@ def requested_scope(entry: RoombaConfigEntry, reported: dict[str, Any]) -> str:
     return mission_scope(
         data.map_capability == MapCapability.SMART,
         MissionStatus.merged(entry, reported),
-        merged_top_level(entry, reported, "lastCommand"),
+        RobotCommand.merged(entry, reported),
         data.mission_command,
     )
 
 
-def _command_summary(command: Any) -> dict[str, Any]:
+def _command_summary(command: RobotCommand) -> dict[str, Any]:
     """A command as evidence: what, who, when, how many regions."""
-    command = command if isinstance(command, dict) else {}
-    regions = command.get("regions")
-    regions = regions if isinstance(regions, list) else []
     return {
-        "command": command.get("command"),
-        "initiator": command.get("initiator"),
-        "time": command.get("time"),
-        "regions": len(regions),
-        "region_types": sorted({
-            str(r.get("type")) for r in regions
-            if isinstance(r, dict) and r.get("type")
-        }),
+        "command": command.command,
+        "initiator": command.initiator,
+        "time": command.time,
+        "regions": len(command.regions),
+        "region_types": sorted({r.type for r in command.regions if r.type}),
     }
 
 
@@ -109,9 +97,8 @@ def note_start_command(
     """
     log = entry.runtime_data.mission_start_commands
     mission = MissionStatus.merged(entry, reported)
-    command = merged_top_level(entry, reported, "lastCommand")
+    command = RobotCommand.merged(entry, reported)
     started = mission.started_ts
-    sent = command.get("time")
     log.append({
         "at": dt_util.utcnow().isoformat(timespec="seconds"),
         "mission": {
@@ -121,45 +108,37 @@ def note_start_command(
             "nMssn": mission.number,
         },
         "last_command": _command_summary(command),
-        "in_this_message": "lastCommand" in reported,
+        "in_this_message": tells_command(reported),
         "command_age_sec": (
-            started - int(sent)
-            if isinstance(sent, (int, float))
-            and started and sent
-            else None
+            started - int(command.time) if started and command.time else None
         ),
         "scope": scope,
         "next_command": None,
     })
 
 
-def cached_last_command(entry: RoombaConfigEntry) -> Any:
-    """`lastCommand` from the robot's merged state, or None."""
+def cached_last_command(entry: RoombaConfigEntry) -> RobotCommand:
+    """The last command in the robot's merged state."""
     data = loaded_data(entry)
     roomba = data.roomba if data is not None else None
     master = getattr(roomba, "master_state", None)
     if not isinstance(master, dict):
-        return None
+        return RobotCommand()
     reported = (master.get("state") or {}).get("reported") or {}
-    return reported.get("lastCommand") if isinstance(reported, dict) else None
+    return RobotCommand.of(reported)
 
 
-def hold_command(entry: RoombaConfigEntry, command: Any) -> None:
+def hold_command(entry: RoombaConfigEntry, command: RobotCommand) -> None:
     """Keep the last command that was not given inside a mission.
 
     Why: docs/development/missions.md#the-last-command-may-not-be-the-missions
     """
     data = loaded_data(entry)
-    if (
-        data is not None
-        and isinstance(command, dict)
-        and command
-        and command.get("command") not in IN_MISSION_COMMANDS
-    ):
-        data.mission_command = dict(command)
+    if data is not None and command.sent and command.command not in IN_MISSION_COMMANDS:
+        data.mission_command = command
 
 
-def note_next_command(entry: RoombaConfigEntry, command: Any) -> None:
+def note_next_command(entry: RoombaConfigEntry, command: RobotCommand) -> None:
     """The first command the robot reports after a mission's start, once."""
     data = loaded_data(entry)
     log = data.mission_start_commands if data is not None else None

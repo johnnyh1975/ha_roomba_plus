@@ -14,6 +14,7 @@ from homeassistant.util import dt as dt_util
 from .area_resolver import async_area_for_room
 from .const import EVENT_MISSION_STARTED
 from .models import prime_names_here
+from .robot_command import RobotCommand
 
 if TYPE_CHECKING:
     from .models import RoombaData
@@ -55,29 +56,19 @@ def prime_start_details(
     """(initiator, scope, rooms) of a Prime mission starting now, from the last
     command; nothing when that is old or without a time.
     """
-    from .prime_coordinator import prime_last_command  # noqa: PLC0415
-
-    command = prime_last_command(data) or {}
-    sent = command.get("time")
+    command = RobotCommand.last(data)
+    sent = command.time
     now = time.time() if now is None else now
     if (
-        not isinstance(sent, (int, float)) or isinstance(sent, bool)
-        or not 0 <= now - float(sent) <= PRIME_COMMAND_MAX_AGE_SEC
+        sent is None or not 0 <= now - float(sent) <= PRIME_COMMAND_MAX_AGE_SEC
     ):
         return None, None, []
-    regions = [
-        r for r in command.get("regions") or [] if isinstance(r, dict)
+    names = prime_names_here(data, command.map_id)
+    rooms = [
+        label for r in command.regions if (label := r.name or names.get(r.id) or r.id)
     ]
-    names = prime_names_here(data, command.get("p2map_id") or command.get("pmap_id"))
-    rooms: list[str] = []
-    for region in regions:
-        region_id = str(region.get("region_id") or region.get("id") or "")
-        label = region.get("region_name") or names.get(region_id) or region_id
-        if label:
-            rooms.append(str(label))
-    initiator = command.get("initiator")
     return (
-        str(initiator) if initiator else None,
+        command.initiator,
         "rooms" if rooms else "whole_home",
         rooms,
     )

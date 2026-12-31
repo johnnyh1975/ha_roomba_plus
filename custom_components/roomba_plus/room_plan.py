@@ -15,6 +15,7 @@ from .mission_flow import MissionState
 from .mission_request import requested_map, requested_room_names, requested_scope
 from .mission_rules import mission_command, mission_command_regions
 from .mission_timer_store import MissionTimerStore
+from .robot_command import RobotCommand
 from .room_cleaning import CommandRegionNames
 
 if TYPE_CHECKING:
@@ -41,12 +42,12 @@ def update_room_progress(
         # A new start, not a `find` or `dock`, and not the one a restart finds.
         # Why: docs/development/rooms.md#a-new-start-during-the-mission-is-a-new-plan
         _held = entry.runtime_data.mission_command
-        _held_time = _held.get("time") if isinstance(_held, dict) else None
+        _held_time = _held.time if _held is not None else None
         _replanned = (
             not _is_new_mission
             and ms.plan_built
-            and isinstance(_held, dict)
-            and _held.get("command") == "start"
+            and _held is not None
+            and _held.command == "start"
             and _held_time is not None
             and _held_time != ms.plan_command_time
         )
@@ -106,32 +107,20 @@ def _planned_room_names(entry: RoombaConfigEntry) -> list[str]:
         getattr(entry.runtime_data.roomba, "master_state", None) or {}
     )
     _rep = (_master.get("state") or {}).get("reported") or {}
-    _regions = mission_command_regions(
-        MissionStatus.of(_rep), _rep.get("lastCommand"),
-        entry.runtime_data.mission_command,
-    )
+    _last, _held = RobotCommand.of(_rep), entry.runtime_data.mission_command
     _zone = entry.options.get(CONF_SMART_ZONE_DATA, {})
     # The cloud's name first, as everywhere, so that a room has one name.
-    from .mission_store import MissionStore as _MS
-    _cc = entry.runtime_data.cloud_coordinator
     # By the command's map and each region's type, as in requested_room_names().
-    _plan_cmd = mission_command(
-        _rep.get("lastCommand"),
-        entry.runtime_data.mission_command,
-    )
-    _plan_pmap = (
-        _plan_cmd.get("pmap_id") if isinstance(_plan_cmd, dict) else None
-    )
     _cloud_names = CommandRegionNames(
-        _cc, str(_plan_pmap) if _plan_pmap else None
+        entry.runtime_data.cloud_coordinator, mission_command(_last, _held).map_id
     )
     return [
         _cloud_names.name(r)
-        or r.get("region_name")
-        or (_zone.get(_rid) or {}).get("name")
-        or _rid
-        for r in _regions
-        if isinstance(r, dict) and (_rid := _MS.extract_rid(r))
+        or r.name
+        or (_zone.get(r.id) or {}).get("name")
+        or r.id
+        for r in mission_command_regions(MissionStatus.of(_rep), _last, _held)
+        if r.id
     ]
 
 

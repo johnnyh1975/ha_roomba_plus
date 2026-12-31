@@ -9,6 +9,7 @@ import json
 from typing import Any
 
 from roombapy_prime.models.schedules_dnd import ScheduleFrequency
+from .robot_command import RobotCommand
 
 # A schedule has a start and no length.
 # Why: docs/development/schedules.md#an-event-ends-when-the-robot-does
@@ -95,13 +96,7 @@ def schedule2_command(entry: Any) -> dict[str, Any] | None:
 
 def _region_ids_from_schedule2_entry(entry: dict[str, Any]) -> list[str]:
     """The rooms and zones an entry names. Empty means the whole home."""
-    from .const import extract_region_id
-
-    cmd = schedule2_command(entry) or {}
-    regions = cmd.get("regions")
-    if not isinstance(regions, list):
-        return []
-    return [rid for r in regions if (rid := extract_region_id(r))]
+    return [r.id for r in RobotCommand.read(schedule2_command(entry)).regions if r.id]
 
 
 def occurrences_from_schedule2_with_regions(
@@ -200,7 +195,6 @@ def parse_prime_schedule_occurrences(
 
     Why: docs/development/schedules.md#only-weekly-and-once-are-shown
     """
-    from .const import extract_region_id
 
     results: list[
         tuple[
@@ -227,18 +221,10 @@ def parse_prime_schedule_occurrences(
         region_ids: list[str] = []
         operating_mode: int | None = None
         if options.commands:
-            first_command = options.commands[0]
-            if isinstance(first_command, dict):
-                # The first region's mode stands for all: the app shows one for each mission too.
-                for _region in (first_command.get("regions") or []):
-                    if isinstance(_region, dict):
-                        operating_mode = (
-                            _region.get("params") or {}
-                        ).get("operatingMode")
-                        break
-                region_ids = [
-                    rid for r in (first_command.get("regions") or []) if (rid := extract_region_id(r))
-                ]
+            regions = RobotCommand.read(options.commands[0]).regions
+            region_ids = [r.id for r in regions if r.id]
+            # The first region's mode stands for all: the app shows one for each mission too.
+            operating_mode = regions[0].settings.operating_mode if regions else None
 
         # Placed by its date, not by the first weekday in the window.
         once = options.frequency == ScheduleFrequency.ONCE

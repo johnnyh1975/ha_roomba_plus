@@ -122,6 +122,7 @@ from .models import (
 from .robot_log import robot_logger
 from .reported_state import loaded_data, roomba_reported_state
 from .prime_rest import prime_rest
+from .robot_command import COMMAND_KEY, Region, RobotCommand
 
 if TYPE_CHECKING:
     from .maintenance_store import MaintenanceStore
@@ -233,11 +234,11 @@ def _mission_snapshot(entry: RoombaConfigEntry) -> dict[str, Any] | None:
     roomba = data.roomba if data is not None else None
     if roomba is not None:
         try:
-            last = roomba_reported_state(roomba).get("lastCommand") or {}
+            last = RobotCommand.of(roomba_reported_state(roomba))
         except Exception:  # noqa: BLE001
-            last = {}
-        snapshot["lastCommand"] = {
-            k: last.get(k) for k in ("command", "initiator", "time")
+            last = RobotCommand()
+        snapshot[COMMAND_KEY] = {
+            "command": last.command, "initiator": last.initiator, "time": last.time,
         }
     return snapshot
 
@@ -603,7 +604,7 @@ def _room_as_recorded(config_entry: RoombaConfigEntry, backend: Any, room_id: st
     if isinstance(backend, PrimeRoomCleaning):
         return Room(bare, shown)
     cloud = config_entry.runtime_data.cloud_coordinator
-    name = CommandRegionNames(cloud, pmap or None).name({"region_id": bare, "type": kind})
+    name = CommandRegionNames(cloud, pmap or None).name(Region(id=bare, type=kind))
     if not name:
         stored = (config_entry.options.get(CONF_SMART_ZONE_DATA) or {}).get(bare) or {}
         name = stored.get("name") if isinstance(stored, dict) else None

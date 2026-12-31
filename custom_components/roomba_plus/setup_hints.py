@@ -18,6 +18,7 @@ from .capabilities import cap_number
 from .const import CONF_MAP_ENABLED, DEFAULT_MAP_ENABLED, DOMAIN
 from .models import MapCapability
 from .reported_state import roomba_reported_state
+from .robot_command import RobotCommand
 from .room_cleaning import _ERROR_LOCALIZATION_FAILED, smart_rooms_to_name
 
 if TYPE_CHECKING:
@@ -123,11 +124,11 @@ def make_refused_room_clean_callback(
         if not isinstance(delta, Mapping) or not tells_mission(delta):
             return
         reported = roomba_reported_state(entry.runtime_data.roomba)
-        status, command = MissionStatus.of(reported), reported.get("lastCommand")
-        if not (isinstance(command, Mapping) and command.get("pmap_id")):
+        status, command = MissionStatus.of(reported), RobotCommand.of(reported)
+        if not command.map_id:
             return
         if status.error == _ERROR_LOCALIZATION_FAILED:
-            this = (command.get("time"), command.get("pmap_id"))
+            this = (command.time, command.map_id)
             if this == last_counted:
                 return
             last_counted = this

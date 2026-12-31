@@ -27,6 +27,7 @@ from .mission_counters import MissionCounters
 from .mission_estimate import overhead_sec
 from .mission_record import ERROR_RESULTS, MissionRecord
 from .reported_state import merged_top_level
+from .robot_command import RobotCommand
 from .robot_log import robot_logger
 
 if TYPE_CHECKING:
@@ -115,10 +116,7 @@ async def async_record_mission(
     )
 
     # Only a mission of several robots started together (Imprint Link) has a team id.
-    last_cmd_for_team = merged_top_level(entry, reported, "lastCommand")
-    team_id: str | None = (
-        (last_cmd_for_team.get("params") or {}).get("team") or {}
-    ).get("team_id")
+    team_id = RobotCommand.merged(entry, reported).settings.team_id
 
     record = MissionRecord(
         id=f"m_{int(started_at.timestamp())}",

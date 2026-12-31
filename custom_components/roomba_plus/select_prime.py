@@ -44,6 +44,7 @@ from .prime_start_choice import (
     set_prime_wetness_pick,
     start_marker,
 )
+from .robot_command import RobotCommand
 
 if TYPE_CHECKING:
     from .models import RoombaConfigEntry
@@ -597,7 +598,7 @@ class PrimeCleaningModeSelect(IRobotEntity, RestoreEntity, SelectEntity):
                 return block["oMode"]
         return None
 
-    def _last_start(self) -> dict[str, Any] | None:
+    def _last_start(self) -> RobotCommand | None:
         """The last command, if it was a `start`."""
         return last_start_command(self._config_entry)
 
@@ -608,18 +609,11 @@ class PrimeCleaningModeSelect(IRobotEntity, RestoreEntity, SelectEntity):
     def _mode_from_last_start(self) -> str | None:
         """The mode of the last start, from its first region."""
         last = self._last_start()
-        if last is None:
+        if last is None or not last.regions:
             return None
-        for region in last.get("regions") or []:
-            if not isinstance(region, dict):
-                continue
-            mode = (region.get("params") or {}).get("operatingMode")
-            for name, value in self.MODES.items():
-                if mode == value:
-                    return name
-            # Another mode is not shown as one of the four.
-            return None
-        return None
+        mode = last.regions[0].settings.operating_mode
+        # Another mode is not shown as one of the four.
+        return next((name for name, value in self.MODES.items() if mode == value), None)
 
     @property
     def current_option(self) -> str | None:

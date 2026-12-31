@@ -13,7 +13,7 @@ from homeassistant.helpers import entity_registry as er
 
 from custom_components.roomba_plus import schedules as sch
 from custom_components.roomba_plus.cloud_coordinator import IrobotCloudCoordinator
-from custom_components.roomba_plus.models import ConnectionType
+from custom_components.roomba_plus.models import ConnectionType, RoombaData
 from custom_components.roomba_plus.prime_coordinator import PrimeScheduleCoordinator
 
 
@@ -195,12 +195,12 @@ class TestPrime:
         assert named is not None and named["rooms"][1]["name"] == "Litter"
 
     def test_zone_names_come_from_the_last_command(self) -> None:
-        data = SimpleNamespace()
-        with patch.object(sch, "prime_last_command", return_value={"regions": [
+        data = RoombaData(blid="0123456789ABCDEF")
+        data.prime_status_coordinator = SimpleNamespace(data={"rw-software": {"lastCommand": {"regions": [
             {"type": "zid", "region_id": "3", "region_name": "Litter"},
             {"type": "rid", "region_id": "4", "region_name": "Hall"},
-        ]}):
-            assert sch.prime_zone_names(data) == {"3": "Litter"}
+        ]}}})
+        assert sch.prime_zone_names(data) == {"3": "Litter"}
 
     def test_not_weekly_has_no_next_run_and_off_none_either(self) -> None:
         monthly = sch.prime_schedule(_prime("S1", frequency="MONTHLY"), {}, None)

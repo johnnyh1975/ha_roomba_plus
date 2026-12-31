@@ -17,6 +17,7 @@ from .const import (
     PRIME_BLOCKING_FAULTS,
     ROBOT_SIDE_INITIATORS,
 )
+from .robot_command import Region, RobotCommand
 
 
 _LOGGER = logging.getLogger(__name__)
@@ -110,43 +111,37 @@ def mission_counts(record: MissionRecord) -> dict[str, Any]:
     }
 
 
-def mission_command(last_command: Any, held: Any) -> Any:
-    """The command behind the running mission: `lastCommand`, or `held` when that
-    was given inside the mission.
+def mission_command(last: RobotCommand, held: RobotCommand | None) -> RobotCommand:
+    """The command behind the running mission: the last one, or `held` when that was
+    given inside the mission.
 
     Why: docs/development/missions.md#the-last-command-may-not-be-the-missions
     """
-    command = last_command if isinstance(last_command, dict) else {}
-    if command.get("command") in IN_MISSION_COMMANDS and isinstance(held, dict):
-        return held
-    return last_command
+    return held if last.command in IN_MISSION_COMMANDS and held is not None else last
 
 
 def mission_command_regions(
-    mission: MissionStatus, last_command: Any, held: Any
-) -> list[Any]:
+    mission: MissionStatus, last: RobotCommand, held: RobotCommand | None
+) -> tuple[Region, ...]:
     """The regions of the command behind the running mission; empty for a start
     from the robot's buttons.
 
     Why: docs/development/missions.md#the-last-command-may-not-be-the-missions
     """
     if mission.initiator in ROBOT_SIDE_INITIATORS:
-        return []
-    command = mission_command(last_command, held)
-    command = command if isinstance(command, dict) else {}
-    regions = command.get("regions")
-    return list(regions) if isinstance(regions, list) else []
+        return ()
+    return mission_command(last, held).regions
 
 
 def mission_scope(
-    can_target_rooms: bool, mission: MissionStatus, last_command: Any, held: Any
+    can_target_rooms: bool, mission: MissionStatus, last: RobotCommand, held: RobotCommand | None
 ) -> str:
     """`rooms` when the mission was sent to rooms or zones, else `whole_home`; a
     robot that cannot target rooms always cleans the whole home.
     """
     if not can_target_rooms:
         return MISSION_SCOPE_WHOLE_HOME
-    if mission.regions or mission_command_regions(mission, last_command, held):
+    if mission.regions or mission_command_regions(mission, last, held):
         return MISSION_SCOPE_ROOMS
     return MISSION_SCOPE_WHOLE_HOME
 

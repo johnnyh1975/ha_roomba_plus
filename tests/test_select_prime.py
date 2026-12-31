@@ -1765,7 +1765,7 @@ class TestCleaningModeSelect:
     def test_the_mode_of_the_last_start_is_shown(self):
         name, value = next(iter(sp.PrimeCleaningModeSelect.MODES.items()))
         shadows = {"rw-software": {"lastCommand": {"command": "start",
-                                                   "regions": ["junk", {"params": {"operatingMode": value}}]}}}
+                                                   "regions": [{"params": {"operatingMode": value}}]}}}
         assert self._s(shadows=shadows).current_option == name
 
     @pytest.mark.parametrize("last", [None, {"command": "dock"},

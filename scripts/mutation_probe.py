@@ -2269,7 +2269,7 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X274', "auto reads a Classic room by the name it shows, not the account's (review of C11, B2)",
         'services.py',
-        '    name = CommandRegionNames(cloud, pmap or None).name({"region_id": bare, "type": kind})\n',
+        '    name = CommandRegionNames(cloud, pmap or None).name(Region(id=bare, type=kind))\n',
         '    name = None\n',
         ('tests/test_services.py',),
     ),
@@ -4353,6 +4353,27 @@ MUTATIONS: tuple[Mutation, ...] = (
         "return cls.of({MISSION_KEY: merged_top_level(entry, message, MISSION_KEY)})",
         "return cls.of(message)",
         ("tests/test_mission_status.py",),
+    ),
+    Mutation(
+        "AD01", "a Prime robot's last command is not read (#352)",
+        "robot_command.py",
+        "        if last.sent:\n            return last\n        coordinator",
+        "        if last is not None:\n            return last\n        coordinator",
+        ("tests/test_robot_command.py",),
+    ),
+    Mutation(
+        "AD02", "a room named only by a schedule is not offered (#352)",
+        "robot_command.py",
+        "return [RobotCommand.of(state), *scheduled_commands(state)]",
+        "return [RobotCommand.of(state)]",
+        ("tests/test_robot_command.py",),
+    ),
+    Mutation(
+        "AD03", "a region the app names by `id` is lost (#352)",
+        "robot_command.py",
+        'extract_region_id(raw) or str(raw.get("id") or "")',
+        "extract_region_id(raw)",
+        ("tests/test_robot_command.py",),
     ),
 )
 

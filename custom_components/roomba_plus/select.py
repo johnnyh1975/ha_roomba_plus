@@ -24,6 +24,7 @@ from .const import (
 from .entity import IRobotEntity, forget_withheld_entity
 from .entity_cleanup import async_remove_entities_by_suffix
 from .models import ConnectionType, RoombaConfigEntry
+from .robot_command import command_with_map, tells_regions
 from .zone_naming import (
     classic_zone_name, collect_region_ids, resolve_zone_name, unlabelled_zone_ids,
 )
@@ -547,20 +548,10 @@ class SmartZoneSelect(IRobotEntity, SelectEntity):
     @property
     def selected_pmap_info(self) -> dict[str, Any]:
         """Map and version, from the last command or else a schedule."""
-        last = self.vacuum_state.get("lastCommand", {})
-        if last.get("pmap_id"):
-            return {
-                "pmap_id": last["pmap_id"],
-                "user_pmapv_id": last.get("user_pmapv_id", ""),
-            }
-        for entry in self.vacuum_state.get("cleanSchedule2", []):
-            cmd = entry.get("cmd", {})
-            if cmd.get("pmap_id"):
-                return {
-                    "pmap_id": cmd["pmap_id"],
-                    "user_pmapv_id": cmd.get("user_pmapv_id", ""),
-                }
-        return {}
+        command = command_with_map(self.vacuum_state)
+        if command is None:
+            return {}
+        return {"pmap_id": command.map_id, "user_pmapv_id": command.map_version or ""}
 
     async def async_select_option(self, option: str) -> None:
         self._selected = option
@@ -572,7 +563,7 @@ class SmartZoneSelect(IRobotEntity, SelectEntity):
 
 
     def new_state_filter(self, new_state: dict[str, Any]) -> bool:
-        return "cleanSchedule2" in new_state or "lastCommand" in new_state
+        return tells_regions(new_state)
 
     def on_message(self, json_data: dict[str, Any]) -> None:
         """Take a message. New ids without a name raise the notice, once for each."""

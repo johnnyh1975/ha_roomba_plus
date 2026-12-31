@@ -26,9 +26,10 @@ from .const import (
 )
 from .schedule_ownership import _asset, of_another_robot, schedule_owner
 from .models import ConnectionType, RoombaConfigEntry
-from .prime_coordinator import prime_last_command, prime_reported_state
+from .prime_coordinator import prime_reported_state
 from .prime_schedule_switch import prime_quiet_hours_windows
 from .reported_state import loaded_data, roomba_reported_state
+from .robot_command import RobotCommand
 from .room_cleaning import region_names_across_maps
 from .schedule_parser import _weekly_occurrences, parse_prime_schedule_occurrences, schedule2_command
 from .zone_naming import resolve_zone_name
@@ -317,13 +318,10 @@ def prime_zone_names(data: RoombaData) -> dict[str, str]:
     """Zone id → name, from the zones of the last command, the one place a Prime zone is
     named. Apart from the room names: zone 3 is not room 3.
     """
-    names: dict[str, str] = {}
-    for region in (prime_last_command(data) or {}).get("regions") or []:
-        if isinstance(region, dict) and region.get("type") == "zid":
-            rid, label = region.get("region_id"), region.get("region_name")
-            if rid and label:
-                names[str(rid)] = str(label)
-    return names
+    return {
+        r.id: r.name for r in RobotCommand.last(data).regions
+        if r.type == "zid" and r.id and r.name
+    }
 
 
 def prime_schedule(

@@ -126,6 +126,7 @@ from .image_prime import (
     PrimeRoomsImage,
     _async_prime_floor_plans,
 )
+from .robot_command import RobotCommand
 
 if TYPE_CHECKING:
     from .umf_aligner import UmfAligner
@@ -456,7 +457,7 @@ def _mission_was_whole_home(data: RoombaData) -> bool:
     return mission_scope(
         data is not None and data.map_capability == MapCapability.SMART,
         MissionStatus.of(reported),
-        reported.get("lastCommand"),
+        RobotCommand.of(reported),
         data.mission_command,
     ) != MISSION_SCOPE_ROOMS
 

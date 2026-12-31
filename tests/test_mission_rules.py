@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import pytest
 from custom_components.roomba_plus.mission_store import MissionStore
+from custom_components.roomba_plus.robot_command import RobotCommand
 from custom_components.roomba_plus.mission_rules import classify_mission_result
 from tests.mission_records import record_of
 from tests.mission_statuses import status_of
@@ -15,14 +16,14 @@ class TestMissionCommandRegions:
     recorded as his zone "Couch", the zone command Roomba+ had sent before
     it. A mission started at the robot takes no regions from lastCommand."""
 
-    _COUCH = {"command": "start", "initiator": "localApp", "time": 100,
-              "regions": [{"region_id": "21", "type": "zid"}]}
+    _COUCH = RobotCommand.read({"command": "start", "initiator": "localApp", "time": 100,
+              "regions": [{"region_id": "21", "type": "zid"}]})
 
     def test_a_button_start_takes_none(self):
         from custom_components.roomba_plus.mission_rules import mission_command_regions
 
-        assert mission_command_regions(status_of({"initiator": "manual"}), self._COUCH, None) == []
-        assert mission_command_regions(status_of({"initiator": "dockBtn"}), self._COUCH, None) == []
+        assert mission_command_regions(status_of({"initiator": "manual"}), self._COUCH, None) == ()
+        assert mission_command_regions(status_of({"initiator": "dockBtn"}), self._COUCH, None) == ()
 
     def test_every_other_start_reads_them_as_before(self):
         from custom_components.roomba_plus.mission_rules import mission_command_regions
@@ -30,21 +31,14 @@ class TestMissionCommandRegions:
         for initiator in ("localApp", "rmtApp", "schedule", "cloud", None):
             assert mission_command_regions(
                 status_of({"initiator": initiator}), self._COUCH, None
-            ) == self._COUCH["regions"], initiator
+            ) == self._COUCH.regions, initiator
 
     def test_junk_is_no_regions(self):
         from custom_components.roomba_plus.mission_rules import mission_command_regions
 
-        assert mission_command_regions(status_of(None), None, None) == []
-        assert mission_command_regions(status_of("x"), {"regions": "x"}, None) == []
-        assert mission_command_regions(status_of({}), {"regions": None}, None) == []
-
-    def test_the_list_is_a_copy(self):
-        from custom_components.roomba_plus.mission_rules import mission_command_regions
-
-        regions = mission_command_regions(status_of({}), self._COUCH, None)
-        regions.append("x")
-        assert len(self._COUCH["regions"]) == 1
+        assert mission_command_regions(status_of(None), RobotCommand.read(None), None) == ()
+        assert mission_command_regions(status_of("x"), RobotCommand.read({"regions": "x"}), None) == ()
+        assert mission_command_regions(status_of({}), RobotCommand.read({"regions": None}), None) == ()
 
 
 class TestMissionScope:
@@ -53,20 +47,20 @@ class TestMissionScope:
     def test_a_robot_that_cannot_target_rooms_cleans_the_whole_home(self):
         from custom_components.roomba_plus.mission_rules import mission_scope
 
-        assert mission_scope(False, status_of({}), {"regions": [{"region_id": "1"}]}, None) == "whole_home"
+        assert mission_scope(False, status_of({}), RobotCommand.read({"regions": [{"region_id": "1"}]}), None) == "whole_home"
 
     def test_regions_in_the_command_are_rooms(self):
         from custom_components.roomba_plus.mission_rules import mission_scope
 
-        assert mission_scope(True, status_of({"initiator": "localApp"}), {"regions": [{"rid": "1"}]}, None) == "rooms"
-        assert mission_scope(True, status_of({"cmd": {"regions": [{"rid": "1"}]}}), {}, None) == "rooms"
+        assert mission_scope(True, status_of({"initiator": "localApp"}), RobotCommand.read({"regions": [{"rid": "1"}]}), None) == "rooms"
+        assert mission_scope(True, status_of({"cmd": {"regions": [{"rid": "1"}]}}), RobotCommand(), None) == "rooms"
 
     def test_no_regions_or_a_button_start_is_the_whole_home(self):
         from custom_components.roomba_plus.mission_rules import mission_scope
 
-        assert mission_scope(True, status_of({"initiator": "localApp"}), {"regions": []}, None) == "whole_home"
-        assert mission_scope(True, status_of({"initiator": "manual"}), {"regions": [{"rid": "1"}]}, None) == "whole_home"
-        assert mission_scope(True, status_of(None), None, None) == "whole_home"
+        assert mission_scope(True, status_of({"initiator": "localApp"}), RobotCommand.read({"regions": []}), None) == "whole_home"
+        assert mission_scope(True, status_of({"initiator": "manual"}), RobotCommand.read({"regions": [{"rid": "1"}]}), None) == "whole_home"
+        assert mission_scope(True, status_of(None), RobotCommand(), None) == "whole_home"
 
 
 class TestAPauseResumeOrSkipKeepsTheMissionsRooms:
@@ -75,26 +69,26 @@ class TestAPauseResumeOrSkipKeepsTheMissionsRooms:
     planned rooms and destination were gone for the rest of the mission.
     The command that started the mission still describes it."""
 
-    _START = {"command": "start", "initiator": "localApp",
+    _START = RobotCommand.read({"command": "start", "initiator": "localApp",
               "regions": [{"region_id": "3", "type": "rid"},
-                          {"region_id": "7", "type": "rid"}]}
+                          {"region_id": "7", "type": "rid"}]})
 
     def test_after_a_skip_pause_or_resume_the_start_is_read(self):
         from custom_components.roomba_plus.mission_rules import mission_command_regions
 
         for command in ("skip", "pause", "resume"):
-            last = {"command": command, "initiator": "localApp"}
+            last = RobotCommand(command=command, initiator="localApp")
             assert mission_command_regions(
                 status_of({"initiator": "localApp"}), last, self._START
-            ) == self._START["regions"], command
+            ) == self._START.regions, command
 
     def test_without_the_start_the_last_command_is_read_as_it_is(self):
         """Home Assistant restarted since the start: nothing to fall back on."""
         from custom_components.roomba_plus.mission_rules import mission_command_regions
 
         assert mission_command_regions(
-            status_of({"initiator": "localApp"}), {"command": "skip"}, None
-        ) == []
+            status_of({"initiator": "localApp"}), RobotCommand(command="skip"), None
+        ) == ()
 
     def test_a_new_start_is_never_replaced_by_the_one_before(self):
         """A whole-home start after a room mission takes no rooms: only
@@ -103,21 +97,21 @@ class TestAPauseResumeOrSkipKeepsTheMissionsRooms:
 
         for command in ("start", "clean", "dock", "stop", None):
             assert mission_command_regions(
-                status_of({"initiator": "schedule"}), {"command": command}, self._START
-            ) == [], command
+                status_of({"initiator": "schedule"}), RobotCommand(command=command), self._START
+            ) == (), command
 
     def test_a_button_start_still_takes_no_rooms(self):
         from custom_components.roomba_plus.mission_rules import mission_command_regions
 
         assert mission_command_regions(
-            status_of({"initiator": "manual"}), {"command": "skip"}, self._START
-        ) == []
+            status_of({"initiator": "manual"}), RobotCommand(command="skip"), self._START
+        ) == ()
 
     def test_the_scope_stays_rooms(self):
         from custom_components.roomba_plus.mission_rules import mission_scope
 
         assert mission_scope(
-            True, status_of({"initiator": "localApp"}), {"command": "skip"}, self._START
+            True, status_of({"initiator": "localApp"}), RobotCommand(command="skip"), self._START
         ) == "rooms"
 
 

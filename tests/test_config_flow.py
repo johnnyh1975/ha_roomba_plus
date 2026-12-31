@@ -1118,7 +1118,6 @@ from roombapy_prime import AuthRateLimitedError
 from roombapy_prime import AuthSSLError
 from custom_components.roomba_plus.config_flow import REST980_DOMAIN
 from custom_components.roomba_plus.config_flow import _discover_rest980_rooms
-from custom_components.roomba_plus.config_flow import _resolve_current_pmap_id
 
 
 def _flow(options=None, regions=None, capability="smart", has_cloud=True):
@@ -4098,31 +4097,6 @@ def _make_flow_m(discovered_rooms: dict, existing_labels: dict | None = None,
     flow._discovered = discovered_rooms  # stashed for patch target below
     flow._state = state or {"lastCommand": {"pmap_id": "map_a"}}
     return flow, config_entry
-
-
-class TestResolveCurrentPmapId:
-    def test_prefers_last_command(self):
-        state = {
-            "lastCommand": {"pmap_id": "map_last"},
-            "cleanSchedule2": [{"cmd": {"pmap_id": "map_sched"}}],
-            "pmaps": [{"map_pmaps": "ts"}],
-        }
-        assert _resolve_current_pmap_id(state) == "map_last"
-
-    def test_falls_back_to_clean_schedule2(self):
-        state = {
-            "lastCommand": {},
-            "cleanSchedule2": [{"cmd": {"pmap_id": "map_sched"}}],
-            "pmaps": [{"map_pmaps": "ts"}],
-        }
-        assert _resolve_current_pmap_id(state) == "map_sched"
-
-    def test_falls_back_to_pmaps(self):
-        state = {"lastCommand": {}, "cleanSchedule2": [], "pmaps": [{"map_pmaps": "ts"}]}
-        assert _resolve_current_pmap_id(state) == "map_pmaps"
-
-    def test_empty_state_returns_empty_string(self):
-        assert _resolve_current_pmap_id({}) == ""
 
 
 class TestDiscoverRest980Rooms:

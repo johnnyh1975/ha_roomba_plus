@@ -43,7 +43,6 @@ from .const import (
     DOMAIN,
     cleaning_mode_select_unique_id,
     cleaning_modes_for,
-    extract_region_id,
     get_localized_error_entry,
 )
 from .mission_handoff import NOT_READY_MAP_WORK
@@ -63,6 +62,7 @@ from .robot_log import robot_logger
 from .prime_rest import prime_rest
 from .prime_start_choice import prime_suction_pick_level, prime_wetness_pick_level
 from .reported_state import loaded_data
+from .robot_command import Region, RobotCommand, scheduled_commands
 
 if TYPE_CHECKING:
     from .cloud_coordinator import IrobotCloudCoordinator
@@ -1251,9 +1251,9 @@ class ClassicRoomCleaning(RoomCleaningBackend):
         """
         with contextlib.suppress(Exception):
             state = self._data.roomba_reported_state() or {}
-            pmap_id = (state.get("lastCommand") or {}).get("pmap_id")
+            pmap_id = RobotCommand.of(state).map_id
             if pmap_id:
-                return str(pmap_id), False
+                return pmap_id, False
         return None, False
 
     async def map_names(self) -> dict[str, str]:
@@ -1880,10 +1880,8 @@ def _version_that_failed(state: dict[str, Any], pmap_id: str) -> str | None:
     """
     if MissionStatus.of(state).error != _ERROR_LOCALIZATION_FAILED:
         return None
-    last = state.get("lastCommand") or {}
-    if last.get("pmap_id") != pmap_id or not last.get("user_pmapv_id"):
-        return None
-    return str(last["user_pmapv_id"])
+    last = RobotCommand.of(state)
+    return last.map_version if last.map_id == pmap_id else None
 
 
 def regions_by_pmap_for(runtime_data: RoombaData) -> dict[str, dict[str, str]] | None:
@@ -1946,24 +1944,12 @@ def _app_stored_pmapv_id(
     """The newest version of `pmap_id` in the schedules and favorites. Versions
     are written so that text order is time order.
     """
-    found: list[str] = []
-
-    def _take(cmd: Any) -> None:
-        if (
-            isinstance(cmd, dict)
-            and cmd.get("pmap_id") == pmap_id
-            and cmd.get("user_pmapv_id")
-        ):
-            found.append(str(cmd["user_pmapv_id"]))
-
-    for entry in state.get("cleanSchedule2") or []:
-        if isinstance(entry, dict):
-            _take(entry.get("cmd"))
-    for favorite in favorites or []:
-        if isinstance(favorite, dict):
-            for cmd in favorite.get("commanddefs") or []:
-                _take(cmd)
-    return max(found) if found else None
+    stored = scheduled_commands(state) + [
+        RobotCommand.read(cmd)
+        for favorite in favorites or [] if isinstance(favorite, dict)
+        for cmd in favorite.get("commanddefs") or []
+    ]
+    return max((c.map_version for c in stored if c.map_id == pmap_id and c.map_version), default=None)
 
 
 def _resolve_pmapv_id(
@@ -1974,16 +1960,12 @@ def _resolve_pmapv_id(
 
     Why: docs/development/room-commands.md#the-version-must-be-the-one-the-robot-committed-to
     """
-    last = state.get("lastCommand", {})
+    last = RobotCommand.of(state)
 
     _last_failed = MissionStatus.of(state).error == _ERROR_LOCALIZATION_FAILED
 
-    if (
-        last.get("pmap_id") == pmap_id
-        and last.get("user_pmapv_id")
-        and not _last_failed
-    ):
-        return str(last["user_pmapv_id"])
+    if last.map_id == pmap_id and last.map_version and not _last_failed:
+        return last.map_version
     stored = _app_stored_pmapv_id(state, pmap_id, favorites)
     if stored:
         return stored
@@ -2040,15 +2022,14 @@ class CommandRegionNames:
         self._order = order + [p for p in self._typed if p not in order]
         self._fallback: dict[str, str] | None = None
 
-    def name(self, region: Any) -> str | None:
+    def name(self, region: Region) -> str | None:
         """The name of one region, or None."""
         if self._cc is None:
             return None
-        region_id = extract_region_id(region)
+        region_id = region.id
         if not region_id:
             return None
-        kind = region.get("type") if isinstance(region, dict) else None
-        kinds = (kind,) if kind in ("rid", "zid") else ("rid", "zid")
+        kinds = (region.type,) if region.type in ("rid", "zid") else ("rid", "zid")
         for pmap in self._order:
             for k in kinds:
                 found = (self._typed[pmap].get(k) or {}).get(region_id)
@@ -2058,13 +2039,13 @@ class CommandRegionNames:
             self._fallback = region_names_across_maps(self._cc, self._pmap_id)
         return self._fallback.get(region_id) or None
 
-    def names(self, regions: list[Any]) -> list[str]:
+    def names(self, regions: Iterable[Region]) -> list[str]:
         """The names found, in the command's order."""
         return [n for n in (self.name(r) for r in regions) if n]
 
 
 def region_names_for_command(
-    cloud_coordinator: IrobotCloudCoordinator, regions: list[Any], pmap_id: str | None = None
+    cloud_coordinator: IrobotCloudCoordinator, regions: Iterable[Region], pmap_id: str | None = None
 ) -> list[str]:
     """CommandRegionNames for one list."""
     return CommandRegionNames(cloud_coordinator, pmap_id).names(regions)

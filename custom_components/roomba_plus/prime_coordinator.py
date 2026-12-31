@@ -47,6 +47,7 @@ from .prime_finished_rooms import FinishedRoom, FinishedRooms
 from .models import RoombaConfigEntry, prime_names_here
 from .prime_rest import prime_rest
 from .reported_state import loaded_data
+from .robot_command import RobotCommand
 
 if TYPE_CHECKING:
     from .mission_timer_store import MissionTimerStore
@@ -771,7 +772,7 @@ class PrimeStatusCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
         Why: docs/development/rooms.md#the-plan-comes-from-the-command-that-started-the-mission
         """
         try:
-            last = prime_last_command(self.entry.runtime_data)
+            last = RobotCommand.last(self.entry.runtime_data)
             region_ids = _regions_of_start(last, status)
             if region_ids is None and keep:
                 return
@@ -779,7 +780,7 @@ class PrimeStatusCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
 
             names, total, per_room = prime_mission_plan(
                 self.entry.runtime_data, region_ids or [],
-                last.get("p2map_id") or last.get("pmap_id"),
+                last.map_id,
             )
             store.set_mission_plan(
                 mission_id, names, total, self.hass, self.entry.entry_id,
@@ -1213,17 +1214,11 @@ def prime_region_names_from_command(data: RoombaData) -> dict[str, str]:
     """{region id: name} from the last command: the map has no names for zones. Without
     regions the map has lost, since the command may be older.
     """
-    last = prime_last_command(data)
     former = data.prime_former_room_names
-    names: dict[str, str] = {}
-    for region in (last or {}).get("regions") or []:
-        if not isinstance(region, dict):
-            continue
-        region_id = region.get("region_id") or region.get("id")
-        label = region.get("region_name")
-        if region_id and label and str(region_id) not in former:
-            names[str(region_id)] = str(label)
-    return names
+    return {
+        r.id: r.name for r in RobotCommand.last(data).regions
+        if r.id and r.name and r.id not in former
+    }
 
 
 def _plan_is_pending(store: MissionTimerStore) -> bool:
@@ -1241,48 +1236,21 @@ _COMMAND_START_SLACK_SECONDS = 600
 
 
 def _regions_of_start(
-    last: dict[str, Any], status: MissionStatus
+    last: RobotCommand, status: MissionStatus
 ) -> list[str] | None:
     """The regions of the command that started this mission. [] for the whole home, None
     when the last command did not start it.
     """
-    if not isinstance(last, dict) or last.get("command") not in ("start", "clean"):
+    if last.command not in ("start", "clean"):
         return None
-    sent = last.get("time")
     started = status.started_ts
     if (
-        isinstance(sent, (int, float)) and not isinstance(sent, bool)
+        last.time is not None
         and started
-        and abs(float(sent) - started) > _COMMAND_START_SLACK_SECONDS
+        and abs(last.time - started) > _COMMAND_START_SLACK_SECONDS
     ):
         return None
-    ids: list[str] = []
-    for region in last.get("regions") or []:
-        if not isinstance(region, dict):
-            continue
-        region_id = region.get("region_id") or region.get("id")
-        if region_id is not None and str(region_id):
-            ids.append(str(region_id))
-    return ids
-
-
-def prime_last_command(data: RoombaData) -> dict[str, Any]:
-    """The robot's last command, on Prime from `rw-software`."""
-    state = data.roomba_reported_state()
-    last = state.get("lastCommand")
-    if isinstance(last, dict) and last:
-        return last
-    coordinator = data.prime_status_coordinator
-    if coordinator is None or coordinator.data is None:
-        return {}
-    raw = coordinator.data.get("rw-software")
-    if not isinstance(raw, dict):
-        return {}
-    reported = raw.get("state", {}).get("reported") if "state" in raw else raw
-    if not isinstance(reported, dict):
-        return {}
-    last = reported.get("lastCommand")
-    return last if isinstance(last, dict) else {}
+    return [region.id for region in last.regions if region.id]
 
 
 def note_prime_firmware(data: RoombaData) -> None:

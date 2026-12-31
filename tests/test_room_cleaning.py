@@ -12,6 +12,7 @@ from tests.clients import classic_client, prime_client
 from tests.conftest import hass_mock, entry_mock
 from types import SimpleNamespace
 from homeassistant.exceptions import ServiceValidationError
+from custom_components.roomba_plus.robot_command import Region
 from custom_components.roomba_plus import room_cleaning as rc
 from tests.runtime_data import prime_data, runtime_data
 
@@ -4834,15 +4835,15 @@ class TestCommandRegionNames:
     def test_a_zone_is_named_as_a_zone(self):
         from custom_components.roomba_plus.room_cleaning import region_names_for_command
 
-        names = region_names_for_command(self._cc(), [
-            {"region_id": "21", "type": "zid"}, {"region_id": "21", "type": "rid"},
-        ])
+        names = region_names_for_command(
+            self._cc(), [Region(id="21", type="zid"), Region(id="21", type="rid")]
+        )
         assert names == ["Couch", "Kitchen"]
 
     def test_the_commands_map_names_its_rooms(self):
         from custom_components.roomba_plus.room_cleaning import region_names_for_command
 
-        regions = [{"region_id": "1", "type": "rid"}, {"region_id": "5", "type": "rid"}]
+        regions = [Region(id="1", type="rid"), Region(id="5", type="rid")]
         assert region_names_for_command(self._cc(), regions, "MAP_B") == [
             "Master Bedroom", "Bedroom",
         ]
@@ -4852,19 +4853,17 @@ class TestCommandRegionNames:
         from custom_components.roomba_plus.room_cleaning import CommandRegionNames
 
         lookup = CommandRegionNames(self._cc())
-        assert lookup.name({"region_id": "21"}) == "Kitchen"
-        assert lookup.name({"rid": "21"}) == "Kitchen"
-        assert lookup.name("21") == "Kitchen"
-        assert lookup.name({"region_id": "99"}) is None
-        assert lookup.name({}) is None
+        assert lookup.name(Region(id="21")) == "Kitchen"
+        assert lookup.name(Region(id="99")) is None
+        assert lookup.name(Region()) is None
 
     def test_a_coordinator_without_typed_names_answers_as_before(self):
         from custom_components.roomba_plus.room_cleaning import region_names_for_command
 
         cc = self._cc()
         cc.region_names_by_type = MagicMock()   # not a dict: an older stand-in
-        assert region_names_for_command(cc, [{"region_id": "1"}], "MAP_B") == ["Master Bedroom"]
-        assert region_names_for_command(None, [{"region_id": "1"}]) == []
+        assert region_names_for_command(cc, [Region(id="1")], "MAP_B") == ["Master Bedroom"]
+        assert region_names_for_command(None, [Region(id="1")]) == []
 
 
 class TestA224CountsForItsOwnMap:

@@ -172,6 +172,7 @@ from .maintenance_model import LEVELS
 from .obstacle_review import offers_obstacle_review
 from .models import ConnectionType, MapCapability, RoombaConfigEntry, RoombaData
 from .naming_map import naming_map_markdown
+from .robot_command import map_in_use
 from .room_cleaning import smart_rooms_to_name
 from .room_seg_store import RoomSegStore, area_field, area_number
 from .todo import MaintenanceWording
@@ -416,23 +417,6 @@ REST980_DOMAIN = "roomba_rest980"
 #: The end of the unique id of a roomba_rest980 select: `{entry}_p_{room}_{r|z}_{map}`. The
 #: room is digits only, so that a `_` in the map id does no harm.
 _REST980_UID_RE = re.compile(r".*_p_(?P<rid>\d+)_(?P<kind>[rz])_(?P<pmap>.+)$")
-
-
-def _resolve_current_pmap_id(state: dict[str, Any]) -> str:
-    """The map in use, as far as the state says: the last command's, a schedule's, or the first
-    one stored.
-    """
-    last = state.get("lastCommand", {})
-    if last.get("pmap_id"):
-        return str(last["pmap_id"])
-    for entry in state.get("cleanSchedule2", []):
-        cmd = entry.get("cmd", {})
-        if cmd.get("pmap_id"):
-            return str(cmd["pmap_id"])
-    pmaps: list[dict[str, Any]] = state.get("pmaps", [])
-    if pmaps:
-        return next(iter(pmaps[0]), "")
-    return ""
 
 
 def _discover_rest980_rooms(
@@ -1550,7 +1534,7 @@ class RoombaPlusOptionsFlow(OptionsFlow):
         except Exception:  # noqa: BLE001 - no state yet: import unfiltered
             state = {}
         current_pmap_id = (
-            _resolve_current_pmap_id(state) if isinstance(state, dict) else ""
+            map_in_use(state) if isinstance(state, dict) else ""
         )
         discovered = _discover_rest980_rooms(self.hass, current_pmap_id or None)
         existing_labels: dict[str, Any] = self.config_entry.options.get(
@@ -2683,19 +2667,7 @@ class RoombaPlusOptionsFlow(OptionsFlow):
                 if rid and name:
                     parsed[rid] = name
 
-            current_pmap_id = ""
-            last = state.get("lastCommand", {})
-            if last.get("pmap_id"):
-                current_pmap_id = last["pmap_id"]
-            else:
-                for entry in state.get("cleanSchedule2", []):
-                    if entry.get("cmd", {}).get("pmap_id"):
-                        current_pmap_id = entry["cmd"]["pmap_id"]
-                        break
-            if not current_pmap_id:
-                pmaps: list[dict[str, Any]] = state.get("pmaps", [])
-                if pmaps:
-                    current_pmap_id = next(iter(pmaps[0]), "")
+            current_pmap_id = map_in_use(state)
 
             # Both errors show the form again. Nothing is saved then.
             if not parsed or not current_pmap_id:

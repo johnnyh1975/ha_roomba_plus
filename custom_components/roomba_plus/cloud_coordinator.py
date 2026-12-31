@@ -35,6 +35,7 @@ from .mission_archive import mission_from_history
 from .mission_record import MissionRecord
 from .mission_rules import in_cloud_words
 from .reported_state import loaded_data
+from .robot_command import COMMAND_KEY, RobotCommand
 
 if TYPE_CHECKING:
     from .mission_store import MissionStore
@@ -247,9 +248,8 @@ def displayed_pmap(
     if len(ids) == 1:
         return ids[0], "only_map"
     state = robot_state if isinstance(robot_state, dict) else {}
-    last = state.get("lastCommand")
-    hint = last.get("pmap_id") if isinstance(last, dict) else None
-    if isinstance(hint, str) and hint in ids:
+    hint = RobotCommand.of(state).map_id
+    if hint is not None and hint in ids:
         if MissionStatus.of(state).error != _LOCALIZATION_FAILED:
             return hint, "last_command"
     newest = newest_pmap_id(pmaps)
@@ -1099,7 +1099,7 @@ class IrobotCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # For the map that is drawn, until the entry is set up.
         self._seeded_state = {
             key: dict(reported_state[key])
-            for key in ("lastCommand", MISSION_KEY)
+            for key in (COMMAND_KEY, MISSION_KEY)
             if isinstance(reported_state.get(key), dict)
         }
         pmaps: list[dict[str, Any]] = reported_state.get("pmaps") or []

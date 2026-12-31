@@ -57,6 +57,7 @@ from .cloud_coordinator import (
 from .room_cleaning import resolve_user_pmapv_id
 from .reported_state import loaded_data, roomba_reported_state
 from .prime_rest import prime_rest
+from .robot_command import RobotCommand, tells_command
 
 if TYPE_CHECKING:
     from .umf_aligner import UmfAligner
@@ -593,19 +594,16 @@ def _shadow_map_picture(data: RoombaData) -> dict[str, Any] | str:
 
     current = (shadows.get("ro-currentstate") or {})
     software = (shadows.get("rw-software") or {})
-    last = software.get("lastCommand") or current.get("lastCommand") or {}
+    last = RobotCommand.of(software if tells_command(software) else current)
     pmaps = current.get("p2maps") or current.get("pmaps") or []
 
     return {
         "last_command": {
-            k: v for k, v in last.items()
+            k: v for k, v in last.sent.items()
             if k in ("command", "initiator", "time", "pmap_id",
                      "p2map_id", "user_pmapv_id", "ordered")
-        } if isinstance(last, dict) else None,
-        "last_command_regions": [
-            r.get("region_id") if isinstance(r, dict) else r
-            for r in (last.get("regions") or [])
-        ] if isinstance(last, dict) else None,
+        },
+        "last_command_regions": [r.id or None for r in last.regions],
         "map_count": len(pmaps) if isinstance(pmaps, list) else None,
         # Prime names its fields, Classic maps an id to its version.
         "pmap_versions": {
@@ -1290,16 +1288,15 @@ def _field_evidence(data: RoombaData) -> dict[str, Any]:
     }
 
 
-def _held_command_summary(command: Any) -> dict[str, Any] | None:
+def _held_command_summary(command: RobotCommand | None) -> dict[str, Any] | None:
     """RoombaData.mission_command without its region ids."""
-    if not isinstance(command, dict):
+    if command is None:
         return None
-    regions = command.get("regions")
     return {
-        "command": command.get("command"),
-        "initiator": command.get("initiator"),
-        "time": command.get("time"),
-        "regions": len(regions) if isinstance(regions, list) else 0,
+        "command": command.command,
+        "initiator": command.initiator,
+        "time": command.time,
+        "regions": len(command.regions),
     }
 
 
@@ -1460,6 +1457,11 @@ def _prime_mission_coordinator(data: RoombaData) -> dict[str, Any]:
 
 def _classic_smart_map(data: RoombaData, state: dict[str, Any]) -> dict[str, Any]:
     """The Smart Map: ids, versions, and the commands sent to it."""
+    last = RobotCommand.of(state)
+    scheduled = [
+        RobotCommand.read(command) for entry in state.get("cleanSchedule2", [])
+        if (command := schedule2_command(entry)) is not None
+    ]
     return {
         "map_upload_allowed": state.get("mapUploadAllowed"),
         "pmap_learning_allowed": state.get("pmapLearningAllowed"),
@@ -1479,43 +1481,30 @@ def _classic_smart_map(data: RoombaData, state: dict[str, Any]) -> dict[str, Any
         # Why: docs/development/diagnostics.md#how-to-read-it
         "version_for_room_commands": _room_command_versions(data, state),
         "last_command_summary": {
-            "command": state.get("lastCommand", {}).get("command"),
-            "pmap_id": state.get("lastCommand", {}).get("pmap_id"),
-            "user_pmapv_id": state.get("lastCommand", {}).get("user_pmapv_id"),
-            "initiator": state.get("lastCommand", {}).get("initiator"),
-            "region_ids": [
-                r.get("region_id")
-                for r in (state.get("lastCommand", {}).get("regions") or [])
-            ],
-            "params": _mode_params(state.get("lastCommand", {}).get("params")),
-            "region_params": [
-                _mode_params(r.get("params"))
-                for r in (state.get("lastCommand", {}).get("regions") or [])
-                if isinstance(r, dict)
-            ],
+            "command": last.command,
+            "pmap_id": last.map_id,
+            "user_pmapv_id": last.map_version,
+            "initiator": last.initiator,
+            "region_ids": [r.id or None for r in last.regions],
+            "params": _mode_params(last.settings.sent),
+            "region_params": [_mode_params(r.settings.sent) for r in last.regions],
         },
         # How the app stores a clean of the whole home.
         "clean_schedule2_whole_home": [
             {
-                "command": cmd.get("command"),
-                "params": _mode_params(cmd.get("params")),
+                "command": cmd.command,
+                "params": _mode_params(cmd.settings.sent),
             }
-            for entry in state.get("cleanSchedule2", [])
-            if (cmd := schedule2_command(entry)) is not None
-            and not cmd.get("regions")
+            for cmd in scheduled if not cmd.regions
         ],
         # The versions the app itself used.
         "clean_schedule2_pmaps": [
             {
-                "pmap_id": cmd.get("pmap_id"),
-                "user_pmapv_id": cmd.get("user_pmapv_id"),
-                "region_ids": [
-                    r.get("region_id") if isinstance(r, dict) else r
-                    for r in (cmd.get("regions") or [])
-                ],
+                "pmap_id": cmd.map_id,
+                "user_pmapv_id": cmd.map_version,
+                "region_ids": [r.id or None for r in cmd.regions],
             }
-            for entry in state.get("cleanSchedule2", [])
-            if (cmd := schedule2_command(entry)) is not None and cmd.get("pmap_id")
+            for cmd in scheduled if cmd.map_id
         ],
     }
 

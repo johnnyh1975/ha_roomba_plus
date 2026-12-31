@@ -49,8 +49,8 @@ from .const import (
 from .mission_rules import prime_blocking_faults
 from .entity import IRobotEntity
 from .models import RoombaConfigEntry, prime_names_for_history, prime_names_here
-from .prime_coordinator import prime_last_command
 from .reported_state import loaded_data
+from .robot_command import RobotCommand
 from .schedule_ownership import this_robots
 from .schedule_parser import parse_prime_schedule_occurrences
 
@@ -937,11 +937,7 @@ class PrimeErrorSensor(_PrimeCurrentStateSensorBase):
         # app is known: a wrong task would be worse.
         if status.error:
             scene = FaultScene.scene_for(
-                command=str(
-                    prime_last_command(self._config_entry.runtime_data).get("command")
-                    or ""
-                )
-                or None,
+                command=RobotCommand.last(self._config_entry.runtime_data).command,
                 cycle=getattr(status, "cycle", None),
                 phase=getattr(status, "phase", None),
             )
@@ -1369,17 +1365,14 @@ class PrimeJobInitiatorSensor(_PrimeCurrentStateSensorBase):
             if raw:
                 attrs["initiator"] = str(raw)
 
-        last = prime_last_command(self._config_entry.runtime_data)
-        if last:
-            command = last.get("command")
-            initiator = last.get("initiator")
-            if command:
-                attrs["last_command"] = str(command)
-            if initiator:
-                attrs["last_command_by"] = JOB_INITIATOR_SLUGS.get(str(initiator), "none")
-                attrs["last_command_initiator"] = str(initiator)
-            if last.get("time"):
-                attrs["last_command_time"] = last["time"]
+        last = RobotCommand.last(self._config_entry.runtime_data)
+        if last.command:
+            attrs["last_command"] = last.command
+        if last.initiator:
+            attrs["last_command_by"] = JOB_INITIATOR_SLUGS.get(last.initiator, "none")
+            attrs["last_command_initiator"] = last.initiator
+        if last.time:
+            attrs["last_command_time"] = last.time
         return attrs
 
 
