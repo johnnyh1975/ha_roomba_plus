@@ -2882,8 +2882,17 @@
     "favorite_not_found": {
       "message": "Kein ausführbarer Favorit mit der ID {favorite_id}"
     },
-    "dock_operation_in_progress": {
-      "message": "Die Station ist gerade beschäftigt ({operation}). Der Roboter nimmt bis zum Abschluss keine Befehle an."
+    "dock_emptying_bin": {
+      "message": "Die Station leert gerade den Staubbehälter des Roboters. Versuche es erneut, wenn sie fertig ist."
+    },
+    "dock_refilling_tank": {
+      "message": "Die Station füllt gerade den Wassertank des Roboters. Versuche es erneut, wenn sie fertig ist."
+    },
+    "dock_washing_pad": {
+      "message": "Die Station wäscht gerade das Wischpad. Versuche es erneut, wenn sie fertig ist."
+    },
+    "dock_drying_pad": {
+      "message": "Die Station trocknet gerade das Wischpad. Versuche es erneut, wenn sie fertig ist."
     },
     "quiet_hours_incomplete": {
       "message": "Ruhezeiten brauchen Beginn und Ende, oder keines von beidem."
@@ -3150,7 +3159,7 @@
       "message": "Dieser Roboter bietet das Überspringen eines Raums nicht an."
     },
     "skip_not_cleaning": {
-      "message": "Ein Raum lässt sich nur überspringen, während der Roboter reinigt (er ist in der Phase {phase})."
+      "message": "Ein Raum lässt sich nur überspringen, während der Roboter reinigt."
     },
     "skip_not_room_mission": {
       "message": "Nur eine Raummission, die mit ihrer Karte gestartet wurde, kann einen Raum überspringen."
@@ -3256,6 +3265,12 @@
     }
   },
   "selector": {
+    "setup_method": {
+      "options": {
+        "account": "Mit meinem iRobot-Konto einrichten (empfohlen)",
+        "manual": "Manuell hinzufügen"
+      }
+    },
     "link_method": {
       "options": {
         "account": "iRobot-Konto (empfohlen)",

@@ -2882,8 +2882,17 @@
     "favorite_not_found": {
       "message": "Geen uitvoerbare favoriet met id {favorite_id}"
     },
-    "dock_operation_in_progress": {
-      "message": "Het station is bezig ({operation}). De robot accepteert pas opdrachten als het klaar is."
+    "dock_emptying_bin": {
+      "message": "Het dock leegt de stofbak van de robot. Probeer het opnieuw als het klaar is."
+    },
+    "dock_refilling_tank": {
+      "message": "Het dock vult de watertank van de robot. Probeer het opnieuw als het klaar is."
+    },
+    "dock_washing_pad": {
+      "message": "Het dock wast de dweilpad. Probeer het opnieuw als het klaar is."
+    },
+    "dock_drying_pad": {
+      "message": "Het dock droogt de dweilpad. Probeer het opnieuw als het klaar is."
     },
     "quiet_hours_incomplete": {
       "message": "Stille uren hebben een start en een einde nodig, of geen van beide."
@@ -3150,7 +3159,7 @@
       "message": "Deze robot biedt het overslaan van een kamer niet aan."
     },
     "skip_not_cleaning": {
-      "message": "Een kamer kan alleen worden overgeslagen terwijl de robot schoonmaakt (hij is in fase {phase})."
+      "message": "Een kamer kan alleen worden overgeslagen terwijl de robot schoonmaakt."
     },
     "skip_not_room_mission": {
       "message": "Alleen een kamermissie die met haar kaart is gestart, kan een kamer overslaan."
@@ -3256,6 +3265,12 @@
     }
   },
   "selector": {
+    "setup_method": {
+      "options": {
+        "account": "Instellen met mijn iRobot-account (aanbevolen)",
+        "manual": "Handmatig toevoegen"
+      }
+    },
     "link_method": {
       "options": {
         "account": "iRobot-account (aanbevolen)",

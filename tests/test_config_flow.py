@@ -1106,7 +1106,7 @@ from custom_components.roomba_plus.const import CONF_SMART_ZONE_ALIASES
 from custom_components.roomba_plus.const import CONF_SMART_ZONE_HIDDEN
 from custom_components.roomba_plus.models import MapCapability
 from custom_components.roomba_plus.config_flow import RoombaPlusConfigFlow
-from custom_components.roomba_plus.config_flow import _CLOUD_ACCOUNT_SENTINEL
+from custom_components.roomba_plus.config_flow import _SETUP_ACCOUNT, _SETUP_MANUAL
 from custom_components.roomba_plus.config_flow import _is_prime_sku
 from custom_components.roomba_plus.const import CONF_CONNECTION_TYPE
 from homeassistant.const import CONF_HOST
@@ -2837,7 +2837,7 @@ class TestUserAndManual:
                 DOMAIN, context={"source": config_entries.SOURCE_USER}
             )
             result = await hass.config_entries.flow.async_configure(
-                result["flow_id"], {"host": None}
+                result["flow_id"], {"host": "manual"}
             )
         assert result["step_id"] == "manual"
 
@@ -2847,7 +2847,7 @@ class TestUserAndManual:
             result = await hass.config_entries.flow.async_init(
                 DOMAIN, context={"source": config_entries.SOURCE_USER}
             )
-            result = await hass.config_entries.flow.async_configure(result["flow_id"], {"host": None})
+            result = await hass.config_entries.flow.async_configure(result["flow_id"], {"host": "manual"})
         with _discovery([]):
             result = await hass.config_entries.flow.async_configure(
                 result["flow_id"], {"host": "192.0.2.16"}
@@ -2860,7 +2860,7 @@ class TestUserAndManual:
             result = await hass.config_entries.flow.async_init(
                 DOMAIN, context={"source": config_entries.SOURCE_USER}
             )
-            result = await hass.config_entries.flow.async_configure(result["flow_id"], {"host": None})
+            result = await hass.config_entries.flow.async_configure(result["flow_id"], {"host": "manual"})
             result = await hass.config_entries.flow.async_configure(
                 result["flow_id"], {"host": HOST}
             )
@@ -3355,6 +3355,12 @@ class TestLastBranches:
 # work), rather than the full pytest-homeassistant-custom-component flow
 # harness.
 
+def _setup_methods(result) -> list[str]:
+    """What the first dialog offers."""
+    field = result["data_schema"].schema[CONF_HOST]
+    return [o["value"] for o in field.config["options"]]
+
+
 def _make_flow() -> RoombaPlusConfigFlow:
     """Bare-construct RoombaPlusConfigFlow -- see this module's own
     docstring for why (mirrors _make_reauth_flow() in
@@ -3456,18 +3462,20 @@ class TestAsyncStepUserCloudOption:
 
         assert result["type"] == "form"
         assert result["step_id"] == "user"
-        schema_keys = list(result["data_schema"].schema.keys())
-        # vol.Optional(CONF_HOST) is the only top-level key; the actual
-        # choices live in its vol.In(...) validator.
-        host_marker = schema_keys[0]
-        choices = result["data_schema"].schema[host_marker].container
-        assert _CLOUD_ACCOUNT_SENTINEL in choices
-        assert None in choices  # "Add manually" still present too
+        choices = _setup_methods(result)
+        assert _SETUP_ACCOUNT in choices
+        assert _SETUP_MANUAL in choices
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("chosen", [{CONF_HOST: _SETUP_MANUAL}, {}])
+    async def test_by_hand_or_nothing_chosen_asks_for_the_address(self, chosen):
+        result = await _make_flow().async_step_user(chosen)
+        assert result["step_id"] == "manual"
 
     @pytest.mark.asyncio
     async def test_selecting_cloud_account_routes_to_prime_account(self):
         flow = _make_flow()
-        result = await flow.async_step_user({CONF_HOST: _CLOUD_ACCOUNT_SENTINEL})
+        result = await flow.async_step_user({CONF_HOST: _SETUP_ACCOUNT})
         assert result["type"] == "form"
         assert result["step_id"] == "prime_account"
 
@@ -3921,10 +3929,9 @@ class TestAsyncStepUserFiltersPrimeDevicesFromLocalDiscovery:
                 result = await flow.async_step_user()
 
         assert result["type"] == "form"
-        schema_keys = list(result["data_schema"].schema.keys())
-        choices = result["data_schema"].schema[schema_keys[0]].container
+        choices = _setup_methods(result)
         assert "192.0.2.13" not in choices
-        assert _CLOUD_ACCOUNT_SENTINEL in choices
+        assert _SETUP_ACCOUNT in choices
 
     @pytest.mark.asyncio
     async def test_classic_device_still_shown_normally(self):
@@ -3938,8 +3945,7 @@ class TestAsyncStepUserFiltersPrimeDevicesFromLocalDiscovery:
             with patch.object(flow, "_async_current_ids", return_value=set()):
                 result = await flow.async_step_user()
 
-        schema_keys = list(result["data_schema"].schema.keys())
-        choices = result["data_schema"].schema[schema_keys[0]].container
+        choices = _setup_methods(result)
         assert "192.0.2.18" in choices
 
     @pytest.mark.asyncio
@@ -4550,7 +4556,7 @@ class TestAnUnknownSkuTakesThePrimePath:
                    _device(ip="192.0.2.12", blid="B2", sku=UNKNOWN_SKU, name="New")]
         with _discovery(devices), patch.object(flow, "_async_current_ids", return_value=set()):
             result = await flow.async_step_user()
-        choices = result["data_schema"].schema[next(iter(result["data_schema"].schema))].container
+        choices = _setup_methods(result)
         assert "192.0.2.19" in choices
         assert "192.0.2.12" not in choices
 

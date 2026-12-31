@@ -28,6 +28,7 @@ from homeassistant import config_entries
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers.service_info.dhcp import DhcpServiceInfo
+from homeassistant.helpers.translation import async_get_translations
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 from roombapy_prime import AuthCredentialsError
 
@@ -102,7 +103,7 @@ async def _account_path(hass):
             DOMAIN, context={"source": config_entries.SOURCE_USER}
         )
     return await hass.config_entries.flow.async_configure(
-        result["flow_id"], {"host": cf._CLOUD_ACCOUNT_SENTINEL}
+        result["flow_id"], {"host": cf._SETUP_ACCOUNT}
     )
 
 
@@ -119,9 +120,25 @@ class TestTheAccountComesFirst:
             result = await hass.config_entries.flow.async_init(
                 DOMAIN, context={"source": config_entries.SOURCE_USER}
             )
-        choices = list(result["data_schema"].schema["host"].container)
-        assert choices[0] == cf._CLOUD_ACCOUNT_SENTINEL
-        assert "recommended" in result["data_schema"].schema["host"].container[choices[0]]
+        methods = result["data_schema"].schema["host"].config
+        assert methods["options"][0]["value"] == cf._SETUP_ACCOUNT
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("language", ["en", "de", "es", "fr", "it", "nl", "pl", "pt"])
+    async def test_every_method_has_its_words_in_every_language(self, hass, language):
+        """A value without one would stand in the dialog as "account" or "manual"."""
+        with patch.object(cf, "_async_discover_roombas", AsyncMock(return_value=[])):
+            result = await hass.config_entries.flow.async_init(
+                DOMAIN, context={"source": config_entries.SOURCE_USER}
+            )
+        methods = result["data_schema"].schema["host"].config
+        table = await async_get_translations(hass, language, "selector", {DOMAIN})
+        prefix = f"component.{DOMAIN}.selector.{methods['translation_key']}.options."
+        words = {o["value"]: table.get(prefix + o["value"]) for o in methods["options"]}
+        assert all(words.values()), words
+        if language != "en":
+            english = await async_get_translations(hass, "en", "selector", {DOMAIN})
+            assert all(text != english[prefix + key] for key, text in words.items())
 
 
 class TestAKnownAccountIsOffered:

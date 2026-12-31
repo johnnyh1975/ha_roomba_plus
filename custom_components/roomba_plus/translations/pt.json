@@ -2882,8 +2882,17 @@
     "favorite_not_found": {
       "message": "Nenhum favorito executável com o ID {favorite_id}"
     },
-    "dock_operation_in_progress": {
-      "message": "A base está ocupada ({operation}). O robô não aceitará comandos até terminar."
+    "dock_emptying_bin": {
+      "message": "A base está a esvaziar o contentor do robô. Tente novamente quando terminar."
+    },
+    "dock_refilling_tank": {
+      "message": "A base está a encher o depósito de água do robô. Tente novamente quando terminar."
+    },
+    "dock_washing_pad": {
+      "message": "A base está a lavar a mopa. Tente novamente quando terminar."
+    },
+    "dock_drying_pad": {
+      "message": "A base está a secar a mopa. Tente novamente quando terminar."
     },
     "quiet_hours_incomplete": {
       "message": "As horas de silêncio precisam de início e fim, ou de nenhum."
@@ -3150,7 +3159,7 @@
       "message": "Este robô não permite saltar uma divisão."
     },
     "skip_not_cleaning": {
-      "message": "Só é possível saltar uma divisão enquanto o robô limpa (está na fase {phase})."
+      "message": "Só é possível saltar uma divisão enquanto o robô limpa."
     },
     "skip_not_room_mission": {
       "message": "Só uma missão por divisões iniciada com o seu mapa pode saltar uma divisão."
@@ -3256,6 +3265,12 @@
     }
   },
   "selector": {
+    "setup_method": {
+      "options": {
+        "account": "Configurar com a minha conta iRobot (recomendado)",
+        "manual": "Adicionar manualmente"
+      }
+    },
     "link_method": {
       "options": {
         "account": "Conta iRobot (recomendado)",

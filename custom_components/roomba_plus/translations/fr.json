@@ -2882,8 +2882,17 @@
     "favorite_not_found": {
       "message": "Aucun favori exécutable avec l'ID {favorite_id}"
     },
-    "dock_operation_in_progress": {
-      "message": "La station est occupée ({operation}). Le robot n'acceptera pas de commandes avant la fin."
+    "dock_emptying_bin": {
+      "message": "La base vide le bac du robot. Réessayez quand elle aura terminé."
+    },
+    "dock_refilling_tank": {
+      "message": "La base remplit le réservoir d’eau du robot. Réessayez quand elle aura terminé."
+    },
+    "dock_washing_pad": {
+      "message": "La base lave la serpillière. Réessayez quand elle aura terminé."
+    },
+    "dock_drying_pad": {
+      "message": "La base sèche la serpillière. Réessayez quand elle aura terminé."
     },
     "quiet_hours_incomplete": {
       "message": "Les heures calmes exigent un début et une fin, ou aucun des deux."
@@ -3150,7 +3159,7 @@
       "message": "Ce robot ne permet pas de passer une pièce."
     },
     "skip_not_cleaning": {
-      "message": "Une pièce ne peut être passée que pendant le nettoyage (le robot est en phase {phase})."
+      "message": "Une pièce ne peut être passée que pendant le nettoyage."
     },
     "skip_not_room_mission": {
       "message": "Seule une mission par pièces lancée avec sa carte peut passer une pièce."
@@ -3256,6 +3265,12 @@
     }
   },
   "selector": {
+    "setup_method": {
+      "options": {
+        "account": "Configurer avec mon compte iRobot (recommandé)",
+        "manual": "Ajouter manuellement"
+      }
+    },
     "link_method": {
       "options": {
         "account": "Compte iRobot (recommandé)",

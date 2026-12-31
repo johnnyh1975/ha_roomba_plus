@@ -2882,8 +2882,17 @@
     "favorite_not_found": {
       "message": "Nessun preferito eseguibile con ID {favorite_id}"
     },
-    "dock_operation_in_progress": {
-      "message": "La base è occupata ({operation}). Il robot non accetterà comandi fino al termine."
+    "dock_emptying_bin": {
+      "message": "La base sta svuotando il contenitore del robot. Riprova quando ha finito."
+    },
+    "dock_refilling_tank": {
+      "message": "La base sta riempiendo il serbatoio dell’acqua del robot. Riprova quando ha finito."
+    },
+    "dock_washing_pad": {
+      "message": "La base sta lavando il panno. Riprova quando ha finito."
+    },
+    "dock_drying_pad": {
+      "message": "La base sta asciugando il panno. Riprova quando ha finito."
     },
     "quiet_hours_incomplete": {
       "message": "Le ore di silenzio richiedono inizio e fine, o nessuno dei due."
@@ -3150,7 +3159,7 @@
       "message": "Questo robot non consente di saltare una stanza."
     },
     "skip_not_cleaning": {
-      "message": "Una stanza si può saltare solo mentre il robot pulisce (è nella fase {phase})."
+      "message": "Una stanza si può saltare solo mentre il robot pulisce."
     },
     "skip_not_room_mission": {
       "message": "Solo una missione per stanze avviata con la sua mappa può saltare una stanza."
@@ -3256,6 +3265,12 @@
     }
   },
   "selector": {
+    "setup_method": {
+      "options": {
+        "account": "Configura con il mio account iRobot (consigliato)",
+        "manual": "Aggiungi manualmente"
+      }
+    },
     "link_method": {
       "options": {
         "account": "Account iRobot (consigliato)",
