@@ -12,6 +12,7 @@ import pytest
 
 from custom_components.roomba_plus.models import ConnectionType
 from custom_components.roomba_plus.sensor_prime import (
+    STATS_SENSORS,
     PrimeBatterySensor,
     PrimeConnectionHealthSensor,
     PrimeDetectedPadSensor,
@@ -20,6 +21,7 @@ from custom_components.roomba_plus.sensor_prime import (
     PrimePadDryStatusSensor,
     PrimePadWashStatusSensor,
     PrimeRuntimeHoursSensor,
+    PrimeStatsSensor,
     PrimeSuctionLevelSensor,
     _dock_state_label,
 )
@@ -368,23 +370,15 @@ class TestAsyncSetupEntryCloudOnlyBranch:
         from custom_components.roomba_plus import sensor as sensor_mod
         from custom_components.roomba_plus.sensor_prime import (
             PrimeBatterySensor,
-            PrimeCanceledMissionsSensor,
-            PrimeChargeCyclesErrorSensor,
-            PrimeChargeCyclesOkSensor,
             PrimeDetectedPadSensor,
             PrimeDockStatusSensor,
             PrimeErrorSensor,
-            PrimeFailedMissionsSensor,
             PrimeFirmwareVersionSensor,
-            PrimeNavigationResetsSensor,
             PrimePadDryStatusSensor,
             PrimePadWashStatusSensor,
             PrimeRuntimeHoursSensor,
             PrimeSerialNumberSensor,
-            PrimeSuccessfulMissionsSensor,
             PrimeSuctionLevelSensor,
-            PrimeSystemUptimeSensor,
-            PrimeTotalMissionsSensor,
         )
 
         entry = make_entry(runtime_data=prime_data(
@@ -455,14 +449,8 @@ class TestAsyncSetupEntryCloudOnlyBranch:
         assert any(isinstance(e, PrimePadWashStatusSensor) for e in created)
         assert any(isinstance(e, PrimePadDryStatusSensor) for e in created)
         assert any(isinstance(e, PrimeSuctionLevelSensor) for e in created)
-        assert any(isinstance(e, PrimeTotalMissionsSensor) for e in created)
-        assert any(isinstance(e, PrimeSuccessfulMissionsSensor) for e in created)
-        assert any(isinstance(e, PrimeCanceledMissionsSensor) for e in created)
-        assert any(isinstance(e, PrimeFailedMissionsSensor) for e in created)
-        assert any(isinstance(e, PrimeChargeCyclesOkSensor) for e in created)
-        assert any(isinstance(e, PrimeChargeCyclesErrorSensor) for e in created)
-        assert any(isinstance(e, PrimeSystemUptimeSensor) for e in created)
-        assert any(isinstance(e, PrimeNavigationResetsSensor) for e in created)
+        assert {d.key for d in STATS_SENSORS} <= {
+            e.entity_description.key for e in created if isinstance(e, PrimeStatsSensor)}
         assert any(isinstance(e, PrimeSerialNumberSensor) for e in created)
         assert any(isinstance(e, PrimeErrorSensor) for e in created)
 
@@ -657,87 +645,27 @@ def _make_configinfo_config_entry(ro_configinfo: dict | None = None) -> MagicMoc
 _REAL_BBMSSN = {"nMssn": 276, "nMssnC": 25, "nMssnF": 4, "nMssnOk": 247}
 
 
-class TestPrimeMissionStatsSensors:
-    """NEW (this session) -- four sensors reusing Classic's own
-    translation_keys, since StatsShadow.bbmssn's fields are confirmed
-    identical to what Classic's own equivalent sensors read."""
+class TestPrimeStatsSensors:
+    """The lifetime counters, from a real capture of an idle robot."""
 
-    def test_total_missions(self):
-        from custom_components.roomba_plus.sensor_prime import PrimeTotalMissionsSensor
-
-        config_entry = _make_stats_config_entry({"bbmssn": _REAL_BBMSSN})
-        sensor = PrimeTotalMissionsSensor("BLID123", config_entry)
-        assert sensor.native_value == 276
-
-    def test_successful_missions(self):
-        from custom_components.roomba_plus.sensor_prime import PrimeSuccessfulMissionsSensor
-
-        config_entry = _make_stats_config_entry({"bbmssn": _REAL_BBMSSN})
-        sensor = PrimeSuccessfulMissionsSensor("BLID123", config_entry)
-        assert sensor.native_value == 247
-
-    def test_canceled_missions(self):
-        from custom_components.roomba_plus.sensor_prime import PrimeCanceledMissionsSensor
-
-        config_entry = _make_stats_config_entry({"bbmssn": _REAL_BBMSSN})
-        sensor = PrimeCanceledMissionsSensor("BLID123", config_entry)
-        assert sensor.native_value == 25
-
-    def test_failed_missions(self):
-        from custom_components.roomba_plus.sensor_prime import PrimeFailedMissionsSensor
-
-        config_entry = _make_stats_config_entry({"bbmssn": _REAL_BBMSSN})
-        sensor = PrimeFailedMissionsSensor("BLID123", config_entry)
-        assert sensor.native_value == 4
-
-    def test_counts_sum_to_total_internal_consistency_check(self):
-        """The same cross-validation that confirmed these are genuine
-        lifetime counters, not arbitrary numbers, expressed as a test.
-
-        IMPORTANT, per a real field observation (chairstacker): this
-        sum holds only while the robot is IDLE. Mid-mission the total
-        is one HIGHER, because n_mssn increments at mission START while
-        the outcome counters increment at mission END. _REAL_BBMSSN is
-        a capture from an idle robot, so the assertion is valid here --
-        but this is NOT a general invariant and must not be treated as
-        one elsewhere. See PrimeTotalMissionsSensor's own docstring."""
-        assert _REAL_BBMSSN["nMssnC"] + _REAL_BBMSSN["nMssnF"] + _REAL_BBMSSN["nMssnOk"] == _REAL_BBMSSN["nMssn"]
-
-    def test_none_when_no_coordinator_data_yet(self):
-        from custom_components.roomba_plus.sensor_prime import PrimeTotalMissionsSensor
-
-        config_entry = _make_stats_config_entry(None)
-        sensor = PrimeTotalMissionsSensor("BLID123", config_entry)
-        assert sensor.native_value is None
-
-
-class TestPrimeChargeCycleSensors:
-    """NEW (this session) -- new translation keys, NOT the same
-    concept as Classic's own battery_cycles (see each class's own
-    docstring for why)."""
-
-    def test_charge_cycles_ok(self):
-        from custom_components.roomba_plus.sensor_prime import PrimeChargeCyclesOkSensor
-
-        config_entry = _make_stats_config_entry({"bbchg": {"nChgOk": 561, "nChgErr": 0}})
-        sensor = PrimeChargeCyclesOkSensor("BLID123", config_entry)
-        assert sensor.native_value == 561
-
-    def test_charge_cycles_error(self):
-        from custom_components.roomba_plus.sensor_prime import PrimeChargeCyclesErrorSensor
-
-        config_entry = _make_stats_config_entry({"bbchg": {"nChgOk": 561, "nChgErr": 0}})
-        sensor = PrimeChargeCyclesErrorSensor("BLID123", config_entry)
-        assert sensor.native_value == 0
-
-
-class TestPrimeSystemUptimeSensor:
-    def test_native_value_reflects_real_captured_hours(self):
-        from custom_components.roomba_plus.sensor_prime import PrimeSystemUptimeSensor
-
-        config_entry = _make_stats_config_entry({"bbsys": {"hr": 7354, "min": 0}})
-        sensor = PrimeSystemUptimeSensor("BLID123", config_entry)
-        assert sensor.native_value == 7354
+    @pytest.mark.parametrize(("key", "shadow", "expected"), [
+        ("prime_total_missions", {"bbmssn": _REAL_BBMSSN}, 276),
+        ("prime_successful_missions", {"bbmssn": _REAL_BBMSSN}, 247),
+        ("prime_canceled_missions", {"bbmssn": _REAL_BBMSSN}, 25),
+        ("prime_failed_missions", {"bbmssn": _REAL_BBMSSN}, 4),
+        ("prime_charge_cycles_ok", {"bbchg": {"nChgOk": 561, "nChgErr": 3}}, 561),
+        ("prime_charge_cycles_error", {"bbchg": {"nChgOk": 561, "nChgErr": 3}}, 3),
+        ("prime_system_uptime", {"bbsys": {"hr": 7354, "min": 0}}, 7354),
+        ("prime_navigation_resets", {"bbrstinfo": {"nNavRst": 22}}, 22),
+    ])
+    def test_value_and_id(self, key, shadow, expected):
+        [description] = [d for d in STATS_SENSORS if d.key == key]
+        sensor = PrimeStatsSensor("BLID123", _make_stats_config_entry(shadow), description)
+        assert sensor.native_value == expected
+        assert sensor.unique_id == f"{sensor.robot_unique_id}_{key}"
+        for nothing in (None, {}):
+            empty = PrimeStatsSensor("BLID123", _make_stats_config_entry(nothing), description)
+            assert empty.native_value is None
 
 
 class TestPrimeFirmwareVersionSensor:
@@ -751,15 +679,6 @@ class TestPrimeFirmwareVersionSensor:
         entry = _make_status_config_entry()
         entry.runtime_data.prime_status_coordinator.data = {"rw-software": shadow}
         assert PrimeFirmwareVersionSensor("BLID123", entry).native_value == expected
-
-
-class TestPrimeNavigationResetsSensor:
-    def test_native_value_reflects_real_captured_value(self):
-        from custom_components.roomba_plus.sensor_prime import PrimeNavigationResetsSensor
-
-        config_entry = _make_stats_config_entry({"bbrstinfo": {"nNavRst": 22}})
-        sensor = PrimeNavigationResetsSensor("BLID123", config_entry)
-        assert sensor.native_value == 22
 
 
 class TestPrimeSerialNumberSensor:
@@ -2616,7 +2535,7 @@ CLASSES = _sensor_classes()
 
 
 def test_the_sensor_classes_were_found():
-    assert len(CLASSES) >= 20
+    assert len(CLASSES) >= 19  # and the eight rows of STATS_SENSORS
 
 
 @pytest.mark.parametrize("cls", CLASSES, ids=lambda c: c.__name__)
