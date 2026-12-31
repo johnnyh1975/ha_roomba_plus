@@ -74,10 +74,8 @@ from .maintenance_model import LEVEL_DUE, LEVEL_OVERDUE, LEVEL_SOON, LEVELS
 from .obstacle_review import RoombaObstacleReviewSensor
 from .models import ConnectionType, RoombaConfigEntry
 from .sensor_prime import (
+    STATS_SENSORS,
     PrimeBatterySensor,
-    PrimeCanceledMissionsSensor,
-    PrimeChargeCyclesErrorSensor,
-    PrimeChargeCyclesOkSensor,
     PrimeConnectionHealthSensor,
     PrimeStreamSeenSensor,
     PrimeCleaningModeSensor,
@@ -87,11 +85,9 @@ from .sensor_prime import (
     PrimeNextCleanSensor,
     PrimePhaseSensor,
     PrimeReadinessSensor,
-    PrimeFailedMissionsSensor,
     PrimeFirmwareVersionSensor,
     PrimeConsumablePartSensor,
     PrimeMissionEventSensor,
-    PrimeNavigationResetsSensor,
     PrimeDockTankLevelSensor,
     PrimeRegionLastCleanedSensor,
     PrimePadDryStatusSensor,
@@ -99,10 +95,8 @@ from .sensor_prime import (
     PrimePadWashStatusSensor,
     PrimeRuntimeHoursSensor,
     PrimeSerialNumberSensor,
-    PrimeSuccessfulMissionsSensor,
+    PrimeStatsSensor,
     PrimeSuctionLevelSensor,
-    PrimeSystemUptimeSensor,
-    PrimeTotalMissionsSensor,
 )
 
 from .prime_coordinator import add_prime_entities_when_available, prime_reported_state
@@ -264,20 +258,7 @@ async def async_setup_entry(
             # real Prime shadow, not by anyone reporting it.
             PrimePhaseSensor(data.blid, config_entry),
             PrimeReadinessSensor(data.blid, config_entry),
-            # NEW (this session): ro-stats-backed lifetime stats,
-            # confirmed with real values (see StatsShadow's own
-            # docstring). Four mission-outcome sensors reuse Classic's
-            # own translation_keys (same confirmed field family);
-            # charge/uptime/reset sensors use new keys -- see each
-            # class's own docstring for why.
-            PrimeTotalMissionsSensor(data.blid, config_entry),
-            PrimeSuccessfulMissionsSensor(data.blid, config_entry),
-            PrimeCanceledMissionsSensor(data.blid, config_entry),
-            PrimeFailedMissionsSensor(data.blid, config_entry),
-            PrimeChargeCyclesOkSensor(data.blid, config_entry),
-            PrimeChargeCyclesErrorSensor(data.blid, config_entry),
-            PrimeSystemUptimeSensor(data.blid, config_entry),
-            PrimeNavigationResetsSensor(data.blid, config_entry),
+            *(PrimeStatsSensor(data.blid, config_entry, d) for d in STATS_SENSORS),
             # NEW (this session): ro-configinfo-backed, confirmed real
             # value (see ConfigInfoShadow's own docstring).
             PrimeSerialNumberSensor(data.blid, config_entry),

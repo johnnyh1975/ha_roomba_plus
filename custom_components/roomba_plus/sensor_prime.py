@@ -34,6 +34,7 @@ import time
 
 from typing import TYPE_CHECKING, Any, Final
 
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 from homeassistant.util import dt as dt_util
@@ -347,6 +348,7 @@ class _PrimeCurrentStateSensorBase(IRobotEntity, SensorEntity):
     def __init__(self, blid: str, config_entry: RoombaConfigEntry) -> None:
         super().__init__(None, blid, config_entry)
         self._config_entry = config_entry
+        self._attr_unique_id = f"{self.robot_unique_id}_{self.entity_description.key}"
 
     @property
     def suggested_object_id(self) -> str:
@@ -598,10 +600,6 @@ class PrimeDetectedPadSensor(_PrimeCurrentStateSensorBase):
     )
     _attr_entity_category = EntityCategory.DIAGNOSTIC
 
-    def __init__(self, blid: str, config_entry: RoombaConfigEntry) -> None:
-        super().__init__(blid, config_entry)
-        self._attr_unique_id = f"{self.robot_unique_id}_prime_detected_pad"
-
     @property
     def native_value(self) -> str | None:
         """The wire value as a Home Assistant state slug.
@@ -726,10 +724,6 @@ class PrimeDockStatusSensor(_PrimeCurrentStateSensorBase):
     )
     _attr_entity_category = EntityCategory.DIAGNOSTIC
 
-    def __init__(self, blid: str, config_entry: RoombaConfigEntry) -> None:
-        super().__init__(blid, config_entry)
-        self._attr_unique_id = f"{self.robot_unique_id}_prime_dock_status"
-
     @property
     def native_value(self) -> str | None:
         state = self._current_state
@@ -784,10 +778,6 @@ class PrimePadWashStatusSensor(_PrimeCurrentStateSensorBase):
     )
     _attr_entity_category = EntityCategory.DIAGNOSTIC
 
-    def __init__(self, blid: str, config_entry: RoombaConfigEntry) -> None:
-        super().__init__(blid, config_entry)
-        self._attr_unique_id = f"{self.robot_unique_id}_prime_pad_wash_status"
-
     @property
     def native_value(self) -> str | None:
         state = self._current_state
@@ -835,10 +825,6 @@ class PrimeDockTankLevelSensor(_PrimeCurrentStateSensorBase):
     )
     _attr_entity_category = EntityCategory.DIAGNOSTIC
 
-    def __init__(self, blid: str, config_entry: RoombaConfigEntry) -> None:
-        super().__init__(blid, config_entry)
-        self._attr_unique_id = f"{self.robot_unique_id}_prime_dock_tank_level"
-
     @property
     def native_value(self) -> int | None:
         state = self._current_state
@@ -857,10 +843,6 @@ class PrimePadDryStatusSensor(_PrimeCurrentStateSensorBase):
         translation_key="prime_pad_dry_status",
     )
     _attr_entity_category = EntityCategory.DIAGNOSTIC
-
-    def __init__(self, blid: str, config_entry: RoombaConfigEntry) -> None:
-        super().__init__(blid, config_entry)
-        self._attr_unique_id = f"{self.robot_unique_id}_prime_pad_dry_status"
 
     @property
     def native_value(self) -> str | None:
@@ -897,10 +879,6 @@ class PrimeSuctionLevelSensor(_PrimeCurrentStateSensorBase):
         entity_registry_enabled_default=False,
     )
     _attr_entity_category = EntityCategory.DIAGNOSTIC
-
-    def __init__(self, blid: str, config_entry: RoombaConfigEntry) -> None:
-        super().__init__(blid, config_entry)
-        self._attr_unique_id = f"{self.robot_unique_id}_prime_suction_level"
 
     @property
     def native_value(self) -> str | None:
@@ -943,10 +921,6 @@ class PrimeRuntimeHoursSensor(_PrimeCurrentStateSensorBase):
         state_class=SensorStateClass.TOTAL_INCREASING,
     )
     _attr_entity_category = EntityCategory.DIAGNOSTIC
-
-    def __init__(self, blid: str, config_entry: RoombaConfigEntry) -> None:
-        super().__init__(blid, config_entry)
-        self._attr_unique_id = f"{self.robot_unique_id}_prime_runtime_hours"
 
     @property
     def native_value(self) -> int | None:
@@ -1056,281 +1030,112 @@ class PrimeFirmwareVersionSensor(IRobotEntity, SensorEntity):
             self.async_on_remove(coordinator.async_add_listener(self.schedule_update_ha_state))
 
 
-class _PrimeStatsSensorBase(IRobotEntity, SensorEntity):
-    """Shared base for V4/Prime sensors reading from
-    PrimeStatusCoordinator's "ro-stats" data (StatsShadow) -- all
-    confirmed with REAL VALUES this session (chairstacker's
-    raw_shadows.json capture), unlike when this shadow was first
-    modeled with key names only. See roombapy-prime's own
-    models/robot_info.py::StatsShadow for the full evidence trail,
-    including the internal-consistency checks that confirm these are
-    genuine lifetime counters, not arbitrary numbers (BbMssnStats's
-    counters sum exactly; BbSysStats's hour count matches the
-    device's registration age)."""
+@dataclass(frozen=True, kw_only=True)
+class PrimeStatsDescription(SensorEntityDescription):
+    """A lifetime counter of the robot, from its `ro-stats` shadow."""
 
-    def __init__(self, blid: str, config_entry: RoombaConfigEntry) -> None:
+    entity_category: EntityCategory | None = EntityCategory.DIAGNOSTIC
+    state_class: SensorStateClass | str | None = SensorStateClass.TOTAL_INCREASING
+    #: Where `StatsShadow` has it: `stats.<group>.<field>`.
+    group: str
+    field: str
+
+
+STATS_SENSORS: tuple[PrimeStatsDescription, ...] = (
+    # Counts from the start of a mission, the outcomes from its end: while one
+    # runs, the total is one more than their sum.
+    PrimeStatsDescription(
+        key="prime_total_missions",
+        translation_key="total_missions",
+        group="bbmssn",
+        field="n_mssn",
+    ),
+    PrimeStatsDescription(
+        key="prime_successful_missions",
+        translation_key="successful_missions",
+        group="bbmssn",
+        field="n_mssn_ok",
+    ),
+    PrimeStatsDescription(
+        key="prime_canceled_missions",
+        translation_key="canceled_missions",
+        group="bbmssn",
+        field="n_mssn_canceled",
+    ),
+    PrimeStatsDescription(
+        key="prime_failed_missions",
+        translation_key="failed_missions",
+        group="bbmssn",
+        field="n_mssn_failed",
+    ),
+    PrimeStatsDescription(
+        key="prime_charge_cycles_ok",
+        translation_key="prime_charge_cycles_ok",
+        entity_registry_enabled_default=False,
+        group="bbchg",
+        field="n_chg_ok",
+    ),
+    PrimeStatsDescription(
+        key="prime_charge_cycles_error",
+        translation_key="prime_charge_cycles_error",
+        entity_registry_enabled_default=False,
+        group="bbchg",
+        field="n_chg_err",
+    ),
+    # Hours switched on, not the robot's age: unplugged for months, it stands still.
+    PrimeStatsDescription(
+        key="prime_system_uptime",
+        translation_key="prime_system_uptime",
+        device_class=SensorDeviceClass.DURATION,
+        native_unit_of_measurement=UnitOfTime.HOURS,
+        entity_registry_enabled_default=False,
+        group="bbsys",
+        field="hours",
+    ),
+    # Not Classic's *reset diagnostics*, which counts resets for safety.
+    PrimeStatsDescription(
+        key="prime_navigation_resets",
+        translation_key="prime_navigation_resets",
+        entity_registry_enabled_default=False,
+        group="bbrstinfo",
+        field="n_nav_rst",
+    ),
+)
+
+
+class PrimeStatsSensor(IRobotEntity, SensorEntity):
+    """One of `STATS_SENSORS`."""
+
+    entity_description: PrimeStatsDescription
+
+    def __init__(
+        self, blid: str, config_entry: RoombaConfigEntry, description: PrimeStatsDescription
+    ) -> None:
         super().__init__(None, blid, config_entry)
         self._config_entry = config_entry
+        self.entity_description = description
+        self._attr_unique_id = f"{self.robot_unique_id}_{description.key}"
 
     @property
     def suggested_object_id(self) -> str:
         return neutral_object_id(self.entity_description.key)
 
     @property
-    def _stats(self) -> Any:
+    def native_value(self) -> int | None:
         from roombapy_prime.models import StatsShadow
 
         coordinator = self._config_entry.runtime_data.prime_status_coordinator
-        if coordinator is None or coordinator.data is None:
-            return None
-        raw = coordinator.data.get("ro-stats")
+        raw = (coordinator.data or {}).get("ro-stats") if coordinator is not None else None
         if raw is None:
             return None
-        return StatsShadow.from_json(raw)
+        group = getattr(StatsShadow.from_json(raw), self.entity_description.group)
+        return None if group is None else int(getattr(group, self.entity_description.field))
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
         coordinator = self._config_entry.runtime_data.prime_status_coordinator
         if coordinator is not None:
             self.async_on_remove(coordinator.async_add_listener(self.schedule_update_ha_state))
-
-
-class PrimeTotalMissionsSensor(_PrimeStatsSensorBase):
-    """V4/Prime lifetime mission count. Reuses Classic's OWN
-    translation_key ("total_missions") rather than a new Prime-specific
-    one -- StatsShadow.bbmssn.n_mssn is confirmed (this session) to be
-    the exact same field (nMssn) Classic's own equivalent sensor reads,
-    just via a different transport (cloud shadow vs local MQTT). Real
-    value seen: 276, cross-validated against ro-currentstate's own
-    cleanMissionStatus.nMssn from the SAME capture.
-
-    COUNTER SEMANTICS, clarified by a real field observation
-    (chairstacker, v4.0.0a6): this total does NOT always equal
-    successful + canceled + failed. It matches exactly when the robot
-    is IDLE (confirmed: 247 + 25 + 4 = 276 in the capture above), but
-    is one HIGHER while a mission is in progress -- n_mssn increments
-    when a mission STARTS, whereas the three outcome counters only
-    increment once it ENDS with a known result. The in-flight mission
-    is therefore counted in the total but not yet in any outcome
-    bucket. This is the robot's own counter behavior, faithfully
-    reported (no arithmetic happens on our side) -- NOT an off-by-one
-    on this integration's part. Worth remembering before treating the
-    sum as an invariant anywhere: it holds at rest, not during a
-    mission."""
-
-    entity_description = SensorEntityDescription(
-        key="prime_total_missions",
-        translation_key="total_missions",
-        state_class=SensorStateClass.TOTAL_INCREASING,
-    )
-    _attr_entity_category = EntityCategory.DIAGNOSTIC
-
-    def __init__(self, blid: str, config_entry: RoombaConfigEntry) -> None:
-        super().__init__(blid, config_entry)
-        self._attr_unique_id = f"{self.robot_unique_id}_prime_total_missions"
-
-    @property
-    def native_value(self) -> int | None:
-        stats = self._stats
-        if stats is None or stats.bbmssn is None:
-            return None
-        return int(stats.bbmssn.n_mssn)
-
-
-class PrimeSuccessfulMissionsSensor(_PrimeStatsSensorBase):
-    """V4/Prime lifetime successful-mission count. Reuses Classic's own
-    "successful_missions" translation_key -- see PrimeTotalMissionsSensor's
-    own docstring for the field-equivalence evidence. Real value seen: 247."""
-
-    entity_description = SensorEntityDescription(
-        key="prime_successful_missions",
-        translation_key="successful_missions",
-        state_class=SensorStateClass.TOTAL_INCREASING,
-    )
-    _attr_entity_category = EntityCategory.DIAGNOSTIC
-
-    def __init__(self, blid: str, config_entry: RoombaConfigEntry) -> None:
-        super().__init__(blid, config_entry)
-        self._attr_unique_id = f"{self.robot_unique_id}_prime_successful_missions"
-
-    @property
-    def native_value(self) -> int | None:
-        stats = self._stats
-        if stats is None or stats.bbmssn is None:
-            return None
-        return int(stats.bbmssn.n_mssn_ok)
-
-
-class PrimeCanceledMissionsSensor(_PrimeStatsSensorBase):
-    """V4/Prime lifetime canceled-mission count. Reuses Classic's own
-    "canceled_missions" translation_key. Real value seen: 25."""
-
-    entity_description = SensorEntityDescription(
-        key="prime_canceled_missions",
-        translation_key="canceled_missions",
-        state_class=SensorStateClass.TOTAL_INCREASING,
-    )
-    _attr_entity_category = EntityCategory.DIAGNOSTIC
-
-    def __init__(self, blid: str, config_entry: RoombaConfigEntry) -> None:
-        super().__init__(blid, config_entry)
-        self._attr_unique_id = f"{self.robot_unique_id}_prime_canceled_missions"
-
-    @property
-    def native_value(self) -> int | None:
-        stats = self._stats
-        if stats is None or stats.bbmssn is None:
-            return None
-        return int(stats.bbmssn.n_mssn_canceled)
-
-
-class PrimeFailedMissionsSensor(_PrimeStatsSensorBase):
-    """V4/Prime lifetime failed-mission count. Reuses Classic's own
-    "failed_missions" translation_key. Real value seen: 4."""
-
-    entity_description = SensorEntityDescription(
-        key="prime_failed_missions",
-        translation_key="failed_missions",
-        state_class=SensorStateClass.TOTAL_INCREASING,
-    )
-    _attr_entity_category = EntityCategory.DIAGNOSTIC
-
-    def __init__(self, blid: str, config_entry: RoombaConfigEntry) -> None:
-        super().__init__(blid, config_entry)
-        self._attr_unique_id = f"{self.robot_unique_id}_prime_failed_missions"
-
-    @property
-    def native_value(self) -> int | None:
-        stats = self._stats
-        if stats is None or stats.bbmssn is None:
-            return None
-        return int(stats.bbmssn.n_mssn_failed)
-
-
-class PrimeChargeCyclesOkSensor(_PrimeStatsSensorBase):
-    """V4/Prime lifetime successful charge-cycle count
-    (StatsShadow.bbchg.n_chg_ok). NEW translation key -- NOT the same
-    concept as Classic's own "battery_cycles" sensor, which depends on
-    nLithChrg/nNimhChrg (fields absent entirely in the one real Prime
-    capture seen so far, see BbChg3Stats's own docstring) -- this reads
-    a genuinely different sub-field (bbchg, not bbchg3) that Classic's
-    own bbchg sensors don't surface at all (Classic's own bbchg holds
-    dock-contact-health counters -- nChatters/nKnockoffs/nAborts --
-    not charge-success/failure counts). Real value seen: 561."""
-
-    entity_description = SensorEntityDescription(
-        key="prime_charge_cycles_ok",
-        translation_key="prime_charge_cycles_ok",
-        state_class=SensorStateClass.TOTAL_INCREASING,
-        entity_registry_enabled_default=False,
-    )
-    _attr_entity_category = EntityCategory.DIAGNOSTIC
-
-    def __init__(self, blid: str, config_entry: RoombaConfigEntry) -> None:
-        super().__init__(blid, config_entry)
-        self._attr_unique_id = f"{self.robot_unique_id}_prime_charge_cycles_ok"
-
-    @property
-    def native_value(self) -> int | None:
-        stats = self._stats
-        if stats is None or stats.bbchg is None:
-            return None
-        return int(stats.bbchg.n_chg_ok)
-
-
-class PrimeChargeCyclesErrorSensor(_PrimeStatsSensorBase):
-    """V4/Prime lifetime failed charge-cycle count
-    (StatsShadow.bbchg.n_chg_err). See PrimeChargeCyclesOkSensor's own
-    docstring for why this is a new translation key, not a Classic
-    reuse. Real value seen: 0."""
-
-    entity_description = SensorEntityDescription(
-        key="prime_charge_cycles_error",
-        translation_key="prime_charge_cycles_error",
-        state_class=SensorStateClass.TOTAL_INCREASING,
-        entity_registry_enabled_default=False,
-    )
-    _attr_entity_category = EntityCategory.DIAGNOSTIC
-
-    def __init__(self, blid: str, config_entry: RoombaConfigEntry) -> None:
-        super().__init__(blid, config_entry)
-        self._attr_unique_id = f"{self.robot_unique_id}_prime_charge_cycles_error"
-
-    @property
-    def native_value(self) -> int | None:
-        stats = self._stats
-        if stats is None or stats.bbchg is None:
-            return None
-        return int(stats.bbchg.n_chg_err)
-
-
-class PrimeSystemUptimeSensor(_PrimeStatsSensorBase):
-    """V4/Prime powered-on hours (StatsShadow.bbsys.hours). No Classic
-    equivalent -- genuinely new for Prime.
-
-    CONFIRMED as POWERED-ON time rather than time since registration,
-    by two field accounts at opposite ends of the range: one robot
-    rarely switched off showed a 14-hour gap against wall-clock time,
-    another that had been unplugged for months showed a 5579-hour gap.
-    Both match what their owners recalled. See BbSysStats's own
-    docstring for the full comparison.
-
-    THEREFORE: do not label or describe this as device age or "time
-    since you got the robot". On a robot that has spent months
-    unplugged the two differ by more than half, and a user reading it
-    as age would be badly misled."""
-
-    entity_description = SensorEntityDescription(
-        key="prime_system_uptime",
-        device_class=SensorDeviceClass.DURATION,
-        translation_key="prime_system_uptime",
-        native_unit_of_measurement=UnitOfTime.HOURS,
-        state_class=SensorStateClass.TOTAL_INCREASING,
-        entity_registry_enabled_default=False,
-    )
-    _attr_entity_category = EntityCategory.DIAGNOSTIC
-
-    def __init__(self, blid: str, config_entry: RoombaConfigEntry) -> None:
-        super().__init__(blid, config_entry)
-        self._attr_unique_id = f"{self.robot_unique_id}_prime_system_uptime"
-
-    @property
-    def native_value(self) -> int | None:
-        stats = self._stats
-        if stats is None or stats.bbsys is None:
-            return None
-        return int(stats.bbsys.hours)
-
-
-class PrimeNavigationResetsSensor(_PrimeStatsSensorBase):
-    """V4/Prime lifetime navigation-reset count
-    (StatsShadow.bbrstinfo.n_nav_rst). NEW translation key, DELIBERATELY
-    not reusing Classic's own "reset_diagnostics" key: that sensor's
-    own native_value is nSafRst (safety-triggered resets), a DIFFERENT
-    primary field than the one confirmed for Prime so far (nNavRst --
-    nSafRst/nMobRst/safCauses were all absent entirely in the one real
-    capture seen). Reusing the same key/wording would imply this shows
-    the same metric Classic's does, which isn't confirmed. Real value
-    seen: 22."""
-
-    entity_description = SensorEntityDescription(
-        key="prime_navigation_resets",
-        translation_key="prime_navigation_resets",
-        state_class=SensorStateClass.TOTAL_INCREASING,
-        entity_registry_enabled_default=False,
-    )
-    _attr_entity_category = EntityCategory.DIAGNOSTIC
-
-    def __init__(self, blid: str, config_entry: RoombaConfigEntry) -> None:
-        super().__init__(blid, config_entry)
-        self._attr_unique_id = f"{self.robot_unique_id}_prime_navigation_resets"
-
-    @property
-    def native_value(self) -> int | None:
-        stats = self._stats
-        if stats is None or stats.bbrstinfo is None:
-            return None
-        return int(stats.bbrstinfo.n_nav_rst)
 
 
 class PrimeSerialNumberSensor(IRobotEntity, SensorEntity):
@@ -1458,10 +1263,6 @@ class PrimeErrorSensor(_PrimeCurrentStateSensorBase):
         translation_key="error",
     )
     # 4.8-3: no category, like the Classic error sensor.
-
-    def __init__(self, blid: str, config_entry: RoombaConfigEntry) -> None:
-        super().__init__(blid, config_entry)
-        self._attr_unique_id = f"{self.robot_unique_id}_prime_error"
 
     @property
     def _mission_status(self) -> Any:
@@ -2357,10 +2158,6 @@ class PrimeReadinessSensor(_PrimeCurrentStateSensorBase):
     )
     _attr_entity_category = EntityCategory.DIAGNOSTIC
 
-    def __init__(self, blid: str, config_entry: RoombaConfigEntry) -> None:
-        super().__init__(blid, config_entry)
-        self._attr_unique_id = f"{self.robot_unique_id}_prime_readiness"
-
     @property
     def native_value(self) -> str | None:
         state = self._current_state
@@ -2476,10 +2273,6 @@ class PrimeJobInitiatorSensor(_PrimeCurrentStateSensorBase):
         translation_key="job_initiator",
         entity_category=EntityCategory.DIAGNOSTIC,
     )
-
-    def __init__(self, blid: str, config_entry: RoombaConfigEntry) -> None:
-        super().__init__(blid, config_entry)
-        self._attr_unique_id = f"{self.robot_unique_id}_job_initiator"
 
     @property
     def native_value(self) -> str | None:

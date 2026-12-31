@@ -193,10 +193,10 @@ class TestTheEntityRule:
         assert self._entity(PrimeBatterySensor, vacuum=None).available is False
 
     def test_a_prime_entity_that_is_not_live_is_never_affected(self, monkeypatch):
-        from custom_components.roomba_plus.sensor_prime import PrimeTotalMissionsSensor
+        from custom_components.roomba_plus.sensor_prime import PrimeStatsSensor
 
         monkeypatch.setitem(av._AVAILABLE, BLID, False)
-        assert self._entity(PrimeTotalMissionsSensor, vacuum=None).available is True
+        assert self._entity(PrimeStatsSensor, vacuum=None).available is True
 
     def test_sensor_descriptions_carry_the_flag(self):
         from custom_components.roomba_plus.sensor_core import SENSORS as SENSOR_TYPES
