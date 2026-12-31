@@ -38,7 +38,7 @@ from .robot_profile_store import RobotProfileStore
 from .command_record import record_command
 from .favorites import async_run_classic_favorite, async_run_favorite
 from .prime_commands import raise_if_not_delivered, start_verb
-from .service_guard import ONE_ROBOT, register as register_guarded
+from .service_guard import ONE_ROBOT, for_admins, register as register_guarded
 from .dirt_threshold_manager import async_read_prime_clean_scores, qualified_room_id
 from .prime_dirt import dirty_rooms
 from .battery_wait import AFTER_START, BatteryWait, Room, needed_battery
@@ -3338,7 +3338,7 @@ def async_register_services(hass: HomeAssistant) -> None:
         register_guarded(hass, 
             DOMAIN,
             SERVICE_CREATE_BACKUP,
-            async_handle_create_backup,
+            for_admins(async_handle_create_backup),
             schema=vol.Schema({vol.Required("entity_id"): ONE_ROBOT}),
             supports_response=SupportsResponse.ONLY,
         )
@@ -3348,7 +3348,7 @@ def async_register_services(hass: HomeAssistant) -> None:
         register_guarded(hass, 
             DOMAIN,
             SERVICE_RESTORE_BACKUP,
-            async_handle_restore_backup,
+            for_admins(async_handle_restore_backup),
             schema=vol.Schema({
                 vol.Required("entity_id"): ONE_ROBOT,
                 vol.Required("path"): cv.string,
@@ -3702,7 +3702,9 @@ def _read_backup_zip(zip_path: str) -> tuple[dict[str, Any], dict[str, dict[str,
                 member = f"{prefix}.json"
                 if member in names:
                     payloads[prefix] = json.loads(zf.read(member))
-    except zipfile.BadZipFile as exc:
+        if not all(isinstance(part, dict) for part in (manifest, *payloads.values())):
+            raise ValueError("a part is not an object")
+    except (zipfile.BadZipFile, ValueError) as exc:
         raise HomeAssistantError(
             f"Backup file is corrupt or not a ZIP: {zip_path}", translation_domain=DOMAIN, translation_key="backup_corrupt", translation_placeholders={"path": str(zip_path)}
         ) from exc
@@ -3874,6 +3876,13 @@ async def async_handle_restore_backup(
     entry_id = config_entry.entry_id
 
     manifest, payloads = await hass.async_add_executor_job(_read_backup_zip, path)
+    made_from = (manifest.get("robot") or {}).get("blid")
+    if made_from and made_from != getattr(data, "blid", None):
+        raise ServiceValidationError(
+            "This backup is from another robot",
+            translation_domain=DOMAIN, translation_key="backup_other_robot",
+            translation_placeholders={"path": path},
+        )
 
     restored: list[str] = []
     for attr, prefix in _BACKUP_STORES:

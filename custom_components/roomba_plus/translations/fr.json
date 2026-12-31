@@ -259,13 +259,21 @@
       },
       "smart_zones_manual": {
         "title": "Saisir manuellement les zones Smart Map",
-        "description": "Entrez les IDs de vos zones sous forme de liste séparée par des virgules (ex. : 5, 12, 7). Retrouvez-les dans le téléchargement de diagnostics HA sous options → discovered_zone_ids, ou démarrez un nettoyage ciblé par pièce depuis l'application iRobot pendant que HA est connecté, puis consultez les diagnostics.",
+        "description": "Entrez les IDs de zone de vos pièces, séparés par des virgules (ex. : 5, 12, 7). Pour en trouver un, nettoyez la pièce depuis l'application iRobot pendant que Home Assistant est connecté, puis téléchargez les diagnostics : il se trouve sous last_command_summary → region_ids.",
         "data": {
-          "region_ids": "IDs de zones (séparés par des virgules)",
+          "region_ids": "IDs de zones (séparés par des virgules)"
+        },
+        "data_description": {
+          "region_ids": "Exemple : 5, 12, 7"
+        }
+      },
+      "smart_zones_manual_names": {
+        "title": "Nommer les zones Smart Map",
+        "description": "Une ligne par zone : son ID, un signe égal et le nom, par exemple 21=Couloir. Une zone sans nom est ignorée.",
+        "data": {
           "zone_names": "Noms des zones"
         },
         "data_description": {
-          "region_ids": "Exemple : 5, 12, 7",
           "zone_names": "Une entrée par ligne : 21=Couloir, 22=Cuisine, etc."
         }
       },
@@ -526,7 +534,8 @@
       }
     },
     "error": {
-      "no_valid_ids": "Aucune entrée valide trouvée. Utilisez le format id=Nom, une par ligne.",
+      "no_region_ids": "Entrez au moins un ID de zone.",
+      "no_valid_ids": "Une ligne n'a pas la forme id=Nom, ou aucune zone n'a de nom.",
       "pmap_not_resolved": "Impossible de résoudre l'ID de la carte. Assurez-vous que le robot est en station et connecté, puis réessayez.",
       "cloud_connection_failed": "Impossible de joindre le cloud iRobot. Vérifiez que Home Assistant est connecté à Internet ; si c'est le cas, les serveurs d'iRobot sont peut-être injoignables pour un moment.",
       "cloud_connection_broken": "La connexion au cloud iRobot s'est interrompue avant la fin de la réponse. C'est généralement temporaire.",
@@ -3053,6 +3062,9 @@
     },
     "backup_invalid": {
       "message": "Sauvegarde Roomba+ invalide (manifest.json manquant) : {path}"
+    },
+    "backup_other_robot": {
+      "message": "Cette sauvegarde provient d'un autre robot, rien n'a donc été restauré : {path}"
     },
     "not_a_roomba_plus_vacuum": {
       "message": "{entity_id} n'est pas un aspirateur Roomba+."

@@ -27,11 +27,8 @@ then act on it.
 from __future__ import annotations
 
 import asyncio
-import logging
 import weakref
 from typing import Any
-
-_LOGGER = logging.getLogger(__name__)
 
 #: Sunday first, as the robot indexes it.
 _DAYS = 7
@@ -139,35 +136,6 @@ def legacy_without_day(current: dict[str, Any], weekday: int) -> dict[str, Any]:
     return updated
 
 
-def reject_unsupported(
-    *, frequency: str | None, rooms: list[str] | None, name: str | None
-) -> None:
-    """Refuses what the legacy format cannot hold.
-
-    Called before anything is written, so the user gets an error instead
-    of a schedule that silently means something else. The alternative --
-    dropping the parts that do not fit -- would put a robot on the floor
-    at a time or in a room nobody chose.
-    """
-    if frequency and frequency.upper() not in ("", "WEEKLY"):
-        raise ScheduleFormatError(
-            f"This robot's schedule format only repeats weekly, so "
-            f"{frequency} cannot be stored. It has one entry per weekday and "
-            "no frequency field at all."
-        )
-    if rooms:
-        raise ScheduleFormatError(
-            "This robot's schedule format has no room selection -- a scheduled "
-            "mission always cleans everywhere. Start a room clean from the "
-            "vacuum entity instead."
-        )
-    if name:
-        _LOGGER.debug(
-            "roomba_plus: the legacy schedule format has no name field; %r is "
-            "not stored", name,
-        )
-
-
 #: The scheduler refuses an array longer than this outright, with
 #: `'cleanSchedule2' array size > %u` -- the immediate `mov ip, #0x15`
 #: puts %u at 21. The refusal sits in the validation path before the
@@ -235,71 +203,6 @@ def schedule2_entry(
         # start does. `command: start` is kept in front either way.
         "cmd": {"command": "start", **(cmd or {})},
     }
-
-
-def schedule2_with_entry(
-    current: list[Any],
-    *,
-    weekday: int,
-    hour: int,
-    minute: int,
-) -> list[Any]:
-    """The whole schedule with one weekday's cleaning set.
-
-    RETURNS THE COMPLETE LIST, because a write replaces it. The
-    scheduler stores the schedule as one object under `robot.schedule`
-    and reloads it whole; there is no merge, and `[]` clears everything.
-    Sending only the changed entry would delete the others -- the same
-    semantics as `set_virtual_wall`, learned the same expensive way.
-
-    ENTRIES THIS CODE DOES NOT UNDERSTAND ARE CARRIED THROUGH
-    UNCHANGED. A robot may hold entries created in the iRobot app with
-    fields nothing here models -- several days at once, a command other
-    than `start`, something not yet seen. Dropping them because they do
-    not round-trip would delete a user's schedule to make ours fit.
-
-    One weekday is replaced rather than added, matching the legacy
-    behaviour and the calendar above it: a day that already has a
-    cleaning gets the new time.
-    """
-    entry = schedule2_entry(weekdays=[weekday], hour=hour, minute=minute)
-
-    kept: list[Any] = []
-    for existing in current if isinstance(current, list) else []:
-        if not isinstance(existing, dict):
-            kept.append(existing)
-            continue
-        days = ((existing.get("start") or {}).get("day")) or []
-        # KEEP FIRST, DROP ONLY ON A MATCH. An earlier version asked
-        # whether anything REMAINED after removing this weekday, which
-        # answered "no" for an entry that never had days at all -- one
-        # with no `start` object, say -- and silently deleted it. Losing
-        # an entry we merely failed to understand is the exact outcome
-        # this function exists to prevent, and its own test caught it.
-        if not isinstance(days, list) or weekday not in days:
-            kept.append(existing)
-            continue
-        remaining = [d for d in days if d != weekday]
-        if not remaining:
-            continue          # that entry was only this day -- replaced
-        if len(remaining) != len(days):
-            # It covered other days too. Keep those, drop only ours,
-            # rather than overwriting a multi-day entry the user may
-            # have made in the app.
-            trimmed = dict(existing)
-            trimmed["start"] = {**(existing.get("start") or {}), "day": remaining}
-            kept.append(trimmed)
-            continue
-        kept.append(existing)
-
-    result = [*kept, entry]
-    if len(result) > SCHEDULE2_MAX_ENTRIES:
-        raise ScheduleFormatError(
-            f"This robot holds at most {SCHEDULE2_MAX_ENTRIES} schedule "
-            f"entries and already has {len(kept)}. Remove one before adding "
-            "another."
-        )
-    return result
 
 
 def schedule2_without_day(current: list[Any], weekday: int) -> list[Any]:

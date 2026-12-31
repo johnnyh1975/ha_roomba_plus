@@ -1777,6 +1777,67 @@ class TestRestoreBackup:
                 await async_handle_restore_backup(call)
 
 
+@pytest.mark.usefixtures("enable_custom_integrations")
+class TestABackupBelongsToItsRobotAndToAdministrators:
+
+    async def _robots(self, hass, monkeypatch, tmp_path):
+        from tests.replay import Replay
+
+        monkeypatch.setattr(hass.config, "path", lambda *parts: str(tmp_path.joinpath(*parts)))
+        found = []
+        for title, kwargs in (("A", {}), ("B", {"blid": "FEDCBA9876543210", "host": "192.0.2.11"})):
+            replay = Replay(hass, monkeypatch, **kwargs)
+            await replay.setup(
+                {"name": title, "sku": "R980040", "batPct": 100, "cleanMissionStatus": {
+                    "cycle": "none", "phase": "charge", "error": 0, "notReady": 0}}, title=title)
+            found.append(replay)
+        await found[0].entry.runtime_data.mission_store.async_save(hass, found[0].entry.entry_id)
+        return found
+
+    @staticmethod
+    async def _call(hass, action, robot, context=None, **data):
+        return await hass.services.async_call(
+            "roomba_plus", action, {"entity_id": robot.vacuum_entity_id, **data},
+            blocking=True, return_response=True, context=context)
+
+    async def test_it_goes_back_into_its_own_robot_only(self, hass, monkeypatch, tmp_path):
+        from homeassistant.exceptions import ServiceValidationError
+
+        a, b = await self._robots(hass, monkeypatch, tmp_path)
+        path = (await self._call(hass, "create_backup", a))["path"]
+        assert "mission_store" in (await self._call(hass, "restore_backup", a, path=path))["restored_stores"]
+        with pytest.raises(ServiceValidationError) as refused:
+            await self._call(hass, "restore_backup", b, path=path)
+        assert refused.value.translation_key == "backup_other_robot"
+
+    @pytest.mark.parametrize("content", ["[1, 2]", "{broken"])
+    async def test_a_damaged_part_restores_nothing(self, hass, monkeypatch, tmp_path, content):
+        import zipfile
+
+        from homeassistant.exceptions import HomeAssistantError
+
+        a, _b = await self._robots(hass, monkeypatch, tmp_path)
+        path = tmp_path / "damaged.zip"
+        with zipfile.ZipFile(path, "w") as file:
+            file.writestr("manifest.json", "{}")
+            file.writestr("roomba_plus_missions.json", content)
+        with pytest.raises(HomeAssistantError) as refused:
+            await self._call(hass, "restore_backup", a, path=str(path))
+        assert refused.value.translation_key == "backup_corrupt"
+
+    @pytest.mark.parametrize("action", ["create_backup", "restore_backup"])
+    async def test_a_user_who_is_no_administrator_is_refused(self, hass, monkeypatch, tmp_path, action):
+        from homeassistant.core import Context
+        from homeassistant.exceptions import Unauthorized
+
+        a, _b = await self._robots(hass, monkeypatch, tmp_path)
+        await hass.auth.async_create_user("owner", group_ids=["system-admin"])
+        guest = await hass.auth.async_create_user("guest", group_ids=["system-users"])
+        with pytest.raises(Unauthorized):
+            await self._call(hass, action, a, Context(user_id=guest.id),
+                             **({"path": "x.zip"} if action == "restore_backup" else {}))
+
+
 class TestEveryStoreIsDecidedForTheBackup:
     """4.5.2: create_backup left the mission archive and the learned path
     turn out. Every store the entry persists (the list removed with the

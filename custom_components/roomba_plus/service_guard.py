@@ -27,7 +27,7 @@ from typing import Any
 
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse
-from homeassistant.exceptions import ServiceValidationError
+from homeassistant.exceptions import ServiceValidationError, Unauthorized
 import voluptuous as vol
 from homeassistant.helpers import config_validation as cv, entity_registry as er
 
@@ -93,6 +93,20 @@ def raise_if_target_unusable(hass: HomeAssistant, call: ServiceCall) -> None:
                 translation_key="entry_not_loaded",
                 translation_placeholders={"entity_id": entity_id},
             )
+
+
+def for_admins(handler: Handler) -> Handler:
+    """Refuse a user who is no administrator; an automation has none and may."""
+
+    @functools.wraps(handler)
+    async def _wrapper(call: ServiceCall) -> ServiceResponse:
+        if call.context.user_id:
+            user = await call.hass.auth.async_get_user(call.context.user_id)
+            if user is None or not user.is_admin:
+                raise Unauthorized(context=call.context)
+        return await handler(call)
+
+    return _wrapper
 
 
 def guarded(handler: Handler) -> Handler:

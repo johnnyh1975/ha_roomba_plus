@@ -14,6 +14,8 @@ The robot's schedule as a calendar, schedules that wait until everyone is out, c
 
 **You can write to it on every generation**: create, move or delete a cleaning in the calendar and it reaches the robot. A write replaces the robot's whole list, so entries Roomba+ does not understand are carried through untouched, and a 21st entry raises an error rather than losing one. Room names in the events come from every map on the account, not only the one drawn.
 
+**On a Classic robot** an event is one day of one stored cleaning. Moving it keeps its rooms and their settings, and leaves the other days and the other cleanings of that day alone. To choose rooms, name them in a new event or change its title, such as "Cleaning: Kitchen"; the bare title "Cleaning" is the whole home. A second cleaning on a day has to be at least three hours from the first; a 900-series or older has one cleaning a day, so an event on a day that is taken is refused.
+
 ## Changing schedules from a script or a dashboard
 
 **Applies to:** all robots
