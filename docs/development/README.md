@@ -11,6 +11,7 @@ here go into detail.
 | [Missions](missions.md) | when a mission starts and ends, how it ended, what is stored, what the cloud adds |
 | [Rooms](rooms.md) | which room the robot is in, which rooms count as cleaned, how long a room takes |
 | [Room commands](room-commands.md) | which rooms are offered, what their ids mean, which map and version a command carries |
+| [Schedules](schedules.md) | what a robot can store, whose a schedule is, how it is written, what the calendar and presence do with it |
 | [Actions](actions.md) | what an action accepts, how a command the robot ignored is noticed, what a backup holds |
 | [Positions](positions.md) | where the robot is, which positions are trusted, when a robot is asked for one |
 | [Maps](maps.md) | the grid of a robot without a map, its areas, doors and walls |
@@ -23,8 +24,6 @@ here go into detail.
 | [The iRobot account](account.md) | when a login is made, what a rejected one does, where a robot's local password comes from |
 | [Dialogs](dialogs.md) | which way a robot takes into Home Assistant, what a new password changes, what an option needs |
 | [Home Assistant](home-assistant.md) | how an entry is set up, reloaded and removed |
-
-Schedules follow. Until then, their reasons are in the comments of their modules.
 
 What iRobot's cloud and the Prime robots send is described in roombapy-prime, in
 [docs/protocol](https://github.com/johnnyh1975/roombapy-prime/tree/main/docs/protocol). What users

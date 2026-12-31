@@ -1,30 +1,7 @@
-"""A robot's cleaning schedules as data, for Classic and Prime (4.9.0).
+"""A robot's schedules as data, in one shape for Classic and Prime.
 
-Card I27. The schedules were readable only as calendar events ("Cleaning",
-or "Cleaning (mode): room, room" on Prime) and as switch names, and a
-dashboard would have had to take English text apart. This puts them in
-one shape for every robot: what the robot stores, what it can store, and
-how to address each entry with the schedule actions.
-
-READ FROM WHAT THE INTEGRATION HOLDS, never from the cloud on request:
-Classic from the robot's reported state, Prime from the schedule
-coordinator's last refresh (every 15 minutes, and after every write).
-
-THREE FORMATS, AND THE ROBOT PICKS (classic_schedule_write.py):
-
-    classic_legacy  `cleanSchedule`: one start time per weekday, nothing
-                    else. Each weekday is one schedule here (review K7),
-                    since the format holds nothing that groups days.
-    classic_rooms   `cleanSchedule2`: a list of entries, each with its
-                    days, time, on/off and command.
-    prime           the household schedules in the iRobot cloud.
-
-A CLASSIC SCHEDULE HAS NO ID OF ITS OWN. On `cleanSchedule` it is the
-weekday (`mon`): the format holds one entry per day. On `cleanSchedule2`
-it is the entry's days, Monday first (`mon-wed-fri`), which stays put
-when its time changes or it is switched off; changing its days changes
-it, and taking a day out of another entry changes that one's. The
-schedule actions answer with the ids their write produced.
+Read from what the integration already holds, never from the cloud on request.
+Why: docs/development/schedules.md#three-formats
 """
 
 from __future__ import annotations
@@ -66,7 +43,7 @@ FORMAT_ROOMS: Final = "classic_rooms"
 FORMAT_PRIME: Final = "prime"
 FORMAT_NONE: Final = "none"
 
-#: The robot's numbering, Sunday first, for Classic and Prime alike.
+#: The robot's numbering, for Classic and Prime alike.
 DAY_KEYS: Final[tuple[str, ...]] = ("sun", "mon", "tue", "wed", "thu", "fri", "sat")
 #: The order days are listed in, and in which they make an id.
 _MONDAY_FIRST: Final[tuple[int, ...]] = (1, 2, 3, 4, 5, 6, 0)
@@ -76,17 +53,11 @@ MODE_KEYS: Final[dict[int, str]] = {
     2: "vacuum", 4: "mop", 32: "vacuum_and_mop", 512: "vacuum_then_mop",
 }
 
-#: The least two cleans on one day may be apart on the i-, s- and
-#: j-series, in hours, as the iRobot app has it.
+#: The least two cleans on one day may be apart on the i, s and j series, in hours.
 SAME_DAY_GAP_H: Final = 3
 
-#: What each format can store (Card I27 `limits`). `enabled`: whether a
-#: schedule can be switched off and kept; a legacy day is on or absent.
-#: Rooms on classic_rooms: entries made in the app carry them and are
-#: shown; writing them (ordered, with per-room passes and gentle mode)
-#: is supported and has been confirmed on a j7+ robot.
-#: `same_day_gap_h` (Card I36): the hours `allow_same_day` asks for
-#: between two cleans on a day, None where the action does not know it.
+#: What each format can store. `enabled`: whether a schedule can be off and kept.
+#: `same_day_gap_h`: the gap `allow_same_day` asks for, None where it is not known.
 LIMITS: Final[dict[str, dict[str, Any]]] = {
     FORMAT_LEGACY: {
         "one_per_day": True, "rooms": False, "frequency": ["weekly"],
@@ -183,16 +154,10 @@ def _unique(ids: list[str], wanted: str) -> str:
 
 
 def legacy_schedules(schedule: Any) -> list[dict[str, Any]]:
-    """`cleanSchedule` as schedules: one per weekday that cleans, Monday
-    first, its id the day (`mon`), as the calendar's uid.
+    """`cleanSchedule` as schedules, one per weekday that cleans, its id the day (`mon`).
 
-    ONE PER DAY, NOT GROUPED BY TIME (4.9.0, reviews K7, U3): days that
-    shared a time were one schedule, so changing one day's time merged it
-    into another and that one's id vanished. The format holds one entry
-    per weekday; a card may group equal times for display.
-
-    A day whose `cycle` is not "start" holds no cleaning, whatever its
-    time says (classic_schedule_write.legacy_without_day keeps the time).
+    Not grouped by time: a day whose time changes would lose its id. A day whose `cycle` is not
+    "start" holds no cleaning, whatever its time says.
     """
     if not isinstance(schedule, dict):
         return []
@@ -233,11 +198,8 @@ def _classic_entry(
 
 
 def _schedule2_ids(entries: Any) -> list[tuple[int, str, list[int], str]]:
-    """(index, id, days, HH:MM) of each `cleanSchedule2` entry shown.
-
-    An entry that names no day or no valid time is left out here and
-    left alone by every write (classic_schedule_write carries entries
-    through unchanged).
+    """(index, id, days, HH:MM) of each `cleanSchedule2` entry that names a day and a valid
+    time. The others are not shown, and every write passes them on unchanged.
     """
     found: list[tuple[int, str, list[int], str]] = []
     ids: list[str] = []
@@ -274,11 +236,9 @@ def schedule2_schedules(entries: Any, room_name: Any = None) -> list[dict[str, A
 
 
 def _region_options(region: Any) -> tuple[bool | None, bool | None]:
-    """A region's stored per-room passes (True = two) and gentle mode.
+    """A region's stored passes (True = two) and gentle mode, None where it carries none.
 
-    Both are None when the region does not carry them (an older entry, or
-    one left on the robot's own setting). Mirrors what create/update write,
-    so a card can round-trip the choice.
+    The reverse of what create and update write, so that a dashboard can send it back.
     """
     params = region.get("params") if isinstance(region, dict) else None
     params = params if isinstance(params, dict) else {}
@@ -305,8 +265,7 @@ def _classic_rooms(entry: dict[str, Any], room_name: Any) -> list[dict[str, Any]
         if not rid:
             continue
         kind = "zone" if isinstance(region, dict) and region.get("type") == "zid" else "room"
-        # A ZONE CARRIES `zid_` IN ITS ID, as on Prime and in `clean_room`
-        # (review K14, U1): rooms and zones are numbered apart.
+        # Rooms and zones are numbered apart.
         local = f"zid_{rid}" if kind == "zone" else rid
         two_pass, gentle = _region_options(region)
         rooms.append({
@@ -326,7 +285,6 @@ def _prime_regions(options: Any) -> list[dict[str, Any]]:
         if not isinstance(command, dict):
             continue
         inner = _dict(command.get("command")) or command
-        # `p2map_id` as the cloud stores it (schedule_create_confirmed.json).
         on_map = inner.get("p2map_id") or inner.get("pmap_id")
         for region in inner.get("regions") or []:
             if isinstance(region, dict):
@@ -341,9 +299,10 @@ def _one(values: list[Any]) -> Any:
 
 
 def is_listed(schedule: Any) -> bool:
-    """Whether GET /schedules lists this Prime schedule, and so whether
-    the schedule actions may change it (review S2): not deleted, no quiet
-    hours (they carry an end), its on/off sent by the cloud."""
+    """Whether the list shows this Prime schedule, and so whether the actions may change it.
+
+    Why: docs/development/schedules.md#quiet-hours-arrive-among-the-schedules
+    """
     options = getattr(schedule, "options", None)
     if options is None or not getattr(schedule, "schedule_id", None):
         return False
@@ -355,9 +314,9 @@ def is_listed(schedule: Any) -> bool:
 
 
 def prime_zone_names(data: RoombaData) -> dict[str, str]:
-    """Zone id → name, from the zones of the last command, the one place
-    a Prime zone is named (prime_region_names_from_command). Kept apart
-    from the room names (review S3): zone 3 is not called like room 3."""
+    """Zone id → name, from the zones of the last command, the one place a Prime zone is
+    named. Apart from the room names: zone 3 is not room 3.
+    """
     names: dict[str, str] = {}
     for region in (prime_last_command(data) or {}).get("regions") or []:
         if isinstance(region, dict) and region.get("type") == "zid":
@@ -372,12 +331,9 @@ def prime_schedule(
     zone_names: dict[str, str] | None = None,
     room_names_by_map: dict[str, dict[str, str]] | None = None,
 ) -> dict[str, Any] | None:
-    """One Prime schedule, or None for what is no cleaning schedule.
+    """One Prime schedule, or None for what is no cleaning schedule, as with the switches.
 
-    Left out as the switches leave them out (build_prime_schedule_switches):
-    a deleted schedule, quiet hours (they carry an end), and one whose
-    on/off the cloud did not send -- writing it back would overwrite
-    settings nobody has seen.
+    Why: docs/development/schedules.md#quiet-hours-arrive-among-the-schedules
     """
     if not is_listed(schedule):
         return None
@@ -399,8 +355,7 @@ def prime_schedule(
             "name": (
                 (region.get("region_name") or (zone_names or {}).get(rid))
                 if kind == "zone"
-                # By the schedule's own map first (Card I33): room numbers
-                # repeat across maps.
+                # The schedule's own map first: room numbers repeat across maps.
                 else ((room_names_by_map or {}).get(pmap or "", {}).get(rid)
                       or room_names.get(rid))
             ),
@@ -439,17 +394,9 @@ def _all_schedules(containers: Iterable[tuple[str, list[Any]]]) -> list[Any]:
 
 
 def schedule_templates(containers: list[tuple[str, list[Any]]], blid: str | None) -> list[Any]:
-    """The schedules a new one can be derived from, the robot's own first
-    (prime_schedule_services._async_create_from_template).
+    """The schedules a new one can be made from, the robot's own first, never another robot's.
 
-    A cleaning schedule whose on/off the cloud sent; never quiet hours,
-    which carry an end (review K11): a schedule derived from one would
-    carry it too and be no cleaning schedule.
-
-    NEVER ANOTHER ROBOT'S, once the robot has one of its own (review V3):
-    a schedule derived from a Braava's would be the Braava's, its robot
-    id copied with the rest. While none of them carries this robot's id
-    the ids cannot be compared, and every schedule stays a candidate.
+    Why: docs/development/schedules.md#a-new-prime-schedule-starts-from-an-existing-one
     """
     found = []
     for _cid, schedules in containers:
@@ -463,11 +410,8 @@ def schedule_templates(containers: list[tuple[str, list[Any]]], blid: str | None
                 continue
             found.append(options)
 
-    # This robot's own and the household's (schedule_owner). With
-    # schedules of two robots and none of this one's, the ids compare and
-    # this robot has none (review R3): another robot's would make the new
-    # schedule that robot's. One robot's id alone may be a household of
-    # one whose ids do not compare: all stay.
+    # With schedules of two robots and none of this one's, the ids compare and this robot has
+    # none. With one robot's id alone they may not compare, and all stay.
     owner = schedule_owner(_all_schedules(containers), blid)
     found = [o for o in found if owner(o) != SCHEDULE_OWNER_OTHER]
     return sorted(found, key=lambda o: owner(o) != SCHEDULE_OWNER_OWN)
@@ -483,11 +427,9 @@ def _entity_id(hass: HomeAssistant, domain: str, unique_id: str) -> str | None:
 
 
 def _hold(hass: HomeAssistant, data: RoombaData, reported: dict[str, Any], *, prime: bool) -> dict[str, Any]:
-    """The pause of all schedules.
+    """The pause of all schedules. On Prime the one of presence, since `schedHold` does nothing.
 
-    ON PRIME THE ROBOT'S `schedHold` DOES NOTHING (review U8; PRIME.md):
-    presence-aware scheduling pauses there by switching the schedules
-    off, and that is the hold shown. No switch holds them.
+    Why: docs/development/schedules.md#classic-is-held-prime-is-switched-off
     """
     manager = data.presence_manager
     managed = bool(manager.is_managed_hold if manager is not None else False)
@@ -516,8 +458,7 @@ def classic_room_name(entry: RoombaConfigEntry) -> Any:
 
     def name(rid: str, kind: str = "room", pmap: str | None = None) -> str | None:
         if kind == "zone":
-            # A ZONE BY ITS OWN NAME (review R4): the names above fold
-            # rooms and zones together, and zone 3 was called like room 3.
+            # The names above hold rooms and zones together. A zone needs its own.
             by_type = coordinator.region_names_by_type if coordinator is not None else {}
             maps = [by_type.get(pmap) or {}] if pmap else list(by_type.values())
             return next((m["zid"][rid] for m in maps if rid in (m.get("zid") or {})), None)
@@ -529,12 +470,10 @@ def classic_room_name(entry: RoombaConfigEntry) -> Any:
 
 
 def schedules_payload(hass: HomeAssistant, entry: RoombaConfigEntry) -> dict[str, Any]:
-    """The robot's schedules, in the shape of GET /schedules (Card I27).
+    """The robot's schedules, in the shape of GET /schedules.
 
-    Raises SchedulesNotLoaded for a Prime robot whose schedules have not
-    been read yet, and for a Classic robot that has reported nothing yet
-    (review W4): `none` is a robot without a schedule, not one that has
-    not spoken since the start.
+    Raises SchedulesNotLoaded while nothing has been read or reported yet: `none` is a robot without a
+    schedule, not one that has not spoken.
     """
     data = entry.runtime_data
     fmt = schedule_format(data)
@@ -554,10 +493,7 @@ def schedules_payload(hass: HomeAssistant, entry: RoombaConfigEntry) -> dict[str
         zones = prime_zone_names(data)
         everything = _all_schedules(containers)
         owner = schedule_owner(everything, data.blid)
-        # `other` only where provably so (of_another_robot), as the
-        # switches, the calendar and the actions read it; two robots' ids
-        # without this one's say only that it is unknown (independent
-        # review 8.12., finding 1).
+        # Why: docs/development/schedules.md#whose-a-schedule-is
         proven_other = of_another_robot(everything, data.blid)
         for _cid, items in containers:
             for item in items:

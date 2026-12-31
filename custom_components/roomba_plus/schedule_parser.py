@@ -1,16 +1,6 @@
-"""Schedule parsing for the Roomba+ integration.
+"""When a schedule runs: every cleaning start between two times. Pure functions.
 
-Returns ALL recurring occurrences within an arbitrary [start, end)
-range, which is what the calendar.py RoombaScheduleCalendar entity needs
-(HA's async_get_events() interface)
-— the sensor keeps working via a thin wrapper around this module (see
-sensor_core.py::_calc_next_clean()).
-
-Pure functions, no HA imports beyond typing — same "reine Funktionen,
-kein State" philosophy as grid_store.py/mission_map.py. This lets both
-sensor_core.py and calendar.py depend on this neutral module instead of
-one platform importing from the other (the exact coupling SENSOR-SPLIT
-just finished untangling).
+Shared by the calendar and "Next clean".
 """
 from __future__ import annotations
 
@@ -20,11 +10,8 @@ from typing import Any
 
 from roombapy_prime.models.schedules_dnd import ScheduleFrequency
 
-# No entry in either cleanSchedule2 or legacy cleanSchedule carries a
-# planned mission DURATION — only a start time. A fixed placeholder is
-# used rather than estimating from mission history (that would imply a
-# false precision the data doesn't support — see the CAL plan §2.3
-# decision, same reasoning that led to the ENERGY feature being cut).
+# A schedule has a start and no length.
+# Why: docs/development/schedules.md#an-event-ends-when-the-robot-does
 DEFAULT_EVENT_DURATION = datetime.timedelta(minutes=60)
 
 
@@ -35,22 +22,10 @@ def _weekly_occurrences(
     start: datetime.datetime,
     end: datetime.datetime,
 ) -> list[datetime.datetime]:
-    """All weekly occurrences of one (day, hour, minute) recurring slot
-    within [start, end) — inclusive of start, exclusive of end.
+    """Every start of one weekly slot in [start, end). The robot counts from Sunday.
 
-    Roomba day numbering: 0=Sunday … 6=Saturday. Converted to Python's
-    weekday() numbering (Mon=0 … Sun=6) via (roomba_day - 1) % 7 —
-    identical conversion to the pre-extraction sensor_core.py code.
-
-    v3.4.0 bug-hunt fix: roomba_day/hour/minute come straight from MQTT
-    — untrusted, potentially malformed across firmware variants (this
-    is exactly the Feldverifikations-Gate concern from the CAL plan).
-    A non-numeric value here used to raise TypeError (str - int, or
-    datetime.replace(hour=<str>)), crashing the ENTIRE schedule parse
-    — not just skipping the one bad entry, since this function has no
-    per-entry isolation of its own. Coerced to int defensively; an
-    unparseable slot is skipped (returns no occurrences for it) rather
-    than taking down every other valid entry in the same schedule.
+    The values come from the robot: one that is no valid time gives no start and does not harm the
+    other entries.
     """
     try:
         roomba_day = int(roomba_day)
@@ -99,16 +74,9 @@ def occurrences_from_schedule2(
 
 
 def schedule2_command(entry: Any) -> dict[str, Any] | None:
-    """The command of one `cleanSchedule2` entry, in either form.
+    """The command of one `cleanSchedule2` entry, from `cmd` or the text form `cmdStr`.
 
-    TWO FORMS (4.4.2, APK 7.18.0): the iRobot app writes the command as
-    the object `cmd`, or for some robots as `cmdStr`, the same JSON as
-    text with ' for ". lewis firmware refuses `cmdStr`
-    (classic_schedule_write), so it is read for the robots that take it.
-
-    ONE READER FOR EVERY PLACE (#296, @springernetha's S9+): diagnostics
-    read both forms, while the calendar and GET /schedules read only
-    `cmd`, so his room schedules showed as the whole home.
+    Why: docs/development/schedules.md#what-cleanschedule2-demands
     """
     if not isinstance(entry, dict):
         return None
@@ -126,15 +94,7 @@ def schedule2_command(entry: Any) -> dict[str, Any] | None:
 
 
 def _region_ids_from_schedule2_entry(entry: dict[str, Any]) -> list[str]:
-    """CONFIRMED NECESSARY (real UX review): cleanSchedule2 entries
-    carry a "cmd" sub-object with a "regions" list (same shape already
-    used by SmartZoneSelect/zone_naming.py to discover known region
-    IDs) -- meaning a SMART-tier schedule entry CAN target a specific
-    room/zone, not just "whole house" as this module previously only
-    surfaced (it only ever extracted the time fields, discarding this
-    entirely -- the data was always there, just unused here). An empty
-    result means "whole house" (no region reference on this entry),
-    not "unknown"."""
+    """The rooms and zones an entry names. Empty means the whole home."""
     from .const import extract_region_id
 
     cmd = schedule2_command(entry) or {}
@@ -147,13 +107,7 @@ def _region_ids_from_schedule2_entry(entry: dict[str, Any]) -> list[str]:
 def occurrences_from_schedule2_with_regions(
     entries: list[Any], start: datetime.datetime, end: datetime.datetime,
 ) -> list[tuple[datetime.datetime, list[str]]]:
-    """Same as occurrences_from_schedule2(), but pairs each occurrence
-    with the region_ids (if any) of the entry it came from -- see
-    _region_ids_from_schedule2_entry()'s own docstring for why this
-    exists as a separate function rather than changing
-    occurrences_from_schedule2()'s own signature (sensor_core.py's
-    *_next_clean sensor uses that one and has no need for region
-    data)."""
+    """Like occurrences_from_schedule2(), each start with the regions of its entry."""
     occurrences: list[tuple[datetime.datetime, list[str]]] = []
     for entry in entries:
         if not isinstance(entry, dict) or not entry.get("enabled", False):
@@ -190,14 +144,9 @@ def parse_schedule_occurrences(
     start: datetime.datetime,
     end: datetime.datetime,
 ) -> list[tuple[datetime.datetime, datetime.datetime]]:
-    """All recurring cleaning start times within [start, end), from
-    either cleanSchedule2 (i/s/j-series, preferred) or legacy
-    cleanSchedule (900/600-series, fallback) — same source precedence
-    as the sensor.*_next_clean sensor this was extracted from.
+    """Every cleaning in [start, end) of a Classic robot, as sorted (start, end).
 
-    Returns a sorted list of (start, end) tuples; each occurrence's own
-    end uses DEFAULT_EVENT_DURATION (see module docstring — no real
-    planned duration exists in the source data).
+    `cleanSchedule2` before `cleanSchedule`. The end is DEFAULT_EVENT_DURATION later.
     """
     schedule2 = state.get("cleanSchedule2") or []
     if schedule2:
@@ -218,19 +167,9 @@ def parse_schedule_occurrences_with_regions(
     start: datetime.datetime,
     end: datetime.datetime,
 ) -> list[tuple[datetime.datetime, datetime.datetime, list[str]]]:
-    """Same source precedence as parse_schedule_occurrences() (this
-    module's own docstring), but each occurrence also carries the
-    region_ids (if any) of the schedule entry it came from.
+    """Like parse_schedule_occurrences(), each with the regions of its entry.
 
-    EPHEMERAL tier (legacy cleanSchedule, 900/600-series) genuinely has
-    no region concept at all -- these robots have no persistent map,
-    so region_ids is always [] here, not a gap in this function. SMART
-    tier (cleanSchedule2, i/s/j-series) CAN carry a region reference
-    per entry -- see _region_ids_from_schedule2_entry()'s own
-    docstring for why this was previously unused. An empty list means
-    "whole house" either way, whether because the tier can't have
-    regions at all, or because this specific entry simply doesn't
-    reference one.
+    Empty means the whole home. `cleanSchedule` knows no regions.
     """
     schedule2 = state.get("cleanSchedule2") or []
     if schedule2:
@@ -256,63 +195,13 @@ def parse_prime_schedule_occurrences(
         str | None, str | None, int | None,
     ]
 ]:
-    """Prime's own equivalent of parse_schedule_occurrences_with_regions(),
-    for a list of roombapy_prime HouseholdSchedule objects (from
-    get_schedules()) instead of a local vacuum_state dict.
+    """Every cleaning in [start, end) of Prime schedules, as sorted (start, end, regions, name,
+    schedule id, operating mode).
 
-    WEEKDAY NUMBERING NOW CONFIRMED for Prime (@DaRealGuGu, b7): the
-    raw schedules line up with his app screen exactly.
-
-        sam. 15:45              -> day [6]
-        ven. 09:00              -> day [5]
-        lun./mar./mer./jeu.     -> day [3, 1, 2, 4]
-
-    So Monday=1 through Saturday=6, and Sunday=0 -- the same 0=Sunday
-    convention as Classic's cleanSchedule2, which this code had assumed
-    on priors and flagged as unverified.
-
-    The flag said "if a real Prime schedule ever shows up on the wrong
-    day of the week, this assumption is the first place to check". It
-    was checked, against a real account, and it holds. Anyone chasing a
-    schedule that fires on the wrong day should look elsewhere.
-
-    ONLY ScheduleFrequency.WEEKLY is computed, deliberately, for now.
-    BI_WEEKLY/MONTHLY/ONCE are skipped -- not because a reasonable
-    hypothesis doesn't exist (options.after, a full calendar date, is a
-    plausible cadence anchor for BI_WEEKLY specifically: every 14 days
-    from the first matching weekday on or after it), but because there is no
-    way to VERIFY any such hypothesis without a real device test that
-    waits days/weeks to observe whether the robot actually fires when
-    expected -- a materially different risk profile than every other
-    staged test in this project (immediate, observable effect). Given
-    that risk, and a real decompilation finding that BI_WEEKLY/MONTHLY
-    are referenced NOWHERE in the app's own code at all (parallel
-    native-analysis track: the native core bridge's own
-    ScheduleFrequency only has Invalid/Once/Weekly; the richer REST
-    enum and ScheduleOptions itself have zero consumers anywhere else),
-    suggesting these may be legacy-only and rarely if ever encountered
-    on a real, actively-used account -- both are skipped rather
-    than shipping an unverified guess.
-
-    MONTHLY has the added, independent problem that even a confirmed
-    anchor wouldn't resolve: options.start.day is a WEEKDAY list
-    ("Tuesday"), not a day-of-month -- "monthly" plus a weekday is
-    inherently ambiguous (first Tuesday? last? some other rule?), and
-    the decompilation search found no rule to read for this either.
-
-    A schedule with no name set falls back to None (caller decides how
-    to label it) -- matches HouseholdSchedule.options.name's own
-    optionality.
+    Why: docs/development/schedules.md#only-weekly-and-once-are-shown
     """
     from .const import extract_region_id
 
-    # SIX FIELDS, MATCHING THIS FUNCTION'S OWN SIGNATURE.
-    #
-    # The tuple grew twice -- schedule_id so the calendar can give
-    # events a uid (without which delete and edit were unreachable),
-    # then operating_mode -- and this local declaration stayed at four.
-    # The signature above was right the whole time; only the variable
-    # inside disagreed with it.
     results: list[
         tuple[
             datetime.datetime, datetime.datetime, list[str],
@@ -323,19 +212,7 @@ def parse_prime_schedule_occurrences(
         options = getattr(schedule, "options", None)
         if options is None or not options.enabled or options.deleted:
             continue
-        # WEEKLY AND ONCE. Only WEEKLY was computed, so a one-off
-        # schedule produced no occurrences and the calendar stayed "Off"
-        # while it ran -- reported by @chairstacker after the ongoing-
-        # occurrence fix, which was correct but never saw his schedule.
-        #
-        # ONCE is the shape an automation creates: run this, at this
-        # time, not again.
-        #
-        # BI_WEEKLY and MONTHLY stay out. Both need a cadence anchor
-        # nothing in the payload supplies -- for BI_WEEKLY, which of two
-        # weeks is "this" one -- and neither has ever been seen on a real
-        # account. Guessing an anchor would put a mission on the calendar
-        # on a day the robot does not clean.
+        # Why: docs/development/schedules.md#only-weekly-and-once-are-shown
         if options.frequency not in (
             ScheduleFrequency.WEEKLY,
             ScheduleFrequency.ONCE,
@@ -352,15 +229,7 @@ def parse_prime_schedule_occurrences(
         if options.commands:
             first_command = options.commands[0]
             if isinstance(first_command, dict):
-                # WHAT THE MISSION WILL DO, from the first region's
-                # params. The app shows it above the room list, and a
-                # schedule that mops is a different thing from one that
-                # vacuums over the same rooms.
-                #
-                # Read from the first region rather than checked across
-                # all of them: a mixed-mode schedule is possible on
-                # paper, has never been seen, and the app shows one
-                # label per mission.
+                # The first region's mode stands for all: the app shows one for each mission too.
                 for _region in (first_command.get("regions") or []):
                     if isinstance(_region, dict):
                         operating_mode = (
@@ -371,66 +240,25 @@ def parse_prime_schedule_occurrences(
                     rid for r in (first_command.get("regions") or []) if (rid := extract_region_id(r))
                 ]
 
-        # A ONCE SCHEDULE HAS EXACTLY ONE RUN, and it was being drawn as
-        # a weekly one. @DaRealGuGu created a single cleaning from the
-        # calendar; the robot stored it as ONCE and the iRobot app showed
-        # it that way, while Home Assistant painted it on every Thursday
-        # for the next two months.
-        #
-        # The frequency gate above lets ONCE through -- correctly, the
-        # run does exist -- and then the generator below repeats it,
-        # because that is all it knows how to do. Taking the first
-        # occurrence is the whole fix: the robot fires it once, and the
-        # server deletes the schedule within minutes afterwards
-        # (@utkjmitch), so there is never a second one to draw.
-        # WHAT THE MISSION WILL DO, from the first region's params. The
-        # app shows it above the room list, and a schedule that mops is
-        # a different thing from one that vacuums over the same rooms.
-        #
-        # Read from the first region rather than checked across all of
-        # them: a mixed-mode schedule is possible on paper and has never
-        # been seen, and one label per mission is what the app shows.
-        # A ONCE SCHEDULE HAS A DATE, NOT A POSITION IN A WINDOW.
-        #
-        # Taking the first generated occurrence was wrong in a way that
-        # only shows when you scroll: `_weekly_occurrences` yields runs
-        # INSIDE the requested window, so `[:1]` is "the first matching
-        # weekday you happen to be looking at". @DaRealGuGu saw the same
-        # single event land on 31 July, 29 June and 10 August depending
-        # on which month the calendar was showing.
-        #
-        # `options.after` is a real calendar date and is what a ONCE
-        # schedule is anchored to. Only the occurrence on or after it
-        # counts, and only once.
+        # Placed by its date, not by the first weekday in the window.
         once = options.frequency == ScheduleFrequency.ONCE
-        # THE ANCHOR'S REAL FIELDS, read from the model rather than
-        # guessed: ScheduleDateEntry carries `year`, `month` and
-        # `day_of_month`. A first attempt looked for `date` and `day`,
-        # found neither, and would have hidden every ONCE schedule
-        # instead of placing it -- the same shape of error it was written
-        # to fix.
         once_anchor = None
         if once:
             after = getattr(options, "after", None)
             year = getattr(after, "year", None)
             month = getattr(after, "month", None)
             day = getattr(after, "day_of_month", None)
-            # Direct comparisons rather than `None not in (...)`: the
-            # membership test is correct and narrows nothing, so the
-            # int() calls below still read as taking Optionals.
+            # Compared one by one, so that mypy knows the ints below.
             if year is not None and month is not None and day is not None:
                 try:
                     once_anchor = datetime.date(int(year), int(month), int(day))
                 except ValueError:
-                    # An impossible date is not an anchor. Better no
-                    # placement than a wrong one.
+                    # No place is better than a wrong one.
                     once_anchor = None
         for roomba_day in schedule_start.day or []:
             if not once:
                 generated = _weekly_occurrences(roomba_day, hour, minute, start, end)
             elif once_anchor is None:
-                # Without its date it cannot be placed, and the cloud deletes
-                # one that has run within minutes.
                 generated = []
             else:
                 # The one run is in the week from its date on, wherever [start, end) lies.
@@ -442,10 +270,7 @@ def parse_prime_schedule_occurrences(
                     if start <= o < end
                 ]
             for occurrence in generated:
-                # THE SCHEDULE ID TRAVELS WITH THE OCCURRENCE. Without
-                # it the calendar cannot give its events a uid, and
-                # Home Assistant needs one to call delete or edit at
-                # all -- so those handlers existed and were unreachable.
+                # Why: docs/development/schedules.md#an-event-needs-an-id-and-a-rule
                 results.append((
                     occurrence, occurrence + DEFAULT_EVENT_DURATION,
                     region_ids, options.name,

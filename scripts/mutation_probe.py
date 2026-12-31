@@ -466,8 +466,8 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         "X18", "a calendar edit of a Prime schedule takes a lock of its own (4.8.2)",
         "prime_schedule_services.py",
-        "    async with _container_lock(config_entry.entry_id, container_id):\n        # RE-READ INSIDE THE LOCK. update_schedules() replaces the whole\n",
-        "    async with _container_lock(config_entry, container_id):\n        # RE-READ INSIDE THE LOCK. update_schedules() replaces the whole\n",
+        "    async with _container_lock(config_entry.entry_id, container_id):\n        # Again, inside the lock.\n",
+        "    async with _container_lock(config_entry, container_id):\n        # Again, inside the lock.\n",
         ("tests/test_prime_schedule_services.py",),
     ),
     Mutation(
@@ -767,8 +767,8 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X60', 'Prime zones are named like the room of their number (review 4.9.0b1, S3)',
         'schedules.py',
-        '                if kind == "zone"\n                # By the schedule',
-        '                if False\n                # By the schedule',
+        '                if kind == "zone"\n                # The schedule',
+        '                if False\n                # The schedule',
         ('tests/test_schedules.py',),
     ),
     Mutation(
@@ -4245,8 +4245,8 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         "AA96", "a calendar edit without a title clears the schedule's name (4.9.3)",
         "prime_schedule_services.py",
-        "    if name:\n        call_data[\"name\"] = name\n\n    # THE LOCK IS PER CONTAINER",
-        "    call_data[\"name\"] = name\n\n    # THE LOCK IS PER CONTAINER",
+        "    if name:\n        call_data[\"name\"] = name\n\n    # Find the container first",
+        "    call_data[\"name\"] = name\n\n    # Find the container first",
         ("tests/test_prime_schedule_services.py",),
     ),
     Mutation(
