@@ -12,10 +12,15 @@ from pytest_homeassistant_custom_component.common import async_fire_time_changed
 from custom_components.roomba_plus.mission_counters import COUNTERS_WAIT_SEC, MissionCounters
 from tests.replay import EPOCH, Replay, smart_map
 from tests.mission_records import cloud_missions
+from custom_components.roomba_plus.robot_counters import MissionCounts
 
 
 def _counts(number: int, ok: int, cancelled: int, failed: int) -> dict[str, int]:
     return {"nMssn": number, "nMssnOk": ok, "nMssnC": cancelled, "nMssnF": failed}
+
+
+def _read(counts: dict[str, int]) -> MissionCounts:
+    return MissionCounts.of({"bbmssn": counts})
 
 
 BEFORE = _counts(943, 785, 77, 80)
@@ -33,23 +38,22 @@ class TestFinished:
     ])
     def test_the_counter_that_moved(self, after, finished):
         counters = MissionCounters()
-        counters.note(BEFORE)
-        counters.note(after)
+        counters.note(_read(BEFORE))
+        counters.note(_read(after))
         assert counters.finished(after["nMssn"]) is finished
 
     def test_not_from_the_mission_before(self):
         """A 600-series counts a mission minutes later, in the next one."""
         counters = MissionCounters()
-        counters.note(BEFORE)
-        counters.note(_counts(944, 785, 77, 81))
+        counters.note(_read(BEFORE))
+        counters.note(_read(_counts(944, 785, 77, 81)))
         assert counters.finished(945) is None
 
     def test_a_robot_without_all_counters_says_nothing(self):
         """A Combo Essential has no `nMssnOk`."""
         counters = MissionCounters()
         for number in (450, 451):
-            counters.note({"nMssn": number, "nMssnC": 12, "nMssnF": 92})
-        counters.note(None)
+            counters.note(MissionCounts(total=number, cancelled=12, failed=92))
         assert counters.finished(451) is None
         assert not counters.may_come(452)
 

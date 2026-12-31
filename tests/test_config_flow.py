@@ -41,6 +41,7 @@ from roombapy_prime import (
     AuthSSLError,
     AuthTimeoutError,
 )
+from tests.robot_maps import rooms_of
 
 
 def _fake_account(robots: dict | None = None) -> MagicMock:
@@ -1071,9 +1072,9 @@ def _flow(options=None, regions=None, capability="smart", has_cloud=True):
     if not has_cloud:
         data.cloud_coordinator = None
     else:
-        data.cloud_coordinator.regions = regions if regions is not None else [
+        data.cloud_coordinator.regions = rooms_of(regions if regions is not None else [
             {"id": "7", "name": "Kitchen"}, {"id": "9", "name": "Hall"},
-        ]
+        ])
     # OptionsFlow.config_entry is a property in recent HA — each test
     # patches it at class level via patch.object(..., new=entry).
     return flow, entry
@@ -1723,7 +1724,7 @@ class TestMapManagementOptionsStep:
 
         flow = _make_options_flow(room_seg_store=store)
         coordinator = MagicMock()
-        coordinator.regions = [{"id": "12", "name": "Kitchen"}]
+        coordinator.regions = rooms_of([{"id": "12", "name": "Kitchen"}])
         flow._config_entry.runtime_data.cloud_coordinator = coordinator
         flow._pending_zone_edits = {}
         return flow
@@ -1824,9 +1825,9 @@ class TestSmartZonesNamingStep:
             coordinator = MagicMock()
             coordinator.data = {"pmaps": []} if loaded else None
             coordinator.active_pmap_id = "abc"
-            coordinator.regions = [
+            coordinator.regions = rooms_of([
                 {"id": rid, "name": name} for rid, name in (account or {}).items()
-            ]
+            ])
             coordinator.zones = []
             coordinator.regions_by_pmap = {}
             data.cloud_coordinator = coordinator
@@ -2054,7 +2055,7 @@ class TestSaveZoneEditsAtomic:
             set_cloud(data, False)
         else:
             set_cloud(data, True)
-            data.cloud_coordinator.regions = cloud_regions
+            data.cloud_coordinator.regions = rooms_of(cloud_regions)
         return flow
 
     def test_a_name_that_differs_from_the_cloud_is_stored(self):
@@ -2547,7 +2548,7 @@ class TestZoneIndexOptions:
             data.cloud_coordinator = None
         else:
             set_cloud(data, True)
-            data.cloud_coordinator.regions = cloud_regions
+            data.cloud_coordinator.regions = rooms_of(cloud_regions)
         return data
 
     def _flow(self, pending=None):
@@ -2917,7 +2918,7 @@ def _smart(flow, *, has_cloud=True, regions=None, state=None):
     data = flow._config_entry.runtime_data
     data.map_capability = MapCapability.SMART
     set_cloud(data, has_cloud)
-    data.cloud_coordinator.regions = regions or []
+    data.cloud_coordinator.regions = rooms_of(regions or [])
     data.roomba = classic_client()
     data.roomba.master_state = {"state": {"reported": state or {}}}
     return flow

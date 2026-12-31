@@ -10,30 +10,63 @@ are listed; most releases need nothing beyond updating.
 
 | Your version | Read |
 |---|---|
-| 4.9.2 | [4.9.3](#v493--from-v492) |
-| 4.9.1 | [4.9.2](#v492--from-v491), then 4.9.3 |
-| 4.9.0 | [4.9.1](#v491--from-v490), then 4.9.2 and 4.9.3 |
-| 4.8.x | [4.9.0](#v490--from-v48x), then 4.9.1, 4.9.2 and 4.9.3 |
-| 4.7.x | [4.8.0](#v480--from-v47x), then 4.9.0, 4.9.1, 4.9.2 and 4.9.3 |
-| 4.6.13 | [4.7.0](#v470--from-v46x), then 4.8.0, 4.9.0, 4.9.1, 4.9.2 and 4.9.3 |
-| 4.6.12 | [4.6.13](upgrading/4.6.md#v4613--from-v4612), then 4.7.0, 4.8.0, 4.9.0, 4.9.1, 4.9.2 and 4.9.3 |
-| 4.6.11 | [4.6.12](upgrading/4.6.md#v4612--from-v4611), then 4.6.13, 4.7.0, 4.8.0, 4.9.0, 4.9.1, 4.9.2 and 4.9.3 |
-| 4.6.10 | [4.6.11](upgrading/4.6.md#v4611--from-v4610), then 4.6.12, 4.6.13, 4.7.0, 4.8.0, 4.9.0, 4.9.1, 4.9.2 and 4.9.3 |
-| 4.6.9 | [4.6.10](upgrading/4.6.md#v4610--from-v469), then 4.6.11 to 4.6.13, 4.7.0, 4.8.0, 4.9.0, 4.9.1, 4.9.2 and 4.9.3 |
-| 4.6.8 | [4.6.9](upgrading/4.6.md#v469--from-v468), then 4.6.10 to 4.6.13, 4.7.0, 4.8.0, 4.9.0, 4.9.1, 4.9.2 and 4.9.3 |
-| 4.6.7 | [4.6.8](upgrading/4.6.md#v468--from-v467), then 4.6.9 to 4.6.13, 4.7.0, 4.8.0, 4.9.0, 4.9.1, 4.9.2 and 4.9.3 |
-| 4.6.6 | [4.6.7](upgrading/4.6.md#v467--from-v466), then 4.6.8 to 4.6.13, 4.7.0, 4.8.0, 4.9.0, 4.9.1, 4.9.2 and 4.9.3 |
-| 4.6.5 | [4.6.6](upgrading/4.6.md#v466--from-v465), then 4.6.7 to 4.6.13, 4.7.0, 4.8.0, 4.9.0, 4.9.1, 4.9.2 and 4.9.3 |
-| 4.6.4 | [4.6.5](upgrading/4.6.md#v465--from-v464), then 4.6.6 to 4.6.13, 4.7.0, 4.8.0, 4.9.0, 4.9.1, 4.9.2 and 4.9.3 |
-| 4.6.3 | [4.6.4](upgrading/4.6.md#v464--from-v463), then 4.6.5 to 4.6.13, 4.7.0, 4.8.0, 4.9.0, 4.9.1, 4.9.2 and 4.9.3 |
-| 4.6.2 | [4.6.3](upgrading/4.6.md#v463--from-v462), then 4.6.4 to 4.6.13, 4.7.0, 4.8.0, 4.9.0, 4.9.1, 4.9.2 and 4.9.3 |
-| 4.6.1 | [4.6.2](upgrading/4.6.md#v462--from-v461), then 4.6.3 to 4.6.13, 4.7.0, 4.8.0, 4.9.0, 4.9.1, 4.9.2 and 4.9.3 |
-| 4.6.0 | [4.6.1](upgrading/4.6.md#v461--from-v460), then 4.6.2 to 4.6.13, 4.7.0, 4.8.0, 4.9.0, 4.9.1, 4.9.2 and 4.9.3 |
-| 4.5.x | [4.6.0](upgrading/4.6.md#v460--from-v45x), then 4.6.1 to 4.6.13, 4.7.0, 4.8.0, 4.9.0, 4.9.1, 4.9.2 and 4.9.3 |
+| 4.9.3 | [4.9.4](#v494--from-v493) |
+| 4.9.2 | [4.9.3](#v493--from-v492), then 4.9.4 |
+| 4.9.1 | [4.9.2](#v492--from-v491), then 4.9.3 and 4.9.4 |
+| 4.9.0 | [4.9.1](#v491--from-v490), then 4.9.2, 4.9.3 and 4.9.4 |
+| 4.8.x | [4.9.0](#v490--from-v48x), then 4.9.1, 4.9.2, 4.9.3 and 4.9.4 |
+| 4.7.x | [4.8.0](#v480--from-v47x), then 4.9.0, 4.9.1, 4.9.2, 4.9.3 and 4.9.4 |
+| 4.6.13 | [4.7.0](#v470--from-v46x), then 4.8.0, 4.9.0, 4.9.1, 4.9.2, 4.9.3 and 4.9.4 |
+| 4.6.12 | [4.6.13](upgrading/4.6.md#v4613--from-v4612), then 4.7.0, 4.8.0, 4.9.0, 4.9.1, 4.9.2, 4.9.3 and 4.9.4 |
+| 4.6.11 | [4.6.12](upgrading/4.6.md#v4612--from-v4611), then 4.6.13, 4.7.0, 4.8.0, 4.9.0, 4.9.1, 4.9.2, 4.9.3 and 4.9.4 |
+| 4.6.10 | [4.6.11](upgrading/4.6.md#v4611--from-v4610), then 4.6.12, 4.6.13, 4.7.0, 4.8.0, 4.9.0, 4.9.1, 4.9.2, 4.9.3 and 4.9.4 |
+| 4.6.9 | [4.6.10](upgrading/4.6.md#v4610--from-v469), then 4.6.11 to 4.6.13, 4.7.0, 4.8.0, 4.9.0, 4.9.1, 4.9.2, 4.9.3 and 4.9.4 |
+| 4.6.8 | [4.6.9](upgrading/4.6.md#v469--from-v468), then 4.6.10 to 4.6.13, 4.7.0, 4.8.0, 4.9.0, 4.9.1, 4.9.2, 4.9.3 and 4.9.4 |
+| 4.6.7 | [4.6.8](upgrading/4.6.md#v468--from-v467), then 4.6.9 to 4.6.13, 4.7.0, 4.8.0, 4.9.0, 4.9.1, 4.9.2, 4.9.3 and 4.9.4 |
+| 4.6.6 | [4.6.7](upgrading/4.6.md#v467--from-v466), then 4.6.8 to 4.6.13, 4.7.0, 4.8.0, 4.9.0, 4.9.1, 4.9.2, 4.9.3 and 4.9.4 |
+| 4.6.5 | [4.6.6](upgrading/4.6.md#v466--from-v465), then 4.6.7 to 4.6.13, 4.7.0, 4.8.0, 4.9.0, 4.9.1, 4.9.2, 4.9.3 and 4.9.4 |
+| 4.6.4 | [4.6.5](upgrading/4.6.md#v465--from-v464), then 4.6.6 to 4.6.13, 4.7.0, 4.8.0, 4.9.0, 4.9.1, 4.9.2, 4.9.3 and 4.9.4 |
+| 4.6.3 | [4.6.4](upgrading/4.6.md#v464--from-v463), then 4.6.5 to 4.6.13, 4.7.0, 4.8.0, 4.9.0, 4.9.1, 4.9.2, 4.9.3 and 4.9.4 |
+| 4.6.2 | [4.6.3](upgrading/4.6.md#v463--from-v462), then 4.6.4 to 4.6.13, 4.7.0, 4.8.0, 4.9.0, 4.9.1, 4.9.2, 4.9.3 and 4.9.4 |
+| 4.6.1 | [4.6.2](upgrading/4.6.md#v462--from-v461), then 4.6.3 to 4.6.13, 4.7.0, 4.8.0, 4.9.0, 4.9.1, 4.9.2, 4.9.3 and 4.9.4 |
+| 4.6.0 | [4.6.1](upgrading/4.6.md#v461--from-v460), then 4.6.2 to 4.6.13, 4.7.0, 4.8.0, 4.9.0, 4.9.1, 4.9.2, 4.9.3 and 4.9.4 |
+| 4.5.x | [4.6.0](upgrading/4.6.md#v460--from-v45x), then 4.6.1 to 4.6.13, 4.7.0, 4.8.0, 4.9.0, 4.9.1, 4.9.2, 4.9.3 and 4.9.4 |
 | 4.4.x or older | The notes of your line under [Older versions](#older-versions), then everything above them |
 
 Release notes, with everything that changed in each version:
 [GitHub Releases](https://github.com/johnnyh1975/ha_roomba_plus/releases).
+
+---
+## v4.9.4 — from v4.9.3
+
+Your entity ids and options stay as they are, and going back to 4.9.3 works.
+
+What to look at:
+
+- **An automation on `roomba_plus_person_detected_during_clean`** runs in
+  more cases. The event comes whenever the first person comes home while the
+  robot cleans, whoever started it, and on Prime too. Until 4.9.3 it came on
+  Classic only, and only right after Roomba+ had put its schedule hold back.
+
+What you may notice:
+
+- **Home Assistant's areas can be cleaned without an iRobot account** on a
+  Classic robot with a Smart Map, once its rooms have names under
+  Configure → Rooms & zones. An area mapping from before works as it is.
+- **"Smart Map saving" goes on** while the robot saves or loads its map.
+  Until 4.9.3 it never did. A start in those seconds is refused with the
+  reason; until now the robot dropped it without a word.
+- **Status turns to "No contact" by itself** when a robot away from its dock
+  has been silent for an hour. On its dock it no longer does, since a robot
+  is silent there for hours with nothing wrong.
+- **"Next likely clean window" moves on** when its time has passed. It
+  stayed on the old time until the next mission.
+- **The map of a 900-series robot** no longer gains floor beside the rooms
+  when the robot was set down turned during a mission. Floor learned
+  wrongly before fades with the next missions.
+- **The first setup dialog and the messages of a busy dock** are in your
+  language. A dialog that adds a robot has a list to tap instead of a
+  drop-down.
 
 ---
 ## v4.9.3 — from v4.9.2

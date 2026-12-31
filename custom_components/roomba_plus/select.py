@@ -26,6 +26,7 @@ from .entity_cleanup import async_remove_entities_by_suffix
 from .models import ConnectionType, RoombaConfigEntry
 from .robot_command import command_with_map, tells_regions
 from .robot_map import CloudMap, cloud_map_of, cloud_maps
+from .robot_parts import Abilities, PAD_WETNESS_KEY, PadWetness
 from .zone_naming import (
     classic_zone_name, collect_region_ids, resolve_zone_name, unlabelled_zone_ids,
 )
@@ -173,7 +174,7 @@ async def async_setup_entry(
 
     if capabilities.of_state(state).carpet_boost:
         entities.append(CarpetBoostSelect(roomba, blid))
-    elif isinstance(state.get("cap"), dict) and state["cap"]:
+    elif Abilities.of(state).told:
         # Older versions made it on robots without carpet boost. Only when the robot has said so.
         async_remove_entities_by_suffix(
             hass,
@@ -200,7 +201,7 @@ async def async_setup_entry(
             smart_zone_select = SmartZoneSelect(roomba, blid, config_entry)
             entities.append(smart_zone_select)
 
-    if "padWetness" in state:
+    if PAD_WETNESS_KEY in state:
         entities.append(DisposablePadWetnessSelect(roomba, blid))
         entities.append(ReusablePadWetnessSelect(roomba, blid))
 
@@ -272,14 +273,16 @@ async def _select_cleaning_passes(entity: SimpleRoombaSelect, option: str) -> No
 
 async def _select_disposable_wetness(entity: SimpleRoombaSelect, option: str) -> None:
     level = int(option)
-    current = entity.vacuum_state.get("padWetness", {})
-    await entity.vacuum.set_preference("padWetness", {"disposable": level, "reusable": current.get("reusable", level)})
+    other = PadWetness.of(entity.vacuum_state).reusable
+    await entity.vacuum.set_preference(
+        PAD_WETNESS_KEY, {"disposable": level, "reusable": level if other is None else other})
 
 
 async def _select_reusable_wetness(entity: SimpleRoombaSelect, option: str) -> None:
     level = int(option)
-    current = entity.vacuum_state.get("padWetness", {})
-    await entity.vacuum.set_preference("padWetness", {"disposable": current.get("disposable", level), "reusable": level})
+    other = PadWetness.of(entity.vacuum_state).disposable
+    await entity.vacuum.set_preference(
+        PAD_WETNESS_KEY, {"disposable": level if other is None else other, "reusable": level})
 
 
 async def _select_carpet_boost(entity: SimpleRoombaSelect, option: str) -> None:
@@ -343,10 +346,10 @@ _DISPOSABLE_PAD_DESC = RoombaPlusSelectDescription(
     unique_id_suffix="disposable_pad_wetness",
     options=_PAD_WET_OPTIONS,
     current_option_fn=lambda state: (
-        str(v) if (v := (state.get("padWetness") or {}).get("disposable")) is not None else None
+        str(v) if (v := PadWetness.of(state).disposable) is not None else None
     ),
     select_fn=_select_disposable_wetness,
-    state_filter_keys=("padWetness",),
+    state_filter_keys=(PAD_WETNESS_KEY,),
 )
 
 _REUSABLE_PAD_DESC = RoombaPlusSelectDescription(
@@ -356,10 +359,10 @@ _REUSABLE_PAD_DESC = RoombaPlusSelectDescription(
     unique_id_suffix="reusable_pad_wetness",
     options=_PAD_WET_OPTIONS,
     current_option_fn=lambda state: (
-        str(v) if (v := (state.get("padWetness") or {}).get("reusable")) is not None else None
+        str(v) if (v := PadWetness.of(state).reusable) is not None else None
     ),
     select_fn=_select_reusable_wetness,
-    state_filter_keys=("padWetness",),
+    state_filter_keys=(PAD_WETNESS_KEY,),
 )
 
 _CARPET_BOOST_DESC = RoombaPlusSelectDescription(

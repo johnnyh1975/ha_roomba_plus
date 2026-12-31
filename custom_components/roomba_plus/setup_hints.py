@@ -14,11 +14,11 @@ from homeassistant.helpers.event import async_call_later
 from homeassistant.util import dt as dt_util
 
 from .mission_status import MissionStatus, tells_mission
-from .capabilities import cap_number
 from .const import CONF_MAP_ENABLED, DEFAULT_MAP_ENABLED, DOMAIN
 from .models import MapCapability
 from .reported_state import roomba_reported_state
 from .robot_command import RobotCommand
+from .robot_parts import Abilities
 from .room_cleaning import _ERROR_LOCALIZATION_FAILED, smart_rooms_to_name
 
 if TYPE_CHECKING:
@@ -85,7 +85,7 @@ def async_watch_for_a_map(
         reported = roomba_reported_state(roomba)
         # By `cap.pmaps`: a Combo Essential reports `cap.maps` 4 and keeps
         # no map of rooms.
-        if reported.get("pmaps") or cap_number(reported.get("cap"), "pmaps") < 1:
+        if reported.get("pmaps") or (Abilities.of(reported).room_maps or 0) < 1:
             return
         ir.async_create_issue(
             hass, DOMAIN, no_map_issue_id(entry.entry_id),

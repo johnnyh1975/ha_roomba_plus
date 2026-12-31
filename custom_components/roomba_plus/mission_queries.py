@@ -105,16 +105,15 @@ def _rooms_known_as(hass: HomeAssistant, entry: RoombaConfigEntry) -> list[tuple
     else:
         # The rooms and names of the room select, the ones `clean_room` takes.
         cloud = data.cloud_coordinator
-        regions = [r for r in (cloud.regions if cloud is not None else None) or [] if isinstance(r, dict)]
-        by_id = {str(r.get("id") or r.get("region_id") or ""): r for r in regions}
+        regions = (cloud.regions if cloud is not None else None) or []
+        by_id = {r.id: r for r in regions}
         options = getattr(entry, "options", None) or {}
         for rid, name, _kind in classic_region_names(regions, [], options):
-            region = by_id.get(rid) or {}
+            region = by_id[rid]
             # Areas and estimates know a region by the account's name. The name shown
             # can be another room's there.
             rows.append((
-                rid, name, region.get("pmap_id"), region.get("region_type"),
-                str(region.get("name") or ""),
+                rid, name, region.map_id or None, region.kind, region.name,
             ))
     out: list[tuple[dict[str, Any], str]] = []
     for rid, name, map_id, kind, known_as in rows:

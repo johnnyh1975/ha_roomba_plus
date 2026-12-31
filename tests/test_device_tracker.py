@@ -22,6 +22,7 @@ from tests.conftest import entry_mock, hass_mock
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 from tests.runtime_data import runtime_data
+from tests.robot_maps import rooms_of
 
 from custom_components.roomba_plus.device_tracker import RoombaDeviceTracker
 
@@ -849,10 +850,10 @@ class TestTrackerAreaResolution:
         t = _tracker()
         t._config_entry.runtime_data.connection_type = ConnectionType.LOCAL_PUSH
         t._config_entry.runtime_data.cloud_coordinator = MagicMock()
-        t._config_entry.runtime_data.cloud_coordinator.regions = [
+        t._config_entry.runtime_data.cloud_coordinator.regions = rooms_of([
             {"name": "Hall", "pmap_id": "p1", "id": "2"},
             {"name": "Kitchen", "pmap_id": "p1", "id": "3"},
-        ]
+        ])
         monkeypatch.setattr(area_resolver, "async_area_for_segment",
                             lambda _h, _e, seg: "kitchen" if seg == "p1_3" else None)
         assert t._async_area_for("Kitchen") == "kitchen"

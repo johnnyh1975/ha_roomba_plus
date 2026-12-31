@@ -28,6 +28,7 @@ from pytest_homeassistant_custom_component.common import (
 from custom_components.roomba_plus import mission_recorder as mr
 from custom_components.roomba_plus.const import DOMAIN
 from tests.replay import BLID, PrimeReplay, Replay
+from tests.robot_maps import rooms_of
 
 def _message(reported: dict[str, Any]) -> dict[str, Any]:
     return {"state": {"reported": reported}}
@@ -136,12 +137,12 @@ class TestTheRooms:
     def test_rooms_are_kept_by_id_and_estimate_without_their_names(self):
         rec = mr.MissionRecording(())
         rec.clean_reported({"pmaps": [{"AbCdEfGhIjKlMnOpQrStUv": "v"}]})
-        rooms = rec.clean_rooms([
+        rooms = rec.clean_rooms(rooms_of([
             {"id": "7", "name": "Anna's room", "region_type": "bedroom",
              "pmap_id": "AbCdEfGhIjKlMnOpQrStUv",
-             "time_estimates": {"one_pass_sec": 600, "two_pass_sec": None}},
-            {"id": "", "name": "no id"}, "not a room",
-        ])
+             "one_pass_sec": 600},
+            {"id": "", "name": "no id"},
+        ]))
         assert rooms == [{
             "id": "7", "pmap_id": "map-1", "region_type": "bedroom",
             "time_estimates": {"one_pass_sec": 600, "two_pass_sec": None},

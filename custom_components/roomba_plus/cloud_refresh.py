@@ -24,7 +24,8 @@ from .grid_store import epoch_day
 from .map_renderer import ROBOT_DIAMETER_MM_ISJ_SERIES
 from .mission_archive import mission_from_history
 from .mission_map import MissionMapMismatch, MissionMapUnavailable, async_fetch_mission_map
-from .reported_state import loaded_data
+from .reported_state import loaded_data, roomba_reported_state
+from .robot_counters import RunCounters
 from .robot_log import robot_logger
 from .room_cleaning import region_names_across_maps
 from .room_times import learn_into, robot_default_mode
@@ -164,22 +165,9 @@ async def _async_update_robot_profile_store(
                 "Roomba+: coverage baseline update failed", exc_info=True
             )
 
-    try:
-        _reported = dict(
-            (entry.runtime_data.roomba.master_state if entry.runtime_data.roomba else {})
-            .get("state", {}).get("reported", {})
-        )
-        _bbrun = _reported.get("bbrun", {})
-        _runtime = _reported.get("runtimeStats", {})
-        _sqft = _runtime.get("sqft", _bbrun.get("sqft"))
-        if _sqft is not None:
-            if robot_profile_store.update_lifetime_sqft_tracking(float(_sqft)):
-                changed = True
-    except Exception:  # noqa: BLE001
-        # As above.
-        _LOGGER.debug(
-            "Roomba+: lifetime sqft staleness tracking failed", exc_info=True
-        )
+    area = RunCounters.of(roomba_reported_state(entry.runtime_data.roomba)).area
+    if area is not None and robot_profile_store.update_lifetime_sqft_tracking(float(area)):
+        changed = True
 
     if changed:
         await robot_profile_store.async_save(hass, entry.entry_id)

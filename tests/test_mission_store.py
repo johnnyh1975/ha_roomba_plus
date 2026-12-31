@@ -60,6 +60,8 @@ from custom_components.roomba_plus.mission_record import ATTRIBUTES
 from tests.mission_records import archive_of, archived, cloud_mission, cloud_missions, iso, record_of, records_of
 from tests.runtime_data import runtime_data
 from tests.mission_statuses import status_of
+from tests.robot_maps import rooms_of
+from custom_components.roomba_plus.robot_counters import BatteryCounters
 
 
 _make_record_counter = 0
@@ -385,7 +387,7 @@ def _entity(battery_stats: dict = None, vacuum_state: dict = None,
     """
     from unittest.mock import MagicMock as _MM
     e = MagicMock()
-    e.battery_stats = battery_stats or {}
+    e.battery_stats = BatteryCounters.of({"bbchg3": battery_stats or {}})
     e.vacuum_state = vacuum_state or {}
     store = MaintenanceStore()
     e._config_entry.runtime_data.maintenance_store = store
@@ -478,7 +480,7 @@ def _make_runtime_data(
     data.geometry_store = geometry_store
 
     cc = MagicMock()
-    cc.regions      = regions or []
+    cc.regions      = rooms_of(regions or [])
     cc.keepout_zones = keepout_zones or []
     cc.observed_zone_centroids = []
     cc.last_update_success = True

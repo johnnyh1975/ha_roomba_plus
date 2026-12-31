@@ -16,9 +16,6 @@ from homeassistant.util import dt as dt_util
 from homeassistant.core import HomeAssistant, callback
 
 from .mission_status import MissionStatus, tells_mission
-from .const import (
-    lifetime_hours,
-)
 from .mission_request import (
     cached_last_command,
     hold_command,
@@ -56,11 +53,13 @@ if TYPE_CHECKING:
 
 from .reported_state import loaded_data, merged_top_level
 from .robot_command import RobotCommand, tells_command
+from .robot_counters import MISSIONS_KEY, MissionCounts, RUN_KEYS, RunCounters
 from .room_plan import update_room_progress
 from .structural_failures import record_failure, record_success
 from .stuck import fire_stuck
 from .robot_log import robot_logger
 from .robot_map import robot_maps, user_map_versions
+from .robot_parts import BIN_KEY, Bin
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -126,7 +125,7 @@ def _start_position_rooms(entry: RoombaConfigEntry) -> None:
     runtime = loaded_data(entry)
     if runtime is None or runtime.room_seg_store is None:
         return
-    tracker = runtime.position_room if runtime is not None else None
+    tracker = runtime.position_room
     if tracker is not None:
         tracker.reset()
 
@@ -140,7 +139,7 @@ def _rooms_seen_by_position(entry: RoombaConfigEntry, zones: list[str]) -> list[
     runtime = loaded_data(entry)
     if runtime is None or runtime.room_seg_store is None:
         return None
-    tracker = runtime.position_room if runtime is not None else None
+    tracker = runtime.position_room
     if tracker is None or tracker.last_in_room is None:
         return None
     return [room for room in tracker.visited if room in zones]
@@ -259,7 +258,7 @@ def _rooms_are_guesses(entry: RoombaConfigEntry, *, saw_travelling: bool) -> boo
     runtime = loaded_data(entry)
     if runtime is None or runtime.cloud_coordinator is None:
         return False
-    store = runtime.mission_timer_store if runtime is not None else None
+    store = runtime.mission_timer_store
     planned = (store.planned_rooms if store is not None else None) or []
     return isinstance(planned, list) and len(planned) > 1
 
@@ -477,6 +476,11 @@ def _keep_battery_clock(entry: RoombaConfigEntry, clock: Any) -> None:
     entry.async_create_task(hass, _save())
 
 
+def _run_counters(entry: RoombaConfigEntry, reported: dict[str, Any]) -> RunCounters:
+    """What the robot has counted, from this message or an earlier one."""
+    return RunCounters.of({key: merged_top_level(entry, reported, key) for key in RUN_KEYS})
+
+
 def _seed_maintenance_baselines(
     entry: RoombaConfigEntry, reported: dict[str, Any]
 ) -> None:
@@ -491,10 +495,7 @@ def _seed_maintenance_baselines(
     if store is None:
         return
 
-    current_hr = lifetime_hours({
-        "bbrun": merged_top_level(entry, reported, "bbrun"),
-        "runtimeStats": merged_top_level(entry, reported, "runtimeStats"),
-    })
+    current_hr = _run_counters(entry, reported).hours or 0
     if current_hr <= 0:
         return
 
@@ -599,9 +600,9 @@ def _handle_mission_start(
         ms.heading_home = False
         ms.saw_travelling = False
         ms.travel_room_changes = 0
-        bbrun = merged_top_level(entry, reported, "bbrun")
-        ms.nstuck_at_start = bbrun.get("nStuck", 0)
-        ms.npicks_at_start = bbrun.get("nPicks", 0)
+        run = _run_counters(entry, reported)
+        ms.nstuck_at_start = run.stuck or 0
+        ms.npicks_at_start = run.lifted or 0
         # The battery at the start, for what the mission used.
         mission_battery.note_start(
             entry.runtime_data, mission_battery.level_now(entry, reported), mission.number,
@@ -819,9 +820,9 @@ def _confirm_mission_end(
         ms.had_cleaning_phase = False
         ms.end_signal_streak = 0
         ms.end_signal_first_ts = 0.0
-        bbrun_end = merged_top_level(entry, reported, "bbrun")
-        nstuck_delta = max(0, bbrun_end.get("nStuck", 0) - ms.nstuck_at_start)
-        npicks_delta = max(0, bbrun_end.get("nPicks", 0) - ms.npicks_at_start)
+        run_end = _run_counters(entry, reported)
+        nstuck_delta = max(0, (run_end.stuck or 0) - ms.nstuck_at_start)
+        npicks_delta = max(0, (run_end.lifted or 0) - ms.npicks_at_start)
 
         # The robot counts giving up on an empty battery as a stuck.
         # Why: docs/development/missions.md#an-empty-battery-is-not-being-stuck
@@ -1291,7 +1292,7 @@ def _note_who_ends_it(
     # battery, unless the bin is full; `bin.full` can come a moment later, so it
     # is read at each message. On the dock `notReady` 16 says the bin.
     if phase == "hmMidMsn" and ms.had_cleaning_phase:
-        ms.home_for_battery = not merged_top_level(entry, reported, "bin").get("full")
+        ms.home_for_battery = not Bin.of({BIN_KEY: merged_top_level(entry, reported, BIN_KEY)}).full
     elif phase == "charge" and cycle_open and mission.recharge_ts:
         # It recharges: the battery, whether or not the bin was full too.
         ms.home_for_battery = ms.had_cleaning_phase
@@ -1360,10 +1361,8 @@ def _note_trouble(
         and ms.last_phase not in ("", "stuck")
     ):
         fire_stuck(hass, entry, entry.runtime_data.roomba_reported_state(), phase=phase)
-    if ms.had_cleaning_phase and "bbrun" in reported and not ms.had_stuck_event:
-        bbrun_now = reported["bbrun"]
-        current_nstuck = bbrun_now.get("nStuck", ms.nstuck_at_start)
-        if current_nstuck > ms.nstuck_at_start:
+    if ms.had_cleaning_phase and not ms.had_stuck_event:
+        if (RunCounters.of(reported).stuck or 0) > ms.nstuck_at_start:
             ms.had_stuck_event = True
             ms.stuck_cleared_ts = _time_mod.monotonic()
             # When it got stuck: a Braava counts it only at the end.
@@ -1505,7 +1504,7 @@ def make_mission_callback(
     # The robot sent its counters when it connected, before this was registered;
     # they come again only after a mission.
     counters = MissionCounters()
-    counters.note(merged_top_level(entry, {}, "bbmssn"))
+    counters.note(MissionCounts.of({MISSIONS_KEY: merged_top_level(entry, {}, MISSIONS_KEY)}))
     entry.async_on_unload(counters.flush)
 
     # So was its last command: with it, a skip after a restart keeps the plan.
@@ -1533,11 +1532,11 @@ def make_mission_callback(
         elif (data := loaded_data(entry)) is None or data.mission_command is None:
             hold_command(entry, cached_last_command(entry))
         # Before the end is read below: one message may have both.
-        counters.note(reported.get("bbmssn"))
+        counters.note(MissionCounts.of(reported))
         if not tells_mission(reported):
             # The hours can come in a message of their own, as from a 600 on its
             # dock.
-            if "bbrun" in reported or "runtimeStats" in reported:
+            if any(key in reported for key in RUN_KEYS):
                 _seed_maintenance_baselines(entry, reported)
             return
 

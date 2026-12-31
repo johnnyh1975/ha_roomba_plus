@@ -1,4 +1,4 @@
-"""What the robot itself counted its last mission as (`bbmssn`): done, cancelled or failed.
+"""What the robot itself counted its last mission as : done, cancelled or failed.
 
 Only when the mission number fits, and not waited for long: a 600 sends it minutes later.
 Why: docs/development/missions.md#the-robots-own-count-decides-a-quiet-stop
@@ -6,17 +6,17 @@ Why: docs/development/missions.md#the-robots-own-count-decides-a-quiet-stop
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable
 from typing import Any, Final
 
 from homeassistant.const import EVENT_HOMEASSISTANT_STOP
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.event import async_call_later
+from .robot_counters import MissionCounts
 
 #: How long a mission's record waits for the counters.
 COUNTERS_WAIT_SEC: Final = 5.0
 
-_KEYS: Final = ("nMssn", "nMssnOk", "nMssnC", "nMssnF")
 _Counts = tuple[int, int, int, int]
 
 
@@ -24,22 +24,19 @@ class MissionCounters:
     """The robot's mission counters, now and one mission ago."""
 
     def __init__(self) -> None:
-        self._last: dict[str, Any] = {}
+        self._last = MissionCounts()
         self._now: _Counts | None = None
         self._before: _Counts | None = None
         #: The mission whose counters are waited for, and what then.
         self._waiting: tuple[int, Callable[[], None]] | None = None
         self._cancel: list[Callable[[], None]] = []
 
-    def note(self, bbmssn: Any) -> None:
+    def note(self, message: MissionCounts) -> None:
         """The counters as a message reported them."""
-        if not isinstance(bbmssn, Mapping):
+        last = self._last = self._last.updated(message)
+        if last.total is None or last.done is None or last.cancelled is None or last.failed is None:
             return
-        self._last = {**self._last, **bbmssn}
-        values = [self._last.get(key) for key in _KEYS]
-        if not all(isinstance(v, int) and not isinstance(v, bool) for v in values):
-            return
-        counts: _Counts = (values[0], values[1], values[2], values[3])  # type: ignore[assignment]
+        counts: _Counts = (last.total, last.done, last.cancelled, last.failed)
         if counts == self._now:
             return
         if self._now is not None and counts[0] != self._now[0]:

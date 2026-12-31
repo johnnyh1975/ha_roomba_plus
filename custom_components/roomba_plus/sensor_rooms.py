@@ -429,11 +429,11 @@ def _compute_room_time_estimates(
     ]
     if settings:
         if not any(s.no_auto_passes for s in settings):
-            pass_key = None          # Auto — no reliable per-room estimate
+            passes: int | None = None          # Auto — no reliable per-room estimate
         elif any(s.two_passes for s in settings):
-            pass_key = "two_pass_sec"
+            passes = 2
         else:
-            pass_key = "one_pass_sec"
+            passes = 1
     else:
         # The robot's own settings, at the top level of a Classic robot's state.
         _passes = (
@@ -443,11 +443,11 @@ def _compute_room_time_estimates(
         noap = _passes.get("noAutoPasses", True)
         two_pass = _passes.get("twoPass", False)
         if not noap:
-            pass_key = None
+            passes = None
         elif two_pass:
-            pass_key = "two_pass_sec"
+            passes = 2
         else:
-            pass_key = "one_pass_sec"
+            passes = 1
 
     _profile = config_entry.runtime_data.robot_profile_store
     _cache = (_profile.room_estimate_cache if _profile is not None else None) or {}
@@ -455,16 +455,12 @@ def _compute_room_time_estimates(
     # A docked robot reports no mode; its runs are kept under its default one.
     _trust_mode = _mode or robot_default_mode(reported)
 
-    region_map: dict[str, dict[str, Any]] = {}
-    for region in cc.regions:
-        name = region.get("name", "")
-        if name:
-            region_map[name.lower()] = region.get("time_estimates") or {}
+    regions = {region.name.lower(): region for region in cc.regions if region.name}
 
     result: list[int | None] = []
     for room_name in planned_order:
-        est = region_map.get((room_name or "").lower(), {})
-        _cloud = est.get(pass_key) if pass_key is not None else None
+        region = regions.get((room_name or "").lower()) if passes is not None else None
+        _cloud = None if region is None else region.two_pass_sec if passes == 2 else region.one_pass_sec
         _own = trusted_room_seconds(_cache, str(room_name), _trust_mode)
         if _own:
             result.append(int(_own))
@@ -491,8 +487,7 @@ def whole_home_rooms(config_entry: RoombaConfigEntry) -> list[str]:
     cc = data.cloud_coordinator
     if cc is not None:
         return [
-            str(region["name"]) for region in (cc.regions or [])
-            if isinstance(region, dict) and region.get("name")
+            region.name for region in (cc.regions or []) if region.name
         ]
     coordinator = data.prime_schedule_coordinator
     names = coordinator.room_names if coordinator is not None else None

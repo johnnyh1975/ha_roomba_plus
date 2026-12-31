@@ -22,6 +22,8 @@ from .const import (
     maintenance_items_signal,
     mission_store_changed_signal,
 )
+from .robot_counters import BatteryCounters, ContactCounters, MissionCounts, NavigationCounters, RunCounters
+from .robot_parts import RobotDock
 
 if TYPE_CHECKING:
     from .models import RoombaConfigEntry
@@ -152,38 +154,29 @@ class IRobotEntity(Entity):
 
 
     @property
-    def run_stats(self) -> dict[str, Any]:
-        """The lifetime figures: `bbrun`, and `runtimeStats` over it.
-
-        lewis robots have hours and area in the second, the 900 series in the first.
-        """
-        bbrun = self.vacuum_state.get("bbrun", {})
-        runtime = self.vacuum_state.get("runtimeStats", {})
-        return {**bbrun, **runtime}  # runtimeStats wins on key collision (hr, sqft, min)
+    def run_stats(self) -> RunCounters:
+        """What the robot did in its life."""
+        return RunCounters.of(self.vacuum_state)
 
     @property
-    def mission_stats(self) -> dict[str, Any]:
-        """Lifetime mission counts, `bbmssn`."""
-        return dict(self.vacuum_state.get("bbmssn", {}))
+    def mission_stats(self) -> MissionCounts:
+        """Its missions, by how they ended."""
+        return MissionCounts.of(self.vacuum_state)
 
     @property
-    def nav_stats(self) -> dict[str, Any]:
-        """Navigation figures, `bbnav`. Only the 900 series sends them."""
-        return self.vacuum_state.get("bbnav") or {}
+    def nav_stats(self) -> NavigationCounters:
+        """How it finds its way. Only the 900 series says so."""
+        return NavigationCounters.of(self.vacuum_state)
 
     @property
-    def battery_stats(self) -> dict[str, Any]:
-        """Battery figures, `bbchg3`."""
-        return dict(self.vacuum_state.get("bbchg3", {}))
+    def battery_stats(self) -> BatteryCounters:
+        """Capacity and charges of the battery."""
+        return BatteryCounters.of(self.vacuum_state)
 
     @property
-    def dock_stats(self) -> dict[str, Any]:
-        """Figures of the charging contacts, `bbchg`.
-
-        nChatters: contact lost for a moment, nKnockoffs: pushed off the dock, nAborts: charging
-        broken off, smberr: errors on the battery's bus.
-        """
-        return self.vacuum_state.get("bbchg") or {}
+    def dock_stats(self) -> ContactCounters:
+        """The charging contacts."""
+        return ContactCounters.of(self.vacuum_state)
 
     @property
     def mission_status(self) -> MissionStatus:
@@ -198,7 +191,7 @@ class IRobotEntity(Entity):
     @property
     def dock_tank_level(self) -> int | None:
         """Dock tank fill level."""
-        return (self.vacuum_state.get("dock") or {}).get("tankLvl")
+        return RobotDock.of(self.vacuum_state).tank_level
 
     @property
     def last_mission(self) -> Any | None:

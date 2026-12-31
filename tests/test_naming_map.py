@@ -16,6 +16,7 @@ from custom_components.roomba_plus import naming_map
 from custom_components.roomba_plus.models import MapCapability
 from custom_components.roomba_plus.room_cleaning import smart_rooms_to_name
 from tests.runtime_data import runtime_data
+from tests.robot_maps import rooms_of
 
 
 def _entry(capability=MapCapability.SMART, blid="BLID1"):
@@ -137,7 +138,7 @@ class TestWhichRoomsAreAskedAbout:
 
     def _data(self, polygons, *, account=None, on_map=None):
         coordinator = MagicMock()
-        coordinator.regions = [{"id": k, "name": v} for k, v in (account or {}).items()]
+        coordinator.regions = rooms_of([{"id": k, "name": v} for k, v in (account or {}).items()])
         coordinator.zones = []
         coordinator.regions_by_pmap = {}
         aligner = MagicMock()

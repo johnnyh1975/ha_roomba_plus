@@ -12,6 +12,7 @@ leaves the comparing to the test.
 
 from __future__ import annotations
 
+from tests.robot_maps import rooms_of, zones_of
 from tests.runtime_data import runtime_data as make_runtime_data, set_cloud
 import json
 from collections.abc import Awaitable, Callable
@@ -106,8 +107,8 @@ def classic_entry(
     roomba.master_state = {"state": {"reported": state}}
     cloud = SimpleNamespace(
         data={"pmaps": _cloud_pmaps(VERSIONS[versions]), "favorites": [], "mission_history": {}},
-        regions=list(ROOMS_A),
-        zones=list(ZONES_A),
+        regions=rooms_of(ROOMS_A),
+        zones=zones_of(ZONES_A),
         regions_by_pmap={MAP_A: {"1": "Kitchen", "2": "Hall", "7": "Rug"}, MAP_B: {"9": "Study"}},
         region_names_by_type={MAP_A: {"rid": {"1": "Kitchen", "2": "Hall"}, "zid": {"7": "Rug"}}},
         active_pmap_id=MAP_A,

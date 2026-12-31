@@ -35,7 +35,6 @@ from .dirt_threshold_manager import async_read_prime_clean_scores, qualified_roo
 from .prime_dirt import dirty_rooms
 from .battery_wait import AFTER_START, BatteryWait, Room, needed_battery
 from .const import (
-    lifetime_hours,
     prime_runtime_hours,
     SERVICE_DEBUG_CAPTURE_GET,
     SERVICE_DEBUG_CAPTURE_START,
@@ -123,6 +122,7 @@ from .robot_log import robot_logger
 from .reported_state import loaded_data, roomba_reported_state
 from .prime_rest import prime_rest
 from .robot_command import COMMAND_KEY, Region, RobotCommand
+from .robot_counters import lifetime_hours
 
 if TYPE_CHECKING:
     from .maintenance_store import MaintenanceStore
@@ -785,21 +785,20 @@ def _classic_zone_ids(config_entry: RoombaConfigEntry, names: list[str]) -> list
     available: dict[str, str] = {}
     if coordinator is not None and coordinator.data is not None:
         regions = coordinator.regions
-        rooms = [str(r.get("id") or "") for r in regions if isinstance(r, dict)] if isinstance(
-            regions, list) else []
+        rooms = [r.id for r in regions] if isinstance(regions, list) else []
         reachable = {
             k: v for k, v in config_entry.options.items() if k != CONF_SMART_ZONE_HIDDEN}
         for zone in coordinator.zones or []:
-            zid = str(zone.get("id") or "")
+            zid = zone.id
             if not zid:
                 continue
             # A hidden zone is not in the select but can be cleaned.
-            shown = classic_zone_name(zid, zone.get("name"), reachable, rooms)
+            shown = classic_zone_name(zid, zone.name, reachable, rooms)
             if shown is not None:
                 available.setdefault(shown, zid)
             # The old name still works after a rename.
-            if zone.get("name"):
-                available.setdefault(str(zone["name"]), zid)
+            if zone.name:
+                available.setdefault(zone.name, zid)
     zone_ids, missing = match_room_names(available, names)
     if missing:
         known = ", ".join(sorted(available)) or "(none on this map)"

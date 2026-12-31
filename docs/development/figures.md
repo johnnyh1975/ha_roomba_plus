@@ -65,6 +65,16 @@ It counts from twice this robot's usual spread on.
 
 **Code:** `_reference_scores`, `health_score_trend` in [`robot_profile_store.py`](../../custom_components/roomba_plus/robot_profile_store.py).
 
+## The robot's counters are read in one place
+
+`robot_counters.py` reads what the robot has counted in its life: `RunCounters` (hours, area, stuck, lifted), `MissionCounts`,
+`BatteryCounters`, `ContactCounters`, `RestartCounters`, `NavigationCounters`, and `MissionTracking` for the last mission. Each has
+`of(state)`. A counter the robot does not send is None, and a sensor for it is not made; 0 is a count. Some firmware sends counters
+as text, which is read as a number. A message has only what changed, so a count at the start and the end of a mission is read from the
+whole state (`merged_top_level`).
+
+**Code:** [`robot_counters.py`](../../custom_components/roomba_plus/robot_counters.py).
+
 ## The battery
 
 ### Its capacity is held against its own first reading

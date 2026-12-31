@@ -35,6 +35,7 @@ from custom_components.roomba_plus.callbacks import _room_transition_confidence_
 from custom_components.roomba_plus.callbacks import make_mission_callback
 from types import SimpleNamespace
 from tests.mission_statuses import status_of
+from tests.robot_maps import rooms_of
 
 
 @contextmanager
@@ -805,7 +806,7 @@ class TestGetPlannedRoomOrderFallback:
             "state": {"reported": {"lastCommand": {"regions": last_cmd_regions}}}
         }
         cc = MagicMock()
-        cc.regions = cc_regions
+        cc.regions = rooms_of(cc_regions)
         data.cloud_coordinator = cc
         mts = MagicMock()
         mts.planned_rooms = mts_rooms
@@ -859,10 +860,10 @@ class TestGetPlannedRoomOrderFallback:
             }}}
         }
         cc = MagicMock()
-        cc.regions = [
+        cc.regions = rooms_of([
             {"id": "3", "name": "Kitchen"},
             {"id": "7", "name": "Study"},
-        ]
+        ])
         data.cloud_coordinator = cc
         mts = MagicMock()
         mts.planned_rooms = ["wrong", "rooms"]   # should NOT be used
@@ -895,7 +896,7 @@ class TestGetPlannedRoomOrderFallback:
         cc = MagicMock()
         # Only region 21 (Corridoio) currently resolvable — 25 missing,
         # simulating cc.regions mid-refresh during the room transition.
-        cc.regions = [{"id": "21", "name": "Corridoio"}]
+        cc.regions = rooms_of([{"id": "21", "name": "Corridoio"}])
         data.cloud_coordinator = cc
 
         mts = MagicMock()
@@ -923,7 +924,7 @@ class TestGetPlannedRoomOrderFallback:
             }}}
         }
         cc = MagicMock()
-        cc.regions = [{"id": "21", "name": "Corridoio"}]
+        cc.regions = rooms_of([{"id": "21", "name": "Corridoio"}])
         data.cloud_coordinator = cc
 
         mts = MagicMock()
@@ -1092,7 +1093,7 @@ class TestNamesPrefersCloudName:
             }}
         }
         cc = MagicMock()
-        cc.regions = [{"id": "21", "name": "Bagno (Cloud)"}]
+        cc.regions = rooms_of([{"id": "21", "name": "Bagno (Cloud)"}])
         entry.runtime_data.cloud_coordinator = cc
 
         hass = MagicMock()
@@ -3345,7 +3346,7 @@ class TestAButtonStartHasNoPlannedRooms:
             "lastCommand": {"regions": [{"region_id": "21"}]},
         }}}
         data.cloud_coordinator = MagicMock()
-        data.cloud_coordinator.regions = [{"id": "21", "name": "Couch"}]
+        data.cloud_coordinator.regions = rooms_of([{"id": "21", "name": "Couch"}])
         data.cloud_coordinator.zones = []
         data.cloud_coordinator.regions_by_pmap = {}
         data.mission_timer_store = MagicMock(planned_rooms=mts_rooms)

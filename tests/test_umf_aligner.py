@@ -26,6 +26,7 @@ from custom_components.roomba_plus.umf_aligner import _MIN_CONFIDENCE
 from unittest.mock import AsyncMock
 from unittest.mock import patch
 import asyncio
+from tests.robot_maps import rooms_of
 
 
 def _make_gs(markers: list[_FakeMarker]) -> MagicMock:
@@ -127,7 +128,7 @@ def _make_runtime_data(
     data.geometry_store = geometry_store
 
     cc = MagicMock()
-    cc.regions      = regions or []
+    cc.regions      = rooms_of(regions or [])
     cc.keepout_zones = keepout_zones or []
     cc.observed_zone_centroids = []
     cc.last_update_success = True

@@ -63,6 +63,7 @@ DELIBERATE: dict[str, dict[str, str]] = {
         # shadow. A Classic robot's pad wetness stays as it was; the
         # function is Prime's alone and says nothing on Classic.
         "getattr": "Prime only: a Classic robot has no ppWetLvl to read here",
+        "of": "Prime only: a Classic robot has no ppWetLvl to read here",
         "get": "Prime only: a Classic robot has no ppWetLvl to read here",
         "isinstance": "Prime only: a Classic robot has no ppWetLvl to read here",
     },
@@ -91,6 +92,7 @@ DELIBERATE: dict[str, dict[str, str]] = {
         "roomba_reported_state": "a Prime robot has no Classic state",
     },
     "capabilities.py::_map_tier": {
+        "of": "a Prime robot always has lasting maps; there is nothing to read",
         # A Prime robot's maps live in the cloud and are always persistent;
         # the Classic tier is read from what the robot reports (4.7-4).
         "get": "Classic reads pmaps and cap.pose from its reported state; a Prime robot is SMART",

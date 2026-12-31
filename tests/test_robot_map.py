@@ -36,6 +36,21 @@ class TestReading:
             ("1", "Hall", "hallway"), ("2", "", "default")]
         assert [z.id for z in cloud_map.zones] == ["3", "4"]
 
+    def test_a_room_knows_its_map_and_the_times_the_cloud_is_sure_of(self):
+        def estimate(seconds, two_pass, confidence="GOOD_CONFIDENCE"):
+            return {"unit": "seconds", "estimate": seconds, "confidence": confidence,
+                    "params": {"noAutoPasses": True, "twoPass": two_pass}}
+
+        rooms = CloudMap.read(_record(regions=[
+            {"id": "1", "time_estimates": [estimate(2639, True), estimate(1319, False)]},
+            {"id": "2", "time_estimates": [estimate(2639, True), estimate(999, False, "LOW_CONFIDENCE")]},
+            {"id": "3", "time_estimates": []},
+            {"id": "4", "time_estimates": "junk"},
+        ])).regions
+        assert {room.map_id for room in rooms} == {"map1"}
+        assert [(room.one_pass_sec, room.two_pass_sec) for room in rooms] == [
+            (1319, 2639), (None, 2639), (None, None), (None, None)]
+
     def test_a_version_the_user_made_is_known_as_such(self):
         assert CloudMap.read(_record(current={"pmapv_id": "v", "creator": "user"})).made_by_user
         assert CloudMap.read(_record(current={"pmapv_id": "v", "last_user_pmapv_id": "v"})).made_by_user
@@ -59,6 +74,7 @@ class TestReading:
                 "active_pmapv_details", "active_pmapv", "map_header", "regions", "zones", "pmap_id",
                 "pmapv_id", "active_pmapv_id", "user_pmapv_id", "robot_pmapv_id", "last_user_pmapv_id",
                 "creator", "name", "learning_percentage", "region_id", "zone_id", "id", "time_estimates",
+                "params", "estimate", "confidence",
             ]), inner, max_size=5),
         max_leaves=20,
     ))

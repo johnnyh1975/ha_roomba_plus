@@ -126,6 +126,7 @@ from .image_prime import (
     _async_prime_floor_plans,
 )
 from .robot_command import RobotCommand
+from .robot_counters import MissionCounts, RUN_KEY
 from .robot_map import cloud_maps
 
 if TYPE_CHECKING:
@@ -954,7 +955,7 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
 
         cc = data.cloud_coordinator
         rid_to_type = (
-            {r["id"]: r.get("region_type", "default") for r in cc.regions}
+            {r.id: r.kind for r in cc.regions}
             if cc is not None else {}
         )
         # The name the room list shows; the map's own outline can come without one.
@@ -1047,7 +1048,7 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
         return (
             "pose" in new_state
             or tells_mission(new_state)
-            or "bbrun" in new_state
+            or RUN_KEY in new_state
         )
 
     def on_message(self, json_data: dict[str, Any]) -> None:
@@ -1128,15 +1129,14 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
         if "pose" in state and self._renderer:
             self._handle_pose(state["pose"])
 
-        if "bbrun" in state and self._renderer:
-            _bbrun = self.vacuum_state.get("bbrun") or {}
-            _picks = _bbrun.get("nPicks")
-            if isinstance(_picks, int):
+        if RUN_KEY in state and self._renderer:
+            _picks = self.run_stats.lifted
+            if _picks is not None:
                 if self._npicks_at_start is None:
                     self._npicks_at_start = _picks
                 elif _picks > self._npicks_at_start:
                     self._picked_up_this_mission = True
-            stuck = (self.vacuum_state.get("bbrun") or {}).get("nStuck", 0) or 0
+            stuck = self.run_stats.stuck or 0
             if stuck > self._last_stuck_count:
                 self._renderer.mark_stuck()
                 if self._mission_points:
@@ -1319,7 +1319,7 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
         if mssn_strt_tm:
             mission_key: str | None = f"mssnStrtTm:{mssn_strt_tm}"
         else:
-            mission_number = (state.get("bbmssn") or {}).get("nMssn")
+            mission_number = MissionCounts.of(state).total
             mission_start = self._mission_start_ts
             mission_key = (
                 f"nMssn:{mission_number}"
@@ -2015,7 +2015,7 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
             self._feed_grid(_gdata, renderer, _points_for_grid, _grid_breaks)
         # Why: docs/development/maps.md#a-mission-is-counted-once-whoever-brings-it
         _gdata.grid_store.record_processed_nmssn(
-            self.mission_stats.get("nMssn")
+            self.mission_stats.total
         )
         self._config_entry.async_create_task(
             self.hass, _gdata.grid_store.async_save(self.hass, self._config_entry.entry_id)
@@ -3293,7 +3293,7 @@ class RoombaRoomsImage(IRobotEntity, ImageEntity):
 
         cc = self._config_entry.runtime_data.cloud_coordinator
         rid_to_type = (
-            {r["id"]: r.get("region_type", "default") for r in cc.regions}
+            {r.id: r.kind for r in cc.regions}
             if cc is not None else {}
         )
         # The name the room list shows; the map's own outline can come without one.

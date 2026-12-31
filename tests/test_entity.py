@@ -389,10 +389,7 @@ class TestEntityEdges:
 
     def test_battery_stats_and_tank_level_read_the_reported_state(self):
         e = _bare_entity({"bbchg3": {"nAvail": 12}, "tankLvl": 80})
-        stats = e.battery_stats
-        assert stats == {"nAvail": 12}
-        stats["nAvail"] = 0
-        assert e.battery_stats == {"nAvail": 12}, "a copy, not the live state"
+        assert e.battery_stats.available == 12
         assert e.tank_level == 80
 
     @pytest.mark.parametrize("ts,erwartet", [(0, None), (None, None)])

@@ -24,6 +24,18 @@ missing and the diagnostics that explain why say the same.
 
 **Code:** `RobotCapabilities`, `clean_area_offer` in [`capabilities.py`](../../custom_components/roomba_plus/capabilities.py).
 
+## The parts are read in one place
+
+A block of the state has short keys, some firmware sends `null` where another sends nothing, and a Prime robot has the same blocks
+in its shadows. `robot_parts.py` reads each once: `Abilities` (`cap`), `RobotDock`, `Bin`, `MopTank`, `PadWetness`, `Battery` and
+`WifiSignal`. Each has `of(state)`, for the state of a Classic robot and for one shadow of a Prime robot, and None where the robot
+does not say something: that is never a "no". Only a dock's state tells the two apart, since its sensor shows them differently.
+The repository checks refuse the keys of the mop and the battery elsewhere.
+
+**Seen on:** recordings of 28 robots. Docks that are not recognised send `null` for their firmware, part number and state.
+
+**Code:** [`robot_parts.py`](../../custom_components/roomba_plus/robot_parts.py).
+
 ## What setup decided stays until a reload
 
 The answer follows every message that carries one of the signals. But which platforms and entities there are was decided at setup. The

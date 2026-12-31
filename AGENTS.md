@@ -126,7 +126,8 @@ versions, the supported minimum (2025.5, Python 3.13) and a current one
    by the same rules, in tests from `status_of()`
    (`tests/mission_statuses.py`). A command, the last one or one in a
    schedule, is a `RobotCommand` (`robot_command.py`), a map of the
-   account a `CloudMap` (`robot_map.py`).
+   account a `CloudMap` (`robot_map.py`). What it says about its parts and
+   what it has counted are in `robot_parts.py` and `robot_counters.py`.
 15. **A comment gives today's reason, in three lines at most, a docstring
    in six.** One that only repeats the code goes. What is
    longer or holds in several places goes on the page of its topic in

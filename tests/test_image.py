@@ -58,6 +58,7 @@ from tests.image_helpers import (
 )
 from tests.mission_records import cloud_missions, record_of
 from tests.runtime_data import runtime_data
+from tests.robot_maps import rooms_of
 
 
 def _floor_plan(options=None, *, plan=None, version="v1", pmap_id="map-up"):
@@ -133,7 +134,7 @@ def _make_runtime_data(
     data.geometry_store = geometry_store
 
     cc = MagicMock()
-    cc.regions      = regions or []
+    cc.regions      = rooms_of(regions or [])
     cc.keepout_zones = keepout_zones or []
     cc.observed_zone_centroids = []
     cc.last_update_success = True
@@ -326,9 +327,9 @@ class TestRoombaMapImageAttrs:
         entity = self._entity(aligner=aligner, renderer=renderer)
         # Mock cloud_coordinator.regions for icon lookup
         entity._config_entry.runtime_data.cloud_coordinator = MagicMock()
-        entity._config_entry.runtime_data.cloud_coordinator.regions = [
+        entity._config_entry.runtime_data.cloud_coordinator.regions = rooms_of([
             {"id": "r1", "region_type": "kitchen"}
-        ]
+        ])
         attrs = entity.extra_state_attributes
         assert "rooms" in attrs
         rooms = attrs["rooms"]
@@ -363,9 +364,9 @@ class TestRoombaMapImageAttrs:
         entity = self._entity(aligner=aligner, renderer=renderer)
         entity._config_entry.options = {}
         entity._config_entry.runtime_data.cloud_coordinator = MagicMock()
-        entity._config_entry.runtime_data.cloud_coordinator.regions = [
+        entity._config_entry.runtime_data.cloud_coordinator.regions = rooms_of([
             {"id": "r1", "name": "Salon", "region_type": "living_room"}
-        ]
+        ])
         assert list(entity.extra_state_attributes["rooms"]) == ["Salon"]
 
     def test_cleaning_map_rooms_use_the_alias(self):
@@ -381,9 +382,9 @@ class TestRoombaMapImageAttrs:
         entity = self._entity(aligner=aligner, renderer=renderer)
         entity._config_entry.options = {CONF_SMART_ZONE_ALIASES: {"r1": "Cooking"}}
         entity._config_entry.runtime_data.cloud_coordinator = MagicMock()
-        entity._config_entry.runtime_data.cloud_coordinator.regions = [
+        entity._config_entry.runtime_data.cloud_coordinator.regions = rooms_of([
             {"id": "r1", "region_type": "kitchen"}
-        ]
+        ])
         rooms = entity.extra_state_attributes["rooms"]
         assert list(rooms) == ["Cooking"]
         assert rooms["Cooking"]["region_id"] == "r1"
@@ -3256,7 +3257,7 @@ def _rooms_attrs(hass, *, aligned=True, rendered=True, polygons=None, aligner=Tr
     data.cloud_coordinator = SimpleNamespace(
         maps_read_at=maps_read_at,
         regions_by_pmap={}, region_names_by_type={}, active_pmap_id=None,
-        regions=regions if regions is not None else [{"id": "3", "region_type": "kitchen"}],
+        regions=rooms_of(regions if regions is not None else [{"id": "3", "region_type": "kitchen"}]),
         zones=[],
         observed_zone_centroids=[{"x": 2.0, "y": 2.0}, {"x": -3.0, "y": 0.0}],
         keepout_zones=[{"poly": [(1.0, 1.0), (2.0, 1.0), (2.0, 2.0)]},
