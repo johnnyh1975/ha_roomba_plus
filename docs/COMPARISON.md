@@ -121,7 +121,7 @@ over: [From roomba_rest980](MIGRATING.md#from-roomba_rest980).
 | Cloud diagnostics | ✅ 4 consolidated sensors ★ | ❌ | ❌ |
 | Map learning / completeness | ✅ SMART + cloud ★ | ❌ | ❌ |
 | Zone summary (clean / keep-out / observed) | ✅ SMART + cloud ★ | ❌ | ❌ |
-| Raw state dump as a sensor | ❌ diagnostics download instead | ❌ | ✅ local + cloud raw dumps ★ |
+| Raw state dump as a sensor | ✅ off by default, both generations | ❌ | ✅ local + cloud raw dumps ★ |
 | Cloud pmap sensor | ❌ | ❌ | ✅ one per saved map ★ |
 
 > **HA Core's twelve sensors** are battery cycles, total cleaning time, average
