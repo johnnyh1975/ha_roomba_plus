@@ -411,6 +411,7 @@ class TestLearningPercentage:
         cc = object.__new__(IrobotCloudCoordinator)
         cc.data = {
             "pmaps": [{
+                "pmap_id": "map1",
                 "active_pmapv_details": {
                     "map_header": {"learning_percentage": 87},
                 }

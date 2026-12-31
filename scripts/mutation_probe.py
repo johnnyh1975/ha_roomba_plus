@@ -865,8 +865,8 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X75', 'the Prime rooms map reads the version under the map list key and refetches on every request (#284)',
         'image_prime.py',
-        '                        chosen.get("p2mapv_id")\n                        or chosen.get("active_p2mapv_id")\n',
-        '                        chosen.get("active_p2mapv_id")\n',
+        'version = chosen.version or chosen.active_version',
+        'version = chosen.active_version',
         ('tests/test_image_prime.py',),
     ),
     Mutation(
@@ -2746,8 +2746,8 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X342', "the room select's zones take the settings of the room with their number (@FJSoninC)",
         'select.py',
-        '            zone_name = classic_zone_name(zid, z.get("name"), options, room_ids)\n',
-        '            zone_name = classic_zone_name(zid, z.get("name"), options, [])\n',
+        '            zone_name = classic_zone_name(zid, z.name, options, room_ids)\n',
+        '            zone_name = classic_zone_name(zid, z.name, options, [])\n',
         ('tests/test_select.py',),
     ),
     Mutation(
@@ -3596,10 +3596,10 @@ MUTATIONS: tuple[Mutation, ...] = (
     ),
     Mutation(
         "AA2", "the robot's own map version counts as the user's (4.9.0, #286)",
-        "cloud_coordinator.py",
-        "            pmapv.get(\"last_user_pmapv_id\") if isinstance(pmapv, dict) else None\n",
-        "            pmapv.get(\"pmapv_id\") if isinstance(pmapv, dict) else None\n",
-        ("tests/test_cloud_coordinator.py",),
+        "robot_map.py",
+        "user_version = raw.get(\"user_pmapv_id\") or current.get(\"last_user_pmapv_id\")",
+        "user_version = raw.get(\"user_pmapv_id\") or current.get(\"pmapv_id\")",
+        ("tests/test_robot_map.py",),
     ),
     Mutation(
         "AA3", "a map already known is announced again at every refresh (4.9.1, #286)",
@@ -4374,6 +4374,20 @@ MUTATIONS: tuple[Mutation, ...] = (
         'extract_region_id(raw) or str(raw.get("id") or "")',
         "extract_region_id(raw)",
         ("tests/test_robot_command.py",),
+    ),
+    Mutation(
+        "AE01", "a version the robot made is sent with a room command (#352)",
+        "robot_map.py",
+        "None if robot_made else active, raw.get(",
+        "active, raw.get(",
+        ("tests/test_robot_map.py",),
+    ),
+    Mutation(
+        "AE02", "the oldest map counts as the active one (#352)",
+        "robot_map.py",
+        "return max(dated, key",
+        "return min(dated, key",
+        ("tests/test_robot_map.py",),
     ),
 )
 

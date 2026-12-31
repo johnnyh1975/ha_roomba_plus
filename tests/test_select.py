@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from tests.config_entries import make_entry
 from tests.clients import classic_client, prime_client
+from tests.robot_maps import map_of
 from tests.runtime_data import runtime_data, set_cloud
 import pytest
 
@@ -314,21 +315,15 @@ class TestCarpetBoostWritesTheClassicPair:
 class TestSelectKeeputAttrs:
     def _entity_with_keepout(self, keepout_zones):
         from custom_components.roomba_plus.select import CloudSmartZoneSelect
-        entity = object.__new__(CloudSmartZoneSelect)
-        entity._regions = [{"id": "r1", "name": "Kitchen",
-                             "region_type": "default", "pmap_id": "p1"}]
-        entity._zones         = []
-        entity._map_name      = "Home"
-        entity._pmap_id       = "p1"
-        entity._is_active_map = True
-        entity._selected      = "Kitchen"
 
         cc = MagicMock()
         cc.keepout_zones = keepout_zones
         cc.data = {"pmaps": []}
         entry = make_entry()
         entry.runtime_data.cloud_coordinator = cc
-        entity._config_entry = entry
+        entity = CloudSmartZoneSelect(
+            _make_roomba(), "test_blid", entry, map_of("p1", "Home", regions=[{"id": "r1", "name": "Kitchen"}]),
+        )
         return entity
 
     def test_no_keepout_zones_count_zero(self):
@@ -560,21 +555,14 @@ class TestActivePmapvDetailsNullRegression:
         either — but silently via a catch-all rather than an explicit guard."""
         from custom_components.roomba_plus.select import CloudSmartZoneSelect
 
-        entity = object.__new__(CloudSmartZoneSelect)
-        entity._regions = [{"id": "r1", "name": "Kitchen",
-                             "region_type": "default", "pmap_id": "p1"}]
-        entity._zones         = []
-        entity._map_name      = "Home"
-        entity._pmap_id       = "p1"
-        entity._is_active_map = True
-        entity._selected      = "Kitchen"
-
         cc = MagicMock()
         cc.keepout_zones = []
         cc.data = {"pmaps": [{"active_pmapv_details": None}]}
         entry = make_entry()
         entry.runtime_data.cloud_coordinator = cc
-        entity._config_entry = entry
+        entity = CloudSmartZoneSelect(
+            _make_roomba(), "test_blid", entry, map_of("p1", "Home", regions=[{"id": "r1", "name": "Kitchen"}]),
+        )
 
         attrs = entity.extra_state_attributes  # must not raise
         assert "learning_percentage" not in attrs or attrs.get("learning_percentage") is None
@@ -625,10 +613,7 @@ def _zone_select(regions=None, zones=None, pmap_id="map1", map_name="Ground floo
     roomba = _make_roomba()
     return CloudSmartZoneSelect(
         roomba, "test_blid", entry,
-        pmap_id=pmap_id,
-        map_name=map_name,
-        regions=regions or [],
-        zones=zones or [],
+        map_of(pmap_id, map_name, regions=regions, zones=zones),
     )
 
 
@@ -641,7 +626,7 @@ class TestARoomsSettingsStayWithTheRoom:
 
     def _select(self, **options):
         sel = _zone_select(regions=[{"id": "4", "name": "Kuchnia"}],
-                           zones=[{"id": "4", "name": "Rug"}])
+                                  zones=[{"id": "4", "name": "Rug"}])
         sel._config_entry.options = options
         return sel
 
@@ -797,9 +782,7 @@ class TestCloudSmartZoneSelectAttributes:
         entry.runtime_data.umf_aligner = aligner
         sel = CloudSmartZoneSelect(
             roomba, "test_blid", entry,
-            pmap_id="map1", map_name="Ground floor",
-            regions=[{"id": "3", "name": "Kitchen"}, {"id": "5", "name": "Hallway"}],
-            zones=[],
+            map_of("map1", "Ground floor", regions=[{"id": "3", "name": "Kitchen"}, {"id": "5", "name": "Hallway"}]),
         )
         attrs = sel.extra_state_attributes
         assert attrs["region_areas_m2"] == {"Kitchen": 20.0, "Hallway": 12.0}
@@ -821,9 +804,7 @@ class TestCloudSmartZoneSelectAttributes:
         entry.runtime_data.umf_aligner = aligner
         sel = CloudSmartZoneSelect(
             roomba, "test_blid", entry,
-            pmap_id="other_floor", map_name="First floor",
-            regions=[{"id": "99", "name": "Attic"}],
-            zones=[],
+            map_of("other_floor", "First floor", regions=[{"id": "99", "name": "Attic"}]),
         )
         attrs = sel.extra_state_attributes
         assert "region_areas_m2" not in attrs
@@ -837,9 +818,7 @@ class TestCloudSmartZoneSelectAttributes:
         entry.runtime_data.umf_aligner = aligner
         sel = CloudSmartZoneSelect(
             roomba, "test_blid", entry,
-            pmap_id="map1", map_name="Ground floor",
-            regions=[{"id": "3", "name": "Kitchen"}],
-            zones=[],
+            map_of("map1", "Ground floor", regions=[{"id": "3", "name": "Kitchen"}]),
         )
         attrs = sel.extra_state_attributes
         assert "region_areas_m2" not in attrs
@@ -859,9 +838,7 @@ class TestCloudSmartZoneSelectActiveInactive:
         roomba = _make_roomba()
         sel = CloudSmartZoneSelect(
             roomba, "test_blid", entry,
-            pmap_id="old_map", map_name="Ground floor",
-            regions=[{"id": "1", "name": "Kitchen"}],
-            zones=[],
+            map_of("old_map", "Ground floor", regions=[{"id": "1", "name": "Kitchen"}]),
             is_active_map=False,
         )
         assert sel._attr_entity_registry_enabled_default is False
@@ -871,9 +848,7 @@ class TestCloudSmartZoneSelectActiveInactive:
         roomba = _make_roomba()
         sel = CloudSmartZoneSelect(
             roomba, "test_blid", entry,
-            pmap_id="old_map", map_name="Ground floor",
-            regions=[{"id": "1", "name": "Kitchen"}],
-            zones=[],
+            map_of("old_map", "Ground floor", regions=[{"id": "1", "name": "Kitchen"}]),
             is_active_map=False,
         )
         assert "(inactive)" in sel._map_name
@@ -883,9 +858,7 @@ class TestCloudSmartZoneSelectActiveInactive:
         roomba = _make_roomba()
         sel = CloudSmartZoneSelect(
             roomba, "test_blid", entry,
-            pmap_id="active_map", map_name="Ground floor",
-            regions=[{"id": "1", "name": "Kitchen"}],
-            zones=[],
+            map_of("active_map", "Ground floor", regions=[{"id": "1", "name": "Kitchen"}]),
             is_active_map=True,
         )
         assert sel._map_name == "Ground floor"
@@ -900,9 +873,7 @@ class TestCloudSmartZoneSelectActiveInactive:
         roomba = _make_roomba()
         sel = CloudSmartZoneSelect(
             roomba, "test_blid", entry,
-            pmap_id="old_map", map_name="Ground floor",
-            regions=[{"id": "1", "name": "Kitchen"}],
-            zones=[],
+            map_of("old_map", "Ground floor", regions=[{"id": "1", "name": "Kitchen"}]),
             is_active_map=False,
         )
         assert sel.extra_state_attributes["is_active_map"] is False
@@ -912,9 +883,7 @@ class TestCloudSmartZoneSelectActiveInactive:
         roomba = _make_roomba()
         sel = CloudSmartZoneSelect(
             roomba, "test_blid", entry,
-            pmap_id="p1", map_name="Home",
-            regions=[{"id": "1", "name": "R"}],
-            zones=[],
+            map_of("p1", "Home", regions=[{"id": "1", "name": "R"}]),
             is_active_map=False,
         )
         assert sel._is_active_map is False
@@ -1251,9 +1220,9 @@ def _build(cls, hass, state):
     if cls is sel.SimpleRoombaSelect:
         e = cls(roomba, "B", sel._CLEANING_PASSES_DESC)
     elif cls is sel.CloudSmartZoneSelect:
-        e = cls(roomba, "B", entry, pmap_id="p1", map_name="Ground",
-                regions=[{"id": "3", "name": "Kitchen", "region_type": "kitchen"}],
-                zones=[{"id": "7", "name": "Rug"}])
+        e = cls(roomba, "B", entry, map_of(
+            "p1", "Ground", regions=[{"id": "3", "name": "Kitchen", "region_type": "kitchen"}],
+            zones=[{"id": "7", "name": "Rug"}]))
     elif "config_entry" in params:
         e = cls(roomba, "B", entry)
     else:
@@ -1620,11 +1589,10 @@ class TestZonesAndTheirRooms:
         entry.runtime_data.umf_aligner = aligner
         return CloudSmartZoneSelect(
             _make_roomba(), "test_blid", entry,
-            pmap_id="map1", map_name="Ground floor",
-            regions=[{"id": "1", "name": "Living Room"}, {"id": "2", "name": "Dining Room"}],
-            zones=[{"id": "3", "name": "Entertainment Center"},
+            map_of("map1", "Ground floor", regions=[{"id": "1", "name": "Living Room"}, {"id": "2", "name": "Dining Room"}],
+                   zones=[{"id": "3", "name": "Entertainment Center"},
                    {"id": "5", "name": "Coffee Table"},
-                   {"id": "6", "name": "Coffee Bar"}],
+                   {"id": "6", "name": "Coffee Bar"}]),
         )
 
     def test_each_entry_says_room_or_zone(self):

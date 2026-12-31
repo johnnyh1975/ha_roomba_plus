@@ -47,8 +47,6 @@ from .models import ConnectionType, RoombaConfigEntry, prime_names_by_map
 from .binary_sensor import _prime_reports_tank
 from .cloud_account import async_diagnostics as cloud_account_diagnostics
 from .cloud_coordinator import (
-    pmap_record_id,
-    pmap_version_report,
     umf_pose_report,
     requested_position_turn,
     umf_position_turn,
@@ -58,6 +56,7 @@ from .room_cleaning import resolve_user_pmapv_id
 from .reported_state import loaded_data, roomba_reported_state
 from .prime_rest import prime_rest
 from .robot_command import RobotCommand, tells_command
+from .robot_map import cloud_map_of, cloud_maps, prime_maps, robot_maps, version_report
 
 if TYPE_CHECKING:
     from .umf_aligner import UmfAligner
@@ -75,14 +74,7 @@ def _room_command_versions(data: RoombaData, state: dict[str, Any]) -> dict[str,
     cloud_data = coordinator.data if coordinator is not None else None
     if not isinstance(cloud_data, dict):
         cloud_data = None
-    map_ids = [
-        str(next(iter(p))) for p in state.get("pmaps") or [] if isinstance(p, dict) and p
-    ]
-    for pmap in (cloud_data or {}).get("pmaps") or []:
-        if isinstance(pmap, dict):
-            pid = pmap_record_id(pmap)
-            if pid and pid not in map_ids:
-                map_ids.append(pid)
+    map_ids = dict.fromkeys([*robot_maps(state), *(m.id for m in cloud_maps(cloud_data))])
     return {pid: resolve_user_pmapv_id(state, cloud_data, pid) for pid in map_ids}
 
 
@@ -94,21 +86,15 @@ def _clean_zone_ids(cc: IrobotCloudCoordinator) -> list[dict[str, Any]]:
     """Each zone of the active map with every id it carries: the data can hold several,
     and the robot knows one of them.
     """
-    active = cc.active_pmap_id
-    out: list[dict[str, Any]] = []
-    for pmap in (cc.data or {}).get("pmaps", []) or []:
-        details = pmap.get("active_pmapv_details") or {}
-        if (details.get("active_pmapv") or {}).get("pmap_id") != active:
-            continue
-        for zone in details.get("zones") or []:
-            if not isinstance(zone, dict):
-                continue
-            out.append({
-                "name": zone.get("name"),
-                "zone_type": zone.get("zone_type"),
-                **{key: zone[key] for key in _ZONE_ID_KEYS if key in zone},
-            })
-    return out
+    active = cloud_map_of(cc.data, cc.active_pmap_id)
+    return [
+        {
+            "name": zone.sent.get("name"),
+            "zone_type": zone.sent.get("zone_type"),
+            **{key: zone.sent[key] for key in _ZONE_ID_KEYS if key in zone.sent},
+        }
+        for zone in active.zones
+    ] if active is not None else []
 
 
 def _umf_zone_shapes(cc: IrobotCloudCoordinator) -> dict[str, Any]:
@@ -179,7 +165,7 @@ def _cloud_diag(data: RoombaData) -> dict[str, Any]:
         ]
 
         # Why: docs/development/room-commands.md#the-version-must-be-the-one-the-robot-committed-to
-        result["pmap_versions"] = pmap_version_report(cc.data)
+        result["pmap_versions"] = version_report(cc.data)
         result["umf_poses"] = umf_pose_report(cc.data.get("umf"))
         # Favorites are sent unchanged: one that works names a version the robot accepts.
         result["favorite_map_versions"] = [
@@ -527,14 +513,7 @@ def _active_map_versions(data: RoombaData, state: dict[str, Any] | None = None) 
     if recorded:
         return dict(recorded)
 
-    pmaps = (state or {}).get("pmaps")
-    if isinstance(pmaps, list) and pmaps:
-        return {
-            str(next(iter(entry))): str(entry[next(iter(entry))])
-            for entry in pmaps
-            if isinstance(entry, dict) and entry
-        }
-    return "not read yet this session"
+    return robot_maps(state) or "not read yet this session"
 
 
 #: How a mission cleans. `scrub` is the app's name for it, `swScrub` what a robot sent.
@@ -595,7 +574,7 @@ def _shadow_map_picture(data: RoombaData) -> dict[str, Any] | str:
     current = (shadows.get("ro-currentstate") or {})
     software = (shadows.get("rw-software") or {})
     last = RobotCommand.of(software if tells_command(software) else current)
-    pmaps = current.get("p2maps") or current.get("pmaps") or []
+    maps = prime_maps(current) or []
 
     return {
         "last_command": {
@@ -604,13 +583,8 @@ def _shadow_map_picture(data: RoombaData) -> dict[str, Any] | str:
                      "p2map_id", "user_pmapv_id", "ordered")
         },
         "last_command_regions": [r.id or None for r in last.regions],
-        "map_count": len(pmaps) if isinstance(pmaps, list) else None,
-        # Prime names its fields, Classic maps an id to its version.
-        "pmap_versions": {
-            str(m.get("p2map_id")): str(m.get("p2mapv_id"))
-            for m in pmaps
-            if isinstance(m, dict) and m.get("p2map_id")
-        } if isinstance(pmaps, list) else None,
+        "map_count": len(maps),
+        "pmap_versions": {m.id: str(m.version) for m in maps if m.id},
     }
 
 
@@ -1469,15 +1443,9 @@ def _classic_smart_map(data: RoombaData, state: dict[str, Any]) -> dict[str, Any
         # Read nowhere else: whether a robot reports its own progress here is open.
         "mission_telemetry": state.get("missionTelemetry"),
         "mssn_nav_stats": _nav_stats_with_provenance(state),
-        "pmap_ids": [
-            next(iter(p)) for p in state.get("pmaps", []) if p
-        ],
+        "pmap_ids": list(robot_maps(state)),
         # A start with the version of another map is refused with error 224.
-        "pmap_versions": {
-            str(next(iter(p))): str(p[next(iter(p))])
-            for p in state.get("pmaps", [])
-            if isinstance(p, dict) and p
-        },
+        "pmap_versions": robot_maps(state),
         # Why: docs/development/diagnostics.md#how-to-read-it
         "version_for_room_commands": _room_command_versions(data, state),
         "last_command_summary": {

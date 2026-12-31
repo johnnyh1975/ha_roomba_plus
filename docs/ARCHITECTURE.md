@@ -228,7 +228,7 @@ robot of a Prime household a schedule belongs to.
 **Applies to the code, all robots.** Wherever a mission comes from, it is a `MissionRecord`
 (`mission_record.py`), and whoever reads one reads its attributes. What the robot does now is a
 `MissionStatus` (`mission_status.py`) in the same way, and a command with its rooms a `RobotCommand`
-(`robot_command.py`). What happened in a mission is read in
+(`robot_command.py`); a map of the account is a `CloudMap` (`robot_map.py`). What happened in a mission is read in
 `mission_timeline.py`, a figure over many missions is worked out in `mission_statistics.py`: each in one
 place, for both generations. When a mission starts and ends, how its result is found and what the cloud
 adds is on [its own page](development/missions.md).
