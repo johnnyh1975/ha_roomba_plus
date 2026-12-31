@@ -611,6 +611,8 @@ class RoombaData:
     command_watches: deque[dict[str, Any]] = field(
         default_factory=lambda: deque(maxlen=20)
     )
+    #: How often Roomba+ stopped the robot or sent it home (command_watch.py).
+    halts: int = 0
     #: "Running" while the battery charges (4.6.0, command_watch.py).
     frozen_state: FrozenStateDetector = field(default_factory=FrozenStateDetector)
     #: Which command a starting mission found, and the next one the

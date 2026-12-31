@@ -64,6 +64,7 @@ from .const import (
     IROBOT_PART_ROLE_SIDE_BRUSH,
     IROBOT_PART_ROLE_TO_STORE_SLOT,
     MAP_UPDATING_NOT_READY,
+    MISSION_SCOPE_WHOLE_HOME,
 )
 from .entity import IRobotEntity
 from .models import ConnectionType, RoombaConfigEntry
@@ -899,10 +900,14 @@ class BatteryResetButton(_MaintenanceResetButton):
             _fire_maintenance_reset_event(self.hass, self._config_entry, "battery", hr)
 
 
+#: Commands that begin a mission.
+_STARTS = frozenset({"start", "clean", "quick", "spot"})
+
+
 class RepeatLastMissionButton(IRobotEntity, ButtonEntity):
     """Button: repeat the last cleaning mission.
 
-    Reads lastCommand from the robot state and resends it verbatim.
+    Resends the command that started it (`_last_start`), as the robot has it.
     For Smart Map robots (i/s/j): this repeats the exact same zone(s),
     including pmap_id, regions, and team_id.
     For 900-series or simple robots: sends a plain start command.
@@ -920,9 +925,23 @@ class RepeatLastMissionButton(IRobotEntity, ButtonEntity):
         # For the cloud's map version (4.2.13).
         self._config_entry = config_entry
 
+    def _last_start(self) -> dict[str, Any] | None:
+        """The command of the last mission: the robot's last one, unless that was a stop, a dock
+        or a resume; then the one before it, else what the newest mission says of itself."""
+        data = self._config_entry.runtime_data
+        for command in (self.vacuum_state.get("lastCommand"), data.mission_command):
+            if isinstance(command, dict) and command.get("command") in _STARTS:
+                return command
+        for record in reversed(data.mission_store.records if data.mission_store is not None else []):
+            if record.command and record.command.get("command", "start") in _STARTS:
+                return record.command
+            if record.scope is not None:
+                return {"command": "start"} if record.scope == MISSION_SCOPE_WHOLE_HOME else None
+        return None
+
     async def async_press(self) -> None:
-        last = self.vacuum_state.get("lastCommand", {})
-        if not last:
+        last = self._last_start()
+        if last is None:
             robot_logger(_LOGGER, self._config_entry).warning("RepeatLastMission: no lastCommand in state")
             raise ServiceValidationError(
                 translation_domain=DOMAIN,
@@ -933,8 +952,9 @@ class RepeatLastMissionButton(IRobotEntity, ButtonEntity):
 
         # Build params from lastCommand — include Smart Map fields if present
         params: dict[str, Any] = {}
-        for key in ("pmap_id", "user_pmapv_id", "regions", "ordered", "params"):
-            if key in last:
+        for key in ("pmap_id", "user_pmapv_id", "regions", "ordered", "params", "favorite_id"):
+            # The robot writes null for what a command did not say, as after a whole-home start.
+            if last.get(key) not in (None, []):
                 params[key] = last[key]
 
         # If a pmap_id is present, resolve user_pmapv_id afresh to avoid

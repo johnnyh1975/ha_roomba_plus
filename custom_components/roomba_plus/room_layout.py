@@ -522,8 +522,10 @@ def cells_outlines(cells: Iterable[Cell]) -> list[list[tuple[float, float]]]:
             else:
                 # WHERE TWO PIECES TOUCH AT A CORNER, keep to this one:
                 # the sharpest left turn keeps the inside on the left.
-                def turn(b: tuple[int, int], a: tuple[int, int] = here) -> int:
-                    d = (a[0] - came[0], a[1] - came[1])  # type: ignore[index]
+                def turn(
+                    b: tuple[int, int], a: tuple[int, int] = here, z: tuple[int, int] = came,
+                ) -> int:
+                    d = (a[0] - z[0], a[1] - z[1])
                     o = (b[0] - a[0], b[1] - a[1])
                     return d[0] * o[1] - d[1] * o[0]
                 nxt = max(options, key=turn)

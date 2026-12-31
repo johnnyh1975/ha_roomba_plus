@@ -93,6 +93,34 @@ def mission_status(entry: Any) -> dict[str, Any] | None:
     return None
 
 
+#: Commands that call off a start given before them.
+HALTS = frozenset({"stop", "pause", "dock", "off", "sleep"})
+
+
+def note_halt(entry: Any, command: str) -> None:
+    """Count a stop that Roomba+ sends, so that a start before it is not sent again."""
+    data = getattr(entry, "runtime_data", None)
+    if data is not None and command in HALTS:
+        data.halts += 1
+
+
+def last_command(entry: Any) -> dict[str, Any]:
+    """What a Classic robot says it was told last, by anyone; empty on Prime."""
+    roomba = getattr(getattr(entry, "runtime_data", None), "roomba", None)
+    try:
+        last = roomba_reported_state(roomba).get("lastCommand") if roomba is not None else None
+    except Exception:  # noqa: BLE001 - best effort, as in `mission_status`
+        last = None
+    last = last if isinstance(last, dict) else {}
+    return {key: last.get(key) for key in ("command", "initiator", "time")}
+
+
+def halted_since(entry: Any, before: dict[str, Any]) -> bool:
+    """Whether the robot took a stop since `before`, also one from the app or its buttons."""
+    now = last_command(entry)
+    return now["command"] in HALTS and now != before
+
+
 def cycle_is_open(status: dict[str, Any] | None) -> bool:
     """Whether a mission is open: any cycle but `none` (and not empty)."""
     if not status:
