@@ -1,4 +1,6 @@
+from tests.conftest import hass_mock
 from tests.config_entries import make_entry
+from tests.entities import built
 import pytest
 from unittest.mock import AsyncMock, MagicMock
 """Which rooms a Prime robot considers dirty.
@@ -159,7 +161,7 @@ class TestThePrimeEvaluationPath:
             DirtThresholdManager,
         )
 
-        mgr = object.__new__(DirtThresholdManager)
+        mgr = built(DirtThresholdManager)
         robot = prime_client()
         robot.get_clean_score_raw.return_value = scores
         entry = make_entry()
@@ -167,7 +169,7 @@ class TestThePrimeEvaluationPath:
             prime_robot=robot, prime_rest=robot, prime_selected_map_id=selected
         )
         mgr._entry = entry
-        mgr._hass = MagicMock()
+        mgr._hass = hass_mock()
         mgr._last_trigger_time = None
         mgr.gate_blocked = MagicMock(
             return_value=(blocked, "not_all_away" if blocked else "")

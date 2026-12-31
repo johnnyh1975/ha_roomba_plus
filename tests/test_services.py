@@ -9,6 +9,11 @@ from __future__ import annotations
 
 
 from tests.builders import watch_sends
+from tests.clients import stand_in
+from custom_components.roomba_plus.maintenance_model import MaintenanceTracker
+from custom_components.roomba_plus.robot_profile_store import RobotProfileStore
+from custom_components.roomba_plus.room_cleaning import RoomCleaningBackend
+from custom_components.roomba_plus.umf_aligner import UmfAligner
 from tests.config_entries import make_entry
 from dataclasses import replace
 import json
@@ -498,11 +503,11 @@ class TestTheResetActionsAreMaintenanceDone:
 
     @pytest.mark.asyncio
     async def test_an_entry_the_list_has_goes_through_the_tracker(self):
-        tracker = MagicMock()
+        tracker = stand_in(MaintenanceTracker)
         tracker.item.return_value = SimpleNamespace(id="replace.filter")
         tracker.async_done = AsyncMock()
         entry = make_entry(domain=DOMAIN, runtime_data=runtime_data(maintenance=tracker))
-        call = SimpleNamespace(hass=MagicMock(), service="reset_filter",
+        call = SimpleNamespace(hass=hass_mock(), service="reset_filter",
                                data={"entity_id": ["vacuum.robo"]})
         with patch.object(svc, "_resolve_config_entry_from_entity", return_value=entry):
             await svc._handle_reset_service(call.hass, call, "filter")
@@ -1438,7 +1443,7 @@ class TestAutoCleanDirtyRooms:
             entry.runtime_data.roomba = None
             entry.runtime_data.prime_status_coordinator = MagicMock(data=shadows)
         entry.runtime_data.prime_selected_map_id = "M1"
-        backend = MagicMock()
+        backend = stand_in(RoomCleaningBackend)
         backend.clean_rooms = AsyncMock()
         backend.where_the_robot_is = AsyncMock(return_value=where or (None, False))
         hass = hass_mock()
@@ -2015,7 +2020,7 @@ class TestCleanZoneService:
 
     def _setup(self, zone_names=None):
         """A hass/entry pair wired the way the handler walks it."""
-        backend = MagicMock()
+        backend = stand_in(RoomCleaningBackend)
         backend.clean_rooms = AsyncMock()
 
         runtime = runtime_data()
@@ -2089,7 +2094,7 @@ class TestCleanZoneService:
         monkeypatch.setattr(services, "suction_levels",
                             lambda _entry: {1: "low", 2: "light", 3: "normal"})
         hass, _plain = self._setup()
-        backend = MagicMock(spec=PrimeRoomCleaning)
+        backend = stand_in(PrimeRoomCleaning)
         backend.clean_rooms = AsyncMock()
         with patch(
             "custom_components.roomba_plus.services.async_get_room_cleaning_backend",
@@ -2189,7 +2194,7 @@ class TestCleanZoneCleaningMode:
 
         from custom_components.roomba_plus.models import ConnectionType
 
-        backend = MagicMock()
+        backend = stand_in(RoomCleaningBackend)
         backend.clean_rooms = AsyncMock()
         backend.available_zones = AsyncMock(return_value=names or {})
         # EXPLICIT TIER. The mode table differs by generation, so a
@@ -2264,7 +2269,7 @@ class TestCleaningModeIsTierAware:
 
         from custom_components.roomba_plus.models import ConnectionType
 
-        backend = MagicMock()
+        backend = stand_in(RoomCleaningBackend)
         backend._data.connection_type = (
             ConnectionType.CLOUD_ONLY if cloud_only else ConnectionType.LOCAL_PUSH
         )
@@ -2357,7 +2362,7 @@ class TestASwallowedCommandIsReported:
 
         from custom_components.roomba_plus.services import _async_warn_if_swallowed
 
-        hass = MagicMock()
+        hass = hass_mock()
         with patch(
             "custom_components.roomba_plus.services._SWALLOWED_COMMAND_GRACE_SEC", 0,
         ), patch(
@@ -2792,14 +2797,14 @@ class TestPerRoomOptionsCoverAllFour:
         from custom_components.roomba_plus import services
         from custom_components.roomba_plus.models import ConnectionType
 
-        backend = MagicMock()
+        backend = stand_in(RoomCleaningBackend)
         backend._data.connection_type = ConnectionType(connection)
         backend.available_rooms = AsyncMock(
             return_value={"Schlafzimmer": "11", "Badezimmer": "13"},
         )
         backend.clean_rooms = AsyncMock()
         call = MagicMock()
-        call.hass = MagicMock()
+        call.hass = hass_mock()
         call.data = {}
 
         with patch.object(services, "watch_for_swallowed_command"), \
@@ -2819,12 +2824,12 @@ class TestPerRoomOptionsCoverAllFour:
         from custom_components.roomba_plus import services
         from custom_components.roomba_plus.models import ConnectionType
 
-        backend = MagicMock()
+        backend = stand_in(RoomCleaningBackend)
         backend._data.connection_type = ConnectionType.CLOUD_ONLY
         backend.available_rooms = AsyncMock(return_value={"Schlafzimmer": "11"})
         backend.clean_rooms = AsyncMock()
         call = MagicMock()
-        call.hass = MagicMock()
+        call.hass = hass_mock()
         call.data = {}
 
         with patch.object(services, "watch_for_swallowed_command"), \
@@ -2847,7 +2852,7 @@ class TestServiceGuard:
 
         from custom_components.roomba_plus.const import DOMAIN
 
-        hass = MagicMock()
+        hass = hass_mock()
         entry = make_entry()
         entry.domain = DOMAIN
         entry.state = getattr(ConfigEntryState, state)
@@ -3174,7 +3179,7 @@ class TestResetRobotProfile:
     async def test_each_robot_with_a_profile_is_reset_others_are_skipped(self, hass):
         entry = MockConfigEntry(domain=DOMAIN, data={"blid": "B"})
         entry.add_to_hass(hass)
-        rps = MagicMock(async_reset=AsyncMock())
+        rps = stand_in(RobotProfileStore, async_reset=AsyncMock())
         entry.runtime_data = runtime_data(robot_profile_store=rps)
         eid = er.async_get(hass).async_get_or_create("vacuum", DOMAIN, "B_vac", config_entry=entry,
                                                      suggested_object_id="robbie").entity_id
@@ -3190,7 +3195,7 @@ class TestResetRobotProfile:
     async def test_a_single_entity_id_string_is_accepted(self, hass):
         entry = MockConfigEntry(domain=DOMAIN, data={"blid": "B"})
         entry.add_to_hass(hass)
-        rps = MagicMock(async_reset=AsyncMock())
+        rps = stand_in(RobotProfileStore, async_reset=AsyncMock())
         entry.runtime_data = runtime_data(robot_profile_store=rps)
         eid = er.async_get(hass).async_get_or_create("vacuum", DOMAIN, "B_vac", config_entry=entry,
                                                      suggested_object_id="robbie").entity_id
@@ -3259,7 +3264,7 @@ class TestRouteOrder:
     anything missing or failing keeps the user's order."""
 
     def _data(self, *, centroids=None, dock=(0.0, 0.0), error=None):
-        aligner = MagicMock(aligned=True)
+        aligner = stand_in(UmfAligner, aligned=True)
         aligner.room_centroids_umf = MagicMock(side_effect=error, return_value=centroids or {})
         aligner.pose_to_umf.return_value = dock
         return SimpleNamespace(umf_aligner=aligner)
@@ -3299,7 +3304,7 @@ class TestCleanZoneOnClassic:
     def _setup(self, *, zones, options=None):
         from custom_components.roomba_plus.models import ConnectionType
 
-        backend = MagicMock()
+        backend = stand_in(RoomCleaningBackend)
         backend.clean_rooms = AsyncMock()
         runtime = runtime_data()
         runtime.connection_type = ConnectionType.LOCAL_PUSH
@@ -3388,10 +3393,10 @@ class TestMaintenanceActions:
 
     @pytest.mark.asyncio
     async def test_done_and_snooze_reach_the_tracker_once_per_robot(self):
-        tracker = MagicMock()
+        tracker = stand_in(MaintenanceTracker)
         tracker.async_done = AsyncMock()
         tracker.async_snooze = AsyncMock()
-        hass = MagicMock()
+        hass = hass_mock()
         with patch.object(svc, "_resolve_config_entry_from_entity",
                           return_value=self._entry(tracker)):
             call = self._call(hass, "maintenance_done", item="replace.filter", action="clean")
@@ -3421,16 +3426,16 @@ class TestForgetLearnedAction:
 
     @pytest.mark.asyncio
     async def test_it_reaches_the_tracker(self):
-        tracker = MagicMock()
+        tracker = stand_in(MaintenanceTracker)
         tracker.async_forget_learned = AsyncMock(return_value=[])
         entry = make_entry(domain=DOMAIN, runtime_data=runtime_data(maintenance=tracker))
         with patch.object(svc, "_resolve_config_entry_from_entity", return_value=entry):
             await svc.async_handle_maintenance_forget_learned(SimpleNamespace(
-                hass=MagicMock(), service="maintenance_forget_learned",
+                hass=hass_mock(), service="maintenance_forget_learned",
                 data={"entity_id": ["vacuum.r"], "item": ["replace.filter"]},
             ))
             await svc.async_handle_maintenance_forget_learned(SimpleNamespace(
-                hass=MagicMock(), service="maintenance_forget_learned",
+                hass=hass_mock(), service="maintenance_forget_learned",
                 data={"entity_id": ["vacuum.r"], "item": []},
             ))
         assert [c.args for c in tracker.async_forget_learned.await_args_list] == [
@@ -3643,7 +3648,7 @@ class TestALateStartIsMeasured:
         states = iter([closed] * 40 + [opened] * 5)
         monkeypatch.setattr(command_watch, "mission_status", lambda _e: next(states))
         entry = TestASwallowedCommandIsReported._prime_entry(idle)
-        hass = MagicMock()
+        hass = hass_mock()
         await svc._async_warn_if_swallowed(hass, entry, "start", None, None)
         outcomes = [w["outcome"] for w in entry.runtime_data.command_watches]
         assert outcomes == ["not_delivered", "started_late"]
@@ -3689,7 +3694,7 @@ class TestTheResponseActions:
     def _call(**data):
         from types import SimpleNamespace
 
-        return SimpleNamespace(hass=MagicMock(), data={"entity_id": "vacuum.r", **data})
+        return SimpleNamespace(hass=hass_mock(), data={"entity_id": "vacuum.r", **data})
 
     @staticmethod
     def _entry(runtime=True):
@@ -3752,7 +3757,7 @@ async def test_prefix_change_during_the_command_watch_never_resends(monkeypatch)
     entry.runtime_data.prime_robot = prime_client()
     entry.runtime_data.prime_robot.topic_prefix_changed = False
     resend = AsyncMock()
-    hass = MagicMock()
+    hass = hass_mock()
 
     async def prefix_changes_while_waiting(_seconds):
         entry.runtime_data.prime_robot.topic_prefix_changed = True
@@ -3808,7 +3813,7 @@ async def test_a_watch_ended_by_a_prefix_change_records_why(monkeypatch, caplog,
         {'cycle': 'none', 'phase': 'charge', 'notReady': 0, 'error': 0})
     entry.runtime_data.prime_robot = prime_client()
     entry.runtime_data.prime_robot.topic_prefix_changed = False
-    hass = MagicMock()
+    hass = hass_mock()
 
     async def resend():
         entry.runtime_data.prime_robot.topic_prefix_changed = True
@@ -3977,7 +3982,7 @@ class TestASuctionLevelForOneRun:
 
         monkeypatch.setattr(services, "suction_levels",
                             lambda _entry: {1: "low", 2: "light"})
-        backend = MagicMock(spec=PrimeRoomCleaning)
+        backend = stand_in(PrimeRoomCleaning)
         backend._config_entry = make_entry()
         backend._data = MagicMock()
         backend.available_rooms = AsyncMock(return_value={"Kitchen": "11", "Hall": "13"})
@@ -3991,7 +3996,7 @@ class TestASuctionLevelForOneRun:
 
         backend = self._prime_backend(monkeypatch)
         call = MagicMock()
-        call.hass = MagicMock()
+        call.hass = hass_mock()
         call.data = {"suction_level": given}
         with patch.object(services, "watch_for_swallowed_command"), \
              patch.object(services, "_mission_snapshot", return_value=None):
@@ -4103,7 +4108,7 @@ class TestAStartWaitsForTheBattery:
 
     @staticmethod
     def _backend():
-        backend = MagicMock()
+        backend = stand_in(RoomCleaningBackend)
         backend.available_rooms = AsyncMock(return_value={"Room 1": "1", "Room 3": "3"})
         backend.zones_by_name = AsyncMock(return_value={})
         backend.bare_map = None
@@ -4217,7 +4222,7 @@ class TestAStartWaitsForTheBattery:
     async def test_auto_reads_a_prime_room_by_its_region(self):
         from custom_components.roomba_plus.room_cleaning import PrimeRoomCleaning
 
-        backend = MagicMock(spec=PrimeRoomCleaning)
+        backend = stand_in(PrimeRoomCleaning)
         backend.available_rooms = AsyncMock(return_value={"Flur": "7"})
         backend.zones_by_name = AsyncMock(return_value={})
         backend.bare_map = None
@@ -4264,7 +4269,7 @@ class TestAStartWaitsForTheBattery:
         records by their id (review of I34, C3)."""
         from custom_components.roomba_plus.room_cleaning import PrimeRoomCleaning
 
-        backend = MagicMock(spec=PrimeRoomCleaning)
+        backend = stand_in(PrimeRoomCleaning)
         backend.clean_rooms = AsyncMock()
         records = [record_of({
             "scope": "rooms", "requested_region_ids": ["7"], "duration_min": 20,
@@ -4422,7 +4427,7 @@ class TestAZoneStartOfSeveralRobotsWaitsForEach:
             entry.runtime_data.cloud_coordinator = None
             entry.options = {}
             entries[f"entry_{name}"] = entry
-            backend = MagicMock()
+            backend = stand_in(RoomCleaningBackend)
             backend.clean_rooms = AsyncMock()
             backends[f"entry_{name}"] = backend
             wait = MagicMock()
@@ -4458,7 +4463,7 @@ class TestNoNamedRoomsSaysWhatToCheck:
 
     @pytest.mark.asyncio
     async def test_the_robot_is_named_in_the_message(self):
-        backend = MagicMock()
+        backend = stand_in(RoomCleaningBackend)
         backend._config_entry = entry_mock()
         backend.available_rooms = AsyncMock(return_value={})
         with pytest.raises(HAServiceValidationError) as raised:
@@ -4526,7 +4531,7 @@ async def test_a_zone_is_sent_with_its_map(on_map, names, sent):
     entry.runtime_data = data
     hass = hass_mock()
     hass.config_entries.async_get_entry.return_value = entry
-    backend = MagicMock(clean_rooms=AsyncMock())
+    backend = stand_in(RoomCleaningBackend, clean_rooms=AsyncMock())
     call = MagicMock(hass=hass, data={"entity_id": ["vacuum.x"], "zone_name": names})
     with patch(
         "custom_components.roomba_plus.services.async_get_room_cleaning_backend",

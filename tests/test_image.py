@@ -10,6 +10,10 @@ from __future__ import annotations
 
 from custom_components.roomba_plus.robot_map import cloud_maps
 from tests.builders import make_aligner
+from tests.clients import stand_in
+from custom_components.roomba_plus.cloud_coordinator import IrobotCloudCoordinator
+from custom_components.roomba_plus.map_renderer import MapRenderer
+from custom_components.roomba_plus.umf_aligner import UmfAligner
 from tests.config_entries import make_entry
 import datetime
 import collections
@@ -64,7 +68,7 @@ from tests.robot_maps import rooms_of
 def _floor_plan(options=None, *, plan=None, version="v1", pmap_id="map-up"):
     entry = make_entry()
     entry.options = dict(options or {})
-    cloud = MagicMock()
+    cloud = stand_in(IrobotCloudCoordinator)
     cloud.floor_plan_version = MagicMock(return_value=version)
     cloud.async_floor_plan = AsyncMock(return_value=plan)
     entry.runtime_data.cloud_coordinator = cloud
@@ -90,7 +94,7 @@ def _make_entity(cell_count: int = 5, stuck_count: int = 2):
     config_entry.runtime_data = runtime_data()
     config_entry.entry_id = "test_entry"
 
-    entity = RoombaCoverageImage.__new__(RoombaCoverageImage)
+    entity = built(RoombaCoverageImage)
     entity._grid_store = gs
     entity._config_entry = config_entry
     entity._last_phase = ""
@@ -229,7 +233,7 @@ class TestRoombaMapImageAttrs:
         aligner._room_polygons = {
             "r1": [(0.0, 0.0), (1000.0, 0.0), (1000.0, 1000.0), (0.0, 1000.0)]
         }
-        renderer = MagicMock()
+        renderer = stand_in(MapRenderer)
         renderer._mm_to_px_fit.side_effect = lambda x, y: (int(x), int(y))
         entity = self._entity(aligner=aligner, renderer=renderer)
         # Mock cloud_coordinator.regions for icon lookup
@@ -264,7 +268,7 @@ class TestRoombaMapImageAttrs:
         aligner._room_polygons = {
             "r1": [(0.0, 0.0), (1000.0, 0.0), (1000.0, 1000.0), (0.0, 1000.0)]
         }
-        renderer = MagicMock()
+        renderer = stand_in(MapRenderer)
         renderer._mm_to_px_fit.side_effect = lambda x, y: (int(x), int(y))
         entity = self._entity(aligner=aligner, renderer=renderer)
         entity._config_entry.options = {}
@@ -282,7 +286,7 @@ class TestRoombaMapImageAttrs:
         aligner._room_polygons = {
             "r1": [(0.0, 0.0), (1000.0, 0.0), (1000.0, 1000.0), (0.0, 1000.0)]
         }
-        renderer = MagicMock()
+        renderer = stand_in(MapRenderer)
         renderer._mm_to_px_fit.side_effect = lambda x, y: (int(x), int(y))
         entity = self._entity(aligner=aligner, renderer=renderer)
         entity._config_entry.options = {CONF_SMART_ZONE_ALIASES: {"r1": "Cooking"}}
@@ -451,7 +455,7 @@ class TestZoneOverlayAndFurnitureRoombaMapImage:
         aligner._room_polygons = {
             "r1": [(0.0, 0.0), (1000.0, 0.0), (1000.0, 1000.0), (0.0, 1000.0)]
         }
-        renderer = MagicMock()
+        renderer = stand_in(MapRenderer)
         renderer._mm_to_px_fit.side_effect = lambda x, y: (int(x), int(y))
         return self._entity(aligner=aligner, renderer=renderer)
 
@@ -661,7 +665,7 @@ class TestTerminalMissionImageRefresh:
             listeners.setdefault(signal, []).append(listener)
             return lambda: None
 
-        coverage = RoombaCoverageImage.__new__(RoombaCoverageImage)
+        coverage = built(RoombaCoverageImage)
         coverage._config_entry = entry
         coverage._grid_store = entry.runtime_data.grid_store
         coverage._cache = b"old"
@@ -778,7 +782,7 @@ class TestTerminalMissionImageRefresh:
             listeners.setdefault(signal, []).append(listener)
             return lambda: None
 
-        coverage = RoombaCoverageImage.__new__(RoombaCoverageImage)
+        coverage = built(RoombaCoverageImage)
         coverage._config_entry = entry
         coverage._grid_store = gs
         coverage._cache = b"old"
@@ -1481,7 +1485,7 @@ class TestMissionCheckpointV282:
         contact; the same message can end the mission. It now reads the
         state only after the message, and an ended mission writes nothing."""
         entity = _make_map_entity()
-        entity.hass = MagicMock()
+        entity.hass = hass_mock()
         entity._mission_start_ts = "2026-10-02T08:59:58+02:00"
         entity._mission_points = [(0.0, 0.0)]
         saved = AsyncMock()
@@ -1589,9 +1593,6 @@ class TestMissionCheckpointV282:
             ) as mock_run:
             entity._handle_mission_end(ending_phase="")
 
-        for c in mock_run.call_args_list:
-            c.args[0].close()  # avoid "coroutine was never awaited" warnings
-
         assert gs.last_processed_nmssn == 77
 
     def test_gs_smart_coverage_missing_nmssn_does_not_crash(self):
@@ -1624,8 +1625,6 @@ class TestMissionCheckpointV282:
             ) as mock_run:
             entity._handle_mission_end(ending_phase="")  # must not raise
 
-        for c in mock_run.call_args_list:
-            c.args[0].close()
 
         assert gs.last_processed_nmssn == 0
 
@@ -1739,7 +1738,6 @@ class TestMissionCheckpointV282:
             _feed_map_entity(entity, _stuck_msg(1))
 
         assert mock_run.call_count == 1
-        mock_run.call_args.args[0].close()  # avoid "never awaited" warning
 
     def test_stuck_event_before_cleaning_phase_does_not_checkpoint(self):
         """No mission has actually started yet (e.g. a stray stuck count
@@ -1880,7 +1878,7 @@ class TestTheRoomsMapLabels:
     @pytest.mark.asyncio
     async def test_the_naming_image_is_rendered_with_labels(self):
         entity = self._entity({})
-        entity.hass = MagicMock()
+        entity.hass = hass_mock()
         entity.hass.async_add_executor_job = AsyncMock(side_effect=lambda f: f())
         png = await entity.async_naming_image()
         assert png[:4] == b"\x89PNG"
@@ -2053,7 +2051,6 @@ class TestDockAnchorBuffering:
                 side_effect=lambda _hass, coro, *a, **k: coro.close(),
             ) as mock_run:
             _feed_map_entity(entity, _stuck_msg(1))
-            mock_run.call_args.args[0].close()
         assert entity._dock_anchor_buffering is True
 
     def test_points_before_stuck_kept_points_after_are_buffered_not_dropped(self):
@@ -2072,7 +2069,6 @@ class TestDockAnchorBuffering:
                 side_effect=lambda _hass, coro, *a, **k: coro.close(),
             ) as mock_run:
             _feed_map_entity(entity, _stuck_msg(1))
-            mock_run.call_args.args[0].close()
 
         # More pose updates arrive AFTER the stuck event (robot keeps
         # moving/resuming) — these must NOT reach _mission_points directly,
@@ -2102,7 +2098,6 @@ class TestDockAnchorBuffering:
                 side_effect=lambda _hass, coro, *a, **k: coro.close(),
             ) as mock_run:
             _feed_map_entity(entity, _stuck_msg(1))
-            mock_run.call_args.args[0].close()
 
         _feed_map_entity(entity, _pose_msg(300, 0))
         # v3.2.1 AXIS-SWAP FIX — with the swap now applied, _pose_msg(300, 0)
@@ -2519,7 +2514,6 @@ class TestDockAnchorSmartRobotExclusion:
                 side_effect=lambda _hass, coro, *a, **k: coro.close(),
             ) as mock_run:
             _feed_map_entity(entity, _stuck_msg(1))
-            mock_run.call_args.args[0].close()
         assert entity._dock_anchor_buffering is False
 
     def test_mission_start_pose_does_not_feed_baseline_for_smart(self):
@@ -2560,7 +2554,6 @@ class TestDockAnchorSmartRobotExclusion:
                 side_effect=lambda _hass, coro, *a, **k: coro.close(),
             ) as mock_run:
             _feed_map_entity(entity, _stuck_msg(1))
-            mock_run.call_args.args[0].close()
         assert entity._dock_anchor_buffering is True
 
 
@@ -2921,7 +2914,7 @@ def _map(capability, entry, renderer=None):
     roomba = classic_client()
     roomba.master_state = {"state": {"reported": {"bbmssn": {"nMssn": 7}}}}
     m = img.RoombaMapImage(roomba, "B", renderer, capability, entry)
-    m.hass = MagicMock()
+    m.hass = hass_mock()
     m.vacuum_state = {"bbmssn": {"nMssn": 7}}
     m._refresh_terminal_mission_images = MagicMock()
     return m
@@ -2982,7 +2975,7 @@ def _image_map(hass, *, renderer, capability=MapCapability.SMART, aligned=True, 
                centroids=(), outline_ready=False, extent=None):
     entry, _s = _entry()
     data = entry.runtime_data
-    aligner = MagicMock(aligned=aligned)
+    aligner = stand_in(UmfAligner, aligned=aligned)
     aligner.keepout_polygon_umf.side_effect = lambda z: z.get("poly")
     aligner.umf_to_pose.side_effect = lambda x, y: None if x < 0 else (x, y)
     data.umf_aligner = aligner
@@ -3087,7 +3080,7 @@ class TestMissionEnd:
         UTC one before it. Built through the constructor (review R5)."""
         from custom_components.roomba_plus.grid_store import epoch_day
 
-        gs = MagicMock()
+        gs = stand_in(GridStore)
         entry, _scheduled = _entry(grid_store=gs)
         m = _map(MapCapability.EPHEMERAL, entry, renderer=MagicMock())
         m._mission_points = _path()
@@ -3160,7 +3153,7 @@ class TestMissionEnd:
 class TestGridAtMissionEnd:
 
     def test_the_path_and_the_stuck_hour_go_to_the_grid(self, monkeypatch):
-        grid = MagicMock(cells={})
+        grid = stand_in(GridStore, cells={})
         entry, _s = _entry(grid_store=grid)
         m = _map(MapCapability.SMART, entry, renderer=MagicMock(has_data=False, _breaks=[]))
         m._mission_points = _path(5)
@@ -3194,7 +3187,7 @@ class TestGridAtMissionEnd:
 
     def test_the_segmentation_is_scheduled_not_run_in_the_mission_end(self, monkeypatch):
         """4.5.0: it blocked the event loop for up to 1.5 s."""
-        grid = MagicMock(cells={})
+        grid = stand_in(GridStore, cells={})
         seg = MagicMock()
         seg.unconfirmed_rooms = []
         outline = MagicMock()
@@ -3435,7 +3428,7 @@ class TestMapStateAcrossRestarts:
 class TestAfterARoomRecompute:
 
     def _run(self, monkeypatch, *, snapshot_due, start_ts="2026-09-21T07:30:00+00:00"):
-        grid = MagicMock(cells={})
+        grid = stand_in(GridStore, cells={})
         seg = MagicMock()
         seg.unconfirmed_rooms = []
         seg.maybe_recompute.return_value = True
@@ -3525,7 +3518,7 @@ class TestImageDelivery:
     @pytest.mark.parametrize("rendered,expected", [(None, b"blank"), (b"heat", b"heat")])
     @pytest.mark.asyncio
     async def test_the_coverage_heatmap_or_a_blank_image(self, hass, rendered, expected):
-        grid = MagicMock()
+        grid = stand_in(GridStore)
         grid.render_heatmap.return_value = rendered
         roomba = classic_client()
         roomba.master_state = {"state": {"reported": {}}}
@@ -3611,7 +3604,7 @@ def _make_entity_m(
     config_entry_present=True,
 ):
     entity = built(RoombaMapImage)
-    entity.hass = MagicMock()
+    entity.hass = hass_mock()
     entity.hass.async_add_executor_job = AsyncMock(side_effect=_run_executor)
     entity.vacuum = classic_client()
     # roomba_reported_state() reads master_state["state"]["reported"], so the state goes
@@ -3619,7 +3612,7 @@ def _make_entity_m(
     entity.vacuum.master_state = {"state": {"reported": vacuum_state}}
     entity.vacuum_state = vacuum_state
 
-    renderer = MagicMock()
+    renderer = stand_in(MapRenderer)
     renderer._cfg = SimpleNamespace(quarter_turns=0, mirror_x=False)
     renderer.has_data = has_data
     renderer.render = MagicMock(return_value=b"local-render-bytes")
@@ -3980,7 +3973,7 @@ class TestCloudCoverageSkipsOverlays:
         )
         # Configure keepout data that WOULD be drawn if the overlay code
         # ran — an aligned aligner plus non-empty keepout_zones.
-        aligner = MagicMock()
+        aligner = stand_in(UmfAligner)
         aligner.aligned = True
         aligner.keepout_polygon_umf.return_value = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0)]
         aligner.umf_to_pose.side_effect = lambda x, y: (x, y)
@@ -4039,7 +4032,7 @@ class TestRequestedPositionsOnTheCleaningMap:
 
     def _entity(self, *, pose: object = None):
         entry, scheduled = _entry()
-        renderer = MagicMock()
+        renderer = stand_in(MapRenderer)
         renderer.has_data = True
         m = _map(MapCapability.SMART, entry, renderer)
         reported = {"bbmssn": {"nMssn": 7}}
@@ -4313,7 +4306,7 @@ class TestRequestedPositionsOnTheCleaningMap:
         m.hass.async_add_executor_job = AsyncMock(side_effect=lambda f, *a: f(*a))
         # Not aligned: a requested path does not need it, as its floor
         # plan does not.
-        aligner = MagicMock(aligned=False)
+        aligner = stand_in(UmfAligner, aligned=False)
         aligner.keepout_polygon_umf.return_value = [(0, 0), (1000, 0), (1000, 500)]
         aligner.umf_to_pose.side_effect = AssertionError("not the aligner's frame")
         entry.runtime_data.umf_aligner = aligner
@@ -5221,7 +5214,7 @@ class TestRoomAtPosition:
 
         from custom_components.roomba_plus.position_room import room_at_position
 
-        aligner = MagicMock(aligned=True)
+        aligner = stand_in(UmfAligner, aligned=True)
         aligner.room_name_at.side_effect = lambda x, y: "Salon" if x > 0 else None
         data = runtime_data(umf_aligner=aligner, room_seg_store=None)
         assert room_at_position(data, 1500.0, 200.0, frame="umf") == "Salon"
@@ -5235,7 +5228,7 @@ class TestRoomAtPosition:
 
         from custom_components.roomba_plus.position_room import room_at_position
 
-        aligner = MagicMock(aligned=False)
+        aligner = stand_in(UmfAligner, aligned=False)
         aligner.room_name_at.return_value = "Salon"
         data = runtime_data(umf_aligner=aligner, room_seg_store=None)
         assert room_at_position(data, 1.0, 2.0, frame="umf") == "Salon"
@@ -5246,7 +5239,7 @@ class TestRoomAtPosition:
 
         from custom_components.roomba_plus.position_room import room_at_position
 
-        aligner = MagicMock(aligned=True)
+        aligner = stand_in(UmfAligner, aligned=True)
         aligner.pose_to_umf.return_value = (7.0, 8.0)
         aligner.room_name_at.return_value = "Hall"
         data = runtime_data(umf_aligner=aligner, room_seg_store=None)
@@ -5299,7 +5292,7 @@ class TestTheMapFeedsRoomTracking:
         renderer._cfg.mirror_x = True
         entry.runtime_data.cloud_coordinator = MagicMock()
         entry.runtime_data.cloud_coordinator.umf_data = {}
-        aligner = MagicMock(aligned=True)
+        aligner = stand_in(UmfAligner, aligned=True)
         aligner.room_name_at.return_value = "Salon"
         entry.runtime_data.umf_aligner = aligner
         entry.runtime_data.position_room = PositionRoomTracker()
@@ -5363,7 +5356,7 @@ class TestThePathOnTheFloorPlan:
     def _entity(self, *, source, aligned=True, labels=False, mirror=True):
         m, renderer, entry, _s = self._base._entity()
         renderer._cfg.mirror_x = mirror
-        aligner = MagicMock(aligned=aligned)
+        aligner = stand_in(UmfAligner, aligned=aligned)
         aligner.room_polygons_umf = {"7": list(self.SQUARE), "8": [(0.0, 0.0), (1.0, 1.0)]}
         aligner.rid_to_name.return_value = {"7": "Salon", "8": "8"}
         aligner.umf_to_pose.side_effect = lambda x, y: (x + 10.0, y + 20.0)
@@ -6074,7 +6067,7 @@ class TestAReplayAfterARestartKeepsThePath:
     def _entity(self):
         entry, _scheduled = _entry()
         entry.entry_id = "e"
-        renderer = MagicMock()
+        renderer = stand_in(MapRenderer)
         renderer.point_count = 0
         renderer.restore_state.return_value = True
         m = _map(MapCapability.EPHEMERAL, entry, renderer)

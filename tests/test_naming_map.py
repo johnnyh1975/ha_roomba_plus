@@ -4,6 +4,9 @@ nowhere else."""
 from __future__ import annotations
 
 from tests.config_entries import make_entry
+from tests.clients import stand_in
+from custom_components.roomba_plus.umf_aligner import UmfAligner
+from tests.conftest import hass_mock
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -25,7 +28,7 @@ def _entry(capability=MapCapability.SMART, blid="BLID1"):
 
 
 def _hass(entity=None, entity_id="image.roomba_rooms_map"):
-    hass = MagicMock()
+    hass = hass_mock()
     component = MagicMock()
     component.get_entity.return_value = entity
     hass.data = {naming_map.IMAGE_COMPONENT: component}
@@ -138,7 +141,7 @@ class TestWhichRoomsAreAskedAbout:
         coordinator.regions = rooms_of([{"id": k, "name": v} for k, v in (account or {}).items()])
         coordinator.zones = []
         coordinator.regions_by_pmap = {}
-        aligner = MagicMock()
+        aligner = stand_in(UmfAligner)
         aligner.room_polygons_umf = {rid: [] for rid in polygons}
         aligner.rid_to_name.return_value = dict(on_map or {})
         return SimpleNamespace(cloud_coordinator=coordinator, umf_aligner=aligner)

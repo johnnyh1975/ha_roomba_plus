@@ -9,6 +9,14 @@ from __future__ import annotations
 
 
 from tests.builders import find_desc, make_aligner
+from tests.clients import stand_in
+from custom_components.roomba_plus.cloud_coordinator import IrobotCloudCoordinator
+from custom_components.roomba_plus.grid_store import GridStore
+from custom_components.roomba_plus.maintenance_model import MaintenanceTracker
+from custom_components.roomba_plus.mission_archive import MissionArchive
+from custom_components.roomba_plus.umf_aligner import UmfAligner
+from tests.conftest import hass_mock
+from tests.entities import built
 from tests.config_entries import make_entry
 import asyncio
 
@@ -62,7 +70,7 @@ def _make_entry(mission_store=None, maintenance_store=None):
 
 
 def _make_hass():
-    hass = MagicMock()
+    hass = hass_mock()
     hass.loop = None
     return hass
 
@@ -89,7 +97,7 @@ def _record(result="completed", initiator="schedule", dirt=10, sqft=200,
 
 
 def _make_entity(vacuum_state: dict):
-    entity = object.__new__(IRobotEntity)
+    entity = built(IRobotEntity)
     entity._blid = "test"
     entity._roomba = classic_client()
     entity.vacuum_state = vacuum_state
@@ -129,7 +137,7 @@ class TestFurnitureChange:
     def _entry_with_candidates(self, candidates):
         entry = _make_entry()
         entry.title = "Upstairs"
-        gs = MagicMock()
+        gs = stand_in(GridStore)
         gs.furniture_candidates.return_value = candidates
         gs._furniture_dismissed_at = {}
         gs.furniture_dismiss_suppressed = MagicMock(return_value=False)
@@ -680,7 +688,7 @@ class TestMissionAnomalyEvent:
     @pytest.mark.asyncio
     async def test_no_event_below_threshold(self):
         from custom_components.roomba_plus.repairs import async_check_mission_anomaly
-        hass = MagicMock()
+        hass = hass_mock()
         entry = self._entry(consecutive_anomalous=1)
         await async_check_mission_anomaly(hass, entry)
         hass.bus.async_fire.assert_not_called()
@@ -689,7 +697,7 @@ class TestMissionAnomalyEvent:
     async def test_fires_at_two_consecutive_anomalies(self):
         from custom_components.roomba_plus.const import EVENT_MISSION_ANOMALY
         from custom_components.roomba_plus.repairs import async_check_mission_anomaly
-        hass = MagicMock()
+        hass = hass_mock()
         entry = self._entry(consecutive_anomalous=2)
         await async_check_mission_anomaly(hass, entry)
         hass.bus.async_fire.assert_called_once()
@@ -700,7 +708,7 @@ class TestMissionAnomalyEvent:
     @pytest.mark.asyncio
     async def test_no_mission_store_no_crash(self):
         from custom_components.roomba_plus.repairs import async_check_mission_anomaly
-        hass = MagicMock()
+        hass = hass_mock()
         entry = self._entry(mission_store=False)
         await async_check_mission_anomaly(hass, entry)  # must not raise
         hass.bus.async_fire.assert_not_called()
@@ -711,7 +719,7 @@ class TestMissionAnomalyEvent:
         separate anomaly streak — not stay permanently suppressed."""
         from custom_components.roomba_plus.const import EVENT_MISSION_ANOMALY
         from custom_components.roomba_plus.repairs import async_check_mission_anomaly
-        hass = MagicMock()
+        hass = hass_mock()
         entry = self._entry(consecutive_anomalous=2)
         await async_check_mission_anomaly(hass, entry)
         hass.bus.async_fire.assert_called_once()
@@ -741,7 +749,7 @@ class TestStuckPatternEvent:
 
     def _grid_store(self, patterns: dict, counts: dict):
         """patterns: {cell: (weekday, hour)}, counts: {cell: stuck_count}"""
-        gs = MagicMock()
+        gs = stand_in(GridStore)
         gs.stuck_pattern_details.return_value = {
             cell: {"slot": slot, "count": counts.get(cell, 0), "last_day": 20_000}
             for cell, slot in patterns.items()
@@ -751,7 +759,7 @@ class TestStuckPatternEvent:
     @pytest.mark.asyncio
     async def test_no_grid_store_no_crash(self):
         from custom_components.roomba_plus.repairs import async_check_stuck_pattern
-        hass = MagicMock()
+        hass = hass_mock()
         entry = self._entry(grid_store=None)
         await async_check_stuck_pattern(hass, entry)  # must not raise
         hass.bus.async_fire.assert_not_called()
@@ -759,7 +767,7 @@ class TestStuckPatternEvent:
     @pytest.mark.asyncio
     async def test_no_event_when_no_pattern_found(self):
         from custom_components.roomba_plus.repairs import async_check_stuck_pattern
-        hass = MagicMock()
+        hass = hass_mock()
         gs = self._grid_store(patterns={}, counts={})
         entry = self._entry(grid_store=gs)
         await async_check_stuck_pattern(hass, entry)
@@ -769,7 +777,7 @@ class TestStuckPatternEvent:
     async def test_fires_with_worst_cell_and_time_description(self):
         from custom_components.roomba_plus.const import EVENT_STUCK_PATTERN
         from custom_components.roomba_plus.repairs import async_check_stuck_pattern
-        hass = MagicMock()
+        hass = hass_mock()
         # Two candidate cells; (5, 10) has more stucks, should be chosen.
         gs = self._grid_store(
             patterns={(1, 1): (0, 9), (5, 10): (2, 14)},  # Wed 14:00 -> afternoon
@@ -790,9 +798,9 @@ class TestStuckPatternEvent:
     @pytest.mark.asyncio
     async def test_room_name_resolved_from_aligned_aligner(self):
         from custom_components.roomba_plus.repairs import async_check_stuck_pattern
-        hass = MagicMock()
+        hass = hass_mock()
         gs = self._grid_store(patterns={(3, 3): (0, 8)}, counts={(3, 3): 10})
-        aligner = MagicMock()
+        aligner = stand_in(UmfAligner)
         aligner.aligned = True
         aligner.pose_to_umf.return_value = (1.0, 2.0)
         aligner.room_name_at.return_value = "Kitchen"
@@ -877,7 +885,7 @@ class TestErrorRecurrence:
         from custom_components.roomba_plus.repairs import async_check_error_recurrence
         ms    = self._ms_with_errors(15, 2)
         entry = self._entry(ms)
-        hass  = MagicMock()
+        hass  = hass_mock()
         await async_check_error_recurrence(hass, entry)
         hass.bus.async_fire.assert_not_called()
 
@@ -887,7 +895,7 @@ class TestErrorRecurrence:
         from custom_components.roomba_plus.repairs import async_check_error_recurrence
         ms    = self._ms_with_errors(15, 3)
         entry = self._entry(ms)
-        hass  = MagicMock()
+        hass  = hass_mock()
         await async_check_error_recurrence(hass, entry)
         hass.bus.async_fire.assert_called_once()
         event_type, data = hass.bus.async_fire.call_args[0]
@@ -905,7 +913,7 @@ class TestErrorRecurrence:
         entry.runtime_data.prime_robot = None
         let_robot_report(entry.runtime_data, {"sku": "R980020"})
         entry.runtime_data.help_catalogue = {"error15": "https://help.example/5743.html"}
-        hass  = MagicMock()
+        hass  = hass_mock()
         hass.config.language = "en"
         await async_check_error_recurrence(hass, entry)
         _event_type, data = hass.bus.async_fire.call_args[0]
@@ -930,7 +938,7 @@ class TestErrorRecurrence:
               for i in range(3)]
         )
         entry = self._entry(ms)
-        hass  = MagicMock()
+        hass  = hass_mock()
         await async_check_error_recurrence(hass, entry)
         data = hass.bus.async_fire.call_args[0][1]
         assert data["error_code"] == 15
@@ -955,7 +963,7 @@ class TestErrorRecurrence:
         }
         aligner._regions = [{"id": "r1", "name": "Kitchen"}]
         entry = self._entry(ms, aligner=aligner)
-        hass  = MagicMock()
+        hass  = hass_mock()
         await async_check_error_recurrence(hass, entry)
         data = hass.bus.async_fire.call_args[0][1]
         assert data["room"] == "Kitchen"
@@ -980,7 +988,7 @@ class TestErrorRecurrence:
             {"id": "hall", "name": "Hall"},
         ]
         entry = self._entry(ms, aligner=aligner)
-        hass = MagicMock()
+        hass = hass_mock()
         await async_check_error_recurrence(hass, entry)
         data = hass.bus.async_fire.call_args[0][1]
         assert data["room"] == "Kitchen"
@@ -990,7 +998,7 @@ class TestErrorRecurrence:
         from custom_components.roomba_plus.repairs import async_check_error_recurrence
         ms = self._ms_with_errors(15, 3)
         entry = self._entry(ms, aligner=None)
-        hass  = MagicMock()
+        hass  = hass_mock()
         await async_check_error_recurrence(hass, entry)
         data = hass.bus.async_fire.call_args[0][1]
         assert data["room"] == "unknown location"
@@ -1033,7 +1041,7 @@ class TestErrorRecurrenceArchivePreferred:
         # used instead, count/error_code below would differ.
         ms = TestErrorRecurrence()._ms_with_errors(99, 5)
         entry = self._entry(ms=ms, archive=archive)
-        hass  = MagicMock()
+        hass  = hass_mock()
         await async_check_error_recurrence(hass, entry)
         data = hass.bus.async_fire.call_args[0][1]
         assert data["error_code"] == 216
@@ -1046,7 +1054,7 @@ class TestErrorRecurrenceArchivePreferred:
         archive = MissionArchive()  # record_count == 0
         ms = TestErrorRecurrence()._ms_with_errors(15, 3)
         entry = self._entry(ms=ms, archive=archive)
-        hass  = MagicMock()
+        hass  = hass_mock()
         await async_check_error_recurrence(hass, entry)
         data = hass.bus.async_fire.call_args[0][1]
         assert data["error_code"] == 15
@@ -1056,7 +1064,7 @@ class TestErrorRecurrenceArchivePreferred:
         from custom_components.roomba_plus.repairs import async_check_error_recurrence
         ms = TestErrorRecurrence()._ms_with_errors(15, 3)
         entry = self._entry(ms=ms, archive=None)
-        hass  = MagicMock()
+        hass  = hass_mock()
         await async_check_error_recurrence(hass, entry)
         data = hass.bus.async_fire.call_args[0][1]
         assert data["error_code"] == 15
@@ -1090,7 +1098,7 @@ class TestErrorRecurrenceArchivePreferred:
 
         ms = TestErrorRecurrence()._ms_with_errors(15, 3)
         entry = self._entry(ms=ms, archive=archive)
-        hass  = MagicMock()
+        hass  = hass_mock()
         await async_check_error_recurrence(hass, entry)
         data = hass.bus.async_fire.call_args[0][1]
         assert data["error_code"] == 15
@@ -1140,7 +1148,7 @@ class TestCancellationRecurrence:
         from custom_components.roomba_plus.repairs import async_check_cancellation_recurrence
         archive = self._archive_with_results(["cancelled", "cancelled"])
         entry = self._entry(archive=archive)
-        hass  = MagicMock()
+        hass  = hass_mock()
         await async_check_cancellation_recurrence(hass, entry)
         hass.bus.async_fire.assert_not_called()
 
@@ -1152,7 +1160,7 @@ class TestCancellationRecurrence:
             ["cancelled_by_user", "cancelled_by_user", "cancelled"]
         )
         entry = self._entry(archive=archive)
-        hass  = MagicMock()
+        hass  = hass_mock()
         await async_check_cancellation_recurrence(hass, entry)
         hass.bus.async_fire.assert_called_once()
         event_type, data = hass.bus.async_fire.call_args[0]
@@ -1168,7 +1176,7 @@ class TestCancellationRecurrence:
             ["completed", "completed", "stuck_and_resumed", "error_17"]
         )
         entry = self._entry(archive=archive)
-        hass  = MagicMock()
+        hass  = hass_mock()
         await async_check_cancellation_recurrence(hass, entry)
         hass.bus.async_fire.assert_not_called()
 
@@ -1177,7 +1185,7 @@ class TestCancellationRecurrence:
         from custom_components.roomba_plus.repairs import async_check_cancellation_recurrence
         ms = self._ms_with_results(["cancelled", "cancelled", "cancelled_by_user"])
         entry = self._entry(ms=ms, archive=None)
-        hass  = MagicMock()
+        hass  = hass_mock()
         await async_check_cancellation_recurrence(hass, entry)
         data = hass.bus.async_fire.call_args[0][1]
         assert data["count"] == 3
@@ -1203,7 +1211,7 @@ class TestCancellationRecurrence:
 
         ms = self._ms_with_results(["cancelled", "cancelled", "cancelled_by_user"])
         entry = self._entry(ms=ms, archive=archive)
-        hass  = MagicMock()
+        hass  = hass_mock()
         await async_check_cancellation_recurrence(hass, entry)
         data = hass.bus.async_fire.call_args[0][1]
         assert data["count"] == 3
@@ -1227,7 +1235,7 @@ class TestSmberrMergedIntoContactRepairs:
         below_normal_threshold = _DOCK_CHATTERS_THRESHOLD // 2 + 5
         before = {"nChatters": 0, "nKnockoffs": 0, "nAborts": 0, "smberr": 50_432}
         entry = _make_config_entry(before)
-        hass = MagicMock()
+        hass = hass_mock()
         with patch("custom_components.roomba_plus.repairs.ir") as mock_ir:
             # i7+ field value for smberr -- elevated
             await _dock_rise(hass, entry, before, dict(before, nChatters=below_normal_threshold))
@@ -1247,7 +1255,7 @@ class TestSmberrMergedIntoContactRepairs:
             "nAborts": 0,
             "smberr": 0,
         })
-        hass = MagicMock()
+        hass = hass_mock()
         with patch("custom_components.roomba_plus.repairs.ir") as mock_ir:
             await async_check_dock_health(hass, entry)
         mock_ir.async_create_issue.assert_not_called()
@@ -1258,7 +1266,7 @@ class TestSmberrMergedIntoContactRepairs:
         text -- "0" when reported and low, "–" when not reported."""
         zero = {"nChatters": 0, "nKnockoffs": 0, "nAborts": 0, "smberr": 0}
         entry = _make_config_entry(zero)
-        hass = MagicMock()
+        hass = hass_mock()
         with patch("custom_components.roomba_plus.repairs.ir") as mock_ir:
             await _dock_rise(hass, entry, zero, dict(zero, nChatters=_DOCK_CHATTERS_THRESHOLD + 1))
         placeholders = mock_ir.async_create_issue.call_args[1]["translation_placeholders"]
@@ -1361,7 +1369,7 @@ class TestDockHealthRepairIssue:
     async def test_fires_when_chatters_exceeded(self):
         zero = {"nChatters": 0, "nKnockoffs": 0, "nAborts": 0}
         entry = _make_config_entry(zero)
-        hass = MagicMock()
+        hass = hass_mock()
         with patch("custom_components.roomba_plus.repairs.ir") as mock_ir:
             await _dock_rise(hass, entry, zero, dict(zero, nChatters=_DOCK_CHATTERS_THRESHOLD + 1))
         mock_ir.async_create_issue.assert_called_once()
@@ -1377,7 +1385,7 @@ class TestDockHealthRepairIssue:
         before = {"nChatters": 60, "nKnockoffs": 179, "nAborts": 0}
         after = {"nChatters": 60, "nKnockoffs": 191, "nAborts": 0}
         entry = _make_config_entry(before)
-        hass = MagicMock()
+        hass = hass_mock()
         with patch("custom_components.roomba_plus.repairs.ir") as mock_ir:
             mock_ir.async_get.return_value.async_get_issue.return_value = None
             with caplog.at_level("WARNING", logger="custom_components.roomba_plus.repairs"):
@@ -1396,7 +1404,7 @@ class TestDockHealthRepairIssue:
     async def test_fires_when_knockoffs_exceeded(self):
         zero = {"nChatters": 0, "nKnockoffs": 0, "nAborts": 0}
         entry = _make_config_entry(zero)
-        hass = MagicMock()
+        hass = hass_mock()
         with patch("custom_components.roomba_plus.repairs.ir") as mock_ir:
             await _dock_rise(hass, entry, zero, dict(zero, nKnockoffs=_DOCK_KNOCKOFFS_THRESHOLD + 1))
         mock_ir.async_create_issue.assert_called_once()
@@ -1405,7 +1413,7 @@ class TestDockHealthRepairIssue:
     async def test_fires_when_aborts_exceeded(self):
         zero = {"nChatters": 0, "nKnockoffs": 0, "nAborts": 0}
         entry = _make_config_entry(zero)
-        hass = MagicMock()
+        hass = hass_mock()
         with patch("custom_components.roomba_plus.repairs.ir") as mock_ir:
             await _dock_rise(hass, entry, zero, dict(zero, nAborts=_DOCK_ABORTS_THRESHOLD + 1))
         mock_ir.async_create_issue.assert_called_once()
@@ -1414,7 +1422,7 @@ class TestDockHealthRepairIssue:
     async def test_clears_when_all_below_threshold(self):
         zero = {"nChatters": 0, "nKnockoffs": 0, "nAborts": 0}
         entry = _make_config_entry(zero)
-        hass = MagicMock()
+        hass = hass_mock()
         with patch("custom_components.roomba_plus.repairs.ir") as mock_ir:
             await _dock_rise(hass, entry, zero, {"nChatters": 5, "nKnockoffs": 1, "nAborts": 2})
         assert mock_ir.async_delete_issue.call_count == 2
@@ -1424,7 +1432,7 @@ class TestDockHealthRepairIssue:
     async def test_skipped_when_no_dock_fields(self):
         """No dock health fields in bbchg → function returns early."""
         entry = _make_config_entry({"smberr": 9999})  # only smberr, no dock health fields
-        hass = MagicMock()
+        hass = hass_mock()
         with patch("custom_components.roomba_plus.repairs.ir") as mock_ir:
             await async_check_dock_health(hass, entry)
         mock_ir.async_create_issue.assert_not_called()
@@ -1438,7 +1446,7 @@ class TestDockHealthRepairIssue:
         let_robot_report(entry.runtime_data, {
             "bbchg3": {"estCap": 2488}
         })
-        hass = MagicMock()
+        hass = hass_mock()
         with patch("custom_components.roomba_plus.repairs.ir") as mock_ir:
             await async_check_dock_health(hass, entry)
         mock_ir.async_create_issue.assert_not_called()
@@ -1460,7 +1468,7 @@ class TestCloudStaleEvent:
         avoids relying on MagicMock's auto-vivified truthiness, which would
         silently make the auth-failure gate never trigger in tests)."""
         from datetime import timezone, timedelta, datetime
-        cc = MagicMock()
+        cc = stand_in(IrobotCloudCoordinator)
         cc.last_exception = last_exception
         cc.last_update_success = last_update_success
         if last_success_offset_minutes is None:
@@ -1484,7 +1492,7 @@ class TestCloudStaleEvent:
             CLOUD_STALE_MINUTES, EVENT_CLOUD_STALE,
         )
         from custom_components.roomba_plus.repairs import async_check_cloud_stale
-        hass = MagicMock()
+        hass = hass_mock()
         entry = self._make_entry()
         cc = self._make_coordinator(CLOUD_STALE_MINUTES + 5)
         await async_check_cloud_stale(hass, entry, cc)
@@ -1497,7 +1505,7 @@ class TestCloudStaleEvent:
     async def test_no_event_when_fresh(self):
         """No event when last_success_time is within threshold."""
         from custom_components.roomba_plus.repairs import async_check_cloud_stale
-        hass = MagicMock()
+        hass = hass_mock()
         entry = self._make_entry()
         cc = self._make_coordinator(5)  # 5 min ago — well within 60 min threshold
         await async_check_cloud_stale(hass, entry, cc)
@@ -1507,7 +1515,7 @@ class TestCloudStaleEvent:
     async def test_no_event_when_no_success_yet(self):
         """No event when last_success_time is None (startup, no fetch yet)."""
         from custom_components.roomba_plus.repairs import async_check_cloud_stale
-        hass = MagicMock()
+        hass = hass_mock()
         entry = self._make_entry()
         cc = self._make_coordinator(None)
         await async_check_cloud_stale(hass, entry, cc)
@@ -1522,7 +1530,7 @@ class TestCloudStaleEvent:
         from homeassistant.exceptions import ConfigEntryAuthFailed
         from custom_components.roomba_plus.const import CLOUD_STALE_MINUTES
         from custom_components.roomba_plus.repairs import async_check_cloud_stale
-        hass = MagicMock()
+        hass = hass_mock()
         entry = self._make_entry()
         cc = self._make_coordinator(
             CLOUD_STALE_MINUTES + 5,
@@ -1542,7 +1550,7 @@ class TestCloudStaleEvent:
         )
         from homeassistant.exceptions import ConfigEntryAuthFailed
         from custom_components.roomba_plus.repairs import async_check_cloud_stale
-        hass = MagicMock()
+        hass = hass_mock()
         entry = self._make_entry()
         cc = self._make_coordinator(
             CLOUD_STALE_MINUTES + 5,
@@ -1575,7 +1583,7 @@ class TestComputeIntegrationHealth:
         nothing to penalise, score stays at 100."""
         from custom_components.roomba_plus.sensor import _compute_integration_health
 
-        hass = MagicMock()
+        hass = hass_mock()
         registry = MagicMock()
         registry.issues = {}
         with patch(
@@ -1592,7 +1600,7 @@ class TestComputeIntegrationHealth:
         from custom_components.roomba_plus.const import DOMAIN
 
         entry = self._make_entry()
-        hass = MagicMock()
+        hass = hass_mock()
         registry = MagicMock()
 
         def _issue(active=True):
@@ -1631,7 +1639,7 @@ class TestComputeIntegrationHealth:
         # Derived on RoombaData: a MagicMock would answer with a
         # MagicMock, not a number.
         entry.runtime_data.last_mqtt_message_ts = _ts
-        hass = MagicMock()
+        hass = hass_mock()
         registry = MagicMock()
         registry.issues = {}
         with patch(
@@ -1652,7 +1660,7 @@ class TestComputeIntegrationHealth:
         # Derived on RoombaData: a MagicMock would answer with a
         # MagicMock, not a number.
         entry.runtime_data.last_mqtt_message_ts = time.time() - 600
-        hass = MagicMock()
+        hass = hass_mock()
         registry = MagicMock()
         registry.issues = {}
         with patch(
@@ -1673,13 +1681,13 @@ class TestComputeIntegrationHealth:
 
         entry = self._make_entry()
         old_ts = (dt_util.utcnow() - _dt.timedelta(hours=72)).isoformat()
-        archive = MagicMock()
+        archive = stand_in(MissionArchive)
         archive.record_count = 5
         archive.latest = archived({"end_ts": old_ts})
         entry.runtime_data.mission_archive = archive
         entry.runtime_data.cloud_coordinator = MagicMock()  # cloud enabled
 
-        hass = MagicMock()
+        hass = hass_mock()
         registry = MagicMock()
         registry.issues = {}
         with patch(
@@ -1701,13 +1709,13 @@ class TestComputeIntegrationHealth:
 
         entry = self._make_entry()
         old_ts = (dt_util.utcnow() - _dt.timedelta(hours=200)).isoformat()
-        archive = MagicMock()
+        archive = stand_in(MissionArchive)
         archive.record_count = 5
         archive.latest = archived({"end_ts": old_ts})
         entry.runtime_data.mission_archive = archive
         entry.runtime_data.cloud_coordinator = None  # no cloud
 
-        hass = MagicMock()
+        hass = hass_mock()
         registry = MagicMock()
         registry.issues = {}
         with patch(
@@ -1729,7 +1737,7 @@ class TestComputeIntegrationHealth:
         # Derived on RoombaData: a MagicMock would answer with a
         # MagicMock, not a number.
         entry.runtime_data.last_mqtt_message_ts = time.time() - 30 * 3600
-        hass = MagicMock()
+        hass = hass_mock()
         registry = MagicMock()
 
         def _issue():
@@ -1786,7 +1794,7 @@ class TestHealthChangeEvent:
         return sensor, entry
 
     def test_first_tick_seeds_band_without_firing(self):
-        hass = MagicMock()
+        hass = hass_mock()
         sensor, _ = self._make_sensor(hass)
         with patch(
             "custom_components.roomba_plus.sensor_diagnostics._compute_integration_health",
@@ -1801,7 +1809,7 @@ class TestHealthChangeEvent:
     def test_fires_on_band_crossing(self):
         from custom_components.roomba_plus.const import EVENT_HEALTH_CHANGE
 
-        hass = MagicMock()
+        hass = hass_mock()
         sensor, entry = self._make_sensor(hass)
         sensor._last_health_band = "healthy"
         sensor._last_health_score = 90
@@ -1826,7 +1834,7 @@ class TestHealthChangeEvent:
         assert sensor._last_health_band == "critical"
 
     def test_no_event_on_same_band_score_wobble(self):
-        hass = MagicMock()
+        hass = hass_mock()
         sensor, _ = self._make_sensor(hass)
         sensor._last_health_band = "healthy"
         sensor._last_health_score = 100
@@ -1853,7 +1861,7 @@ class TestRoombaCloudConnected:
         if wifistat is not None:
             reported["wifistat"] = wifistat
         roomba.master_state = {"state": {"reported": reported}}
-        s = RoombaCloudConnected.__new__(RoombaCloudConnected)
+        s = built(RoombaCloudConnected)
         s.vacuum = roomba
         return s
 
@@ -1889,7 +1897,7 @@ class TestRoombaFirmwareUpdated:
         entry = make_entry()
         entry.runtime_data.last_firmware_version = last_fw
         entry.runtime_data.firmware_updated_at = updated_at
-        s = RoombaFirmwareUpdated.__new__(RoombaFirmwareUpdated)
+        s = built(RoombaFirmwareUpdated)
         s.vacuum = roomba
         s._entry = entry
         return s
@@ -1936,7 +1944,7 @@ class TestMapRetrainWorkflow:
         from custom_components.roomba_plus import repairs as repairs_mod
 
         entry = self._make_entry()
-        hass = MagicMock()
+        hass = hass_mock()
         repairs_mod._map_updating_since[entry.entry_id] = 12345.0
         repairs_mod._event_armed[f"{entry.entry_id}_map_retrain_in_progress"] = True
 
@@ -1955,7 +1963,7 @@ class TestMapRetrainWorkflow:
         from custom_components.roomba_plus.repairs import async_check_map_retrain_workflow
 
         entry = self._make_entry()
-        hass = MagicMock()
+        hass = hass_mock()
 
         with patch("custom_components.roomba_plus.repairs.ir.async_create_issue") as mock_create:
             async_check_map_retrain_workflow(hass, entry, True)
@@ -1971,7 +1979,7 @@ class TestMapRetrainWorkflow:
 
         from homeassistant.util import dt as dt_util
         entry = self._make_entry()
-        hass = MagicMock()
+        hass = hass_mock()
         now = dt_util.utcnow().timestamp()
         repairs_mod._map_updating_since[entry.entry_id] = (
             now - (MAP_RETRAIN_WARN_MINUTES + 1) * 60
@@ -1991,7 +1999,7 @@ class TestMapRetrainWorkflow:
 
         from homeassistant.util import dt as dt_util
         entry = self._make_entry()
-        hass = MagicMock()
+        hass = hass_mock()
         now = dt_util.utcnow().timestamp()
         repairs_mod._map_updating_since[entry.entry_id] = (
             now - (MAP_RETRAIN_STUCK_MINUTES + 1) * 60
@@ -2017,7 +2025,7 @@ class TestMapRetrainWorkflow:
 
         from homeassistant.util import dt as dt_util
         entry = self._make_entry()
-        hass = MagicMock()
+        hass = hass_mock()
         now = dt_util.utcnow().timestamp()
         repairs_mod._map_updating_since[entry.entry_id] = (
             now - (MAP_RETRAIN_STUCK_MINUTES + 1) * 60
@@ -2038,7 +2046,7 @@ class TestTheCollectiveOverdueIssueIsGone:
 
         entry = make_entry()
         entry.entry_id = "e1"
-        hass = MagicMock()
+        hass = hass_mock()
         with patch("custom_components.roomba_plus.repairs.ir.async_delete_issue") as delete:
             async_remove_maintenance_due_issue(hass, entry)
         delete.assert_called_once_with(hass, "roomba_plus", "maintenance_due_e1")
@@ -2075,7 +2083,7 @@ class TestMakeMapUpdatingCallback:
         from custom_components.roomba_plus.callbacks import make_map_updating_callback
         check = self._patched_check()
 
-        hass = MagicMock()
+        hass = hass_mock()
         entry = make_entry()
         cb = make_map_updating_callback(hass, entry)
 
@@ -2098,7 +2106,7 @@ class TestMakeMapUpdatingCallback:
         for wire, meaning in ((64, "FleetDisabled"), (65, "FleetDisabled"),
                               (66, "SubscriptionExpired"), (67, "DeadNavigationBoard"),
                               (69, "OffDock")):
-            hass = MagicMock()
+            hass = hass_mock()
             cb = make_map_updating_callback(hass, MagicMock())
 
             cb(self._msg(wire))
@@ -2110,7 +2118,7 @@ class TestMakeMapUpdatingCallback:
         from custom_components.roomba_plus.callbacks import make_map_updating_callback
         check = self._patched_check()
 
-        hass = MagicMock()
+        hass = hass_mock()
         entry = make_entry()
         cb = make_map_updating_callback(hass, entry)
 
@@ -2123,7 +2131,7 @@ class TestMakeMapUpdatingCallback:
         from custom_components.roomba_plus.callbacks import make_map_updating_callback
         check = self._patched_check()
 
-        hass = MagicMock()
+        hass = hass_mock()
         entry = make_entry()
         cb = make_map_updating_callback(hass, entry)
 
@@ -2420,7 +2428,7 @@ class TestIntegrationHealthPlainStatus:
         return entry
 
     def _hass(self, lang="en"):
-        hass = MagicMock()
+        hass = hass_mock()
         hass.config.language = lang
         return hass
 
@@ -2496,7 +2504,7 @@ class TestIntegrationHealthPlainStatus:
         roomba = classic_client()
         roomba.master_state = {"state": {"reported": {}}}
         entry = self._make_entry()
-        sensor = RoombaIntegrationHealthSensor.__new__(RoombaIntegrationHealthSensor)
+        sensor = built(RoombaIntegrationHealthSensor)
         sensor._roomba = roomba
         sensor._blid = "test_blid"
         sensor._entry = entry
@@ -2519,7 +2527,7 @@ class TestRobotHealthPlainStatus:
     """PLAIN-STATUS (v3.1.0) — status_text/recommendation on robot_health_score."""
 
     def _hass(self, lang="en"):
-        hass = MagicMock()
+        hass = hass_mock()
         hass.config.language = lang
         return hass
 
@@ -3372,7 +3380,7 @@ class TestMaintenanceRepairFlow:
 
         entry = MockConfigEntry(domain=DOMAIN, title="Robo")
         entry.add_to_hass(hass)
-        tracker = MagicMock()
+        tracker = stand_in(MaintenanceTracker)
         tracker.item.side_effect = lambda item_id: (
             None if item_id.startswith("clean.") and not clean_item else MaintenanceItem(
                 id=item_id, action="replace", part=item_id.partition(".")[2])
@@ -3641,7 +3649,7 @@ class TestClassicRobotOnTheCloud:
     def test_advice_then_refusal_then_gone(self):
         from custom_components.roomba_plus import repairs
 
-        hass = MagicMock()
+        hass = hass_mock()
         entry = self._entry()
         with patch.object(repairs.ir, "async_create_issue") as create, patch.object(
             repairs.ir, "async_delete_issue"
@@ -3751,7 +3759,7 @@ class TestDockHealthLooksAtWhatIsRisingNow:
     @pytest.mark.asyncio
     async def test_high_lifetime_counts_that_do_not_move_raise_nothing(self):
         entry = _make_config_entry(self.LIFETIME)
-        hass = MagicMock()
+        hass = hass_mock()
         with patch("custom_components.roomba_plus.repairs.ir") as mock_ir:
             for day in (0, 1, 2, 5):
                 await self._dock(hass, entry, day)
@@ -3760,7 +3768,7 @@ class TestDockHealthLooksAtWhatIsRisingNow:
     @pytest.mark.asyncio
     async def test_knockoffs_rising_within_a_month_raise_it_with_both_numbers(self):
         entry = _make_config_entry(self.LIFETIME)
-        hass = MagicMock()
+        hass = hass_mock()
         with patch("custom_components.roomba_plus.repairs.ir") as mock_ir:
             await self._dock(hass, entry, 0)
             await self._dock(hass, entry, 10, nKnockoffs=55)
@@ -3773,7 +3781,7 @@ class TestDockHealthLooksAtWhatIsRisingNow:
     @pytest.mark.asyncio
     async def test_it_resolves_once_the_rise_is_older_than_the_window(self):
         entry = _make_config_entry(self.LIFETIME)
-        hass = MagicMock()
+        hass = hass_mock()
         with patch("custom_components.roomba_plus.repairs.ir") as mock_ir:
             await self._dock(hass, entry, 0)
             await self._dock(hass, entry, 1, nKnockoffs=60)
@@ -3786,7 +3794,7 @@ class TestDockHealthLooksAtWhatIsRisingNow:
     @pytest.mark.asyncio
     async def test_marking_the_contacts_cleaned_starts_the_count_again(self):
         entry = _make_config_entry(self.LIFETIME)
-        hass = MagicMock()
+        hass = hass_mock()
         store = entry.runtime_data.maintenance_store
         with patch("custom_components.roomba_plus.repairs.ir") as mock_ir:
             await self._dock(hass, entry, 0)
@@ -3801,7 +3809,7 @@ class TestDockHealthLooksAtWhatIsRisingNow:
     async def test_a_counter_that_went_down_starts_the_count_again(self):
         """A robot reset to factory settings counts from zero."""
         entry = _make_config_entry(self.LIFETIME)
-        hass = MagicMock()
+        hass = hass_mock()
         with patch("custom_components.roomba_plus.repairs.ir") as mock_ir:
             await self._dock(hass, entry, 0)
             await self._dock(hass, entry, 1, nChatters=0, nKnockoffs=0)
@@ -3811,7 +3819,7 @@ class TestDockHealthLooksAtWhatIsRisingNow:
     @pytest.mark.asyncio
     async def test_the_history_is_kept_once_a_day_and_saved(self):
         entry = _make_config_entry(self.LIFETIME)
-        hass = MagicMock()
+        hass = hass_mock()
         store = entry.runtime_data.maintenance_store
         with patch("custom_components.roomba_plus.repairs.ir"):
             await self._dock(hass, entry, 0)
@@ -3867,7 +3875,7 @@ class TestEventsStayFiredOverARestart:
         await self.repairs.async_load_event_latches(MagicMock(), entry.entry_id)
 
     def _entry(self, patterns):
-        gs = MagicMock()
+        gs = stand_in(GridStore)
         gs.stuck_pattern_details.return_value = {
             cell: {"slot": slot, "count": 9, "last_day": 20_000}
             for cell, slot in (patterns or {}).items()
@@ -3881,7 +3889,7 @@ class TestEventsStayFiredOverARestart:
 
     @pytest.mark.asyncio
     async def test_an_unchanged_pattern_does_not_fire_again_after_a_restart(self):
-        hass = MagicMock()
+        hass = hass_mock()
         entry = self._entry({(4, 2): (3, 15)})
         await self.repairs.async_load_event_latches(hass, entry.entry_id)
         await self.repairs.async_check_stuck_pattern(hass, entry)
@@ -3893,7 +3901,7 @@ class TestEventsStayFiredOverARestart:
 
     @pytest.mark.asyncio
     async def test_a_missing_grid_store_is_not_the_pattern_going_away(self):
-        hass = MagicMock()
+        hass = hass_mock()
         entry = self._entry({(4, 2): (3, 15)})
         gs = entry.runtime_data.grid_store
         await self.repairs.async_check_stuck_pattern(hass, entry)
@@ -3906,7 +3914,7 @@ class TestEventsStayFiredOverARestart:
 
     @pytest.mark.asyncio
     async def test_a_pattern_at_another_place_or_time_is_a_new_one(self):
-        hass = MagicMock()
+        hass = hass_mock()
         entry = self._entry({(4, 2): (3, 15)})
         await self.repairs.async_check_stuck_pattern(hass, entry)
         entry.runtime_data.grid_store.stuck_pattern_details.return_value = {
@@ -3917,7 +3925,7 @@ class TestEventsStayFiredOverARestart:
 
     @pytest.mark.asyncio
     async def test_a_pattern_that_went_away_and_came_back_fires_again(self):
-        hass = MagicMock()
+        hass = hass_mock()
         entry = self._entry({(4, 2): (3, 15)})
         await self.repairs.async_load_event_latches(hass, entry.entry_id)
         await self.repairs.async_check_stuck_pattern(hass, entry)
@@ -3933,7 +3941,7 @@ class TestEventsStayFiredOverARestart:
 
     @pytest.mark.asyncio
     async def test_unload_writes_a_pending_change_at_once(self):
-        hass = MagicMock()
+        hass = hass_mock()
         entry = self._entry({(4, 2): (3, 15)})
         await self.repairs.async_load_event_latches(hass, entry.entry_id)
         await self.repairs.async_check_stuck_pattern(hass, entry)
@@ -3947,7 +3955,7 @@ class TestEventsStayFiredOverARestart:
 
     @pytest.mark.asyncio
     async def test_a_damaged_file_starts_armed(self):
-        hass = MagicMock()
+        hass = hass_mock()
         entry = self._entry({(4, 2): (3, 15)})
         key = self.repairs.event_latch_storage_key(entry.entry_id)
         self.files[key] = {"fired": {"stuck_pattern": 7, 3: "x"}}
@@ -3975,7 +3983,7 @@ class TestADialogOpenedInHomeAssistantShowsItsForm:
 
         store = RoomSegStore()
         store.rooms = {"room_1": SegRoom(id="room_1")}
-        tracker = MagicMock(async_close_error_issue=AsyncMock())
+        tracker = stand_in(MaintenanceTracker, async_close_error_issue=AsyncMock())
         tracker.item.return_value = MaintenanceItem(id="replace.filter", action="replace", part="filter")
         entry = MockConfigEntry(
             domain=DOMAIN, title="Upstairs", options={"discovered_zone_ids": ["3"]})

@@ -11,6 +11,7 @@ from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
+from tests.conftest import hass_mock
 
 from custom_components.roomba_plus import api_views
 
@@ -27,7 +28,7 @@ def test_the_history_table_ends_at_the_current_version():
 
 @pytest.mark.asyncio
 async def test_every_json_response_carries_it():
-    hass = MagicMock()
+    hass = hass_mock()
     hass.config_entries.async_get_entry.return_value = None
     request = MagicMock()
     request.app = {"hass": hass}

@@ -20,6 +20,7 @@ from custom_components.roomba_plus.device_trigger import (
     async_get_triggers,
 )
 from tests.replay import PrimeReplay
+from tests.conftest import hass_mock
 from types import SimpleNamespace
 
 
@@ -266,7 +267,7 @@ class TestHealthScoreDropTrigger:
     async def test_fires_action_on_genuine_drop(self):
         from custom_components.roomba_plus.const import EVENT_HEALTH_CHANGE
 
-        hass = MagicMock()
+        hass = hass_mock()
         action, event_type, listener = await self._attach(hass)
         assert event_type == EVENT_HEALTH_CHANGE
 
@@ -281,7 +282,7 @@ class TestHealthScoreDropTrigger:
 
     @pytest.mark.asyncio
     async def test_no_action_when_band_improves(self):
-        hass = MagicMock()
+        hass = hass_mock()
         _, _, listener = await self._attach(hass)
 
         event = MagicMock()
@@ -295,7 +296,7 @@ class TestHealthScoreDropTrigger:
 
     @pytest.mark.asyncio
     async def test_no_action_when_band_unchanged(self):
-        hass = MagicMock()
+        hass = hass_mock()
         _, _, listener = await self._attach(hass)
 
         event = MagicMock()
@@ -311,7 +312,7 @@ class TestHealthScoreDropTrigger:
     async def test_ignores_events_for_other_robots(self):
         """Multi-robot install — a health_change event for a DIFFERENT
         entry_id must not fire this device's trigger."""
-        hass = MagicMock()
+        hass = hass_mock()
         _, _, listener = await self._attach(hass, entry_id="entry_abc")
 
         event = MagicMock()
@@ -327,7 +328,7 @@ class TestHealthScoreDropTrigger:
     async def test_no_entry_id_returns_noop(self):
         from custom_components.roomba_plus import device_trigger as dt_mod
 
-        hass = MagicMock()
+        hass = hass_mock()
         with patch.object(dt_mod, "_entry_id_for_device", return_value=None):
             detach = await async_attach_trigger(
                 hass,

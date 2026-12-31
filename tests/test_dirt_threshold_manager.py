@@ -10,6 +10,10 @@ from __future__ import annotations
 
 
 from tests.builders import watch_sends
+from tests.clients import stand_in
+from custom_components.roomba_plus.robot_profile_store import RobotProfileStore
+from custom_components.roomba_plus.room_cleaning import RoomCleaningBackend
+from tests.conftest import hass_mock
 from tests.config_entries import make_entry
 from tests.runtime_data import let_robot_report, prime_data, runtime_data
 from datetime import UTC
@@ -44,7 +48,7 @@ def _records(pairs: list[tuple[float, float]]) -> list[dict]:
 
 def _make_manager(options: dict | None = None) -> DirtThresholdManager:
     """Build a DirtThresholdManager with minimal mocking."""
-    hass = MagicMock()
+    hass = hass_mock()
     entry = make_entry()
     entry.options = options if options is not None else {CONF_DEMAND_CLEANING_ENABLED: True}
     entry.entry_id = "test_entry"
@@ -59,7 +63,7 @@ def _make_manager(options: dict | None = None) -> DirtThresholdManager:
 
 
 def _make_dtm() -> DirtThresholdManager:
-    hass = MagicMock()
+    hass = hass_mock()
     entry = make_entry()
     entry.options = {}
     return DirtThresholdManager(hass, entry)
@@ -442,7 +446,7 @@ class TestMissionAnomalyDetection:
             "area_mean": None,     "area_std": 0.0,
             "recharge_mean": 0.0,  "dirt_p75": None,
         }
-        profile = MagicMock()
+        profile = stand_in(RobotProfileStore)
         profile.typical_coverage_sqft = 1000
         # area=50 sqft → 4.6 m² < 1000×SQFT_TO_M2×0.4=37.2 m² → flagged
         record = _mission_rec(duration_min=60, area_sqft=50.0)
@@ -460,7 +464,7 @@ class TestMissionAnomalyDetection:
             "area_mean": 200.0,    "area_std": 20.0,   # full baseline available
             "recharge_mean": 0.0,  "dirt_p75": None,
         }
-        profile = MagicMock()
+        profile = stand_in(RobotProfileStore)
         profile.typical_coverage_sqft = 1000
         # area=50 sqft would trigger the fallback, but area_mean is set → fallback skipped
         record = _mission_rec(duration_min=62, area_sqft=50.0)
@@ -525,7 +529,7 @@ class TestAnomalyReason:
             "area_mean": None,     "area_std": 0.0,
             "recharge_mean": 0.0,  "dirt_p75": None,
         }
-        profile = MagicMock()
+        profile = stand_in(RobotProfileStore)
         profile.typical_coverage_sqft = 1000
         record = _mission_rec(duration_min=60, area_sqft=50.0)
         store = _make_store_with_records([])
@@ -815,7 +819,7 @@ class TestDirtThresholdPrime:
 
         robot = prime_client()
         robot.get_clean_score_raw = AsyncMock()
-        backend = MagicMock()
+        backend = stand_in(RoomCleaningBackend)
         backend.where_the_robot_is = AsyncMock(return_value=(None, False))
         m = _dtm(hass, _enabled(), presence_manager=None, blocking_manager=None,
                  prime_robot=robot, prime_selected_map_id=None)
@@ -832,7 +836,7 @@ class TestDirtThresholdPrime:
         robot.get_clean_score_raw = AsyncMock(side_effect=RuntimeError("cloud down"))
         m = _dtm(hass, _enabled(), presence_manager=None, blocking_manager=None,
                  prime_robot=robot, prime_selected_map_id="m1")
-        backend = MagicMock()
+        backend = stand_in(RoomCleaningBackend)
         backend.where_the_robot_is = AsyncMock(return_value=("m1", True))
         monkeypatch.setattr(dtm, "async_get_room_cleaning_backend", lambda *_a: backend)
         failures = []
@@ -863,7 +867,7 @@ class TestDemandCleanIsWatched:
         from custom_components.roomba_plus import services as svc
 
         seen = watch_sends(monkeypatch, svc)
-        backend = MagicMock(clean_rooms=AsyncMock())
+        backend = stand_in(RoomCleaningBackend, clean_rooms=AsyncMock())
         m = _dtm(hass, _enabled())
         monkeypatch.setattr(m, "gate_blocked", lambda: (False, ""))
         monkeypatch.setattr(m, "async_save", AsyncMock())

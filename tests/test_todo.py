@@ -4,6 +4,8 @@ points to a task, open from "due" on, and ticking one is maintenance_done."""
 from __future__ import annotations
 
 from tests.config_entries import make_entry
+from tests.conftest import hass_mock
+from tests.entities import built
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -18,10 +20,10 @@ _ZONES = "custom_components.roomba_plus.todo.unlabelled_zone_ids"
 def _make_todo(items=(), *, prime=False, tracker="stub", vacuum_state=None, **options):
     from custom_components.roomba_plus.todo import RoombaMaintenanceTodo
 
-    todo = RoombaMaintenanceTodo.__new__(RoombaMaintenanceTodo)
+    todo = built(RoombaMaintenanceTodo)
     todo._blid = "TESTBLID"
     todo.vacuum_state = vacuum_state if vacuum_state is not None else {"sku": "R980020"}
-    todo.hass = MagicMock()
+    todo.hass = hass_mock()
     todo.hass.config.language = "en"
     todo._config_entry = make_entry()
     todo._config_entry.entry_id = "test_entry"
@@ -241,7 +243,7 @@ class TestReadablePartNames:
     def _name(self, part_id, cached=None, error=None):
         from custom_components.roomba_plus.todo import _readable_part_name
 
-        hass = MagicMock()
+        hass = hass_mock()
         hass.config.language = "en"
         kwargs = {"side_effect": error} if error else {"return_value": cached or {}}
         with patch("homeassistant.helpers.translation.async_get_cached_translations", **kwargs):

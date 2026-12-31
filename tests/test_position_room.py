@@ -7,6 +7,8 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
+from tests.clients import stand_in
+from custom_components.roomba_plus.grid_store import GridStore
 
 from custom_components.roomba_plus.position_room import room_at_position
 from custom_components.roomba_plus.umf_aligner import UmfAligner
@@ -23,7 +25,7 @@ def _outline(prefix: str) -> dict:
 
 def _living_room() -> SimpleNamespace:
     """@cwar36's case (#252): two clean zones inside one room."""
-    gs = MagicMock()
+    gs = stand_in(GridStore)
     gs.door_markers = []
     aligner = UmfAligner(
         _square("r", 0, 0, 5) + _square("e", 1, 1, 1) + _square("c", 3, 3, 1),

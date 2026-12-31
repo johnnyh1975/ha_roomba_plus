@@ -1,6 +1,7 @@
 """The RoombaSensor entity and the sensors on the mission store (`sensor_core.py`)."""
 
 from tests.config_entries import make_entry
+from tests.conftest import hass_mock
 from tests.entities import built
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -149,7 +150,7 @@ class TestRoombaSensorNativeValue:
     def _sensor(self, key, *, run_stats=None, options=None, store=None):
         from custom_components.roomba_plus.sensor_core import RoombaSensor, SENSORS
 
-        sensor = object.__new__(RoombaSensor)
+        sensor = built(RoombaSensor)
         entry = make_entry()
         entry.options = options or {}
         entry.runtime_data.maintenance_store = store
@@ -366,10 +367,10 @@ class TestRoombaSensorCountdownTick:
     def _sensor(self, key):
         from custom_components.roomba_plus.sensor_core import RoombaSensor
 
-        sensor = object.__new__(RoombaSensor)
+        sensor = built(RoombaSensor)
         sensor.entity_description = MagicMock(key=key)
         sensor._unsub_tick = None
-        sensor.hass = MagicMock()
+        sensor.hass = hass_mock()
         return sensor
 
     def test_only_the_countdown_sensors_are_ticked(self):
@@ -769,7 +770,7 @@ FIELDS = sorted({field for fields in WRITTEN_FOR for field in fields} | {"anythi
 
 
 def _sensor(key):
-    s = RoombaSensor.__new__(RoombaSensor)
+    s = built(RoombaSensor)
     s.entity_description = type("D", (), {"key": key})()
     return s
 
@@ -783,7 +784,7 @@ def _full_sensor(key, *, value=None, role=None, extra_fn=None, threshold=None, m
     s._config_entry = make_entry()
     for k, v in runtime.items():
         setattr(s._config_entry.runtime_data, k, v)
-    s.hass = MagicMock()
+    s.hass = hass_mock()
     s.hass.config.language = "de"
     type(s)  # keep linters quiet
     s.__dict__["_value_for_test"] = value
@@ -902,13 +903,13 @@ class TestSensorAttributes:
 # sensor_core.py, lifecycle and values — quality scale, test-coverage.
 
 def _s(key, **desc):
-    s = RoombaSensor.__new__(RoombaSensor)
+    s = built(RoombaSensor)
     base = dict(key=key, role=None, remaining=None, available_fn=None)
     base.update(desc)
     s.entity_description = SimpleNamespace(**base)
     s._config_entry = make_entry()
     s._config_entry.options = {}
-    s.hass = MagicMock()
+    s.hass = hass_mock()
     s.vacuum_state = {"bbrun": {"hr": 100}}   # run_stats reads it
     return s
 
@@ -1035,7 +1036,7 @@ class TestWhereTheIntervalComesFrom:
         from custom_components.roomba_plus.maintenance_store import MaintenanceStore
         from custom_components.roomba_plus.sensor_core import RoombaSensor, SENSORS
 
-        sensor = object.__new__(RoombaSensor)
+        sensor = built(RoombaSensor)
         entry = make_entry()
         entry.options = options or {}
         entry.runtime_data.maintenance_store = store or MaintenanceStore()
@@ -1107,7 +1108,7 @@ class TestNextCareSensor:
     def _sensor(*, sku="R980020", store=None, options=None):
         from custom_components.roomba_plus.sensor_core import RoombaSensor, SENSORS
 
-        sensor = object.__new__(RoombaSensor)
+        sensor = built(RoombaSensor)
         entry = make_entry()
         entry.options = options or {}
         entry.runtime_data.maintenance_store = store

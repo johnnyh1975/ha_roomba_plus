@@ -11,6 +11,8 @@ import pytest
 
 from custom_components.roomba_plus import cloud_catch_up
 from tests.conftest import entry_mock, hass_mock
+from tests.clients import stand_in
+from custom_components.roomba_plus.cloud_coordinator import IrobotCloudCoordinator
 from tests.mission_records import record_of
 from tests.mission_stubs import callbacks_clock, phase_message
 
@@ -127,7 +129,7 @@ class TestMissionCompleteCallback:
         return loop
 
     def _setup(self, latest_record=None):
-        cc = MagicMock()
+        cc = stand_in(IrobotCloudCoordinator)
         cc.async_request_refresh = AsyncMock()
         hass = hass_mock()
         hass.loop = self._new_loop()
@@ -592,7 +594,7 @@ class TestMissionCompleteCallback:
         new_record = record_of({"id": "m_new", "timeline": None})
         state = {"latest": old_record}
 
-        cc = MagicMock()
+        cc = stand_in(IrobotCloudCoordinator)
         cc.async_request_refresh = AsyncMock()
         hass = hass_mock()
         hass.loop = self._new_loop()
@@ -645,7 +647,7 @@ class TestMissionCompleteCallback:
         new_record = record_of({"id": "m_new", "timeline": None})
         state = {"latest": old_record}
 
-        cc = MagicMock()
+        cc = stand_in(IrobotCloudCoordinator)
         cc.async_request_refresh = AsyncMock()
         hass = hass_mock()
         hass.loop = self._new_loop()

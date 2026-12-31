@@ -1,4 +1,9 @@
 from tests.builders import archive_with, derived
+from tests.clients import stand_in
+from custom_components.roomba_plus.grid_store import GridStore
+from custom_components.roomba_plus.umf_aligner import UmfAligner
+from homeassistant.helpers.storage import Store
+from tests.conftest import hass_mock
 from tests.config_entries import make_entry
 from dataclasses import replace
 import asyncio
@@ -117,7 +122,7 @@ class TestRepairIssuesAreClearedOnUnload:
             _async_clear_repair_issues,
         )
 
-        hass = MagicMock()
+        hass = hass_mock()
         entry = make_entry()
         entry.entry_id = "abc123"
 
@@ -307,11 +312,11 @@ def _cloud_ctx(hass, monkeypatch, *, fail=None):
     ctx.roomba = classic_client()
     ctx.roomba.master_state = {"state": {"reported": {**_STATE_POSE_ONLY, "bbrun": {"hr": 120}}}}
     ctx.state = {**_STATE_POSE_ONLY, "bbrun": {"hr": 120}}
-    ms = MagicMock()
+    ms = stand_in(MissionStore)
     ms.backfill_from_cloud.return_value = SimpleNamespace(corrected=True, enriched=False)
     ms.async_save = AsyncMock()
     ctx.mission_store = ms
-    grid = MagicMock()
+    grid = stand_in(GridStore)
     grid.seed_from_observed_zones.return_value = 1
     grid.async_save = AsyncMock()
     ctx.grid_store = grid
@@ -906,7 +911,7 @@ class TestAsyncRemoveEntry:
     @pytest.mark.asyncio
     async def test_removes_every_storage_key_with_correct_entry_id(self):
         entry = _make_entry("abc123")
-        hass = MagicMock()
+        hass = hass_mock()
         created_stores = []
 
         def _fake_store(hass_arg, version, key):
@@ -935,7 +940,7 @@ class TestAsyncRemoveEntry:
         actually use the version for anything, but using the wrong one
         would be a needless inconsistency."""
         entry = _make_entry()
-        hass = MagicMock()
+        hass = hass_mock()
         versions = []
 
         def _fake_store(hass_arg, version, key):
@@ -955,7 +960,7 @@ class TestAsyncRemoveEntry:
         unexpected I/O failure on ONE file must not leave the other 14
         untouched."""
         entry = _make_entry()
-        hass = MagicMock()
+        hass = hass_mock()
         call_count = 0
 
         def _fake_store(hass_arg, version, key):
@@ -980,7 +985,7 @@ class TestAsyncRemoveEntry:
         never created a given store (e.g. a 600-series robot has no
         GridStore data) must not log a warning for every such key."""
         entry = _make_entry()
-        hass = MagicMock()
+        hass = hass_mock()
 
         def _fake_store(hass_arg, version, key):
             store = MagicMock()
@@ -1002,7 +1007,7 @@ class TestAsyncRemoveEntry:
         lifetime (e.g. a firmware update) and could have leftover data
         from an earlier tier."""
         entry = _make_entry()
-        hass = MagicMock()
+        hass = hass_mock()
         # No entry.runtime_data on purpose: removal must not need it, and this fails if
         # it does.
         del entry.runtime_data
@@ -1048,7 +1053,7 @@ class TestGsSmartUmfLogging:
     """_extract_traversal_umf_positions logs when < min_missions traversal found."""
 
     def _make_aligner(self, candidates: int = 5) -> MagicMock:
-        aligner = MagicMock()
+        aligner = stand_in(UmfAligner)
         aligner._door_candidates = [(float(i), float(i)) for i in range(candidates)]
         return aligner
 
@@ -1148,7 +1153,7 @@ class TestSeedL5FromArchive:
         if rps is None:
             rps = _make_rps()
         hass = _make_hass()
-        store_mock = MagicMock()
+        store_mock = stand_in(Store)
         store_mock.async_save = AsyncMock(side_effect=save_side_effect)
         store_mock.async_load = AsyncMock(return_value=None)
 
@@ -1188,7 +1193,7 @@ class TestSeedL5FromArchive:
 
         from custom_components.roomba_plus import _async_seed_l5_from_archive
         hass = _make_hass()
-        store_mock = MagicMock()
+        store_mock = stand_in(Store)
         store_mock.async_save = AsyncMock()
         store_mock.async_load = AsyncMock(return_value=None)
         with patch("custom_components.roomba_plus.robot_profile_store.Store",
@@ -1350,7 +1355,7 @@ class TestUpdateRobotProfileStoreMissionStats:
             rps = _make_rps()
         hass = _make_hass()
         entry = self._make_entry()
-        store_mock = MagicMock()
+        store_mock = stand_in(Store)
         store_mock.async_save = AsyncMock()
         with patch("custom_components.roomba_plus.robot_profile_store.Store",
                    return_value=store_mock):
@@ -1602,7 +1607,7 @@ class TestReloadOnOptionsChangeIncludesCalendar:
         config_entry.data = {}
         config_entry.options = {"enable_maintenance_list": True}
         config_entry.entry_id = "entry1"
-        hass = MagicMock()
+        hass = hass_mock()
         hass.config_entries.async_reload = AsyncMock()
 
         await _async_reload_on_options_change(hass, config_entry)
@@ -1629,7 +1634,7 @@ class TestReloadOnOptionsChangeIncludesCalendar:
             config_entry.data = data
             config_entry.options = options
             config_entry.entry_id = "entry1"
-            hass = MagicMock()
+            hass = hass_mock()
             hass.config_entries.async_reload = AsyncMock()
             await _async_reload_on_options_change(hass, config_entry)
             assert hass.config_entries.async_reload.await_count == (1 if reloads else 0)
@@ -1658,7 +1663,7 @@ class TestReloadOnOptionsChangeIncludesCalendar:
             config_entry.data = data
             config_entry.options = options
             config_entry.entry_id = "entry1"
-            hass = MagicMock()
+            hass = hass_mock()
             hass.config_entries.async_reload = AsyncMock()
             await _async_reload_on_options_change(hass, config_entry)
             assert hass.config_entries.async_reload.await_count == int(reloads), (data, options)
@@ -1671,7 +1676,7 @@ class TestReloadOnOptionsChangeIncludesCalendar:
         config_entry.data = {}
         config_entry.options = {"care_reminders": True}
         config_entry.entry_id = "entry1"
-        hass = MagicMock()
+        hass = hass_mock()
         hass.config_entries.async_reload = AsyncMock()
         await _async_reload_on_options_change(hass, config_entry)
         hass.config_entries.async_reload.assert_awaited_once_with("entry1")
@@ -1687,7 +1692,7 @@ class TestReloadOnOptionsChangeIncludesCalendar:
         config_entry.options = {"pets_in_household": True}
         config_entry.entry_id = "entry1"
         config_entry.runtime_data.blid = "B1"
-        hass = MagicMock()
+        hass = hass_mock()
         hass.config_entries.async_reload = AsyncMock()
         with patch.object(pkg, "async_dispatcher_send") as send:
             await pkg._async_reload_on_options_change(hass, config_entry)
@@ -1717,7 +1722,7 @@ class TestReloadOnOptionsChangeIncludesCalendar:
         config_entry.options = {key: value}
         config_entry.entry_id = "entry1"
         config_entry.runtime_data.blid = "B1"
-        hass = MagicMock()
+        hass = hass_mock()
         hass.config_entries.async_reload = AsyncMock()
         with patch.object(pkg, "async_dispatcher_send") as send:
             await pkg._async_reload_on_options_change(hass, config_entry)
@@ -1741,7 +1746,7 @@ class TestReloadOnOptionsChangeIncludesCalendar:
             "blocking_sensors": [],
         }
         config_entry.entry_id = "entry1"
-        hass = MagicMock()
+        hass = hass_mock()
         hass.config_entries.async_reload = AsyncMock()
 
         await _async_reload_on_options_change(hass, config_entry)
@@ -1757,7 +1762,7 @@ class TestReloadOnOptionsChangeIncludesCalendar:
         config_entry.data = {}  # never synced before -- an existing installation
         config_entry.options = {CONF_ENABLE_SCHEDULE_CALENDAR: False}
         config_entry.entry_id = "entry1"
-        hass = MagicMock()
+        hass = hass_mock()
         hass.config_entries.async_reload = AsyncMock()
 
         await _async_reload_on_options_change(hass, config_entry)
@@ -1778,7 +1783,7 @@ class TestReloadOnOptionsChangeIncludesCalendar:
         config_entry.data = {}
         config_entry.options = {}  # both resolve to the same default -- no real change
         config_entry.entry_id = "entry1"
-        hass = MagicMock()
+        hass = hass_mock()
         hass.config_entries.async_reload = AsyncMock()
 
         await _async_reload_on_options_change(hass, config_entry)
@@ -1794,7 +1799,7 @@ class TestReloadOnOptionsChangeIncludesCalendar:
         config_entry.data = {CONF_ENABLE_SCHEDULE_CALENDAR: False}  # already synced
         config_entry.options = {CONF_ENABLE_SCHEDULE_CALENDAR: False}
         config_entry.entry_id = "entry1"
-        hass = MagicMock()
+        hass = hass_mock()
         hass.config_entries.async_reload = AsyncMock()
 
         await _async_reload_on_options_change(hass, config_entry)
@@ -2898,7 +2903,7 @@ class TestTheReloadBaselineIsSeeded:
     def test_an_old_entry_gets_its_switches_into_data(self):
         from custom_components.roomba_plus import _seed_reload_baseline
 
-        hass = MagicMock()
+        hass = hass_mock()
         entry = make_entry()
         entry.data = {"blid": "B"}
         entry.options = {"presence_scheduling_enabled": True, "demand_cleaning_enabled": False}
@@ -2911,7 +2916,7 @@ class TestTheReloadBaselineIsSeeded:
     def test_a_seeded_entry_is_left_alone(self):
         from custom_components.roomba_plus import _seed_reload_baseline
 
-        hass = MagicMock()
+        hass = hass_mock()
         entry = make_entry()
         entry.data = {"presence_scheduling_enabled": False}
         entry.options = {"presence_scheduling_enabled": True}
@@ -2929,7 +2934,7 @@ class TestTheReloadBaselineIsSeeded:
         entry.entry_id = "e1"
         entry.data = {}
         entry.options = {"demand_cleaning_enabled": True}
-        hass = MagicMock()
+        hass = hass_mock()
         hass.config_entries.async_reload = AsyncMock()
         hass.config_entries.async_update_entry = MagicMock(
             side_effect=lambda e, data: setattr(e, "data", data)

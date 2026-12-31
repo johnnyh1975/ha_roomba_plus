@@ -14,12 +14,22 @@ from roombapy import RoombaClient
 from roombapy_prime import ClassicRestClient, PrimeRestClient, PrimeRobot
 
 
+def _annotated(cls: type) -> set[str]:
+    """The names a class annotates. Python 3.14 evaluates `__annotations__`, and what is
+    only imported for the type checker is missing then."""
+    try:
+        import annotationlib
+    except ImportError:
+        return set(vars(cls).get("__annotations__", ()))
+    return set(annotationlib.get_annotations(cls, format=annotationlib.Format.STRING))
+
+
 @functools.cache
 def set_by_constructor(cls: type) -> frozenset[str]:
     """The names every instance has although the class has not."""
     names: set[str] = set()
     for base in cls.__mro__:
-        names |= set(getattr(base, "__annotations__", ()))
+        names |= _annotated(base)
         # `_reset()` stands in for a constructor in some stores.
         for made in ("__init__", "_reset"):
             method = vars(base).get(made)
@@ -109,3 +119,26 @@ def rest_client(**given: Any) -> Any:
 def cloud_client(**given: Any) -> Any:
     """roombapy-prime's REST client of the Classic cloud."""
     return ClientStandIn(ClassicRestClient, **given)
+
+
+def knows_its_class(mock: Any, cls: type) -> None:
+    """Give a plain mock the names and the methods' signatures of `cls`."""
+    mock.mock_add_spec(sorted({*dir(cls), *set_by_constructor(cls)}))
+    for name in dir(cls):
+        method = inspect.getattr_static(cls, name)
+        if inspect.isfunction(method) and not name.startswith("__"):
+            if inspect.iscoroutinefunction(method) and name not in {*vars(mock), *mock._mock_children}:
+                setattr(mock, name, AsyncMock(return_value=MagicMock()))
+            child = getattr(mock, name)
+            if isinstance(child, NonCallableMock):
+                calls_must_fit(child, name, [inspect.signature(method)])
+
+
+def stand_in(cls: type, **given: Any) -> Any:
+    """A mock with the names of `cls` only, whose methods take what the real ones take."""
+    mock = MagicMock()
+    knows_its_class(mock, cls)
+    mock.__dict__["_spec_class"] = cls   # for isinstance()
+    for name, value in given.items():
+        setattr(mock, name, value)
+    return mock

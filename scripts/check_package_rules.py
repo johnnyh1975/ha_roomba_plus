@@ -949,6 +949,22 @@ def entries_have_real_names(modules: Modules) -> list[str]:
             for at in _plain_mocks({n: t for n, t in modules.items() if n != "config_entries.py"}, names)]
 
 
+def hass_has_real_names(modules: Modules) -> list[str]:
+    """A plain mock in place of Home Assistant has whatever name it is asked for."""
+    return [f"{at}: use hass_mock() of tests/conftest.py"
+            for at in _plain_mocks(modules, re.compile(r"_?hass"))]
+
+
+def objects_run_their_constructor(modules: Modules) -> list[str]:
+    """An object made with `__new__` lacks what the constructor sets: a missing
+    attribute broke presence scheduling on every Prime robot, unseen."""
+    return [
+        f"{name}:{node.lineno}: use built() of tests/entities.py or the constructor"
+        for name, node in _nodes(modules, ast.Call)
+        if _called(node) == "__new__"
+    ]
+
+
 def _plain_mocks(modules: Modules, names: re.Pattern[str]) -> list[str]:
     """Where a plain mock is given to something of these names."""
     found = []
@@ -994,7 +1010,7 @@ PACKAGE_RULES: tuple[Rule, ...] = (
 TEST_RULES: tuple[Rule, ...] = (
     no_test_hides_another, no_import_through_init, runtime_checks_exist, tests_set_what_exists,
     no_test_changes_a_class, clients_have_real_names,
-    entries_have_real_names,
+    entries_have_real_names, hass_has_real_names, objects_run_their_constructor,
 )
 
 

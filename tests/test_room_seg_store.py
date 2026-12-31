@@ -3,6 +3,8 @@ recomputations, recompute gating, and persistence round-trip."""
 from unittest.mock import MagicMock, patch
 
 import pytest
+from tests.clients import stand_in
+from homeassistant.helpers.storage import Store
 
 from custom_components.roomba_plus.room_seg_store import (
     RoomSegStore,
@@ -1237,7 +1239,7 @@ class TestBoundaryHistory:
         saved = {}
         async def fake_save(data):
             saved.update(data)
-        store_mock = MagicMock()
+        store_mock = stand_in(Store)
         store_mock.async_save = fake_save
         with patch("custom_components.roomba_plus.room_seg_store.Store", return_value=store_mock):
             await store.async_save(MagicMock(), "e1")
@@ -1257,7 +1259,7 @@ class TestBoundaryHistory:
         from custom_components.roomba_plus.room_seg_store import PAYLOAD_VERSION
         store = _store()
         old_payload = {"version": PAYLOAD_VERSION, "rooms": [], "doors": []}
-        store_mock = MagicMock()
+        store_mock = stand_in(Store)
         store_mock.async_load = AsyncMock(return_value=old_payload)
         with patch("custom_components.roomba_plus.room_seg_store.Store", return_value=store_mock):
             await store.async_load(MagicMock(), "e1")

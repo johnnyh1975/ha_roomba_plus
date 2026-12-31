@@ -7,6 +7,7 @@ from unittest.mock import MagicMock, patch
 from custom_components.roomba_plus import mission_started as ms
 from custom_components.roomba_plus.const import EVENT_MISSION_STARTED
 from tests.runtime_data import runtime_data
+from tests.conftest import hass_mock
 
 
 def _details(command, *, now=1_000_000.0, names=None):
@@ -46,7 +47,7 @@ class TestPrimeStartDetails:
 
 class TestFireMissionStarted:
     def test_the_payload(self):
-        hass = MagicMock()
+        hass = hass_mock()
         entry = SimpleNamespace(entry_id="e1", title="Robbie")
         with patch.object(ms, "async_area_for_room", side_effect=["kitchen", None]):
             ms.fire_mission_started(
@@ -64,7 +65,7 @@ class TestFireMissionStarted:
         }
 
     def test_unknowns_stay_none(self):
-        hass = MagicMock()
+        hass = hass_mock()
         ms.fire_mission_started(
             hass, SimpleNamespace(entry_id="e1"), initiator=None, scope=None, rooms=None,
         )

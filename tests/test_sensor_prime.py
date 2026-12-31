@@ -6,6 +6,7 @@ RoombaSensor machinery (sensor_core.py)."""
 from __future__ import annotations
 
 from tests.builders import make_mission_timeline_report
+from tests.conftest import hass_mock
 from tests.config_entries import make_entry
 from unittest.mock import AsyncMock, MagicMock
 
@@ -303,7 +304,7 @@ class TestPrimeMissionEventSensor:
 
         config_entry = _make_config_entry()
         sensor = PrimeMissionEventSensor("BLID123", config_entry)
-        sensor.hass = MagicMock()
+        sensor.hass = hass_mock()
         with patch.object(sensor, "_async_update_device_name", new=AsyncMock()):
             with patch.object(sensor, "schedule_update_ha_state") as mock_schedule:
                 await sensor.async_added_to_hass()
@@ -872,7 +873,7 @@ class TestPrimeCleaningModeSensor:
         class _Stub(PrimeCleaningModeSensor):
             _current_state = property(lambda self: state)
 
-        return PrimeCleaningModeSensor.native_value.fget(object.__new__(_Stub))
+        return PrimeCleaningModeSensor.native_value.fget(built(_Stub))
 
     def test_mopping(self):
         """The value from the capture that settled this after two
@@ -1194,7 +1195,7 @@ class TestUnfinishedRoomsAreVisible:
             PrimeMissionEventSensor,
         )
 
-        entity = object.__new__(PrimeMissionEventSensor)
+        entity = built(PrimeMissionEventSensor)
         entry = make_entry()
         entry.runtime_data = runtime_data(
             prime_clean_scores=scores, prime_room_names=names or {}
@@ -1351,10 +1352,10 @@ class TestTheVendorTextArrivesAsAttributes:
 
         from custom_components.roomba_plus.sensor_prime import PrimeErrorSensor
 
-        entity = object.__new__(PrimeErrorSensor)
+        entity = built(PrimeErrorSensor)
         entity._config_entry = make_entry()
         if with_hass:
-            entity.hass = MagicMock()
+            entity.hass = hass_mock()
             entity.hass.config.language = language
         # The sensor reads more of the status than the error alone, so
         # a two-field namespace is not enough to exercise it.
@@ -1521,7 +1522,7 @@ class TestPrimeReadinessSensor:
             PrimeReadinessSensor,
         )
 
-        sensor = PrimeReadinessSensor.__new__(PrimeReadinessSensor)
+        sensor = built(PrimeReadinessSensor)
         state = SimpleNamespace(
             clean_mission_status=SimpleNamespace(not_ready=not_ready)
         )
@@ -1557,7 +1558,7 @@ class TestPrimeReadinessSensor:
 
         from custom_components.roomba_plus.sensor_prime import PrimeReadinessSensor
 
-        sensor = PrimeReadinessSensor.__new__(PrimeReadinessSensor)
+        sensor = built(PrimeReadinessSensor)
         log: deque = deque(maxlen=20)
         sensor._config_entry = make_entry(
             runtime_data=runtime_data(readiness_observations=log)
@@ -1609,7 +1610,7 @@ class TestTheInitiatorSensorSeparatesTwoQuestions:
             PrimeJobInitiatorSensor,
         )
 
-        sensor = PrimeJobInitiatorSensor.__new__(PrimeJobInitiatorSensor)
+        sensor = built(PrimeJobInitiatorSensor)
         sensor._config_entry = make_entry()
         state = SimpleNamespace(
             clean_mission_status=SimpleNamespace(initiator=mission_initiator)
@@ -1705,7 +1706,7 @@ class TestADockTheRobotDoesNotKnowSaysSo:
             PrimeDockStatusSensor,
         )
 
-        sensor = object.__new__(PrimeDockStatusSensor)
+        sensor = built(PrimeDockStatusSensor)
         state = MagicMock(dock=dock)
         with patch.object(
             type(sensor), "_current_state", PropertyMock(return_value=state)
@@ -1753,7 +1754,7 @@ class TestPrimeConsumableParts:
         entry.runtime_data.prime_parts_coordinator = MagicMock()
         entry.runtime_data.prime_parts_coordinator.data = {part_id: part}
 
-        sensor = object.__new__(PrimeConsumablePartSensor)
+        sensor = built(PrimeConsumablePartSensor)
         sensor._config_entry = entry
         sensor._part_id = part_id
         return sensor
@@ -1799,7 +1800,7 @@ class TestPrimeConsumableParts:
         entry = make_entry()
         entry.runtime_data.prime_parts_coordinator = MagicMock()
         entry.runtime_data.prime_parts_coordinator.data = {}
-        sensor = object.__new__(PrimeConsumablePartSensor)
+        sensor = built(PrimeConsumablePartSensor)
         sensor._config_entry = entry
         sensor._part_id = "filter"
 
@@ -1939,7 +1940,7 @@ class TestTheMissionStatusNamesItsRoom:
             PrimeMissionEventSensor,
         )
 
-        sensor = PrimeMissionEventSensor.__new__(PrimeMissionEventSensor)
+        sensor = built(PrimeMissionEventSensor)
         entry = make_entry()
         entry.runtime_data.prime_room_names = names
         sensor._config_entry = entry
@@ -2075,7 +2076,7 @@ class TestAPrimeRegionSensorFindsItsTimestamp:
             PrimeRegionLastCleanedSensor,
         )
 
-        s = PrimeRegionLastCleanedSensor.__new__(PrimeRegionLastCleanedSensor)
+        s = built(PrimeRegionLastCleanedSensor)
         s._region_id = "107"
         s._pmap_id = pmap_id
         entry = make_entry(runtime_data=prime_data())
@@ -2197,14 +2198,14 @@ def _sensor_classes():
 
 
 def _without_data(cls):
-    e = cls.__new__(cls)
+    e = built(cls)
     e._config_entry = make_entry(runtime_data=prime_data())
     rt = e._config_entry.runtime_data
     for name in ("prime_status_coordinator", "prime_coordinator", "prime_stats_coordinator",
                  "prime_mission_coordinator", "prime_software_coordinator"):
         setattr(rt, name, None)
     e._blid = "PRIMESENS01"
-    e.hass = MagicMock()
+    e.hass = hass_mock()
     return e
 
 
@@ -2235,10 +2236,10 @@ async def test_it_attaches_to_its_coordinators(cls, monkeypatch):
     """Whatever it listens to, it must register through async_on_remove,
     so a removed entity does not keep receiving updates."""
     monkeypatch.setattr(IRobotEntity, "async_added_to_hass", AsyncMock())
-    e = cls.__new__(cls)
+    e = built(cls)
     e._config_entry = make_entry(runtime_data=prime_data())
     e._blid = "PRIMESENS01"
-    e.hass = MagicMock()
+    e.hass = hass_mock()
     e.async_on_remove = MagicMock()
     e.async_write_ha_state = MagicMock()
     e.schedule_update_ha_state = MagicMock()
@@ -2350,7 +2351,7 @@ class TestTheRegionSensorSaysHowLongItTook:
             PrimeRegionLastCleanedSensor,
         )
 
-        s = PrimeRegionLastCleanedSensor.__new__(PrimeRegionLastCleanedSensor)
+        s = built(PrimeRegionLastCleanedSensor)
         s._region_id = "11"
         s._pmap_id = None
         entry = make_entry()

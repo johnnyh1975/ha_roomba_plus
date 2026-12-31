@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from tests.config_entries import make_entry
+from tests.conftest import hass_mock
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
@@ -23,7 +24,7 @@ def _entry(entry_id, title, records, default=None):
 
 
 def _hass(*entries):
-    hass = MagicMock()
+    hass = hass_mock()
     hass.config_entries.async_entries.return_value = list(entries)
     return hass
 
@@ -109,7 +110,7 @@ class TestSetup:
     def test_a_pair_per_area_and_new_ones_later(self, monkeypatch):
         entry = _entry("r", "Roomba", ROOMBA)
         entry.async_on_unload = MagicMock()
-        hass = MagicMock()
+        hass = hass_mock()
         found = [{"kitchen"}]
         monkeypatch.setattr(sa, "robot_areas", lambda _h, _e: set(found[0]))
         added = MagicMock()
@@ -153,7 +154,7 @@ class TestEdges:
     async def test_any_mission_refreshes_the_value(self):
         entry = _entry("r", "Roomba", ROOMBA)
         sensor = sa.RoombaAreaLastCleanedSensor(None, "B", entry, "kitchen", "vacuum", "Kitchen")
-        sensor.hass = MagicMock()
+        sensor.hass = hass_mock()
         sensor.async_on_remove = MagicMock()
         sensor.async_write_ha_state = MagicMock()
         with patch("custom_components.roomba_plus.entity.IRobotEntity.async_added_to_hass"):

@@ -12,6 +12,7 @@ import json
 import re
 from pathlib import Path
 import pytest
+from tests.conftest import hass_mock
 from unittest.mock import MagicMock
 import pathlib
 
@@ -851,7 +852,7 @@ def test_no_html_tag_in_a_translation(lang):
 def _registered_actions() -> set[str]:
     from custom_components.roomba_plus import services
 
-    hass = MagicMock()
+    hass = hass_mock()
     hass.services.has_service.return_value = False
     services.async_register_services(hass)
     return {call.args[1] for call in hass.services.async_register.call_args_list}

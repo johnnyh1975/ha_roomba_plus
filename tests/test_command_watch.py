@@ -3,6 +3,7 @@ robot (4.6.0, command_watch.py)."""
 from __future__ import annotations
 
 from tests.config_entries import make_entry
+from tests.conftest import hass_mock
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -112,7 +113,7 @@ class TestTheFrozenStateIsReported:
         entry = _prime_entry(None)
         entry.runtime_data.frozen_state.run_since = 0.0
         entry.runtime_data.frozen_state.lowest_battery = 50
-        hass = MagicMock()
+        hass = hass_mock()
         with patch.object(cw.time, "time", return_value=cw.FROZEN_MIN_SECONDS):
             cw.note_prime_shadows(hass, entry, {
                 "ro-currentstate": {
@@ -132,7 +133,7 @@ class TestTheFrozenStateIsReported:
         entry, patched = _classic_entry({
             "cleanMissionStatus": {"phase": "run"}, "batPct": 70,
         })
-        hass = MagicMock()
+        hass = hass_mock()
         callback = cw.make_classic_state_callback(hass, entry)
         with patched:
             callback({"state": {"reported": {"batPct": 70}}})
@@ -149,7 +150,7 @@ class TestTheFrozenStateIsReported:
 
 class TestTheNotDeliveredEvent:
     def test_payload(self):
-        hass = MagicMock()
+        hass = hass_mock()
         entry = make_entry(entry_id="E1", title="Robo")
         cw.fire_not_delivered(
             hass, entry, "clean_zone",

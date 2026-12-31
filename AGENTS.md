@@ -53,8 +53,11 @@ versions, the supported minimum (2025.5, Python 3.13) and a current one
    robot (`tests/runtime_data.py`): the real `RoombaData`, which refuses a
    field that does not exist and gives a mock of a store or coordinator the
    real one's names.
-   An entity comes from `built()` (`tests/entities.py`), which runs its
-   constructor.
+   Any other object, an entity above all, comes from `built()`
+   (`tests/entities.py`), which runs its constructor; Home Assistant from
+   the fixture `hass` or `hass_mock()`, and a stand-in for a class of ours
+   from `stand_in(TheClass)` (`tests/clients.py`): both have only the real
+   names. `scripts/check_package_rules.py` refuses `__new__` in tests.
 4. **A task started with `async_create_task` catches what it can
    expect**, such as an unreachable robot. Otherwise the error surfaces only
    as "Task exception was never retrieved".

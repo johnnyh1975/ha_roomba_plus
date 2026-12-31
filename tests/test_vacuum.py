@@ -9,6 +9,9 @@ from __future__ import annotations
 
 
 from tests.builders import make_mission_timeline_report
+from tests.clients import stand_in
+from custom_components.roomba_plus.cloud_coordinator import IrobotCloudCoordinator
+from custom_components.roomba_plus.room_cleaning import RoomCleaningBackend
 from tests.config_entries import make_entry
 from unittest.mock import AsyncMock
 from unittest.mock import MagicMock
@@ -19,7 +22,7 @@ import pytest
 
 from tests.clients import classic_client, prime_client
 from tests.entities import built
-from tests.conftest import close_entry_tasks
+from tests.conftest import close_entry_tasks, hass_mock
 from custom_components.roomba_plus.robot_command import RobotCommand
 import json
 from pathlib import Path
@@ -49,7 +52,7 @@ def _make_roomba(state: dict | None = None):
 
 def _make_smart_data(regions=None, has_data=True):
     """RoombaData stub for a SMART robot with cloud."""
-    coord = MagicMock()
+    coord = stand_in(IrobotCloudCoordinator)
     coord.active_pmap_id = "MAP001"
     coord.regions = rooms_of(regions if regions is not None else [
         {"id": "19", "name": "Living Room"},
@@ -97,7 +100,7 @@ def _make_vacuum_entity(state: dict | None = None, runtime_data=None):
 
 
 def _make_coordinator(regions=None, zones=None, active_pmap_id="PMAP1"):
-    cc = MagicMock()
+    cc = stand_in(IrobotCloudCoordinator)
     cc.active_pmap_id = active_pmap_id
     cc.regions = rooms_of(regions or [])
     cc.zones = zones_of(zones or [])
@@ -133,7 +136,7 @@ def _make_vacuum_entity_v270_ia74_zone(coordinator=None, vacuum_state=None):
     entity._config_entry = entry
     entity.vacuum = roomba
     entity.vacuum_state = vacuum_state or {}
-    entity.hass = MagicMock()
+    entity.hass = hass_mock()
     entity.hass.async_add_executor_job = AsyncMock(return_value=None)
     return entity
 
@@ -1057,7 +1060,7 @@ def _make_prime_vacuum_entity() -> IRobotVacuum:
     v._prime_robot = prime_client()
     v._prime_robot.send_simple_command = AsyncMock()
     v._prime_robot.poll_echo_value = AsyncMock()
-    v._blid = "PRIMEBLID"   # set by IRobotEntity.__init__, which __new__ skips
+    v._blid = "PRIMEBLID"
     return v
 
 
@@ -1075,7 +1078,7 @@ class TestCloudOnlyVacuumActions:
         (self.vacuum is None) the very first time HA's own entity
         lifecycle touched it."""
         v = _make_prime_vacuum_entity()
-        v.hass = MagicMock()
+        v.hass = hass_mock()
         with patch.object(v, "_async_update_device_name", new=AsyncMock()):
             with patch.object(v, "schedule_update_ha_state"):
                 await v.async_added_to_hass()  # must not raise
@@ -1167,7 +1170,7 @@ class TestLocalPushVacuumActionsUnaffected:
 
     def _make_local_entity(self) -> IRobotVacuum:
         v = _make_vacuum_entity()
-        v.hass = MagicMock()
+        v.hass = hass_mock()
         v.hass.async_add_executor_job = AsyncMock()
         v.vacuum.send_command = AsyncMock()
         return v
@@ -1291,7 +1294,7 @@ class TestPrimeCoordinatorListenerRegistration:
     @pytest.mark.asyncio
     async def test_async_added_to_hass_registers_prime_coordinator_listener(self):
         v = _make_prime_vacuum_entity()
-        v.hass = MagicMock()
+        v.hass = hass_mock()
         v._config_entry.runtime_data.cloud_coordinator = None
         pc = v._config_entry.runtime_data.prime_coordinator
         with patch.object(v, "_async_update_device_name", new=AsyncMock()):
@@ -1449,7 +1452,7 @@ class TestSendVerbIsSharedByTheUniformActions:
         v._config_entry = make_entry()
         # Both clients are async.
         v.vacuum = classic_client()
-        v.hass = MagicMock()
+        v.hass = hass_mock()
         v.hass.async_add_executor_job = AsyncMock()
         return v
 
@@ -1618,7 +1621,7 @@ class TestVacuumSubscribesToTheStatusCoordinator:
         entry = make_entry()
         subscribed = []
         for name in ("cloud_coordinator", "prime_coordinator", "prime_status_coordinator"):
-            coord = MagicMock()
+            coord = stand_in(IrobotCloudCoordinator)
             coord.async_add_listener = (
                 lambda _cb, _n=name: subscribed.append(_n) or (lambda: None)
             )
@@ -2013,7 +2016,7 @@ class TestUndeliveredCommandsAreReported:
         from homeassistant.exceptions import HomeAssistantError
 
         v = _make_prime_vacuum_entity()
-        v.hass = MagicMock()
+        v.hass = hass_mock()
         v._prime_robot.send_simple_command.return_value = False
 
         with pytest.raises(HomeAssistantError) as err:
@@ -2427,7 +2430,7 @@ class TestClassicRobotsGetTheFavouritesAttribute:
 
 def _attrs(state, **kw):
     v = _make_vacuum_entity(state, **kw)
-    v.hass = MagicMock()
+    v.hass = hass_mock()
     return v, v.extra_state_attributes
 
 
@@ -2443,7 +2446,7 @@ class TestVacuumAttributes:
     def test_an_error_carries_its_message_and_code(self):
         """The Classic app's label (4.5.0), not roombapy's own message."""
         v = _make_vacuum_entity({"cleanMissionStatus": {"phase": "stuck", "error": 17}})
-        v.hass = MagicMock()
+        v.hass = hass_mock()
         v.vacuum.error_code, v.vacuum.error_message = 17, "Wheel stuck"
         attrs = v.extra_state_attributes
         assert attrs[vac.ATTR_ERROR] == "Path blocked" and attrs[vac.ATTR_ERROR_CODE] == 17
@@ -2452,27 +2455,27 @@ class TestVacuumAttributes:
         """The error sensor's rule (@charchess): the firmware keeps the
         error after the robot docks, and the attributes carried it."""
         v = _make_vacuum_entity({"cleanMissionStatus": {"phase": "charge", "cycle": "none", "error": 42}})
-        v.hass = MagicMock()
+        v.hass = hass_mock()
         v.vacuum.error_code, v.vacuum.error_message = 42, "x"
         attrs = v.extra_state_attributes
         assert vac.ATTR_ERROR not in attrs and vac.ATTR_ERROR_CODE not in attrs
 
     def test_a_code_no_table_has_keeps_roombapys_message(self):
         v = _make_vacuum_entity({"cleanMissionStatus": {"phase": "stuck", "error": 9999}})
-        v.hass = MagicMock()
+        v.hass = hass_mock()
         v.vacuum.error_code, v.vacuum.error_message = 9999, "Unknown"
         assert v.extra_state_attributes[vac.ATTR_ERROR] == "Unknown"
 
     def test_the_help_article_is_linked(self):
         v = _make_vacuum_entity({"cleanMissionStatus": {"phase": "stuck", "error": 2}})
-        v.hass = MagicMock()
+        v.hass = hass_mock()
         v.vacuum.error_code, v.vacuum.error_message = 2, "x"
         v._config_entry.runtime_data.help_catalogue = {"error2": "https://example.com/8957"}
         assert v.extra_state_attributes["help_url"] == "https://example.com/8957"
 
     def test_the_position_is_given_in_millimetres(self):
         v = _make_vacuum_entity({"pose": {"point": {"x": 10, "y": -5}, "theta": 90}})
-        v.hass = MagicMock()
+        v.hass = hass_mock()
         v._cap_position = True
         attrs = v.extra_state_attributes
         assert attrs[vac.ATTR_POSITION] == f"({10 * POSE_POINT_CM_TO_MM}, {-5 * POSE_POINT_CM_TO_MM}, 90)"
@@ -2489,7 +2492,7 @@ class TestVacuumAttributes:
             "cleanMissionStatus": {"phase": phase, "cycle": "none" if phase == "charge" else "clean"},
             "pose": {"point": {"x": -15, "y": -307}, "theta": -70},
         })
-        v.hass = MagicMock()
+        v.hass = hass_mock()
         v._cap_position = True
         assert v.extra_state_attributes[vac.ATTR_POSITION] == expected
 
@@ -2830,7 +2833,7 @@ class TestAStartIsWatched:
     @staticmethod
     async def _start(cycle):
         v = _make_vacuum_entity()
-        v.hass = MagicMock()
+        v.hass = hass_mock()
         v.vacuum.send_command = AsyncMock()
         reported = {"cleanMissionStatus": {"cycle": cycle, "phase": "charge"}}
         with patch(
@@ -3068,7 +3071,7 @@ class TestSkipTheCurrentRoom:
             "PM1": {"rid": {"21": "Foyer", "9": "Bathroom"}, "zid": {"5": "Couch"}}}
         data.roomba.master_state = {"state": {"reported": state or self._RUNNING}}
         v = _make_vacuum_entity(state or self._RUNNING, runtime_data=data)
-        v.hass = MagicMock()
+        v.hass = hass_mock()
         return v, data
 
     @staticmethod
@@ -3505,13 +3508,13 @@ class TestAPlainStartCarriesTheSelectedMode:
     @staticmethod
     def _prime(monkeypatch, *, idle=True, rooms=("M/1", "M/2"), mode=4, o_mode=38):
         v = _make_prime_vacuum_entity()
-        v.hass = MagicMock()
+        v.hass = hass_mock()
         v._config_entry.runtime_data.prime_status_coordinator.data = {
             "ro-currentstate": {"cap": {"oMode": o_mode}},
         }
         monkeypatch.setattr(vac.IRobotVacuum, "_prime_cycle_is_idle", lambda _s: idle)
         monkeypatch.setattr(vac, "_selected_cleaning_mode", lambda _e: mode)
-        backend = MagicMock(spec=vac.PrimeRoomCleaning)
+        backend = stand_in(vac.PrimeRoomCleaning)
         backend.whole_home_room_ids = AsyncMock(return_value=list(rooms))
         backend.clean_rooms = AsyncMock()
         monkeypatch.setattr(vac, "async_get_room_cleaning_backend", lambda *_a: backend)
@@ -3563,7 +3566,7 @@ class TestAPlainStartCarriesTheSelectedMode:
         )
         entry = make_entry(runtime_data=data, options={}, title="Robot")
         vacuum = IRobotVacuum(None, data.blid, entry)
-        vacuum.hass = MagicMock()
+        vacuum.hass = hass_mock()
         backend = vac.PrimeRoomCleaning(data, entry)
         monkeypatch.setattr(backend, "whole_home_room_ids", AsyncMock(return_value=["MAP/12", "MAP/13"]))
         monkeypatch.setattr(backend, "where_the_robot_is", AsyncMock(return_value=("MAP", False)))
@@ -3677,7 +3680,7 @@ class TestAPrimeStartAgainstAPadFault:
     @staticmethod
     def _v(monkeypatch, *, error, mode):
         v = _make_prime_vacuum_entity()
-        v.hass = MagicMock()
+        v.hass = hass_mock()
         v._config_entry.runtime_data.hass_ref = None
         v._config_entry.runtime_data.prime_status_coordinator.data = {
             "ro-currentstate": {
@@ -3722,7 +3725,7 @@ class TestTheErrorsCareTask:
         data.maintenance = SimpleNamespace(care_cause_task=lambda: task)
         v = _make_vacuum_entity(state={"sku": "R980020"}, runtime_data=data)
         v._config_entry.entry_id = "E1"
-        v.hass = MagicMock()
+        v.hass = hass_mock()
         v.hass.config.language = "de"
         v.hass.data = {_DATA_KEY: CareGuides(b"k" * 32, {}, {})}
         return v
@@ -3746,7 +3749,7 @@ class TestCleanAreaIsWatched:
         from custom_components.roomba_plus import room_cleaning
         from custom_components.roomba_plus import vacuum as vac
 
-        backend = MagicMock(clean_segments=AsyncMock())
+        backend = stand_in(RoomCleaningBackend, clean_segments=AsyncMock())
         monkeypatch.setattr(room_cleaning, "async_get_room_cleaning_backend", lambda *_a: backend)
         watched = AsyncMock(side_effect=_through)
         monkeypatch.setattr(vac, "async_send_watched", watched)

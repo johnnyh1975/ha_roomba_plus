@@ -7,6 +7,9 @@ from unittest.mock import AsyncMock
 from unittest.mock import MagicMock
 from unittest.mock import patch
 import pytest
+from tests.conftest import hass_mock
+from tests.clients import stand_in
+from homeassistant.helpers.storage import Store
 from custom_components.roomba_plus.outline_store import MIN_CONTOUR_POINTS
 from custom_components.roomba_plus.outline_store import MIN_MISSIONS_TO_SHOW
 from custom_components.roomba_plus.outline_store import CELL_MM
@@ -115,7 +118,7 @@ class TestOutlineStore:
     @pytest.mark.asyncio
     async def test_async_recompute_increments_mission_count(self):
         store = OutlineStore()
-        hass = MagicMock()
+        hass = hass_mock()
         cells = {(x, 0): 1.0 for x in range(MIN_CONTOUR_POINTS + 10)}
         with patch.object(store, 'async_save', new_callable=AsyncMock):
             await store.async_recompute(cells, hass, "entry1")
@@ -125,7 +128,7 @@ class TestOutlineStore:
     @pytest.mark.asyncio
     async def test_async_recompute_skips_empty_cells(self):
         store = OutlineStore()
-        hass = MagicMock()
+        hass = hass_mock()
         with patch.object(store, 'async_save', new_callable=AsyncMock) as mock_save:
             await store.async_recompute({}, hass, "entry1")
         assert store._mission_count == 0
@@ -137,7 +140,7 @@ class TestOutlineStore:
         subset must fully replace the previous contour, not blend with it."""
         store = OutlineStore()
         store._contour_points = [(9999.0, 9999.0)]  # stale from a prior recompute
-        hass = MagicMock()
+        hass = hass_mock()
         cells = {(0, 0): 1.0}
         with patch.object(store, 'async_save', new_callable=AsyncMock):
             await store.async_recompute(cells, hass, "entry1")
@@ -165,7 +168,7 @@ class TestOutlineStore:
         image.py calls recompute_sync() itself as well, so a second count here would
         add up."""
         store = OutlineStore()
-        hass = MagicMock()
+        hass = hass_mock()
         cells = {(x, 0): 1.0 for x in range(60)}
         with patch.object(store, 'async_save', new_callable=AsyncMock):
             await store.async_recompute(cells, hass, "entry1")
@@ -176,7 +179,7 @@ class TestOutlineStore:
         """v3.2.1 — PAYLOAD_VERSION bumped 3 -> 4 for the mm-not-px
         redesign; fixture must use the current PAYLOAD_VERSION."""
         store = OutlineStore()
-        hass = MagicMock()
+        hass = hass_mock()
 
         loaded_data = {
             "version": PAYLOAD_VERSION,
@@ -198,7 +201,7 @@ class TestOutlineStore:
     @pytest.mark.asyncio
     async def test_async_load_ignores_wrong_version(self):
         store = OutlineStore()
-        hass = MagicMock()
+        hass = hass_mock()
 
         loaded_data = {
             "version": 99,  # wrong version
@@ -223,7 +226,7 @@ class TestOutlineStore:
         be discarded outright, never reinterpreted — old pixel values
         would silently masquerade as plausible-looking millimetres."""
         store = OutlineStore()
-        hass = MagicMock()
+        hass = hass_mock()
 
         loaded_data = {
             "version": 3,  # pre-redesign pixel-space format
@@ -395,11 +398,11 @@ class TestOutlineStoreCorruptionResilience:
         import asyncio
         async def mock_load_fn():
             return payload
-        store_mock = MagicMock()
+        store_mock = stand_in(Store)
         store_mock.async_load = mock_load_fn
         store_mock.async_save = AsyncMock()
         os_ = OutlineStore()
-        hass = MagicMock()
+        hass = hass_mock()
         # OutlineStore uses _get_store(hass, entry_id); patch Store at module level
         with patch("homeassistant.helpers.storage.Store",
                    return_value=store_mock):

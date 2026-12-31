@@ -211,10 +211,7 @@ def _modes_for_backend(backend: RoomCleaningBackend) -> dict[str, int]:
 
     Why: docs/development/actions.md#a-setting-per-room-else-one-for-all-else-the-robots-own
     """
-    data = getattr(backend, "_data", None)
-    return cleaning_modes_for(
-        data is not None and data.connection_type is ConnectionType.CLOUD_ONLY
-    )
+    return cleaning_modes_for(backend._data.connection_type is ConnectionType.CLOUD_ONLY)  # noqa: SLF001
 
 
 def _mission_snapshot(entry: RoombaConfigEntry) -> dict[str, Any] | None:
@@ -740,11 +737,9 @@ async def _async_clean_rooms_via_backend(
     _wetness_raw = call.data.get(ATTR_RUN_PAD_WETNESS)
     _wetness = int(_wetness_raw) if _wetness_raw not in (None, "") else None
 
-    _entry = getattr(backend, "_config_entry", None) or getattr(
-        backend, "_data", None
-    )
+    _entry = backend._config_entry
     _suction = _run_suction_level(
-        backend, getattr(backend, "_config_entry", None), call.data.get(ATTR_RUN_SUCTION_LEVEL),
+        backend, backend._config_entry, call.data.get(ATTR_RUN_SUCTION_LEVEL),
     )
     _before = _mission_snapshot(_entry) if _entry is not None else None
 
@@ -1074,7 +1069,7 @@ async def async_handle_clean_room(call: ServiceCall) -> None:
         waiting_rooms = None
         if call.data.get(ATTR_MIN_BATTERY) is not None:
             _run_suction_level(
-                backend, getattr(backend, "_config_entry", None),
+                backend, backend._config_entry,
                 call.data.get(ATTR_RUN_SUCTION_LEVEL),
             )
             waiting_rooms = await _rooms_to_wait_for(config_entry, backend, entity_id, room_names)

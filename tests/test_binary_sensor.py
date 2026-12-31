@@ -10,6 +10,9 @@ from __future__ import annotations
 
 
 from tests.config_entries import make_entry
+from tests.clients import stand_in
+from custom_components.roomba_plus.grid_store import GridStore
+from custom_components.roomba_plus.mission_timer_store import MissionTimerStore
 from tests.runtime_data import prime_data, runtime_data, set_cloud
 import pytest
 
@@ -25,7 +28,7 @@ def _mission_sensor(cycle="none", phase=""):
     roomba.master_state = {"state": {"reported": {
         "cleanMissionStatus": {"cycle": cycle, "phase": phase}
     }}}
-    s = RoombaMissionActive.__new__(RoombaMissionActive)
+    s = built(RoombaMissionActive)
     s.vacuum = roomba
     return s
 
@@ -73,7 +76,7 @@ class TestMissionActiveSensor:
 
     def test_unique_id_suffix(self):
         from custom_components.roomba_plus.binary_sensor import RoombaMissionActive
-        s = RoombaMissionActive.__new__(RoombaMissionActive)
+        s = built(RoombaMissionActive)
         s._attr_unique_id = "test_blid_mission_active"
         assert s._attr_unique_id.endswith("_mission_active")
 
@@ -97,7 +100,7 @@ class TestMissionActiveSensor:
         }}}
 
         active = _mission_sensor("clean", "run")
-        recharge = RoombaMidMissionRecharge.__new__(RoombaMidMissionRecharge)
+        recharge = built(RoombaMidMissionRecharge)
         recharge.vacuum = roomba
 
         assert active.is_on is True
@@ -150,7 +153,7 @@ def _mqtt_stale_sensor(
     entry.runtime_data.last_mqtt_message_ts = last_mqtt_message_ts
     entry.runtime_data.last_run_transition_ts = last_run_transition_ts
 
-    s = RoombaMqttStale.__new__(RoombaMqttStale)
+    s = built(RoombaMqttStale)
     s.vacuum = roomba
     s._entry = entry
     s.hass = hass_mock()
@@ -314,7 +317,7 @@ class TestStuckContextEvent:
             reported["bbrun"] = bbrun
         if pose is not None:
             reported["pose"] = pose
-        mts = MagicMock()
+        mts = stand_in(MissionTimerStore)
         mts.current_room = current_room
         s._entry.runtime_data.mission_timer_store = mts
         return s, bs_mod, now
@@ -1193,7 +1196,7 @@ def _make_layout_change_sensor(grid_store=None):
     roomba.master_state = {"state": {"reported": {}}}
     entry = entry_mock()
     entry.runtime_data.grid_store = grid_store
-    sensor = RoombaLayoutChangeDetected.__new__(RoombaLayoutChangeDetected)
+    sensor = built(RoombaLayoutChangeDetected)
     sensor._roomba = roomba
     sensor._blid = "test_blid"
     sensor._entry = entry
@@ -1212,7 +1215,7 @@ class TestLayoutChangeDetected:
         assert attrs["missions_until_first_ready"] is None
 
     def test_off_when_no_candidates(self):
-        gs = MagicMock()
+        gs = stand_in(GridStore)
         gs.furniture_candidates.return_value = []
         sensor = _make_layout_change_sensor(grid_store=gs)
         assert sensor.is_on is False
@@ -1224,7 +1227,7 @@ class TestLayoutChangeDetected:
         the learning-progress fields are always present, so "still
         building history" is distinguishable from "already checked, all
         clear"."""
-        gs = MagicMock()
+        gs = stand_in(GridStore)
         gs.furniture_candidates.return_value = []
         gs.furniture_readiness.return_value = {
             "cells_tracked": 12, "most_mature_cell_age": 9,
@@ -1236,7 +1239,7 @@ class TestLayoutChangeDetected:
         assert attrs["missions_until_first_ready"] == 14
 
     def test_on_when_candidates_exist(self):
-        gs = MagicMock()
+        gs = stand_in(GridStore)
         gs.furniture_candidates.return_value = [
             {"cell": (1, 2), "x_mm": 150.0, "y_mm": 300.0},
         ]
@@ -1244,7 +1247,7 @@ class TestLayoutChangeDetected:
         assert sensor.is_on is True
 
     def test_attributes_expose_first_candidate_location_and_count(self):
-        gs = MagicMock()
+        gs = stand_in(GridStore)
         gs.furniture_candidates.return_value = [
             {"cell": (1, 2), "x_mm": 150.0, "y_mm": 300.0},
             {"cell": (3, 4), "x_mm": 450.0, "y_mm": 600.0},
@@ -1255,7 +1258,7 @@ class TestLayoutChangeDetected:
         assert attrs["candidate_count"] == 2
 
     def test_readiness_attributes_still_present_alongside_candidate(self):
-        gs = MagicMock()
+        gs = stand_in(GridStore)
         gs.furniture_candidates.return_value = [
             {"cell": (1, 2), "x_mm": 150.0, "y_mm": 300.0},
         ]
@@ -1666,7 +1669,7 @@ class TestDockErrorNamesTheReason:
 
         state = MagicMock()
         state.dock.error = error_code
-        sensor = object.__new__(PrimeDockErrorSensor)
+        sensor = built(PrimeDockErrorSensor)
 
         with patch.object(
             PrimeDockErrorSensor,
@@ -1772,7 +1775,7 @@ class TestQuietHoursAreReadOnly:
 
         from custom_components.roomba_plus.binary_sensor import PrimeQuietHoursSensor
 
-        sensor = PrimeQuietHoursSensor.__new__(PrimeQuietHoursSensor)
+        sensor = built(PrimeQuietHoursSensor)
         patcher = patch.object(
             PrimeQuietHoursSensor, "_windows", new_callable=PropertyMock,
             return_value=windows,
@@ -1825,7 +1828,7 @@ class TestQuietHoursPrefersTheEndpointItWritesTo:
             PrimeQuietHoursSensor,
         )
 
-        sensor = PrimeQuietHoursSensor.__new__(PrimeQuietHoursSensor)
+        sensor = built(PrimeQuietHoursSensor)
         sensor._config_entry = make_entry()
         sensor._config_entry.runtime_data.prime_schedule_coordinator = (
             SimpleNamespace(quiet_hours=dnd, data=containers)
@@ -1912,9 +1915,9 @@ class TestAPlainDockHasNoBag:
 # fault that blocks vacuuming but not mopping says exactly that.
 
 def _prime_blocked(monkeypatch, *, faults, state=True):
-    s = bs.PrimeStartBlockedSensor.__new__(bs.PrimeStartBlockedSensor)
+    s = built(bs.PrimeStartBlockedSensor)
     s._config_entry = make_entry()
-    s.hass = MagicMock()
+    s.hass = hass_mock()
     s.hass.config.language = "de"
     s.__class__ = type("_S", (bs.PrimeStartBlockedSensor,),
                        {"_current_state": property(lambda _s: SimpleNamespace(clean_mission_status={}) if state else None)})
@@ -1959,7 +1962,7 @@ def _build(cls, reported):
         params = inspect.signature(cls.__init__).parameters
         e = cls(roomba, "CLASSICBIN1", *([entry] if "config_entry" in params else []))
     e._config_entry = entry
-    e.hass = MagicMock()
+    e.hass = hass_mock()
     return e
 
 
@@ -1995,7 +1998,7 @@ class TestPrimeStartBlocked:
 class TestDemandCleanBlocked:
 
     def _s(self, dtm):
-        s = bs.RoombaDemandCleanBlocked.__new__(bs.RoombaDemandCleanBlocked)
+        s = built(bs.RoombaDemandCleanBlocked)
         s._config_entry = make_entry()
         s._config_entry.runtime_data.dirt_threshold_manager = dtm
         return s
@@ -2014,10 +2017,10 @@ class TestDemandCleanBlocked:
 @pytest.mark.asyncio
 async def test_a_prime_binary_sensor_detaches_what_it_attaches(cls, monkeypatch):
     monkeypatch.setattr(IRobotEntity, "async_added_to_hass", AsyncMock())
-    s = cls.__new__(cls)
+    s = built(cls)
     s._config_entry = make_entry(runtime_data=prime_data())
     s._blid = "PRIMEBIN01"
-    s.hass = MagicMock()
+    s.hass = hass_mock()
     s.async_on_remove = MagicMock()
     s.async_write_ha_state = MagicMock()
     s.async_get_last_state = AsyncMock(return_value=None)

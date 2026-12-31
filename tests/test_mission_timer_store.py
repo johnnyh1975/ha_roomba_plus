@@ -9,6 +9,10 @@ from __future__ import annotations
 
 
 from tests.conftest import hass_mock
+from tests.clients import stand_in
+from custom_components.roomba_plus.cloud_coordinator import IrobotCloudCoordinator
+from custom_components.roomba_plus.robot_profile_store import RobotProfileStore
+from homeassistant.helpers.storage import Store
 from tests.runtime_data import let_robot_report, runtime_data
 from tests.config_entries import make_entry
 from tests.clients import classic_client
@@ -46,7 +50,7 @@ def _patch_callbacks_time():
 
 
 def _make_hass() -> MagicMock:
-    hass = MagicMock()
+    hass = hass_mock()
     def _close_coro(*args, **kwargs):
         import asyncio as _asyncio
         for a in args:
@@ -96,7 +100,7 @@ def _make_data(
 def _make_service_call(entity_id: str = "vacuum.roomba_test") -> MagicMock:
     call = MagicMock()
     call.data = {"entity_id": [entity_id]}
-    call.hass = MagicMock()
+    call.hass = hass_mock()
     return call
 
 
@@ -301,7 +305,7 @@ class TestMissionTimerStorePersist:
         from custom_components.roomba_plus.mission_timer_store import MissionTimerStore
 
         store = MissionTimerStore()
-        hass = MagicMock()
+        hass = hass_mock()
         def _close_coro(*args, **kwargs):
             import asyncio as _asyncio
             for a in args:
@@ -340,7 +344,7 @@ class TestElapsedSecHelper:
     """_elapsed_sec adds live delta in run phase; returns bare run_sec otherwise."""
 
     def _make_mts(self, run_sec: float, last_phase_ts: float = 0.0):
-        mts = MagicMock()
+        mts = stand_in(MissionTimerStore)
         mts.run_sec = run_sec
         # v3.3.0 STORE-ENCAP — production reads the public property;
         # mirror both names so the mock matches the real store surface.
@@ -394,7 +398,7 @@ class TestAttributesUseElapsedSec:
         sensor._elapsed_sec = RoombaMissionProgress._elapsed_sec
         sensor._room_estimates = MagicMock(return_value=[])
 
-        mts = MagicMock()
+        mts = stand_in(MissionTimerStore)
         mts.mission_id = "m1"
         mts.run_sec = 60.0
         mts._last_phase_ts = time.monotonic() - 5  # 5 s live delta (safe on fresh CI)
@@ -429,7 +433,7 @@ class TestAttributesUseElapsedSec:
         sensor._config_entry = make_entry()
         sensor._room_estimates = MagicMock(return_value=[])
 
-        mts = MagicMock()
+        mts = stand_in(MissionTimerStore)
         mts.mission_id = "m1"
         mts.current_room = "Bathroom"
         mts.next_room = "Corridor"
@@ -461,7 +465,7 @@ class TestAttributesUseElapsedSec:
         sensor._config_entry = make_entry()
         sensor._room_estimates = MagicMock(return_value=[])
 
-        mts = MagicMock()
+        mts = stand_in(MissionTimerStore)
         mts.mission_id = "m1"
         mts.current_room = "Bathroom"
         mts.next_room = "Corridor"
@@ -495,7 +499,7 @@ class TestAttributesUseElapsedSec:
         sensor._config_entry = make_entry()
         sensor._room_estimates = lambda order: [600.0, 600.0]  # 2 rooms, 10 min each
 
-        mts = MagicMock()
+        mts = stand_in(MissionTimerStore)
         mts.mission_id = "m1"
         mts.effective_elapsed_min = 6.0  # 360s effective — no recharge involved
         # Set explicitly, since a MagicMock is 1 as a number: `current_room_idx` would
@@ -535,7 +539,7 @@ class TestAttributesUseElapsedSec:
         sensor._config_entry = make_entry()
         sensor._room_estimates = lambda order: [None, None, None]  # Auto mode
 
-        mts = MagicMock()
+        mts = stand_in(MissionTimerStore)
         mts.mission_id = "m1"
         mts.effective_elapsed_min = 10.0  # 600s effective elapsed
 
@@ -568,7 +572,7 @@ class TestAttributesUseElapsedSec:
         sensor._config_entry = make_entry()
         sensor._room_estimates = lambda order: [None, None]
 
-        mts = MagicMock()
+        mts = stand_in(MissionTimerStore)
         mts.mission_id = "m1"
         mts.effective_elapsed_min = 5.0
 
@@ -593,7 +597,7 @@ class TestAttributesUseElapsedSec:
         from custom_components.roomba_plus.sensor import _resolve_smart_tier_room_state
 
         config_entry = make_entry()
-        mts = MagicMock()
+        mts = stand_in(MissionTimerStore)
         mts.mission_id = "m1"
         mts.effective_elapsed_min = 10.0  # 600s
         mts.mission_duration_min = 10.0
@@ -635,7 +639,7 @@ class TestCurrentRoomPrefersEstimate:
         sensor._config_entry = make_entry()
         sensor._elapsed_sec = RoombaMissionProgress._elapsed_sec
 
-        mts = MagicMock()
+        mts = stand_in(MissionTimerStore)
         mts.mission_id = "m1"
         mts.run_sec = 90.0        # 90 s elapsed → past Bathroom (60 s)
         mts._last_phase_ts = 0.0  # no live delta
@@ -674,7 +678,7 @@ class TestOnPhaseOtherFlush:
 
     def _make_mts(self, run_sec: float, last_phase_ts: float) -> object:
         from custom_components.roomba_plus.mission_timer_store import MissionTimerStore
-        mts = MissionTimerStore.__new__(MissionTimerStore)
+        mts = built(MissionTimerStore)
         mts.run_sec = run_sec
         mts._last_phase_ts = last_phase_ts
         mts._save_task = None
@@ -758,10 +762,10 @@ class TestGetPlannedRoomOrderFallback:
         data.roomba.master_state = {
             "state": {"reported": {"lastCommand": {"regions": last_cmd_regions}}}
         }
-        cc = MagicMock()
+        cc = stand_in(IrobotCloudCoordinator)
         cc.regions = rooms_of(cc_regions)
         data.cloud_coordinator = cc
-        mts = MagicMock()
+        mts = stand_in(MissionTimerStore)
         mts.planned_rooms = mts_rooms
         data.mission_timer_store = mts
         return data
@@ -789,11 +793,11 @@ class TestGetPlannedRoomOrderFallback:
                 "regions": [{"rid": "1"}, {"rid": "4"}]
             }}}
         }
-        cc = MagicMock()
+        cc = stand_in(IrobotCloudCoordinator)
         cc.regions = []   # cloud temporarily empty
         data.cloud_coordinator = cc
 
-        mts = MagicMock()
+        mts = stand_in(MissionTimerStore)
         mts.planned_rooms = ["Cabina Armadio", "Camera da letto", "Studio"]
         data.mission_timer_store = mts
 
@@ -812,13 +816,13 @@ class TestGetPlannedRoomOrderFallback:
                 "regions": [{"rid": "3"}, {"rid": "7"}]
             }}}
         }
-        cc = MagicMock()
+        cc = stand_in(IrobotCloudCoordinator)
         cc.regions = rooms_of([
             {"id": "3", "name": "Kitchen"},
             {"id": "7", "name": "Study"},
         ])
         data.cloud_coordinator = cc
-        mts = MagicMock()
+        mts = stand_in(MissionTimerStore)
         mts.planned_rooms = ["wrong", "rooms"]   # should NOT be used
         data.mission_timer_store = mts
 
@@ -839,13 +843,13 @@ class TestGetPlannedRoomOrderFallback:
                 "regions": [{"rid": "21"}, {"rid": "25"}]
             }}}
         }
-        cc = MagicMock()
+        cc = stand_in(IrobotCloudCoordinator)
         # Only region 21 (Corridoio) currently resolvable — 25 missing,
         # simulating cc.regions mid-refresh during the room transition.
         cc.regions = rooms_of([{"id": "21", "name": "Corridoio"}])
         data.cloud_coordinator = cc
 
-        mts = MagicMock()
+        mts = stand_in(MissionTimerStore)
         mts.planned_rooms = ["Corridoio", "Camera da letto"]
         data.mission_timer_store = mts
 
@@ -869,11 +873,11 @@ class TestGetPlannedRoomOrderFallback:
                 "regions": [{"rid": "21"}, {"rid": "25"}]
             }}}
         }
-        cc = MagicMock()
+        cc = stand_in(IrobotCloudCoordinator)
         cc.regions = rooms_of([{"id": "21", "name": "Corridoio"}])
         data.cloud_coordinator = cc
 
-        mts = MagicMock()
+        mts = stand_in(MissionTimerStore)
         mts.planned_rooms = []  # nothing to fall back to
         data.mission_timer_store = mts
 
@@ -913,7 +917,7 @@ class TestNamesExtractionRidFormat:
                 ]},
             }}
         }
-        hass = MagicMock()
+        hass = hass_mock()
         def _close_coro(*args, **kwargs):
             import asyncio as _asyncio
             for a in args:
@@ -950,7 +954,7 @@ class TestNamesExtractionRidFormat:
                 "lastCommand": {"regions": [{"rid": "21"}]},
             }}
         }
-        hass = MagicMock()
+        hass = hass_mock()
         def _close_coro(*args, **kwargs):
             import asyncio as _asyncio
             for a in args:
@@ -986,7 +990,7 @@ class TestNamesExtractionRidFormat:
                 ]},
             }}
         }
-        hass = MagicMock()
+        hass = hass_mock()
         def _close_coro(*args, **kwargs):
             import asyncio as _asyncio
             for a in args:
@@ -1024,11 +1028,11 @@ class TestNamesPrefersCloudName:
                 ]},
             }}
         }
-        cc = MagicMock()
+        cc = stand_in(IrobotCloudCoordinator)
         cc.regions = rooms_of([{"id": "21", "name": "Bagno (Cloud)"}])
         entry.runtime_data.cloud_coordinator = cc
 
-        hass = MagicMock()
+        hass = hass_mock()
         def _close_coro(*args, **kwargs):
             import asyncio as _asyncio
             for a in args:
@@ -1066,7 +1070,7 @@ class TestNamesPrefersCloudName:
                 ]},
             }}
         }
-        hass = MagicMock()
+        hass = hass_mock()
         def _close_coro(*args, **kwargs):
             import asyncio as _asyncio
             for a in args:
@@ -1099,11 +1103,11 @@ class TestNamesPrefersCloudName:
                 "lastCommand": {"regions": [{"region_id": "21"}]},
             }}
         }
-        cc = MagicMock()
+        cc = stand_in(IrobotCloudCoordinator)
         cc.regions = []  # cloud has nothing for this region yet
         entry.runtime_data.cloud_coordinator = cc
 
-        hass = MagicMock()
+        hass = hass_mock()
         def _close_coro(*args, **kwargs):
             import asyncio as _asyncio
             for a in args:
@@ -1128,7 +1132,7 @@ class TestNamesPrefersCloudName:
 class TestAdvanceRoom:
     def test_advances_idx(self):
         mts = _make_mts(current_room_idx=0)
-        hass = MagicMock()
+        hass = hass_mock()
         def _close_coro(*args, **kwargs):
             import asyncio as _asyncio
             for a in args:
@@ -1142,7 +1146,7 @@ class TestAdvanceRoom:
 
     def test_returns_false_at_last_room(self):
         mts = _make_mts(planned_rooms=["Kitchen", "Hall"], current_room_idx=1)
-        hass = MagicMock()
+        hass = hass_mock()
         def _close_coro(*args, **kwargs):
             import asyncio as _asyncio
             for a in args:
@@ -1156,7 +1160,7 @@ class TestAdvanceRoom:
 
     def test_returns_false_no_planned_rooms(self):
         mts = _make_mts(planned_rooms=[])
-        hass = MagicMock()
+        hass = hass_mock()
         def _close_coro(*args, **kwargs):
             import asyncio as _asyncio
             for a in args:
@@ -1168,7 +1172,7 @@ class TestAdvanceRoom:
 
     def test_saves_after_advance(self):
         mts = _make_mts(current_room_idx=0)
-        hass = MagicMock()
+        hass = hass_mock()
         def _close_coro(*args, **kwargs):
             import asyncio as _asyncio
             for a in args:
@@ -1181,7 +1185,7 @@ class TestAdvanceRoom:
 
     def test_current_room_after_advance(self):
         mts = _make_mts(planned_rooms=["Kitchen", "Hall", "Bedroom"], current_room_idx=0)
-        hass = MagicMock()
+        hass = hass_mock()
         def _close_coro(*args, **kwargs):
             import asyncio as _asyncio
             for a in args:
@@ -1282,7 +1286,7 @@ class TestAdvanceRoomService:
 
 class TestRoomTransitionConfidenceOk:
     def _mts(self, expected_room_sec, time_in_current_room_sec):
-        mts = MagicMock()
+        mts = stand_in(MissionTimerStore)
         mts.expected_room_sec = expected_room_sec
         mts.time_in_current_room_sec = time_in_current_room_sec
         return mts
@@ -1390,7 +1394,7 @@ class TestMissionTimerStorePersistsNewFields:
     @pytest.mark.asyncio
     async def test_save_load_roundtrip(self, tmp_path):
         import time
-        hass = MagicMock()
+        hass = hass_mock()
         hass.config.path = lambda *a: str(tmp_path / "_".join(a))
 
         mts = MissionTimerStore()
@@ -1423,7 +1427,7 @@ class TestMissionTimerStorePersistsNewFields:
         mts.mission_id = "m1"
         mts.mission_started_wall_ts = time.time()
         mts.recharge_min = 12.0
-        hass = MagicMock()
+        hass = hass_mock()
         with patch.object(mts, "_schedule_save"):
             mts.clear(hass, "entry1")
         assert mts.mission_started_wall_ts == 0.0
@@ -1474,7 +1478,7 @@ class TestMissionTimerStoreTimingProperties:
 
     def test_room_entered_run_sec_resets_on_new_mission(self):
         mts = self._mts()
-        hass = MagicMock()
+        hass = hass_mock()
         def _close_coro(*args, **kwargs):
             import asyncio as _asyncio
             for a in args:
@@ -1492,7 +1496,7 @@ class TestMissionTimerStoreTimingProperties:
         mts.planned_rooms = ["A", "B", "C"]
         mts.current_room_idx = 0
         mts.run_sec = 300.0
-        hass = MagicMock()
+        hass = hass_mock()
         def _close_coro(*args, **kwargs):
             import asyncio as _asyncio
             for a in args:
@@ -1516,7 +1520,7 @@ class TestAutoAdvanceRoomIntegration:
         mts = MissionTimerStore()
         mts.planned_rooms = ["Kitchen", "Hall", "Bedroom"]
         entry = _make_entry(mts)
-        hass = MagicMock()
+        hass = hass_mock()
         def _close_coro(*args, **kwargs):
             import asyncio as _asyncio
             for a in args:
@@ -1544,7 +1548,7 @@ class TestAutoAdvanceRoomIntegration:
         transient phase once the time-in-room confidence check passes."""
         mts = MissionTimerStore()
         entry = _make_entry(mts)
-        hass = MagicMock()
+        hass = hass_mock()
         def _close_coro(*args, **kwargs):
             import asyncio as _asyncio
             for a in args:
@@ -1579,7 +1583,7 @@ class TestAutoAdvanceRoomIntegration:
         mts.planned_rooms = ["Kitchen", "Hall", "Bedroom"]
         mts.total_estimated_sec = 900.0
         entry = _make_entry(mts)
-        hass = MagicMock()
+        hass = hass_mock()
         def _close_coro(*args, **kwargs):
             import asyncio as _asyncio
             for a in args:
@@ -1613,7 +1617,7 @@ class TestAutoAdvanceRoomIntegration:
         mts.planned_rooms = ["Kitchen", "Hall", "Bedroom"]
         mts.total_estimated_sec = 900.0
         entry = _make_entry(mts)
-        hass = MagicMock()
+        hass = hass_mock()
         def _close_coro(*args, **kwargs):
             import asyncio as _asyncio
             for a in args:
@@ -1677,7 +1681,7 @@ class TestRoomEstimatesSecField:
 
     def test_set_mission_plan_stores_room_estimates(self):
         mts = self._mts()
-        hass = MagicMock()
+        hass = hass_mock()
         def _close_coro(*args, **kwargs):
             import asyncio as _asyncio
             for a in args:
@@ -1694,7 +1698,7 @@ class TestRoomEstimatesSecField:
     def test_set_mission_plan_without_room_estimates_defaults_empty(self):
         """Backward compatibility: omitting the new kwarg still works."""
         mts = self._mts()
-        hass = MagicMock()
+        hass = hass_mock()
         def _close_coro(*args, **kwargs):
             import asyncio as _asyncio
             for a in args:
@@ -1707,7 +1711,7 @@ class TestRoomEstimatesSecField:
 
     def test_room_estimates_reset_on_new_mission(self):
         mts = self._mts()
-        hass = MagicMock()
+        hass = hass_mock()
         def _close_coro(*args, **kwargs):
             import asyncio as _asyncio
             for a in args:
@@ -1725,7 +1729,7 @@ class TestRoomEstimatesSecField:
 
     def test_room_estimates_reset_on_clear(self):
         mts = self._mts()
-        hass = MagicMock()
+        hass = hass_mock()
         def _close_coro(*args, **kwargs):
             import asyncio as _asyncio
             for a in args:
@@ -1744,9 +1748,9 @@ class TestRoomEstimatesSecField:
         mts = self._mts()
         mts.room_estimates_sec = [600.0, None, 400.0]
 
-        store_mock = MagicMock()
+        store_mock = stand_in(Store)
         store_mock.async_save = AsyncMock()
-        hass = MagicMock()
+        hass = hass_mock()
         def _close_coro(*args, **kwargs):
             import asyncio as _asyncio
             for a in args:
@@ -1833,7 +1837,7 @@ class TestCallbacksWiresRealEstimates:
         """The old hardcoded `0` is gone — real estimates produce a real total."""
         mts = MissionTimerStore()
         entry = _make_entry_v280_auto_advance_room_live(mts)
-        hass = MagicMock()
+        hass = hass_mock()
         def _close_coro(*args, **kwargs):
             import asyncio as _asyncio
             for a in args:
@@ -1861,7 +1865,7 @@ class TestCallbacksWiresRealEstimates:
         """All-None per-room estimates (e.g. Auto mode) → total is None, not 0."""
         mts = MissionTimerStore()
         entry = _make_entry_v280_auto_advance_room_live(mts)
-        hass = MagicMock()
+        hass = hass_mock()
         def _close_coro(*args, **kwargs):
             import asyncio as _asyncio
             for a in args:
@@ -1891,13 +1895,13 @@ class TestCallbacksWiresRealEstimates:
         It needs one finished mission."""
         mts = MissionTimerStore()
         entry = _make_entry_v280_auto_advance_room_live(mts)
-        rps = MagicMock()
+        rps = stand_in(RobotProfileStore)
         rps.mission_duration_mean = 30.0  # minutes — robot's own history
         # The code reads the derived property; a MagicMock would return
         # a MagicMock for it, not a number.
         rps.mission_duration_mean_sec = round(30.0 * 60)
         entry.runtime_data.robot_profile_store = rps
-        hass = MagicMock()
+        hass = hass_mock()
         def _close_coro(*args, **kwargs):
             import asyncio as _asyncio
             for a in args:
@@ -1934,13 +1938,13 @@ class TestCallbacksWiresRealEstimates:
         this fix, rather than fabricating a number from nothing."""
         mts = MissionTimerStore()
         entry = _make_entry_v280_auto_advance_room_live(mts)
-        rps = MagicMock()
+        rps = stand_in(RobotProfileStore)
         rps.mission_duration_mean = None  # no history yet
         # The code reads the derived property; a MagicMock would return
         # a MagicMock for it, not a number.
         rps.mission_duration_mean_sec = 0
         entry.runtime_data.robot_profile_store = rps
-        hass = MagicMock()
+        hass = hass_mock()
         def _close_coro(*args, **kwargs):
             import asyncio as _asyncio
             for a in args:
@@ -1969,13 +1973,13 @@ class TestCallbacksWiresRealEstimates:
         permanently stuck at 0) and confirming it is resolved."""
         mts = MissionTimerStore()
         entry = _make_entry_v280_auto_advance_room_live(mts)
-        rps = MagicMock()
+        rps = stand_in(RobotProfileStore)
         rps.mission_duration_mean = 20.0  # minutes -> 1200s total -> 600s/room
         # The code reads the derived property; a MagicMock would return
         # a MagicMock for it, not a number.
         rps.mission_duration_mean_sec = round(20.0 * 60)
         entry.runtime_data.robot_profile_store = rps
-        hass = MagicMock()
+        hass = hass_mock()
         def _close_coro(*args, **kwargs):
             import asyncio as _asyncio
             for a in args:
@@ -2010,7 +2014,7 @@ class TestCallbacksWiresRealEstimates:
         per-room estimate is wired in via set_mission_plan."""
         mts = MissionTimerStore()
         entry = _make_entry_v280_auto_advance_room_live(mts)
-        hass = MagicMock()
+        hass = hass_mock()
         def _close_coro(*args, **kwargs):
             import asyncio as _asyncio
             for a in args:
@@ -2048,7 +2052,7 @@ class TestEstimateRetry:
     async def test_retry_refreshes_estimates_without_resetting_progress(self):
         mts = MissionTimerStore()
         entry = _make_entry_v280_auto_advance_room_live(mts)
-        hass = MagicMock()
+        hass = hass_mock()
         def _close_coro(*args, **kwargs):
             import asyncio as _asyncio
             for a in args:
@@ -2099,7 +2103,7 @@ class TestEstimateRetry:
         lookups on every subsequent ambiguous-phase message."""
         mts = MissionTimerStore()
         entry = _make_entry_v280_auto_advance_room_live(mts)
-        hass = MagicMock()
+        hass = hass_mock()
         def _close_coro(*args, **kwargs):
             import asyncio as _asyncio
             for a in args:
@@ -2131,7 +2135,7 @@ class TestEstimateRetry:
         as the mission-start lookup — never crash the MQTT callback."""
         mts = MissionTimerStore()
         entry = _make_entry_v280_auto_advance_room_live(mts)
-        hass = MagicMock()
+        hass = hass_mock()
         def _close_coro(*args, **kwargs):
             import asyncio as _asyncio
             for a in args:
@@ -2170,7 +2174,7 @@ class TestInterRoomRechargeMTSNotReset:
         """phase=charge + cycle=clean (inter-room) → MTS NOT cleared."""
         mts = _make_mts_v280_inter_room_recharge()
         entry = _make_entry(mts)
-        hass = MagicMock()
+        hass = hass_mock()
         def _close_coro(*args, **kwargs):
             import asyncio as _asyncio
             for a in args:
@@ -2204,7 +2208,7 @@ class TestInterRoomRechargeMTSNotReset:
         """run_sec accumulated before inter-room charge must be preserved."""
         mts = _make_mts_v280_inter_room_recharge()
         entry = _make_entry(mts)
-        hass = MagicMock()
+        hass = hass_mock()
         def _close_coro(*args, **kwargs):
             import asyncio as _asyncio
             for a in args:
@@ -2233,7 +2237,7 @@ class TestInterRoomRechargeMTSNotReset:
         """After inter-room charge, next run phase continues accumulating."""
         mts = _make_mts_v280_inter_room_recharge()
         entry = _make_entry(mts)
-        hass = MagicMock()
+        hass = hass_mock()
         def _close_coro(*args, **kwargs):
             import asyncio as _asyncio
             for a in args:
@@ -2268,7 +2272,7 @@ class TestInterRoomRechargeMTSNotReset:
         """cycle='quick' between rooms also prevents false clear."""
         mts = _make_mts_v280_inter_room_recharge()
         entry = _make_entry(mts)
-        hass = MagicMock()
+        hass = hass_mock()
         def _close_coro(*args, **kwargs):
             import asyncio as _asyncio
             for a in args:
@@ -2298,7 +2302,7 @@ class TestInterRoomRechargeMTSNotReset:
         """
         mts = _make_mts_v280_inter_room_recharge()
         entry = _make_entry(mts)
-        hass = MagicMock()
+        hass = hass_mock()
         def _close_coro(*args, **kwargs):
             import asyncio as _asyncio
             for a in args:
@@ -2334,7 +2338,7 @@ class TestGenuineMissionEndClearsMTS:
         END_SIGNAL_MIN_HOLD_SECONDS between them, which the patched clock gives."""
         mts = _make_mts_v280_inter_room_recharge()
         entry = _make_entry(mts)
-        hass = MagicMock()
+        hass = hass_mock()
         def _close_coro(*args, **kwargs):
             import asyncio as _asyncio
             for a in args:
@@ -2366,7 +2370,7 @@ class TestGenuineMissionEndClearsMTS:
         """
         mts = _make_mts_v280_inter_room_recharge()
         entry = _make_entry(mts)
-        hass = MagicMock()
+        hass = hass_mock()
         def _close_coro(*args, **kwargs):
             import asyncio as _asyncio
             for a in args:
@@ -2392,7 +2396,7 @@ class TestGenuineMissionEndClearsMTS:
         """phase=stop always clears MTS."""
         mts = _make_mts_v280_inter_room_recharge()
         entry = _make_entry(mts)
-        hass = MagicMock()
+        hass = hass_mock()
         def _close_coro(*args, **kwargs):
             import asyncio as _asyncio
             for a in args:
@@ -2416,7 +2420,7 @@ class TestGenuineMissionEndClearsMTS:
         """phase=charge with no cycle field → empty string → not guarded → clears."""
         mts = _make_mts_v280_inter_room_recharge()
         entry = _make_entry(mts)
-        hass = MagicMock()
+        hass = hass_mock()
         def _close_coro(*args, **kwargs):
             import asyncio as _asyncio
             for a in args:
@@ -2461,7 +2465,7 @@ class TestEndDebounceV281:
         behind Thonno's "progress reset to 0% mid-mission" report."""
         mts = _make_mts_v280_inter_room_recharge()
         entry = _make_entry(mts)
-        hass = MagicMock()
+        hass = hass_mock()
         def _close_coro(*args, **kwargs):
             import asyncio as _asyncio
             for a in args:
@@ -2497,7 +2501,7 @@ class TestEndDebounceV281:
         confirm an end — the debounce counts *consecutive* messages only."""
         mts = _make_mts_v280_inter_room_recharge()
         entry = _make_entry(mts)
-        hass = MagicMock()
+        hass = hass_mock()
         def _close_coro(*args, **kwargs):
             import asyncio as _asyncio
             for a in args:
@@ -2528,7 +2532,7 @@ class TestEndDebounceV281:
         the first, which is well above the 2 s hold threshold."""
         mts = _make_mts_v280_inter_room_recharge()
         entry = _make_entry(mts)
-        hass = MagicMock()
+        hass = hass_mock()
         def _close_coro(*args, **kwargs):
             import asyncio as _asyncio
             for a in args:
@@ -2568,7 +2572,7 @@ class TestEndDebounceV281:
         store would be cleared and the progress reset to 0 %."""
         mts = _make_mts_v280_inter_room_recharge()
         entry = _make_entry(mts)
-        hass = MagicMock()
+        hass = hass_mock()
         def _close_coro(*args, **kwargs):
             import asyncio as _asyncio
             for a in args:
@@ -2613,7 +2617,7 @@ class TestEndDebounceV281:
         single message must still confirm immediately, same as pre-v2.8.1."""
         mts = _make_mts_v280_inter_room_recharge()
         entry = _make_entry(mts)
-        hass = MagicMock()
+        hass = hass_mock()
         def _close_coro(*args, **kwargs):
             import asyncio as _asyncio
             for a in args:
@@ -2640,7 +2644,7 @@ class TestEndDebounceV281:
         intact (not corrupted by a spurious re-derivation)."""
         mts = _make_mts_v280_inter_room_recharge()
         entry = _make_entry_v280_auto_advance_room_live(mts)
-        hass = MagicMock()
+        hass = hass_mock()
         def _close_coro(*args, **kwargs):
             import asyncio as _asyncio
             for a in args:
@@ -2697,7 +2701,7 @@ class TestPeriodicStuckMissionRecheck:
         mts = _make_mts_v280_inter_room_recharge()
         entry = _make_entry(mts)
         entry.runtime_data.roomba_reported_state = MagicMock()
-        hass = MagicMock()
+        hass = hass_mock()
 
         cb = make_mission_callback(hass, entry)
         entry.runtime_data.roomba_reported_state.reset_mock()
@@ -2721,7 +2725,7 @@ class TestPeriodicStuckMissionRecheck:
         mts.total_estimated_sec = 200.0  # _has_any_estimate must be True
         entry = _make_entry(mts)
         entry.runtime_data.roomba_reported_state = MagicMock(return_value={})
-        hass = MagicMock()
+        hass = hass_mock()
 
         def _close_coro(*args, **kwargs):
             import asyncio as _asyncio
@@ -2783,7 +2787,7 @@ class TestPeriodicStuckMissionRecheck:
         mts.total_estimated_sec = 200.0
         entry = _make_entry(mts)
         entry.runtime_data.last_mqtt_message_ts = 12345.0
-        hass = MagicMock()
+        hass = hass_mock()
 
         def _close_coro(*args, **kwargs):
             import asyncio as _asyncio
@@ -2843,7 +2847,7 @@ class TestPeriodicStuckMissionRecheck:
         mts = _make_mts_v280_inter_room_recharge()
         entry = _make_entry(mts)
         entry.runtime_data.roomba_reported_state = MagicMock()
-        hass = MagicMock()
+        hass = hass_mock()
 
         cb = make_mission_callback(hass, entry)
         entry.runtime_data.roomba_reported_state.reset_mock()
@@ -2871,7 +2875,7 @@ class TestStoreEncapTimerApi:
             "custom_components.roomba_plus.mission_timer_store.time.monotonic",
             lambda: t["now"],
         )
-        hass = MagicMock()
+        hass = hass_mock()
         with patch.object(MissionTimerStore, "schedule_save"):
             mts.on_phase_run("m_1", hass, "entry1")
         assert mts.last_phase_ts == 100.0
@@ -2882,7 +2886,7 @@ class TestStoreEncapTimerApi:
     def test_schedule_save_public_and_alias(self):
         mts = MissionTimerStore()
         assert MissionTimerStore._schedule_save is MissionTimerStore.schedule_save
-        hass = MagicMock()
+        hass = hass_mock()
         store = MagicMock()
         mts._ha_store = store
         mts.schedule_save(hass, "entry1")
@@ -2920,7 +2924,7 @@ class TestDelaySave:
         """Debounce only works per Store instance — repeated saves must
         reuse the same handle."""
         mts = MissionTimerStore()
-        hass = MagicMock()
+        hass = hass_mock()
         with patch(
             "custom_components.roomba_plus.mission_timer_store.Store"
         ) as store_cls:
@@ -2953,7 +2957,7 @@ class TestDelaySave:
         """The hot path: a burst of phase=run messages must route every
         save through the debounced scheduler, never the immediate write."""
         mts, store = self._mts_with_store_mock()
-        hass = MagicMock()
+        hass = hass_mock()
         store.async_save = AsyncMock()
         for _ in range(5):
             mts.on_phase_run("m_1", hass, "entry1")
@@ -3116,7 +3120,7 @@ class TestAMissionWithoutRoomsReplacesTheLastPlan:
         mts.planned_rooms = ["Couch"]
         mts.total_estimated_sec = 600.0
         entry = _make_entry(mts)
-        hass = MagicMock()
+        hass = hass_mock()
 
         def _close_coro(*args, **kwargs):
             import asyncio as _asyncio
@@ -3162,7 +3166,7 @@ class TestANewStartDuringTheMissionIsANewPlan:
         entry = _make_entry_v280_auto_advance_room_live(mts)
         entry.runtime_data.mission_command = None
         entry.runtime_data.roomba.master_state = {"state": {"reported": {}}}
-        hass = MagicMock()
+        hass = hass_mock()
 
         def _close_coro(*args, **kwargs):
             import asyncio as _asyncio
@@ -3195,7 +3199,7 @@ class TestANewStartDuringTheMissionIsANewPlan:
 
     @staticmethod
     def _cb(entry):
-        hass = MagicMock()
+        hass = hass_mock()
 
         def _close_coro(*args, **kwargs):
             import asyncio as _asyncio

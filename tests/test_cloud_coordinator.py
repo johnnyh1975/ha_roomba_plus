@@ -10,6 +10,8 @@ from __future__ import annotations
 
 from custom_components.roomba_plus.robot_map import CloudMap, cloud_maps, newest_map, read_maps
 from tests.runtime_data import let_robot_report, runtime_data, set_cloud
+from tests.clients import stand_in
+from tests.entities import built
 from tests.config_entries import make_entry
 import pytest
 
@@ -383,7 +385,7 @@ class TestRoombaDataHasCloud:
     """Tests for the RoombaData.has_cloud convenience property."""
 
     def _roomba_data(self, cloud_coordinator=None):
-        rd = object.__new__(RoombaData)
+        rd = built(RoombaData)
         rd.cloud_coordinator = cloud_coordinator
         return rd
 
@@ -594,7 +596,7 @@ class TestAsyncEvaluate:
     @pytest.mark.asyncio
     async def test_skips_when_disabled(self):
         mgr = _make_manager(options={CONF_DEMAND_CLEANING_ENABLED: False})
-        coord = MagicMock()
+        coord = stand_in(IrobotCloudCoordinator)
         coord.missions = coord.cloud_missions = cloud_missions(_records([(10, 100)] * 6))
         let_robot_report(mgr._entry.runtime_data, {
             "cleanMissionStatus": {"cycle": "none"}
@@ -606,7 +608,7 @@ class TestAsyncEvaluate:
     @pytest.mark.asyncio
     async def test_skips_when_robot_busy(self):
         mgr = _make_manager()
-        coord = MagicMock()
+        coord = stand_in(IrobotCloudCoordinator)
         coord.missions = coord.cloud_missions = cloud_missions(_records([(10, 100)] * 6))
         # Robot is actively cleaning
         let_robot_report(mgr._entry.runtime_data, {
@@ -618,7 +620,7 @@ class TestAsyncEvaluate:
     @pytest.mark.asyncio
     async def test_skips_when_blocking_manager_queued(self):
         mgr = _make_manager()
-        coord = MagicMock()
+        coord = stand_in(IrobotCloudCoordinator)
         coord.missions = coord.cloud_missions = cloud_missions(_records([(10, 100)] * 6))
         bm = MagicMock()
         bm.is_queued = True
@@ -629,7 +631,7 @@ class TestAsyncEvaluate:
     @pytest.mark.asyncio
     async def test_triggers_when_all_gates_pass(self):
         mgr = _make_manager()
-        coord = MagicMock()
+        coord = stand_in(IrobotCloudCoordinator)
         # 5 baseline records + 1 hot record (2× density)
         baseline = _records([(5, 100)] * MIN_RECORDS)
         coord.missions = coord.cloud_missions = cloud_missions([_make_record(10, 100)] + baseline)
@@ -648,7 +650,7 @@ class TestAsyncEvaluate:
     @pytest.mark.asyncio
     async def test_last_trigger_time_set_after_trigger(self):
         mgr = _make_manager()
-        coord = MagicMock()
+        coord = stand_in(IrobotCloudCoordinator)
         baseline = _records([(5, 100)] * MIN_RECORDS)
         coord.missions = coord.cloud_missions = cloud_missions([_make_record(10, 100)] + baseline)
         let_robot_report(mgr._entry.runtime_data, {
@@ -665,7 +667,7 @@ class TestAsyncEvaluate:
     async def test_does_not_raise_on_exception(self):
         """async_evaluate must never propagate exceptions."""
         mgr = _make_manager()
-        coord = MagicMock()
+        coord = stand_in(IrobotCloudCoordinator)
         coord.missions = coord.cloud_missions = cloud_missions(None)  # triggers AttributeError inside
         # Should complete without raising
         await mgr.async_evaluate(coord, "test_entry")
@@ -770,7 +772,7 @@ class TestCloudPmapvId:
 
     def _make_cc(self, pmaps_data):
         from unittest.mock import MagicMock
-        cc = MagicMock()
+        cc = stand_in(IrobotCloudCoordinator)
         cc.data = {"pmaps": pmaps_data}
         cc.active_pmap_id = "PMAP1"
         return cc
@@ -1287,7 +1289,7 @@ class TestReviewRemainderErrorPaths:
 
         coord = _make_coordinator_v240_coordinator()
         coord._api = None
-        coord.hass = MagicMock()
+        coord.hass = hass_mock()
         coord.config_entry = make_entry(entry_id="E1")
         coord._entry_id = "E1"
         coord._username, coord._password = "user@example.com", "pass123"

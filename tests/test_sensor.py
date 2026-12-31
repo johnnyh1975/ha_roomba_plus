@@ -12,6 +12,11 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 from tests.builders import FakeEntity, entity_reporting, find_desc, get_sensor, make_config_entry, make_coordinator, make_history, make_history_coordinator, sensor_entry, utcnow_returning
+from tests.clients import stand_in
+from custom_components.roomba_plus.mission_archive import MissionArchive
+from custom_components.roomba_plus.mission_store import MissionStore
+from custom_components.roomba_plus.robot_profile_store import RobotProfileStore
+from tests.conftest import hass_mock
 from tests.runtime_data import runtime_data as make_runtime_data
 from tests.config_entries import make_entry
 import datetime
@@ -54,7 +59,7 @@ def _make_sensor_v270_consolidated_sensors(cls, records=None, data=None, mission
     roomba.master_state = {"state": {"reported": {}}}
     cc = make_coordinator(records=records, data=data)
     entry = sensor_entry(mission_store=mission_store)
-    sensor = cls.__new__(cls)
+    sensor = built(cls)
     sensor._roomba = roomba
     sensor._blid = "test_blid"
     sensor._coordinator = cc
@@ -66,11 +71,9 @@ def _make_sensor_v270_consolidated_sensors(cls, records=None, data=None, mission
 def _make_entity_v280_field_sensors(vacuum_state: dict):
     """Build a minimal IRobotEntity-like object with the given MQTT state."""
     from custom_components.roomba_plus.entity import IRobotEntity
-    entity = object.__new__(IRobotEntity)
+    entity = built(IRobotEntity)
     entity._blid = "test"
     entity._roomba = classic_client()
-    # vacuum_state is normally set in __init__ via roomba_reported_state(roomba).
-    # Set it directly since we bypass __init__ with object.__new__.
     entity.vacuum_state = vacuum_state
     return entity
 
@@ -223,7 +226,7 @@ class TestRoombaSensorPeriodicTick:
         from custom_components.roomba_plus.sensor import RoombaSensor, SENSORS
 
         desc = next(s for s in SENSORS if s.key == "mission_recharge_minutes")
-        sensor = object.__new__(RoombaSensor)
+        sensor = built(RoombaSensor)
         sensor.entity_description = desc
 
         cancelled = []
@@ -240,7 +243,7 @@ class TestRoombaSensorPeriodicTick:
         from custom_components.roomba_plus.sensor import RoombaSensor, SENSORS
 
         desc = next(s for s in SENSORS if s.key == "mission_recharge_minutes")
-        sensor = object.__new__(RoombaSensor)
+        sensor = built(RoombaSensor)
         sensor.entity_description = desc
         sensor._unsub_tick = None
 
@@ -265,7 +268,7 @@ class TestTotalCleanedAreaArchiveSource:
         return entity
 
     def _make_archive(self, cumulative_sqft, record_count=10):
-        archive = MagicMock()
+        archive = stand_in(MissionArchive)
         archive.cumulative_sqft = cumulative_sqft
         archive.record_count = record_count
         return archive
@@ -387,7 +390,7 @@ class TestTotalCleanedAreaArchiveSource:
 
         archive = self._make_archive(cumulative_sqft=1000.0, record_count=5)
         entity = self._make_entity(archive, run_stats_sqft=1000)
-        rps = MagicMock()
+        rps = stand_in(RobotProfileStore)
         rps.lifetime_sqft_last_changed_at = "2026-01-01T00:00:00+00:00"
         rps.lifetime_sqft_days_unchanged = 170.3
         entity._config_entry.runtime_data.robot_profile_store = rps
@@ -856,7 +859,7 @@ class TestConsecutiveMissionAnomalies:
 
     def _entity_with_streak(self, streak: int):
         """Return a sensor-like entity whose MissionStore returns the given streak."""
-        ms = MagicMock()
+        ms = stand_in(MissionStore)
         ms.consecutive_anomalous = streak
         entry = make_config_entry()
         entry.runtime_data.mission_store = ms
@@ -887,7 +890,7 @@ class TestConsecutiveMissionAnomalies:
         feed straight into explain_mission without a separate lookup."""
         from custom_components.roomba_plus.sensor import SENSORS
         desc = next(d for d in SENSORS if d.key == "consecutive_mission_anomalies")
-        ms = MagicMock()
+        ms = stand_in(MissionStore)
         ms.latest.return_value = record_of({"id": "m_123"})
         entry = make_config_entry()
         entry.runtime_data.mission_store = ms
@@ -898,7 +901,7 @@ class TestConsecutiveMissionAnomalies:
     def test_extra_attributes_empty_when_no_history(self):
         from custom_components.roomba_plus.sensor import SENSORS
         desc = next(d for d in SENSORS if d.key == "consecutive_mission_anomalies")
-        ms = MagicMock()
+        ms = stand_in(MissionStore)
         ms.latest.return_value = None
         entry = make_config_entry()
         entry.runtime_data.mission_store = ms
@@ -2105,7 +2108,7 @@ class TestSharedSensorsOnPrime:
 
         created, _, _ = self._created(self.FULL)
         sensor = created["average_mission_time"]
-        sensor.hass = MagicMock()
+        sensor.hass = hass_mock()
         sensor.async_on_remove = MagicMock()
         with patch.object(sensor_core.RoombaSensor, "async_added_to_hass", return_value=None):
             await sensor.async_added_to_hass()

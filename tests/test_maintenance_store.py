@@ -11,6 +11,9 @@ from __future__ import annotations
 import pytest
 
 from tests.clients import classic_client, prime_client
+from tests.clients import stand_in
+from custom_components.roomba_plus.cloud_coordinator import IrobotCloudCoordinator
+from homeassistant.helpers.storage import Store
 from tests.conftest import hass_mock, entry_mock
 from custom_components.roomba_plus.const import DEFAULT_FILTER_HOURS as _F, DEFAULT_BRUSH_HOURS as _B, DEFAULT_SIDE_BRUSH_HOURS as _S, DEFAULT_CLEAN_BASE_BAG_HOURS as _G
 from custom_components.roomba_plus.maintenance_store import STORAGE_KEY_PREFIX, MaintenanceStore
@@ -787,7 +790,7 @@ class TestIA74Maint:
         async def _load() -> dict:
             return saved
 
-        store_mock = MagicMock()
+        store_mock = stand_in(Store)
         store_mock.async_save = _save
         store_mock.async_load = _load
         hass = hass_mock()
@@ -921,7 +924,7 @@ class TestMaintenanceColdStartBaseline:
         async def _load() -> dict:
             return saved
 
-        store_mock = MagicMock()
+        store_mock = stand_in(Store)
         store_mock.async_save = _save
         store_mock.async_load = _load
         hass = hass_mock()
@@ -965,7 +968,7 @@ class TestMaintenanceColdStartBaseline:
         async def _load() -> dict:
             return pre_v342_data
 
-        store_mock = MagicMock()
+        store_mock = stand_in(Store)
         store_mock.async_load = _load
         hass = hass_mock()
         with patch(
@@ -1079,7 +1082,7 @@ class TestSymmetricLocalResetSlots:
         async def _load():
             return saved
 
-        store_mock = MagicMock()
+        store_mock = stand_in(Store)
         store_mock.async_save = _save
         store_mock.async_load = _load
         hass = hass_mock()
@@ -1946,7 +1949,7 @@ class TestTheCloudCountedPadOnClassic:
     async def test_done_resets_it_in_the_cloud(self, hass):
         store = MaintenanceStore()
         store.cloud_parts = {"135": dict(_PAD_135)}
-        cloud = MagicMock()
+        cloud = stand_in(IrobotCloudCoordinator)
         cloud.api.set_robot_part_counter = AsyncMock(return_value={"num_parts": 1})
         cloud.async_request_refresh = AsyncMock()
         tracker = _tracker(hass, store=store, cloud=cloud)
@@ -1964,7 +1967,7 @@ class TestTheCloudCountedPadOnClassic:
 
         store = MaintenanceStore()
         store.cloud_parts = {"135": dict(_PAD_135)}
-        cloud = MagicMock()
+        cloud = stand_in(IrobotCloudCoordinator)
         cloud.api.set_robot_part_counter = AsyncMock(return_value={"num_parts": 0})
         tracker = _tracker(hass, store=store, cloud=cloud)
         tracker.config_entry.runtime_data.parts_catalogue = _PAD_CATALOGUE
@@ -2198,7 +2201,7 @@ class TestMaintenanceTracker:
         assert tracker.config_entry.runtime_data.maintenance_store.maintenance_log[-1]["via"] == "other"
 
     async def test_it_follows_the_classic_cloud_poll(self, hass):
-        cloud = MagicMock()
+        cloud = stand_in(IrobotCloudCoordinator)
         cloud.parts = [{"part_id": "35", "count_type": "minutes",
                         "count_used": 3120, "count_remaining": 0}]
         cloud.async_add_listener = MagicMock(return_value=lambda: None)

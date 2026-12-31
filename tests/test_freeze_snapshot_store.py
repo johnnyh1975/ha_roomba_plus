@@ -6,6 +6,8 @@ from __future__ import annotations
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from tests.clients import stand_in
+from homeassistant.helpers.storage import Store
 
 from custom_components.roomba_plus.freeze_snapshot_store import (
     INTERVAL_RECOMPUTES,
@@ -93,7 +95,7 @@ class TestPersistence:
         saved = {}
         async def fake_save(data):
             saved.update(data)
-        store_mock = MagicMock()
+        store_mock = stand_in(Store)
         store_mock.async_save = fake_save
         with patch("homeassistant.helpers.storage.Store", return_value=store_mock):
             await store.async_save(MagicMock(), "e1")
@@ -112,7 +114,7 @@ class TestPersistence:
     @pytest.mark.asyncio
     async def test_load_no_data_leaves_store_empty(self):
         store = FreezeSnapshotStore()
-        store_mock = MagicMock()
+        store_mock = stand_in(Store)
         store_mock.async_load = AsyncMock(return_value=None)
         with patch("homeassistant.helpers.storage.Store", return_value=store_mock):
             await store.async_load(MagicMock(), "e1")
@@ -121,7 +123,7 @@ class TestPersistence:
     @pytest.mark.asyncio
     async def test_wrong_version_discarded(self):
         store = FreezeSnapshotStore()
-        store_mock = MagicMock()
+        store_mock = stand_in(Store)
         store_mock.async_load = AsyncMock(return_value={"version": 999, "rooms": [{"id": "x"}]})
         with patch("homeassistant.helpers.storage.Store", return_value=store_mock):
             await store.async_load(MagicMock(), "e1")
@@ -130,7 +132,7 @@ class TestPersistence:
     @pytest.mark.asyncio
     async def test_corrupted_outline_points_resets_cleanly(self):
         store = FreezeSnapshotStore()
-        store_mock = MagicMock()
+        store_mock = stand_in(Store)
         store_mock.async_load = AsyncMock(return_value={
             "version": PAYLOAD_VERSION,
             "rooms": [], "doors": [],

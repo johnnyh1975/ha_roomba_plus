@@ -10,6 +10,11 @@ from __future__ import annotations
 
 
 from tests.builders import make_config_entry
+from tests.clients import stand_in
+from custom_components.roomba_plus.cloud_coordinator import IrobotCloudCoordinator
+from custom_components.roomba_plus.umf_aligner import UmfAligner
+from tests.conftest import hass_mock
+from tests.entities import built
 from tests.config_entries import make_entry
 from tests.clients import classic_client, prime_client
 from tests.runtime_data import runtime_data, set_cloud
@@ -41,7 +46,7 @@ def _boost_entity(carpet_boost=None, vac_high=None):
         state["vacHigh"] = vac_high
     roomba = classic_client()
     roomba.master_state = {"state": {"reported": state}}
-    s = CarpetBoostSelect.__new__(CarpetBoostSelect)
+    s = built(CarpetBoostSelect)
     s.entity_description = _CARPET_BOOST_DESC   # F-RB-6: set descriptor (bypassed __init__)
     s.vacuum = roomba
     # vacuum_state is a property reading from self.vacuum — pre-compute it
@@ -145,7 +150,7 @@ class TestCarpetBoostSelect:
     def test_options_list_contains_all_three(self):
         from custom_components.roomba_plus.select import CarpetBoostSelect
         from custom_components.roomba_plus.const import FAN_SPEEDS
-        s = CarpetBoostSelect.__new__(CarpetBoostSelect)
+        s = built(CarpetBoostSelect)
         s._attr_options = FAN_SPEEDS
         assert "automatic" in s._attr_options
         assert "eco" in s._attr_options
@@ -171,7 +176,7 @@ class TestCarpetBoostSelect:
 
     def test_unique_id_suffix(self):
         from custom_components.roomba_plus.select import CarpetBoostSelect
-        s = CarpetBoostSelect.__new__(CarpetBoostSelect)
+        s = built(CarpetBoostSelect)
         s._attr_unique_id = "test_blid_carpet_boost_select"
         assert s._attr_unique_id.endswith("_carpet_boost_select")
 
@@ -242,7 +247,7 @@ class TestSelectKeeputAttrs:
     def _entity_with_keepout(self, keepout_zones):
         from custom_components.roomba_plus.select import CloudSmartZoneSelect
 
-        cc = MagicMock()
+        cc = stand_in(IrobotCloudCoordinator)
         cc.keepout_zones = keepout_zones
         cc.data = {"pmaps": []}
         entry = make_entry()
@@ -282,7 +287,7 @@ class TestZoneSelectNotCreatedForEphemeral:
         from unittest.mock import MagicMock
         from custom_components.roomba_plus.select import async_setup_entry
 
-        hass = MagicMock()
+        hass = hass_mock()
         config_entry = make_entry()
         config_entry.runtime_data.roomba = classic_client()
         config_entry.runtime_data.blid = "TESTBLID"
@@ -326,7 +331,7 @@ class TestZoneSelectNotCreatedForEphemeral:
             async_setup_entry, SmartZoneSelect,
         )
 
-        hass = MagicMock()
+        hass = hass_mock()
         config_entry = make_entry()
         config_entry.runtime_data.roomba = classic_client()
         config_entry.runtime_data.blid = "TESTBLID"
@@ -360,7 +365,7 @@ class TestZoneCleanButtonNotCreatedForEphemeral:
         from unittest.mock import MagicMock
         from custom_components.roomba_plus.button import async_setup_entry
 
-        hass = MagicMock()
+        hass = hass_mock()
         config_entry = make_entry()
         config_entry.runtime_data.roomba = classic_client()
         config_entry.runtime_data.blid = "TESTBLID"
@@ -434,13 +439,13 @@ class TestActivePmapvDetailsNullRegression:
         from custom_components.roomba_plus.select import async_setup_entry
         from custom_components.roomba_plus.models import MapCapability
 
-        hass = MagicMock()
+        hass = hass_mock()
         config_entry = make_entry()
         config_entry.runtime_data.roomba = classic_client()
         config_entry.runtime_data.blid = "TESTBLID"
         config_entry.runtime_data.map_capability = MapCapability.SMART
         set_cloud(config_entry.runtime_data, True)
-        cc = MagicMock()
+        cc = stand_in(IrobotCloudCoordinator)
         cc.active_pmap_id = "p1"
         cc.data = {"pmaps": [{"active_pmapv_details": None}]}
         cc.maps, cc.map_with_id.return_value = (), None
@@ -466,7 +471,7 @@ class TestActivePmapvDetailsNullRegression:
         either — but silently via a catch-all rather than an explicit guard."""
         from custom_components.roomba_plus.select import CloudSmartZoneSelect
 
-        cc = MagicMock()
+        cc = stand_in(IrobotCloudCoordinator)
         cc.keepout_zones = []
         cc.data = {"pmaps": [{"active_pmapv_details": None}]}
         cc.maps, cc.map_with_id.return_value = (), None
@@ -658,7 +663,7 @@ class TestCloudSmartZoneSelectAttributes:
     def test_region_areas_m2_present_when_aligner_has_matching_rooms(self):
         entry = make_config_entry()
         roomba = _make_roomba()
-        aligner = MagicMock()
+        aligner = stand_in(UmfAligner)
         aligner.room_areas_m2 = {"3": 20.0, "5": 12.0}
         entry.runtime_data.umf_aligner = aligner
         sel = CloudSmartZoneSelect(
@@ -680,7 +685,7 @@ class TestCloudSmartZoneSelectAttributes:
         region_icons/learning_percentage."""
         entry = make_config_entry()
         roomba = _make_roomba()
-        aligner = MagicMock()
+        aligner = stand_in(UmfAligner)
         aligner.room_areas_m2 = {}  # this pmap's rooms aren't in the aligner
         entry.runtime_data.umf_aligner = aligner
         sel = CloudSmartZoneSelect(
@@ -926,7 +931,7 @@ class TestSelectSetupEntryRouting:
         from homeassistant.helpers import issue_registry as ir
 
         entry = make_config_entry(has_cloud=True)
-        sel = SmartZoneSelect.__new__(SmartZoneSelect)
+        sel = built(SmartZoneSelect)
         sel._config_entry = entry
         sel._known_unlabelled = set()
 
@@ -961,7 +966,7 @@ def _zone_select_m(hass, *, has_cloud=False, account=None, options=None):
         cloud_coordinator=MagicMock(**({} if has_cloud else {"data": None}))
         if (has_cloud if account is None else account) else None,
     )
-    s = sel.SmartZoneSelect.__new__(sel.SmartZoneSelect)
+    s = built(sel.SmartZoneSelect)
     s._config_entry = entry
     s.hass = hass
     s._known_unlabelled = set()
@@ -1277,7 +1282,7 @@ class TestAnUnsupportedCarpetBoostIsRemoved:
         import asyncio
         from custom_components.roomba_plus.select import async_setup_entry
 
-        hass = MagicMock()
+        hass = hass_mock()
         config_entry = make_entry()
         config_entry.runtime_data.blid = "TESTBLID"
         config_entry.runtime_data.map_capability = None
@@ -1359,7 +1364,7 @@ class TestZonesAndTheirRooms:
 
     def _select(self, zone_rids, aligner_pmap="map1"):
         entry = make_config_entry()
-        aligner = MagicMock()
+        aligner = stand_in(UmfAligner)
         aligner.pmap_id = aligner_pmap
         aligner.room_areas_m2 = {}
         aligner.zone_region_ids.return_value = zone_rids

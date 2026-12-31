@@ -8,6 +8,7 @@ import logging
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from tests.conftest import hass_mock
 from roombapy_prime import AuthCredentialsError, AuthTimeoutError, CloudErrorReason
 
 from custom_components.roomba_plus import cloud_account
@@ -67,7 +68,7 @@ def login():
 
 @pytest.fixture
 def hass_():
-    hass = MagicMock()
+    hass = hass_mock()
     hass.data = {}
     hass.config.country = "de"
     return hass

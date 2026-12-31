@@ -10,6 +10,8 @@ import pytest
 from custom_components.roomba_plus import mission_end
 from custom_components.roomba_plus.mission_end import async_record_mission
 from tests.clients import classic_client
+from tests.clients import stand_in
+from custom_components.roomba_plus.robot_profile_store import RobotProfileStore
 from tests.mission_records import record_of
 from tests.mission_stubs import at_second, callback_env, make_store, started_ago, stub_entry, stub_hass
 from tests.mission_statuses import status_of
@@ -1149,7 +1151,7 @@ def _record(reported=None, *, mission=None, error_override=None, **runtime):
 
 
 def _rps():
-    rps = MagicMock()
+    rps = stand_in(RobotProfileStore)
     rps.async_save = AsyncMock()
     return rps
 
@@ -1186,7 +1188,7 @@ class TestRobotProfileFeed:
 
         monkeypatch.setattr(mission_end, "estcap_to_mah", lambda *_a: 3000)
         rps = _rps()
-        profile = MagicMock(battery_voltage=14.4, estcap_scale_liion=1, estcap_scale_nimh=1)
+        profile = stand_in(RobotProfileStore, battery_voltage=14.4, estcap_scale_liion=1, estcap_scale_nimh=1)
         _record({"bbchg3": {"estCap": 2000, "nLithChrg": 100}},
                 robot_profile_store=rps, robot_profile=profile)
         rps.record_estcap_observation.assert_called_once_with(3000)

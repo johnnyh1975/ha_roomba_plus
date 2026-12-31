@@ -1,4 +1,12 @@
 from tests.builders import mission_store_with, sensor_entry
+from tests.clients import stand_in
+from custom_components.roomba_plus.cloud_coordinator import IrobotCloudCoordinator
+from custom_components.roomba_plus.grid_store import GridStore
+from custom_components.roomba_plus.mission_archive import MissionArchive
+from custom_components.roomba_plus.mission_store import MissionStore
+from custom_components.roomba_plus.robot_profile_store import RobotProfileStore
+from custom_components.roomba_plus.umf_aligner import UmfAligner
+from tests.conftest import hass_mock
 from tests.config_entries import make_entry
 from tests.clients import classic_client
 from tests.runtime_data import let_robot_report, prime_data, runtime_data, set_cloud
@@ -84,7 +92,7 @@ def _make_last_mission_summary_sensor(mission_store=None, cloud_coordinator=None
         cloud_coordinator=cloud_coordinator,
         umf_aligner=umf_aligner,
     )
-    sensor = RoombaLastMissionSummarySensor.__new__(RoombaLastMissionSummarySensor)
+    sensor = built(RoombaLastMissionSummarySensor)
     sensor._roomba = roomba
     sensor._blid = "test_blid"
     sensor._entry = entry
@@ -141,7 +149,7 @@ class TestLastMissionSummarySensor:
                 ],
             },
         })
-        cc = MagicMock()
+        cc = stand_in(IrobotCloudCoordinator)
         cc.regions = rooms_of([
             {"id": "19", "name": "Kitchen"},
             {"id": "21", "name": "Living Room"},
@@ -236,7 +244,7 @@ class TestLastMissionSummarySensor:
         the requested ones, not the cleaned ones."""
         record = record_of({"result": "completed", "last_cleaned_rooms": ["Hallway"],
                   "rooms_source": "requested"})
-        cc = MagicMock()
+        cc = stand_in(IrobotCloudCoordinator)
         cc.regions = rooms_of([{"id": "5", "name": "Hallway"}])
         sensor = _make_last_mission_summary_sensor(
             mission_store=mission_store_with(record), cloud_coordinator=cc,
@@ -290,7 +298,7 @@ def _make_room_cleaning_history_sensor(mission_store=None):
     roomba = classic_client()
     roomba.master_state = {"state": {"reported": {}}}
     entry = sensor_entry(mission_store=mission_store)
-    sensor = RoombaRoomCleaningHistorySensor.__new__(RoombaRoomCleaningHistorySensor)
+    sensor = built(RoombaRoomCleaningHistorySensor)
     sensor._roomba = roomba
     sensor._blid = "test_blid"
     sensor._entry = entry
@@ -412,12 +420,12 @@ def _make_room_areas_sensor(umf_aligner=None, regions=None):
     roomba.master_state = {"state": {"reported": {}}}
     entry = make_entry()
     rd = runtime_data()
-    cc = MagicMock()
+    cc = stand_in(IrobotCloudCoordinator)
     cc.regions = rooms_of(regions or [])
     rd.umf_aligner = umf_aligner
     rd.cloud_coordinator = cc if umf_aligner is not None else None
     entry.runtime_data = rd
-    sensor = RoombaRoomAreasSensor.__new__(RoombaRoomAreasSensor)
+    sensor = built(RoombaRoomAreasSensor)
     sensor._roomba = roomba
     sensor._blid = "test_blid"
     sensor._entry = entry
@@ -435,14 +443,14 @@ class TestIdToDisplayName:
 
     def test_user_set_name_used_directly(self):
         from custom_components.roomba_plus.sensor import _id_to_display_name
-        cc = MagicMock()
+        cc = stand_in(IrobotCloudCoordinator)
         cc.regions = rooms_of([{"id": "1", "name": "Kitchen"}])
         cc.region_suggestions = []
         assert _id_to_display_name(cc) == {"1": "Kitchen"}
 
     def test_falls_back_to_top_suggestion_when_unnamed(self):
         from custom_components.roomba_plus.sensor import _id_to_display_name
-        cc = MagicMock()
+        cc = stand_in(IrobotCloudCoordinator)
         cc.regions = []
         cc.region_suggestions = [
             {"region_id": "1", "suggested_types": [
@@ -455,7 +463,7 @@ class TestIdToDisplayName:
 
     def test_user_name_never_overridden_by_suggestion(self):
         from custom_components.roomba_plus.sensor import _id_to_display_name
-        cc = MagicMock()
+        cc = stand_in(IrobotCloudCoordinator)
         cc.regions = rooms_of([{"id": "1", "name": "My Custom Room"}])
         cc.region_suggestions = [
             {"region_id": "1", "suggested_types": [
@@ -470,7 +478,7 @@ class TestIdToDisplayName:
         MISSIONSTORE_FIELD_REGISTRY.md) means "probably NOT this type",
         not just "less confident" — must not be used as a label."""
         from custom_components.roomba_plus.sensor import _id_to_display_name
-        cc = MagicMock()
+        cc = stand_in(IrobotCloudCoordinator)
         cc.regions = []
         cc.region_suggestions = [
             {"region_id": "1", "suggested_types": [
@@ -482,7 +490,7 @@ class TestIdToDisplayName:
 
     def test_picks_highest_scored_type_among_multiple(self):
         from custom_components.roomba_plus.sensor import _id_to_display_name
-        cc = MagicMock()
+        cc = stand_in(IrobotCloudCoordinator)
         cc.regions = []
         cc.region_suggestions = [
             {"region_id": "2", "suggested_types": [
@@ -495,14 +503,14 @@ class TestIdToDisplayName:
 
     def test_no_suggestions_no_fallback(self):
         from custom_components.roomba_plus.sensor import _id_to_display_name
-        cc = MagicMock()
+        cc = stand_in(IrobotCloudCoordinator)
         cc.regions = []
         cc.region_suggestions = []
         assert _id_to_display_name(cc) == {}
 
     def test_missing_suggested_types_skipped_gracefully(self):
         from custom_components.roomba_plus.sensor import _id_to_display_name
-        cc = MagicMock()
+        cc = stand_in(IrobotCloudCoordinator)
         cc.regions = []
         cc.region_suggestions = [{"region_id": "1", "suggested_types": []}]
         assert _id_to_display_name(cc) == {}
@@ -519,7 +527,7 @@ class TestRoomAreasSensor:
 
     def test_areas_translated_to_display_names(self):
         """rid keys from room_areas_m2 are translated via cc.regions."""
-        aligner = MagicMock()
+        aligner = stand_in(UmfAligner)
         aligner.room_areas_m2 = {"19": 14.3, "21": 22.1}
         regions = [
             {"id": "19", "name": "Kitchen"},
@@ -533,7 +541,7 @@ class TestRoomAreasSensor:
 
     def test_unknown_rid_falls_back_to_rid(self):
         """rid without a matching region entry is used as-is as key."""
-        aligner = MagicMock()
+        aligner = stand_in(UmfAligner)
         aligner.room_areas_m2 = {"99": 8.5}
         sensor = _make_room_areas_sensor(umf_aligner=aligner, regions=[])
         assert "99" in sensor.extra_state_attributes
@@ -541,7 +549,7 @@ class TestRoomAreasSensor:
 
     def test_empty_room_polygons_returns_zero(self):
         """Aligner present but no polygons resolved → native_value=0."""
-        aligner = MagicMock()
+        aligner = stand_in(UmfAligner)
         aligner.room_areas_m2 = {}
         sensor = _make_room_areas_sensor(umf_aligner=aligner, regions=[])
         assert sensor.native_value == 0
@@ -558,14 +566,14 @@ def _make_room_accessibility_sensor(
     roomba.master_state = {"state": {"reported": {}}}
     entry = make_entry()
     rd = runtime_data()
-    cc = MagicMock()
+    cc = stand_in(IrobotCloudCoordinator)
     cc.regions = rooms_of(regions or [])
     rd.umf_aligner = umf_aligner
     rd.cloud_coordinator = cc if umf_aligner is not None else None
     rd.grid_store = grid_store
     rd.mission_archive = mission_archive
     entry.runtime_data = rd
-    sensor = RoombaRoomAccessibilityScoresSensor.__new__(RoombaRoomAccessibilityScoresSensor)
+    sensor = built(RoombaRoomAccessibilityScoresSensor)
     sensor._roomba = roomba
     sensor._blid = "test_blid"
     sensor._entry = entry
@@ -582,7 +590,7 @@ class TestRoomAccessibilityScoresSensor:
         assert sensor.extra_state_attributes == {}
 
     def test_no_polygons_returns_zero(self):
-        aligner = MagicMock()
+        aligner = stand_in(UmfAligner)
         aligner.room_polygons_umf = {}
         sensor = _make_room_accessibility_sensor(umf_aligner=aligner)
         assert sensor.native_value == 0
@@ -591,7 +599,7 @@ class TestRoomAccessibilityScoresSensor:
         """No grid_store/mission_archive at all — still scores from
         whatever's available (coverage requires grid_store though, so this
         specifically checks the "gs is None" branch degrades to {})."""
-        aligner = MagicMock()
+        aligner = stand_in(UmfAligner)
         aligner.room_polygons_umf = {"1": [(0, 0), (100, 0), (100, 100)]}
         aligner.room_areas_m2 = {"1": 10.0}
         sensor = _make_room_accessibility_sensor(
@@ -603,15 +611,15 @@ class TestRoomAccessibilityScoresSensor:
         assert sensor.native_value == 0
 
     def test_full_pipeline_with_display_name_translation(self):
-        aligner = MagicMock()
+        aligner = stand_in(UmfAligner)
         aligner.room_polygons_umf = {"1": [(0, 0), (100, 0), (100, 100)]}
         aligner.room_areas_m2 = {"1": 10.0}
 
-        gs = MagicMock()
+        gs = stand_in(GridStore)
         gs.coverage_by_polygon.return_value = {"1": 0.9}
         gs.stuck_by_polygon.return_value = {"1": 2}
 
-        archive = MagicMock()
+        archive = stand_in(MissionArchive)
         archive.records = [archived(r) for r in [
             {"room_visits": [{"rid": "1", "ts": 0}, {"rid": "1", "ts": 60}]},
         ]]
@@ -633,7 +641,7 @@ class TestRoomAccessibilityScoresSensor:
         either."""
         from custom_components.roomba_plus.umf_aligner import UmfAligner
 
-        aligner = MagicMock(spec=UmfAligner)
+        aligner = stand_in(UmfAligner)
         aligner.room_polygons_umf = {"1": [(0, 0), (100, 0), (100, 100)]}
         aligner.room_areas_m2 = {"1": 10.0}
         sensor = _make_room_accessibility_sensor(
@@ -643,10 +651,10 @@ class TestRoomAccessibilityScoresSensor:
         sensor.native_value
 
     def test_unknown_rid_falls_back_to_rid(self):
-        aligner = MagicMock()
+        aligner = stand_in(UmfAligner)
         aligner.room_polygons_umf = {"99": [(0, 0), (100, 0), (100, 100)]}
         aligner.room_areas_m2 = {"99": 5.0}
-        gs = MagicMock()
+        gs = stand_in(GridStore)
         gs.coverage_by_polygon.return_value = {"99": 1.0}
         gs.stuck_by_polygon.return_value = {}
         sensor = _make_room_accessibility_sensor(
@@ -657,10 +665,10 @@ class TestRoomAccessibilityScoresSensor:
     def test_no_mission_archive_still_scores_from_coverage(self):
         """time_per_area signal absent (no mission_archive) shouldn't
         block coverage/stuck-based scoring."""
-        aligner = MagicMock()
+        aligner = stand_in(UmfAligner)
         aligner.room_polygons_umf = {"1": [(0, 0), (100, 0), (100, 100)]}
         aligner.room_areas_m2 = {"1": 10.0}
-        gs = MagicMock()
+        gs = stand_in(GridStore)
         gs.coverage_by_polygon.return_value = {"1": 1.0}
         gs.stuck_by_polygon.return_value = {}
         sensor = _make_room_accessibility_sensor(
@@ -671,7 +679,7 @@ class TestRoomAccessibilityScoresSensor:
 
     def test_the_time_of_a_room_on_another_map_does_not_count(self):
         """Two rooms equally fast here; room 1 of the other floor is slow."""
-        aligner = MagicMock()
+        aligner = stand_in(UmfAligner)
         aligner.pmap_id = "down"
         aligner.room_polygons_umf = dict.fromkeys("12", [(0, 0), (100, 0), (100, 100)])
         aligner.room_areas_m2 = {"1": 10.0, "2": 10.0}
@@ -690,7 +698,7 @@ class TestRoomAccessibilityScoresSensor:
     def test_time_per_area_averages_per_mission_not_sum(self):
         """PR #351 — 3 equal-area rooms taking 600 s per clean get equal
         time-per-area scores even when one room is cleaned 30 extra times."""
-        aligner = MagicMock()
+        aligner = stand_in(UmfAligner)
         aligner.room_polygons_umf = {
             "1": [(0, 0), (100, 0), (100, 100)],
             "2": [(0, 0), (100, 0), (100, 100)],
@@ -698,7 +706,7 @@ class TestRoomAccessibilityScoresSensor:
         }
         aligner.room_areas_m2 = {"1": 10.0, "2": 10.0, "3": 10.0}
 
-        archive = MagicMock()
+        archive = stand_in(MissionArchive)
         archive.records = [archived(r) for r in [
             {
                 "room_visits": [
@@ -759,7 +767,7 @@ class TestRoomsOverdueSensor:
     def _sensor(self, records, options=None, rps=None):
         from custom_components.roomba_plus.sensor import RoombaRoomsOverdueSensor
         from custom_components.roomba_plus.mission_store import MissionStore
-        entity = object.__new__(RoombaRoomsOverdueSensor)
+        entity = built(RoombaRoomsOverdueSensor)
         entry = make_entry()
         entry.options = options or {}
         ms = MissionStore()
@@ -842,7 +850,7 @@ class TestDirtCorrelationSensor:
         from custom_components.roomba_plus.robot_profile_store import (
             RobotProfileStore,
         )
-        entity = object.__new__(RoombaDirtCorrelationSensor)
+        entity = built(RoombaDirtCorrelationSensor)
         entry = make_entry()
         rps = RobotProfileStore()
         rps.correlation_results = MagicMock(return_value=results)
@@ -981,19 +989,19 @@ class TestSuggestedIntervalsResolveAcrossMaps:
             RoombaRoomsOverdueSensor,
         )
 
-        sensor = RoombaRoomsOverdueSensor.__new__(RoombaRoomsOverdueSensor)
+        sensor = built(RoombaRoomsOverdueSensor)
         entry = make_entry()
         entry.options = {}
         sensor._config_entry = entry
         sensor.vacuum = classic_client()
 
         data = runtime_data()
-        rps = MagicMock()
+        rps = stand_in(RobotProfileStore)
         rps.room_dirt.suggested_days.return_value = suggested
         data.cloud_coordinator = MagicMock()
         data.cloud_coordinator.active_pmap_id = "MAP-A"
         data.robot_profile_store = rps
-        ms = MagicMock()
+        ms = stand_in(MissionStore)
         ms.rooms_overdue_merged.return_value = {}
         data.mission_store = ms
         entry.runtime_data = data
@@ -1097,7 +1105,7 @@ class TestRoombaEdgeCoverageSensorRetainsLastValidRatio:
             RoombaEdgeCoverageSensor,
         )
 
-        sensor = object.__new__(RoombaEdgeCoverageSensor)
+        sensor = built(RoombaEdgeCoverageSensor)
         entry = sensor_entry()
         entry.runtime_data.grid_store = grid_store
         entry.runtime_data.robot_profile_store = None
@@ -1438,7 +1446,7 @@ def _bare(cls, *, cloud=None):
     e._entry = e._config_entry          # some classes use the shorter name
     e._config_entry.runtime_data.cloud_coordinator = cloud
     e._blid = "ROOMSENS01"
-    e.hass = MagicMock()
+    e.hass = hass_mock()
     e.async_on_remove = MagicMock()
     e.async_write_ha_state = MagicMock()
     e.schedule_update_ha_state = MagicMock()
@@ -1801,7 +1809,7 @@ class TestSmartTierRoomState:
 class TestEdgeCoverageAndRelocalisation:
 
     def _edge(self, grid, rps=None):
-        e = sr.RoombaEdgeCoverageSensor.__new__(sr.RoombaEdgeCoverageSensor)
+        e = built(sr.RoombaEdgeCoverageSensor)
         e._config_entry = make_entry()
         e._config_entry.runtime_data.grid_store = grid
         e._config_entry.runtime_data.robot_profile_store = rps
@@ -1820,7 +1828,7 @@ class TestEdgeCoverageAndRelocalisation:
         assert "coverage_vs_baseline" not in self._edge(grid, rps).extra_state_attributes
 
     def _reloc(self, rps):
-        e = sr.RoombaRelocalisationRateSensor.__new__(sr.RoombaRelocalisationRateSensor)
+        e = built(sr.RoombaRelocalisationRateSensor)
         e._config_entry = make_entry()
         e._entry = e._config_entry      # the name this class uses
         e._config_entry.runtime_data.robot_profile_store = rps
@@ -1952,7 +1960,7 @@ def test_the_planned_order_names_a_zone_as_a_zone_on_the_commands_map():
 
     from custom_components.roomba_plus.sensor_rooms import _get_planned_room_order
 
-    cc = MagicMock()
+    cc = stand_in(IrobotCloudCoordinator)
     cc.active_pmap_id = "MAP_A"
     cc.region_names_by_type = {
         "MAP_A": {"rid": {"21": "Kitchen", "1": "Primary Bathroom"}, "zid": {"21": "Couch"}},
@@ -2096,7 +2104,7 @@ class TestTheRunningMissionAsStates:
             lambda _h, _e, room: {"area_id": "kitchen", "area_name": "Kitchen"},
         )
         sensor = sr.RoombaCurrentRoomSensor(None, "BLID", self._entry())
-        sensor.hass = MagicMock()
+        sensor.hass = hass_mock()
         assert sensor.extra_state_attributes["area_id"] == "kitchen"
 
     @pytest.mark.asyncio

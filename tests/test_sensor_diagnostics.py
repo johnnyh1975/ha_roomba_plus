@@ -2,6 +2,8 @@
 (`sensor_diagnostics.py`)."""
 
 from tests.config_entries import make_entry
+from tests.conftest import hass_mock
+from tests.entities import built
 from unittest.mock import MagicMock
 
 from custom_components.roomba_plus.sensor_diagnostics import (
@@ -20,7 +22,7 @@ def _make_reset_diagnostics_sensor(vacuum_state: dict):
     from custom_components.roomba_plus.sensor import RoombaResetDiagnosticsSensor
     roomba = classic_client()
     roomba.master_state = {"state": {"reported": vacuum_state}}
-    sensor = RoombaResetDiagnosticsSensor.__new__(RoombaResetDiagnosticsSensor)
+    sensor = built(RoombaResetDiagnosticsSensor)
     sensor._roomba = roomba
     sensor._blid = "test_blid"
     sensor.vacuum_state = vacuum_state
@@ -37,7 +39,7 @@ class TestRoombaFirmwareVersionSensor:
         reported = {}
         if software_ver is not None:
             reported["softwareVer"] = software_ver
-        s = RoombaFirmwareVersionSensor.__new__(RoombaFirmwareVersionSensor)
+        s = built(RoombaFirmwareVersionSensor)
         # Set vacuum_state directly — the cached dict set by IRobotEntity.__init__
         s.vacuum_state = reported
         # vacuum attribute needed for new_state_filter (via roomba_reported_state)
@@ -135,7 +137,7 @@ class TestRawStateSensor:
     def _sensor(self, state):
         from custom_components.roomba_plus.sensor_diagnostics import RawStateSensor
 
-        s = RawStateSensor.__new__(RawStateSensor)
+        s = built(RawStateSensor)
         s.vacuum_state = state
         return s
 
@@ -159,7 +161,7 @@ class TestOptimalCleanWindow:
 
         from custom_components.roomba_plus.sensor_diagnostics import RoombaOptimalCleanWindow
 
-        s = RoombaOptimalCleanWindow.__new__(RoombaOptimalCleanWindow)
+        s = built(RoombaOptimalCleanWindow)
         now = dt.datetime.now(dt.timezone.utc).astimezone()
         s._config_entry = make_entry()
         s._config_entry.runtime_data.presence_manager = MagicMock()
@@ -176,8 +178,8 @@ class TestIntegrationHealthSensor:
         from custom_components.roomba_plus import sensor_diagnostics as sd
         from custom_components.roomba_plus.entity import IRobotEntity
 
-        s = sd.RoombaIntegrationHealthSensor.__new__(sd.RoombaIntegrationHealthSensor)
-        s.hass = MagicMock()
+        s = built(sd.RoombaIntegrationHealthSensor)
+        s.hass = hass_mock()
         s._unsub_tick = None
         stop = MagicMock()
         monkeypatch.setattr(sd, "async_track_time_interval", lambda *a, **k: stop)
@@ -191,7 +193,7 @@ class TestIntegrationHealthSensor:
     def test_the_value_is_the_computed_score(self, monkeypatch):
         from custom_components.roomba_plus import sensor_diagnostics as sd
 
-        s = sd.RoombaIntegrationHealthSensor.__new__(sd.RoombaIntegrationHealthSensor)
+        s = built(sd.RoombaIntegrationHealthSensor)
         s.hass, s._entry = make_entry(), MagicMock()
         monkeypatch.setattr(sd, "_compute_integration_health", lambda _h, _e: (87, {}))
         assert s.native_value == 87

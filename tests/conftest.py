@@ -298,7 +298,12 @@ def hass_mock(**attrs: object) -> "MagicMock":
     import asyncio
     from unittest.mock import MagicMock
 
+    from homeassistant.core import HomeAssistant
+
+    from tests.clients import set_by_constructor
+
     mock = MagicMock()
+    mock.mock_add_spec(sorted({*dir(HomeAssistant), *set_by_constructor(HomeAssistant)}))
 
     def _close_coroutines(*args: object, **kwargs: object) -> MagicMock:
         for arg in args:

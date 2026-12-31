@@ -7,6 +7,8 @@ from __future__ import annotations
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from tests.clients import stand_in
+from homeassistant.helpers.storage import Store
 
 from custom_components.roomba_plus.mission_trajectory_store import (
     MAX_MISSIONS,
@@ -90,7 +92,7 @@ class TestThetaStorage:
         saved = {}
         async def fake_save(data):
             saved.update(data)
-        store_mock = MagicMock()
+        store_mock = stand_in(Store)
         store_mock.async_save = fake_save
         with patch("homeassistant.helpers.storage.Store", return_value=store_mock):
             await store.async_save(MagicMock(), "e1")
@@ -108,7 +110,7 @@ class TestThetaStorage:
         """v3.2.1 — additive field: a payload saved before thetas existed
         simply has no 'thetas' key per mission."""
         store = MissionTrajectoryStore()
-        store_mock = MagicMock()
+        store_mock = stand_in(Store)
         store_mock.async_load = AsyncMock(return_value={
             "version": PAYLOAD_VERSION,
             "missions": [{"mission_key": "m1", "ended_at": "", "points": [[0.0, 0.0]]}],
@@ -128,7 +130,7 @@ class TestPersistence:
         saved = {}
         async def fake_save(data):
             saved.update(data)
-        store_mock = MagicMock()
+        store_mock = stand_in(Store)
         store_mock.async_save = fake_save
         with patch("homeassistant.helpers.storage.Store", return_value=store_mock):
             await store.async_save(MagicMock(), "e1")
@@ -145,7 +147,7 @@ class TestPersistence:
     @pytest.mark.asyncio
     async def test_load_no_data_leaves_store_empty(self):
         store = MissionTrajectoryStore()
-        store_mock = MagicMock()
+        store_mock = stand_in(Store)
         store_mock.async_load = AsyncMock(return_value=None)
         with patch("homeassistant.helpers.storage.Store", return_value=store_mock):
             await store.async_load(MagicMock(), "e1")
@@ -154,7 +156,7 @@ class TestPersistence:
     @pytest.mark.asyncio
     async def test_wrong_version_discarded(self):
         store = MissionTrajectoryStore()
-        store_mock = MagicMock()
+        store_mock = stand_in(Store)
         store_mock.async_load = AsyncMock(return_value={"version": 999, "missions": [{"mission_key": "x", "points": [[0, 0]]}]})
         with patch("homeassistant.helpers.storage.Store", return_value=store_mock):
             await store.async_load(MagicMock(), "e1")
@@ -163,7 +165,7 @@ class TestPersistence:
     @pytest.mark.asyncio
     async def test_corrupted_payload_resets_cleanly(self):
         store = MissionTrajectoryStore()
-        store_mock = MagicMock()
+        store_mock = stand_in(Store)
         store_mock.async_load = AsyncMock(return_value={
             "version": PAYLOAD_VERSION,
             "missions": [{"mission_key": "m1", "points": [["bad", "data"]]}],
@@ -181,7 +183,7 @@ class TestPersistence:
             {"mission_key": f"m{i}", "ended_at": "", "points": [[0.0, 0.0]]}
             for i in range(MAX_MISSIONS + 3)
         ]
-        store_mock = MagicMock()
+        store_mock = stand_in(Store)
         store_mock.async_load = AsyncMock(return_value={
             "version": PAYLOAD_VERSION, "missions": many,
         })
@@ -263,7 +265,7 @@ class TestWhatTheGridLearned:
     @pytest.mark.asyncio
     async def test_they_survive_a_load(self):
         store = MissionTrajectoryStore()
-        store_mock = MagicMock()
+        store_mock = stand_in(Store)
         store_mock.async_load = AsyncMock(return_value={
             "version": PAYLOAD_VERSION,
             "missions": [

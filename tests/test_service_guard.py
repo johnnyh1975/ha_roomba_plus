@@ -4,6 +4,7 @@ from __future__ import annotations
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 import pytest
+from tests.conftest import hass_mock
 from homeassistant.exceptions import ServiceValidationError
 
 
@@ -28,7 +29,7 @@ class TestServiceGuardEdges:
         regs = {"vacuum.unknown": unknown, "light.kitchen": foreign}
         monkeypatch.setattr(service_guard.er, "async_get",
                             lambda _h: MagicMock(async_get=lambda e: regs.get(e)))
-        hass = MagicMock()
+        hass = hass_mock()
         hass.config_entries.async_get_entry.return_value = MagicMock(domain="hue")
         call = SimpleNamespace(data={"entity_id": [target]}, service="run_favorite")
         with pytest.raises(ServiceValidationError) as refused:

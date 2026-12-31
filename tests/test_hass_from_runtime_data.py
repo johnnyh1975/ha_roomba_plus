@@ -4,6 +4,7 @@ room sensors. A MagicMock entry answers every attribute and hides this."""
 from __future__ import annotations
 
 from tests.config_entries import make_entry
+from tests.entities import built
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -67,7 +68,7 @@ class TestTheRoomNamesAnnounceThemselves:
         )
 
         for cls in (PrimeRoomCleaningHistorySensor, PrimeRoomsOverdueSensor):
-            sensor = cls.__new__(cls)
+            sensor = built(cls)
             sensor.hass = hass
             sensor._config_entry = make_entry(
                 entry_id="E1",

@@ -8,6 +8,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from typing import Any
 from tests.runtime_data import runtime_data
+from tests.clients import stand_in
+from custom_components.roomba_plus.mission_timer_store import MissionTimerStore
 
 from custom_components.roomba_plus import (
     _async_setup_entry_prime,
@@ -525,7 +527,7 @@ class TestAsyncUnloadEntryCloudOnly:
         config_entry = entry_mock()
         fake_prime_robot = prime_client()
         fake_prime_robot.disconnect = AsyncMock()
-        mts = MagicMock()
+        mts = stand_in(MissionTimerStore)
         mts.async_save = AsyncMock()
         config_entry.runtime_data = RoombaData(
             blid="BLID123",

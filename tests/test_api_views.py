@@ -10,6 +10,11 @@ from __future__ import annotations
 
 
 from tests.builders import make_aligner
+from tests.clients import stand_in
+from custom_components.roomba_plus.cloud_coordinator import IrobotCloudCoordinator
+from custom_components.roomba_plus.grid_store import GridStore
+from custom_components.roomba_plus.robot_profile_store import RobotProfileStore
+from tests.conftest import hass_mock
 from tests.config_entries import make_entry
 from dataclasses import replace
 import datetime
@@ -104,7 +109,7 @@ def _make_runtime_data(
     data.grid_store     = grid_store
     data.geometry_store = geometry_store
 
-    cc = MagicMock()
+    cc = stand_in(IrobotCloudCoordinator)
     cc.regions      = rooms_of(regions or [])
     cc.keepout_zones = keepout_zones or []
     cc.observed_zone_centroids = []
@@ -155,7 +160,7 @@ def _make_hass_with_entry(
     runtime_data_set: bool = True,
 ) -> tuple[MagicMock, MagicMock]:
     """Return (hass, entry) pair for view tests."""
-    hass = MagicMock()
+    hass = hass_mock()
     if not entry_present:
         hass.config_entries.async_get_entry.return_value = None
         return hass, None
@@ -453,11 +458,11 @@ class TestRecordsUnionWithLocal:
         entry.data = {"blid": "abc_blid_123"}
         entry.entry_id = entry_id
 
-        ms = MagicMock()
+        ms = stand_in(MissionStore)
         ms._records = list(local_records)
         ms.query = MagicMock(return_value=list(local_records))
 
-        cc = MagicMock()
+        cc = stand_in(IrobotCloudCoordinator)
         cc.missions = cc.cloud_missions = cloud_missions(list(cloud_raw_records))
         cc.last_update_success = True
 
@@ -471,7 +476,7 @@ class TestRecordsUnionWithLocal:
 
     @staticmethod
     def _hass_for(entry):
-        hass = MagicMock()
+        hass = hass_mock()
         hass.config_entries.async_get_entry.return_value = entry
         return hass
 
@@ -1500,7 +1505,7 @@ class TestExplainMissionViewCloudResolve:
 
     def _hass_with_cloud(self, raw_records: list[dict], local_records: list[dict] | None = None):
         hass, entry = _make_hass_with_entry(records=local_records or [])
-        cc = MagicMock()
+        cc = stand_in(IrobotCloudCoordinator)
         cc.missions = cc.cloud_missions = cloud_missions(raw_records)
         entry.runtime_data.cloud_coordinator = cc
         return hass, entry
@@ -1602,7 +1607,7 @@ class TestCloudMissionForExplain:
         name; what only a local record knows stays unknown."""
         from custom_components.roomba_plus.api_views import _cloud_mission
 
-        cloud = MagicMock(cloud_missions=cloud_missions([
+        cloud = stand_in(IrobotCloudCoordinator, cloud_missions=cloud_missions([
             {"startTime": 1700000000, "durationM": 42, "sqft": 300.0, "dirt": 5, "pauseId": 3},
         ]))
         found = _cloud_mission(MagicMock(cloud_coordinator=cloud), "c_1700000000")
@@ -1777,7 +1782,7 @@ class TestMissionPathView:
                 {"rid": "2", "ts": 1696660945},
             ],
         }])
-        cc = MagicMock()
+        cc = stand_in(IrobotCloudCoordinator)
         cc.regions = rooms_of([
             {"id": "1", "name": "Kitchen"},
             {"id": "2", "name": "Hallway"},
@@ -1911,7 +1916,7 @@ class TestMissionMapViews:
     rooms-context enrichment of map.json."""
 
     def _request(self, entry):
-        hass = MagicMock()
+        hass = hass_mock()
         hass.config_entries.async_get_entry.return_value = entry
         request = MagicMock()
         request.app = {"hass": hass}
@@ -2066,7 +2071,7 @@ class TestMissionMapViewsGlue:
         }]}
 
     def _request(self, entry):
-        hass = MagicMock()
+        hass = hass_mock()
         hass.config_entries.async_get_entry.return_value = entry
         hass.async_add_executor_job = AsyncMock(
             side_effect=lambda func, *a: func(*a)
@@ -2194,7 +2199,7 @@ class TestHouseholdSummaryView:
         data.battery_retention_value = battery_retention
 
         if has_robot_profile_store:
-            rps = MagicMock()
+            rps = stand_in(RobotProfileStore)
             rps.health_score_trend.return_value = health_trend
             data.robot_profile_store = rps
         else:
@@ -2227,7 +2232,7 @@ class TestHouseholdSummaryView:
             _digest_rec(_recent_iso(18), area_sqft=500.0, result="stuck"),
         ]
         entry = self._make_entry("e1", "Downstairs", records=records)
-        hass = MagicMock()
+        hass = hass_mock()
         hass.config_entries.async_entries.return_value = [entry]
 
         view = HouseholdSummaryView()
@@ -2247,7 +2252,7 @@ class TestHouseholdSummaryView:
         r2 = [_digest_rec(_recent_iso(23), area_sqft=200.0, result="completed")]
         entry1 = self._make_entry("e1", "Up", records=r1, floor_label="Upstairs")
         entry2 = self._make_entry("e2", "Down", records=r2, floor_label="Upstairs")
-        hass = MagicMock()
+        hass = hass_mock()
         hass.config_entries.async_entries.return_value = [entry1, entry2]
 
         view = HouseholdSummaryView()
@@ -2271,7 +2276,7 @@ class TestHouseholdSummaryView:
             "e1", "Healthy", health_trend="stable", battery_retention=95.0,
             vac_state={"bbrun": {"hr": 5}},
         )
-        hass = MagicMock()
+        hass = hass_mock()
         hass.config_entries.async_entries.return_value = [entry]
 
         view = HouseholdSummaryView()
@@ -2296,7 +2301,7 @@ class TestHouseholdSummaryView:
             "e1", "Filter Due", health_trend="stable",
             vac_state={"bbrun": {"hr": 200}},  # >= DEFAULT_FILTER_HOURS
         )
-        hass = MagicMock()
+        hass = hass_mock()
         hass.config_entries.async_entries.return_value = [entry]
 
         view = HouseholdSummaryView()
@@ -2316,7 +2321,7 @@ class TestHouseholdSummaryView:
             "e1", "Declining", health_trend="declining",
             vac_state={"bbrun": {"hr": 1}},  # nothing due
         )
-        hass = MagicMock()
+        hass = hass_mock()
         hass.config_entries.async_entries.return_value = [entry]
 
         view = HouseholdSummaryView()
@@ -2340,7 +2345,7 @@ class TestHouseholdSummaryView:
             "e2", "Needs Help", health_trend="declining",
             vac_state={"bbrun": {"hr": 1}},
         )
-        hass = MagicMock()
+        hass = hass_mock()
         hass.config_entries.async_entries.return_value = [healthy, needs_help]
 
         view = HouseholdSummaryView()
@@ -2360,7 +2365,7 @@ class TestHouseholdSummaryView:
             "e1", "New Robot", has_robot_profile_store=False,
             vac_state={"bbrun": {"hr": 1}},
         )
-        hass = MagicMock()
+        hass = hass_mock()
         hass.config_entries.async_entries.return_value = [entry]
 
         view = HouseholdSummaryView()
@@ -2377,7 +2382,7 @@ class TestHouseholdSummaryView:
         from custom_components.roomba_plus.api_views import HouseholdSummaryView
 
         entry = self._make_entry("e1", "Idle")  # no records at all
-        hass = MagicMock()
+        hass = hass_mock()
         hass.config_entries.async_entries.return_value = [entry]
 
         view = HouseholdSummaryView()
@@ -2396,7 +2401,7 @@ class TestHouseholdSummaryView:
             _digest_rec(_recent_iso(23), result="completed"),
         ]
         entry = self._make_entry("e1", "Perfect", records=records)
-        hass = MagicMock()
+        hass = hass_mock()
         hass.config_entries.async_entries.return_value = [entry]
 
         view = HouseholdSummaryView()
@@ -2412,7 +2417,7 @@ class TestHouseholdSummaryView:
         from custom_components.roomba_plus.api_views import HouseholdSummaryView
 
         entry = self._make_entry("e1", "No Floor", floor_label="")
-        hass = MagicMock()
+        hass = hass_mock()
         hass.config_entries.async_entries.return_value = [entry]
 
         view = HouseholdSummaryView()
@@ -2429,7 +2434,7 @@ class TestHouseholdSummaryView:
 
         records = [_digest_rec("2026-06-16T08:00:00+00:00", area_sqft=None)]
         entry = self._make_entry("e1", "No Area", records=records)
-        hass = MagicMock()
+        hass = hass_mock()
         hass.config_entries.async_entries.return_value = [entry]
 
         view = HouseholdSummaryView()
@@ -2453,7 +2458,7 @@ class TestHouseholdSummaryView:
             items=[MaintenanceItem("clean.filter", "clean", "filter", level="due")],
             level="due",
         )
-        hass = MagicMock()
+        hass = hass_mock()
         hass.config_entries.async_entries.return_value = [entry]
         body = json.loads((await HouseholdSummaryView().get(self._make_request(hass))).body)
         robot = body["robots"][0]
@@ -2474,7 +2479,7 @@ class TestHouseholdSummaryView:
 
         entry = self._make_entry("e1", "No Store")
         entry.runtime_data.maintenance_store = None
-        hass = MagicMock()
+        hass = hass_mock()
         hass.config_entries.async_entries.return_value = [entry]
 
         view = HouseholdSummaryView()
@@ -2663,7 +2668,7 @@ class TestOtherFormats:
     async def test_hazards_merge_learned_and_keepout_zones(self):
         from custom_components.roomba_plus.models import MapCapability
 
-        grid = MagicMock()
+        grid = stand_in(GridStore)
         grid.hotspots.return_value = [{"gx": 1, "gy": 2, "x_mm": 10.0, "y_mm": 20.0,
                                        "source": "stuck_events", "stuck_count": 3}]
         grid.stuck_pattern.return_value = {(1, 2): (0, 9)}
@@ -2747,12 +2752,12 @@ class TestMoreHistoryBranches:
     async def test_hazards_are_named_by_room_when_the_map_is_aligned(self):
         from custom_components.roomba_plus.models import MapCapability
 
-        grid = MagicMock()
+        grid = stand_in(GridStore)
         grid.hotspots.return_value = [
             {"gx": 1, "gy": 2, "x_mm": 10.0, "y_mm": 20.0, "source": "stuck_events"},
         ]
         grid.stuck_pattern.return_value = {}
-        aligner = MagicMock(aligned=True)
+        aligner = stand_in(UmfAligner, aligned=True)
         aligner.pose_to_umf.return_value = (1.0, 2.0)
         aligner.umf_to_pose.return_value = (500.0, 600.0)
         aligner.room_name_at.side_effect = lambda x, y: "Kitchen" if (x, y) == (1.0, 2.0) else "Hall"
@@ -2837,7 +2842,7 @@ class TestHouseholdSummary:
 
         starting = SimpleNamespace(runtime_data=None)
         no_store = make_entry(runtime_data=runtime_data(mission_store=None))
-        hass = MagicMock()
+        hass = hass_mock()
         hass.config_entries.async_entries.return_value = [starting, no_store]
         req = MagicMock()
         req.app = {"hass": hass}
@@ -2857,7 +2862,7 @@ class TestHazardsShareOneFrame:
     def _data(self, *, aligned):
         from custom_components.roomba_plus.models import MapCapability
 
-        grid = MagicMock()
+        grid = stand_in(GridStore)
         grid.hotspots.return_value = [
             {"gx": 1, "gy": 2, "x_mm": 300.0, "y_mm": 400.0,
              "source": "stuck_events", "room_name": None},
@@ -2867,7 +2872,7 @@ class TestHazardsShareOneFrame:
         data.cloud_coordinator.data = {"pmaps": []}
         data.cloud_coordinator.observed_zone_centroids = [{"x": 7.0, "y": 8.0}]
         data.cloud_coordinator.keepout_zones = [{"cx": 5.0, "cy": 6.0}]
-        aligner = MagicMock(aligned=aligned)
+        aligner = stand_in(UmfAligner, aligned=aligned)
         aligner.umf_to_pose.side_effect = lambda x, y: (x * 100, y * 100)
         aligner.pose_to_umf.return_value = None
         aligner.room_name_at.return_value = None
@@ -2903,7 +2908,7 @@ class TestMaintenanceView:
     """4.5.0: GET /api/roomba_plus/{entry_id}/maintenance."""
 
     def _hass(self, entry):
-        hass = MagicMock()
+        hass = hass_mock()
         hass.config_entries.async_get_entry.return_value = entry
         req = MagicMock()
         req.app = {"hass": hass}
@@ -2944,7 +2949,7 @@ class TestSchedulesView:
     """4.9.0, Card I27: GET /api/roomba_plus/{entry_id}/schedules."""
 
     def _request(self, entry):
-        hass = MagicMock()
+        hass = hass_mock()
         hass.config_entries.async_get_entry.return_value = entry
         req = MagicMock()
         req.app = {"hass": hass}

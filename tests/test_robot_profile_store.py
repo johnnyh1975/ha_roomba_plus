@@ -10,6 +10,10 @@ from __future__ import annotations
 
 
 from tests.builders import cloud_coordinator
+from tests.clients import stand_in
+from custom_components.roomba_plus.cloud_coordinator import IrobotCloudCoordinator
+from homeassistant.helpers.storage import Store
+from tests.conftest import hass_mock
 from tests.runtime_data import runtime_data
 import asyncio
 from datetime import datetime
@@ -29,7 +33,7 @@ from custom_components.roomba_plus.robot_counters import BatteryCounters, RunCou
 
 
 def _make_hass() -> MagicMock:
-    hass = MagicMock()
+    hass = hass_mock()
     # `hass.async_create_task` is left to hass_mock(): it records
     # calls AND closes the coroutine; a bare MagicMock drops it.
     return hass
@@ -107,7 +111,7 @@ class TestRobotProfileStore:
             return saved_data
 
         hass = _make_hass()
-        store_mock = MagicMock()
+        store_mock = stand_in(Store)
         store_mock.async_save = mock_save_fn
         store_mock.async_load = mock_load_fn
 
@@ -140,7 +144,7 @@ class TestRobotProfileStore:
         rps = RobotProfileStore()
         rps.room_runs = [run]
         rps.room_runs_seeded = True
-        store_mock = MagicMock(async_save=save, async_load=load)
+        store_mock = stand_in(Store, async_save=save, async_load=load)
         with patch("custom_components.roomba_plus.robot_profile_store.Store",
                    return_value=store_mock):
             await rps.async_save(_make_hass(), "entry123")
@@ -164,7 +168,7 @@ class TestRobotProfileStore:
 
         rps = RobotProfileStore()
         rps.travel_checks = [check]
-        store_mock = MagicMock(async_save=save, async_load=load)
+        store_mock = stand_in(Store, async_save=save, async_load=load)
         with patch("custom_components.roomba_plus.robot_profile_store.Store",
                    return_value=store_mock):
             await rps.async_save(_make_hass(), "entry123")
@@ -204,7 +208,7 @@ class TestTheMissionsFixedTime:
         rps = RobotProfileStore()
         assert rps.update_mission_stats(records_of(self._records())) is True
         assert (rps.mission_overhead_sec, rps.whole_home_mean_sec) == (160.0, 136 * 60)
-        store_mock = MagicMock(async_save=save, async_load=load)
+        store_mock = stand_in(Store, async_save=save, async_load=load)
         with patch("custom_components.roomba_plus.robot_profile_store.Store",
                    return_value=store_mock):
             await rps.async_save(_make_hass(), "entry123")
@@ -226,7 +230,7 @@ class TestTheMissionsFixedTime:
 
         rps = RobotProfileStore()
         rps.battery_clock = {"on_clock": True, "charge_per_min": 1.06}
-        store_mock = MagicMock(async_save=save, async_load=load)
+        store_mock = stand_in(Store, async_save=save, async_load=load)
         with patch("custom_components.roomba_plus.robot_profile_store.Store",
                    return_value=store_mock):
             await rps.async_save(_make_hass(), "entry123")
@@ -324,8 +328,8 @@ class TestLifetimeSqftStaleness:
         async def mock_load_fn() -> dict:
             return saved_data
 
-        hass = MagicMock()
-        store_mock = MagicMock()
+        hass = hass_mock()
+        store_mock = stand_in(Store)
         store_mock.async_save = mock_save_fn
         store_mock.async_load = mock_load_fn
 
@@ -350,8 +354,8 @@ class TestLifetimeSqftStaleness:
         async def mock_save_fn(data: dict) -> None:
             saved_data.update(data)
 
-        hass = MagicMock()
-        store_mock = MagicMock()
+        hass = hass_mock()
+        store_mock = stand_in(Store)
         store_mock.async_save = mock_save_fn
 
         with patch(
@@ -368,7 +372,7 @@ class TestLearningPercentage:
 
     def _make_coordinator_with_pmap(self, pct: int | None) -> MagicMock:
         from custom_components.roomba_plus.cloud_coordinator import IrobotCloudCoordinator
-        cc = MagicMock(spec=IrobotCloudCoordinator)
+        cc = stand_in(IrobotCloudCoordinator)
         map_header = {} if pct is None else {"learning_percentage": pct}
         cc.data = {
             "pmaps": [{
@@ -850,7 +854,7 @@ class TestRobotProfileStoreCorruptionResilience:
         async def mock_load_fn():
             return payload
         hass = _make_hass()
-        store_mock = MagicMock()
+        store_mock = stand_in(Store)
         store_mock.async_load = mock_load_fn
         store_mock.async_save = AsyncMock()
         rps = RobotProfileStore()
@@ -1643,7 +1647,7 @@ class TestDockThetaBaseline:
             saved.update(data)
         async def fake_load():
             return saved
-        store_mock = MagicMock()
+        store_mock = stand_in(Store)
         store_mock.async_save = fake_save
         store_mock.async_load = fake_load
         hass = _make_hass()
@@ -1667,7 +1671,7 @@ class TestDockThetaBaseline:
         old_payload = {"coverage_baseline": 0.5, "coverage_mission_count": 25}
         async def fake_load():
             return old_payload
-        store_mock = MagicMock()
+        store_mock = stand_in(Store)
         store_mock.async_load = fake_load
         hass = _make_hass()
         with patch(
@@ -1718,7 +1722,7 @@ class TestCrossCorrelation:
         async def save_fn(d): saved.update(d)
         async def load_fn(): return saved
         store = MagicMock(); store.async_save = save_fn; store.async_load = load_fn
-        hass = MagicMock()
+        hass = hass_mock()
         with patch(
             "custom_components.roomba_plus.robot_profile_store.Store",
             return_value=store,

@@ -10,10 +10,11 @@ from __future__ import annotations
 
 
 from tests.config_entries import make_entry
+from tests.entities import built
 import pytest
 
 from tests.clients import classic_client, prime_client
-from tests.conftest import EntryTasksViaHass, entry_tasks_via_hass
+from tests.conftest import EntryTasksViaHass, entry_tasks_via_hass, hass_mock
 
 from tests.fake_classic_robot import FakeClassicRobot
 from tests.replay import Replay
@@ -159,7 +160,7 @@ class _FakeEntry(EntryTasksViaHass):
 
 
 def _make_pm(person_ids: list[str] | None = None) -> PresenceManager:
-    hass = MagicMock()
+    hass = hass_mock()
     entry = make_entry()
     entry.options = {
         "presence_entities": person_ids if person_ids is not None else ["person.alice"],
@@ -180,7 +181,7 @@ def _dt(days_ago: int = 0, hour: int = 10, weekday_offset: int = 0) -> datetime_
 
 def _make_manager_v250_presence() -> PresenceManager:
     """Build a PresenceManager with minimal mocks."""
-    hass = MagicMock()
+    hass = hass_mock()
     entry = make_entry()
     entry.options = {"presence_entities": ["person.alice"]}
     return PresenceManager(hass, entry)
@@ -602,7 +603,7 @@ class TestRoombaOptimalCleanWindow:
         entry.runtime_data.presence_manager = pm
         entry.runtime_data.blid = "BLID"
         roomba.address = "192.0.2.10"
-        sensor = object.__new__(RoombaOptimalCleanWindow)
+        sensor = built(RoombaOptimalCleanWindow)
         sensor.vacuum = roomba
         sensor.vacuum_state = {}
         sensor._config_entry = entry
@@ -926,7 +927,7 @@ class TestPresenceWindowsALG1:
         entry.options = {CONF_PRESENCE_ENTITIES: person_ids}
         entry.runtime_data = runtime_data()
 
-        hass = MagicMock()
+        hass = hass_mock()
         hass.states.get = lambda eid: (
             MagicMock(state=states.get(eid, "home")) if eid in states else None
         )
@@ -1037,9 +1038,9 @@ class TestGateBlocked:
         data.presence_manager = None
         data.blocking_manager = None
         entry.runtime_data = data
-        dtm = DirtThresholdManager.__new__(DirtThresholdManager)
+        dtm = built(DirtThresholdManager)
         dtm._entry = entry
-        dtm._hass = MagicMock()
+        dtm._hass = hass_mock()
         return dtm
 
     def test_gate_blocked_false_when_all_clear(self):
@@ -1103,7 +1104,7 @@ class TestTheCleanDelayIsHonoured:
         }
         entry.runtime_data = runtime_data(roomba=classic_client())
         manager._entry = entry
-        manager._hass = MagicMock()
+        manager._hass = hass_mock()
         manager._away_task = None
         manager._managed_hold = False
         manager._did_unfreeze = False
@@ -1173,7 +1174,7 @@ class TestPrimePausesSchedulesInsteadOfHolding:
             prime_robot=robot, prime_rest=robot, prime_household_id="HH"
         )
         mgr._entry = entry
-        mgr._hass = MagicMock()
+        mgr._hass = hass_mock()
         mgr._set_sched_hold = AsyncMock()
         return mgr, robot, schedules
 
@@ -1284,7 +1285,7 @@ class TestPresenceOnPrimeDoesNotReachForALocalRobot:
         )
 
         manager = PresenceManager(MagicMock(), MagicMock())
-        manager._hass = MagicMock()
+        manager._hass = hass_mock()
         manager._away_task = None
         manager._did_unfreeze = did_unfreeze
         manager._managed_hold = False

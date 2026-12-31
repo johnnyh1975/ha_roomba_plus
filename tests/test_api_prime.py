@@ -4,6 +4,7 @@ local robot. The runtime data and the store are real."""
 from __future__ import annotations
 
 from tests.config_entries import make_entry
+from tests.conftest import hass_mock
 from dataclasses import replace
 import datetime
 import json
@@ -67,7 +68,7 @@ def _prime_entry(records=()):
 
 
 def _hass(entry):
-    hass = MagicMock()
+    hass = hass_mock()
     hass.config_entries.async_get_entry.side_effect = (
         lambda eid: entry if eid == ENTRY_ID else None
     )
@@ -209,7 +210,7 @@ class TestPrimeSetupRegistersTheViews:
     def test_the_helper_registers_every_view_once(self):
         from custom_components.roomba_plus import _async_register_views
 
-        hass = MagicMock()
+        hass = hass_mock()
         hass.data = {}
         _async_register_views(hass)
         _async_register_views(hass)

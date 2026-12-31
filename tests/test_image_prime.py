@@ -7,6 +7,8 @@ from __future__ import annotations
 
 from dataclasses import replace
 from tests.config_entries import make_entry
+from tests.clients import stand_in
+from custom_components.roomba_plus.room_cleaning import RoomCleaningBackend
 import pytest
 
 from tests.clients import prime_client
@@ -70,7 +72,7 @@ def _prime_rooms(hass, monkeypatch, *, map_ids, current=None, chosen=None, versi
     robot = prime_client(get_active_map_versions=AsyncMock(return_value=versions or []))
     entry.runtime_data.prime_robot = robot
     entry.runtime_data.prime_rest = entry.runtime_data.prime_robot
-    backend = MagicMock()
+    backend = stand_in(RoomCleaningBackend)
     backend._all_map_ids = AsyncMock(return_value=map_ids)
     backend._current_map_id = AsyncMock(return_value=current)
     monkeypatch.setattr(room_cleaning, "async_get_room_cleaning_backend", lambda *_a: backend)
@@ -109,7 +111,7 @@ class TestPrimeMapImage:
 
     def _entity(self):
         from custom_components.roomba_plus.image_prime import PrimeMapImage
-        entity = object.__new__(PrimeMapImage)
+        entity = built(PrimeMapImage)
         entity._png_bytes = None
         return entity
 
@@ -135,7 +137,7 @@ class TestPrimeMapImageWatchRetry:
     def _entity(self, prime_robot=None, prime_rest=None, config_entry=None):
         from custom_components.roomba_plus.image_prime import PrimeMapImage
 
-        entity = object.__new__(PrimeMapImage)
+        entity = built(PrimeMapImage)
         entity._png_bytes = None
         entity._blid = "TESTBLID"
         entity.hass = hass_mock()
@@ -214,7 +216,7 @@ class TestPrimeMapImageBackgroundTask:
     async def test_uses_config_entry_background_task_not_bare_asyncio_create_task(self):
         from custom_components.roomba_plus.image_prime import PrimeMapImage
 
-        entity = object.__new__(PrimeMapImage)
+        entity = built(PrimeMapImage)
         entity._blid = "TESTBLID"
         entity._prime_robot = prime_client()
         entity._config_entry = entry_mock()
@@ -243,7 +245,7 @@ class TestPrimeMapSurvivesRestart:
     def _entity(self):
         from custom_components.roomba_plus.image_prime import PrimeMapImage
 
-        entity = object.__new__(PrimeMapImage)
+        entity = built(PrimeMapImage)
         entity.hass = hass_mock()
         entity._png_bytes = None
         entity._map_stored_at = None
@@ -407,7 +409,7 @@ class TestPrimeMapFlushOnRemoval:
 
         from custom_components.roomba_plus.image_prime import PrimeMapImage
 
-        entity = object.__new__(PrimeMapImage)
+        entity = built(PrimeMapImage)
         entity._watch_task = None
         entity._png_bytes = b"PNGDATA" if has_png else None
         entity._map_stored_at = None
@@ -1348,7 +1350,7 @@ class TestTheFloorPlanOfEachPrimeMap:
 
         entry = self._entry([{"p2map_id": "MAP-1", "name": "Ground floor", "active_p2mapv_id": "V1"}])
         (entity,), _ = await self._setup(entry)
-        hass = MagicMock()
+        hass = hass_mock()
         hass.async_add_executor_job = AsyncMock(side_effect=lambda fn, *a: fn(*a))
         entity.hass = hass
         bundle = AsyncMock(return_value=PrimeFloorPlan(

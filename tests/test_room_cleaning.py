@@ -3,6 +3,10 @@
 from __future__ import annotations
 
 from tests.runtime_data import let_robot_report, runtime_data as make_runtime_data, set_cloud
+from tests.clients import stand_in
+from custom_components.roomba_plus.cloud_coordinator import IrobotCloudCoordinator
+from custom_components.roomba_plus.room_cleaning import RoomCleaningBackend
+from tests.entities import built
 from tests.config_entries import make_entry
 from unittest.mock import AsyncMock, MagicMock
 
@@ -958,7 +962,7 @@ class TestCleanRoomUsesTheBackend:
             _async_clean_rooms_via_backend,
         )
 
-        backend = MagicMock()
+        backend = stand_in(RoomCleaningBackend)
 
         # The swallow-watch task is launched through
         # `backend._config_entry.async_create_background_task`, so that
@@ -981,7 +985,7 @@ class TestCleanRoomUsesTheBackend:
             _async_clean_rooms_via_backend,
         )
 
-        backend = MagicMock()
+        backend = stand_in(RoomCleaningBackend)
         backend._config_entry = entry_mock()
         backend.bare_map = "A"
         backend.available_rooms = AsyncMock(return_value={"Kitchen": "12", "Bath": "B/12"})
@@ -1003,7 +1007,7 @@ class TestCleanRoomUsesTheBackend:
             _async_clean_rooms_via_backend,
         )
 
-        backend = MagicMock()
+        backend = stand_in(RoomCleaningBackend)
 
         backend._config_entry = entry_mock()
         backend.available_rooms = AsyncMock(return_value={"Küche": "12"})
@@ -1026,7 +1030,7 @@ class TestCleanRoomUsesTheBackend:
             _async_clean_rooms_via_backend,
         )
 
-        backend = MagicMock()
+        backend = stand_in(RoomCleaningBackend)
 
         backend._config_entry = entry_mock()
         backend.available_rooms = AsyncMock(return_value={"Küche": "12", "Salon": "13"})
@@ -1046,7 +1050,7 @@ class TestCleanRoomUsesTheBackend:
             _async_clean_rooms_via_backend,
         )
 
-        backend = MagicMock()
+        backend = stand_in(RoomCleaningBackend)
 
         backend._config_entry = entry_mock()
         backend.available_rooms = AsyncMock(return_value={"A": "1", "B": "2"})
@@ -1068,7 +1072,7 @@ class TestCleanRoomUsesTheBackend:
             _async_clean_rooms_via_backend,
         )
 
-        backend = MagicMock()
+        backend = stand_in(RoomCleaningBackend)
 
         backend._config_entry = entry_mock()
         backend.available_rooms = AsyncMock(return_value={})
@@ -1751,7 +1755,7 @@ class TestClassicMopParamsMatchTheCapture:
 
         from custom_components.roomba_plus.room_cleaning import ClassicRoomCleaning
 
-        backend = ClassicRoomCleaning.__new__(ClassicRoomCleaning)
+        backend = built(ClassicRoomCleaning)
         backend._data = runtime_data()
         backend._data.blid = "BLID1"
         backend._config_entry = make_entry()
@@ -2055,7 +2059,7 @@ class TestAdamvigsRoomsAndZones:
               "5": "Living room rug", "1": "Back Door"}
 
     def _cloud(self):
-        cloud = MagicMock()
+        cloud = stand_in(IrobotCloudCoordinator)
         cloud.active_pmap_id = self._MAP
         # regions_by_pmap as it folds them: rooms first, zones fill gaps.
         merged = dict(self._ROOMS)
@@ -2074,7 +2078,7 @@ class TestAdamvigsRoomsAndZones:
     def _backend(self):
         from custom_components.roomba_plus.room_cleaning import ClassicRoomCleaning
 
-        backend = ClassicRoomCleaning.__new__(ClassicRoomCleaning)
+        backend = built(ClassicRoomCleaning)
         data = runtime_data()
         data.blid = "0123456789ABCDEF"
         set_cloud(data, True)
@@ -2131,11 +2135,11 @@ class TestClassicOffersEveryMapToo:
             ClassicRoomCleaning,
         )
 
-        backend = ClassicRoomCleaning.__new__(ClassicRoomCleaning)
+        backend = built(ClassicRoomCleaning)
         data = runtime_data()
         data.blid = "BLID1"
         set_cloud(data, True)
-        cloud = MagicMock()
+        cloud = stand_in(IrobotCloudCoordinator)
         cloud.active_pmap_id = active
         cloud.regions_by_pmap = by_map
         # The segment list reads rooms from here since 4.5.4, apart from
@@ -2158,7 +2162,7 @@ class TestClassicOffersEveryMapToo:
         # what these tests are about.
         backend._roomba = classic_client()
         backend._pmap_by_region = {}
-        backend._hass = MagicMock()
+        backend._hass = hass_mock()
         return backend
 
     _TWO_MAPS = {
@@ -2254,9 +2258,9 @@ class TestBothGenerationsNameTheirMaps:
                 / "irobot_pmaps_i3plus.json"
             ).read_text(encoding="utf-8")
         )
-        backend = ClassicRoomCleaning.__new__(ClassicRoomCleaning)
+        backend = built(ClassicRoomCleaning)
         data = runtime_data()
-        cloud = MagicMock()
+        cloud = stand_in(IrobotCloudCoordinator)
         cloud.data = {"pmaps": pmaps}
         data.cloud_coordinator = cloud
         backend._data = data
@@ -2268,7 +2272,7 @@ class TestBothGenerationsNameTheirMaps:
             ClassicRoomCleaning,
         )
 
-        backend = ClassicRoomCleaning.__new__(ClassicRoomCleaning)
+        backend = built(ClassicRoomCleaning)
         data = runtime_data()
         data.cloud_coordinator = None
         backend._data = data
@@ -2294,7 +2298,7 @@ class TestARegionIdMeansNothingWithoutItsMap:
 
     @staticmethod
     def _coordinator():
-        cc = MagicMock()
+        cc = stand_in(IrobotCloudCoordinator)
         # Active map: one room, whose id collides with the other map's.
         cc.regions = rooms_of([{"id": "1", "name": "Primary Bathroom"}])
         cc.zones = []
@@ -2738,7 +2742,7 @@ class TestClassicKnowsWhichFloorItIsOn:
             ClassicRoomCleaning,
         )
 
-        backend = ClassicRoomCleaning.__new__(ClassicRoomCleaning)
+        backend = built(ClassicRoomCleaning)
         backend._data = runtime_data()
         backend._data.blid = "BLID1"
         backend._data.roomba_reported_state = MagicMock(
@@ -3102,7 +3106,7 @@ class TestOnlyTheMapTheRobotCanReach:
 
         from custom_components.roomba_plus.room_cleaning import _maps_to_offer
 
-        backend = MagicMock()
+        backend = stand_in(RoomCleaningBackend)
         backend.where_the_robot_is = AsyncMock(
             return_value=(on_map, on_map is not None)
         )
@@ -3232,7 +3236,7 @@ class TestTheRoomListSurvivesACloudOutage:
             ClassicRoomCleaning,
         )
 
-        backend = ClassicRoomCleaning.__new__(ClassicRoomCleaning)
+        backend = built(ClassicRoomCleaning)
         backend._config_entry = SimpleNamespace(
             options={"smart_zone_data": saved}
         )
@@ -3271,7 +3275,7 @@ class TestTheRoomListSurvivesACloudOutage:
 # carries the map and its version.
 
 def _classic(*, regions=None, by_pmap=None, active="p1", pmapv="v7", labels=None):
-    b = rc.ClassicRoomCleaning.__new__(rc.ClassicRoomCleaning)
+    b = built(rc.ClassicRoomCleaning)
     b._data = runtime_data()
     b._data.cloud_coordinator = SimpleNamespace(
         active_pmap_id=active,
@@ -3616,7 +3620,7 @@ class TestBackendDefaults:
             async def get_segments(self):
                 return []
 
-        b = _Minimal.__new__(_Minimal)
+        b = built(_Minimal)
         assert await rc.RoomCleaningBackend.map_names(b) == {}
         assert await rc.RoomCleaningBackend._all_map_ids(b) == []
         assert await rc.RoomCleaningBackend._current_map_id(b) is None
@@ -3762,7 +3766,7 @@ class TestOneVersionForEveryRoomCommand:
     async def test_repeat_last_mission_sends_the_active_version(self):
         from custom_components.roomba_plus import button as btn
 
-        b = btn.RepeatLastMissionButton.__new__(btn.RepeatLastMissionButton)
+        b = built(btn.RepeatLastMissionButton)
         b.vacuum = classic_client(send_command=AsyncMock())
         b.vacuum_state = {
             "pmaps": [{self._MAP: self._BAD}],
@@ -4109,7 +4113,7 @@ class TestTheSameRoomOnTwoMaps:
             ClassicRoomCleaning,
         )
 
-        cloud = MagicMock()
+        cloud = stand_in(IrobotCloudCoordinator)
         cloud.data = {"pmaps": []}
         cloud.active_pmap_id = "MAP-A"
         cloud.regions = rooms_of([
@@ -4175,7 +4179,7 @@ class TestCommandRegionNames:
 
     @staticmethod
     def _cc():
-        cc = MagicMock()
+        cc = stand_in(IrobotCloudCoordinator)
         cc.active_pmap_id = "MAP_A"
         cc.region_names_by_type = {
             "MAP_A": {"rid": {"21": "Kitchen", "1": "Primary Bathroom"},
