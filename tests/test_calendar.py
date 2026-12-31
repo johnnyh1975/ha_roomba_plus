@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from tests.config_entries import make_entry
+from tests.conftest import hass_mock
 from tests.entities import built
 import datetime
 
@@ -41,7 +42,7 @@ class TestAsyncSetupEntry:
         unlike image.py's Platform.IMAGE."""
         from custom_components.roomba_plus.calendar import async_setup_entry
 
-        hass = MagicMock()
+        hass = hass_mock()
         config_entry = make_entry()
         config_entry.options = {}
         config_entry.runtime_data.roomba = classic_client()
@@ -662,7 +663,7 @@ class TestThePrimeCalendarIsDrivenByTheCoordinator:
         from unittest.mock import AsyncMock, MagicMock
 
         cal, _coordinator, listeners = self._calendar([])
-        cal.hass = MagicMock()
+        cal.hass = hass_mock()
         cal.async_write_ha_state = MagicMock()
         cal._async_recompute = AsyncMock()
 
@@ -747,7 +748,7 @@ class TestCalendarEventsCanBeEdited:
         from custom_components.roomba_plus.calendar import PrimeScheduleCalendar
 
         cal = built(PrimeScheduleCalendar)
-        cal.hass = MagicMock()
+        cal.hass = hass_mock()
         cal._config_entry = make_entry()
         cal._room_names = lambda: (
             {"13": "Küche", "10": "Flur"} if rooms is None else rooms
@@ -1375,7 +1376,7 @@ class TestEventsCarryARecurrenceRule:
 def _classic(reported=None, roomba="default"):
     c = built(cal.RoombaScheduleCalendar)
     c.vacuum_state = reported if reported is not None else {"cleanSchedule2": []}
-    c.hass = MagicMock()
+    c.hass = hass_mock()
     c._config_entry = make_entry()
     if roomba == "default":
         # A robot that reports what it was sent, as a real one does.
@@ -1397,7 +1398,7 @@ def _at(day: int, hour: int = 9) -> dt.datetime:
 def _prime(rooms=None):
     c = built(cal.PrimeScheduleCalendar)
     c._config_entry = make_entry()
-    c.hass = MagicMock()
+    c.hass = hass_mock()
     c._room_names = lambda: dict(rooms or {"3": "Kitchen", "5": "Hall"})
     c._existing_frequency = lambda uid: "WEEKLY"
     return c
@@ -1613,7 +1614,7 @@ class TestTheMaintenanceCalendar:
         entry = make_entry()
         entry.runtime_data.maintenance = SimpleNamespace(items=items)
         cal = RoombaMaintenanceCalendar(None, "B", entry)
-        cal.hass = MagicMock()
+        cal.hass = hass_mock()
         cal._wording = {}
         return cal
 

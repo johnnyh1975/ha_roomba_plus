@@ -7,6 +7,9 @@ from __future__ import annotations
 
 
 from tests.runtime_data import let_robot_report, set_cloud
+from tests.clients import stand_in
+from homeassistant.helpers.storage import Store
+from tests.conftest import hass_mock
 from tests.entities import built
 from tests.config_entries import make_entry
 from unittest.mock import MagicMock
@@ -74,7 +77,7 @@ def _run_msg(nmssn: int = 1) -> dict:
 
 
 def _entry_with_regions(regions: list[dict], pass_mode: dict | None = None) -> MagicMock:
-    cc = MagicMock()
+    cc = stand_in(IrobotCloudCoordinator)
     cc.regions = rooms_of(regions)
     entry = make_entry()
     entry.runtime_data.cloud_coordinator = cc
@@ -182,9 +185,9 @@ class TestNMssn0Dedup:
         import asyncio
         from unittest.mock import AsyncMock
         arc = MissionArchive()
-        store_mock = MagicMock()
+        store_mock = stand_in(Store)
         store_mock.async_save = AsyncMock()
-        hass = MagicMock()
+        hass = hass_mock()
         def _close_coro(*args, **kwargs):
             import asyncio as _asyncio
             for a in args:
@@ -216,9 +219,9 @@ class TestNMssn0Dedup:
         import asyncio
         from unittest.mock import AsyncMock
         arc = MissionArchive()
-        store_mock = MagicMock()
+        store_mock = stand_in(Store)
         store_mock.async_save = AsyncMock()
-        hass = MagicMock()
+        hass = hass_mock()
         def _close_coro(*args, **kwargs):
             import asyncio as _asyncio
             for a in args:
@@ -428,9 +431,9 @@ class TestDeltaUpdateNMssnTypeSafety:
     async def test_nmssn_str_rejected_gracefully(self):
         """BUG-14 (delta path): nMssn='abc' must not raise — returns False."""
         arc = MissionArchive()
-        store_mock = MagicMock()
+        store_mock = stand_in(Store)
         store_mock.async_save = AsyncMock()
-        hass = MagicMock()
+        hass = hass_mock()
         def _close_coro(*args, **kwargs):
             import asyncio as _asyncio
             for a in args:
@@ -451,9 +454,9 @@ class TestDeltaUpdateNMssnTypeSafety:
     async def test_nmssn_float_str_works(self):
         """nMssn='42' (numeric string) must parse and be archived."""
         arc = MissionArchive()
-        store_mock = MagicMock()
+        store_mock = stand_in(Store)
         store_mock.async_save = AsyncMock()
-        hass = MagicMock()
+        hass = hass_mock()
         def _close_coro(*args, **kwargs):
             import asyncio as _asyncio
             for a in args:
@@ -534,7 +537,7 @@ class TestMissionStartWiringTypeSafety:
     async def test_malformed_estimates_do_not_crash(self):
         mts = MissionTimerStore()
         entry = _make_entry(mts)
-        hass = MagicMock()
+        hass = hass_mock()
         def _close_coro(*args, **kwargs):
             import asyncio as _asyncio
             for a in args:
@@ -563,7 +566,7 @@ class TestMissionStartWiringTypeSafety:
     async def test_all_malformed_gives_none_not_zero(self):
         mts = MissionTimerStore()
         entry = _make_entry(mts)
-        hass = MagicMock()
+        hass = hass_mock()
         def _close_coro(*args, **kwargs):
             import asyncio as _asyncio
             for a in args:
@@ -592,7 +595,7 @@ class TestMissionStartWiringTypeSafety:
         """Regression: normal valid numeric estimates still sum correctly."""
         mts = MissionTimerStore()
         entry = _make_entry(mts)
-        hass = MagicMock()
+        hass = hass_mock()
         def _close_coro(*args, **kwargs):
             import asyncio as _asyncio
             for a in args:
@@ -672,7 +675,7 @@ class TestEstimateFailureIsolation:
 
         mts = MissionTimerStore()
         entry = _make_entry_v280_bug_hunt_r5(mts)
-        hass = MagicMock()
+        hass = hass_mock()
         def _close_coro(*args, **kwargs):
             import asyncio as _asyncio
             for a in args:
@@ -710,7 +713,7 @@ class TestEstimateFailureIsolation:
 
         mts = MissionTimerStore()
         entry = _make_entry_v280_bug_hunt_r5(mts)
-        hass = MagicMock()
+        hass = hass_mock()
         def _close_coro(*args, **kwargs):
             import asyncio as _asyncio
             for a in args:
@@ -743,7 +746,7 @@ class TestEstimateFailureIsolation:
 
         mts = MissionTimerStore()
         entry = _make_entry_v280_bug_hunt_r5(mts)
-        hass = MagicMock()
+        hass = hass_mock()
         def _close_coro(*args, **kwargs):
             import asyncio as _asyncio
             for a in args:
@@ -797,7 +800,7 @@ class TestDockHealthTypeSafety:
     @pytest.mark.asyncio
     async def test_non_numeric_nchatters_does_not_crash(self):
         entry = self._entry({"nChatters": "high", "nKnockoffs": 5, "nAborts": 0})
-        hass = MagicMock()
+        hass = hass_mock()
         def _close_coro(*args, **kwargs):
             import asyncio as _asyncio
             for a in args:
@@ -811,7 +814,7 @@ class TestDockHealthTypeSafety:
         entry = self._entry({
             "nChatters": "bad", "nKnockoffs": "bad", "nAborts": "bad",
         })
-        hass = MagicMock()
+        hass = hass_mock()
         def _close_coro(*args, **kwargs):
             import asyncio as _asyncio
             for a in args:
@@ -825,7 +828,7 @@ class TestDockHealthTypeSafety:
         """Regression: normal numeric values still trigger the issue correctly."""
         entry = self._entry({"nChatters": 150, "nKnockoffs": 0, "nAborts": 0})
         entry.runtime_data.maintenance_store = _dock_store_seen_at_zero()
-        hass = MagicMock()
+        hass = hass_mock()
         def _close_coro(*args, **kwargs):
             import asyncio as _asyncio
             for a in args:
@@ -862,7 +865,7 @@ class TestCallbacksLastCommandNoneGuard:
 
         mts = MissionTimerStore()
         entry = _make_entry_v280_bug_hunt_r6(mts, None)
-        hass = MagicMock()
+        hass = hass_mock()
         def _close_coro(*args, **kwargs):
             import asyncio as _asyncio
             for a in args:
@@ -913,7 +916,7 @@ class TestCallbacksLastCommandNoneGuard:
                 ]}
             }}
         }
-        hass = MagicMock()
+        hass = hass_mock()
         def _close_coro(*args, **kwargs):
             import asyncio as _asyncio
             for a in args:
@@ -960,7 +963,7 @@ class TestCallbacksLastCommandNoneGuard:
                 ]}
             }}
         }
-        hass = MagicMock()
+        hass = hass_mock()
         def _close_coro(*args, **kwargs):
             import asyncio as _asyncio
             for a in args:
@@ -985,7 +988,7 @@ class TestCallbacksLastCommandNoneGuard:
 
 class TestComputeRoomTimeEstimatesNoneGuards:
     def _entry(self, last_command, clean_mission_status) -> MagicMock:
-        cc = MagicMock()
+        cc = stand_in(IrobotCloudCoordinator)
         cc.regions = []
         entry = make_entry()
         entry.runtime_data.cloud_coordinator = cc
@@ -1116,7 +1119,7 @@ class TestComputeArchiveStatsTypeSafety:
 class TestAdvanceRoomCleanMissionStatusNoneGuard:
     @pytest.mark.asyncio
     async def test_cleanmissionstatus_explicit_none_does_not_crash(self):
-        hass = MagicMock()
+        hass = hass_mock()
         def _close_coro(*args, **kwargs):
             import asyncio as _asyncio
             for a in args:
@@ -1126,7 +1129,7 @@ class TestAdvanceRoomCleanMissionStatusNoneGuard:
         ent_reg_entry = MagicMock()
         ent_reg_entry.config_entry_id = "ce1"
 
-        mts = MagicMock()
+        mts = stand_in(MissionTimerStore)
         mts.mission_id = "m1"
         mts.advance_room.return_value = True
         mts.current_room_idx = 1
@@ -1150,7 +1153,7 @@ class TestAdvanceRoomCleanMissionStatusNoneGuard:
     async def test_one_malformed_entity_does_not_block_others_in_batch(self):
         """A crash on entity 1 must not prevent entity 2 in the same
         service call batch from being processed."""
-        hass = MagicMock()
+        hass = hass_mock()
         def _close_coro(*args, **kwargs):
             import asyncio as _asyncio
             for a in args:
@@ -1201,7 +1204,7 @@ class TestAdvanceRoomCleanMissionStatusNoneGuard:
     @pytest.mark.asyncio
     async def test_valid_phase_still_advances_correctly(self):
         """Regression: the normal transition-phase case still works."""
-        hass = MagicMock()
+        hass = hass_mock()
         def _close_coro(*args, **kwargs):
             import asyncio as _asyncio
             for a in args:
@@ -1211,7 +1214,7 @@ class TestAdvanceRoomCleanMissionStatusNoneGuard:
         ent_reg_entry = MagicMock()
         ent_reg_entry.config_entry_id = "ce1"
 
-        mts = MagicMock()
+        mts = stand_in(MissionTimerStore)
         mts.mission_id = "m1"
         mts.advance_room.return_value = True
         mts.current_room_idx = 1
@@ -1237,7 +1240,7 @@ class TestAdvanceRoomCleanMissionStatusNoneGuard:
     async def test_phase_run_still_correctly_ignored(self):
         """Regression: Guard 3 (don't advance during active cleaning)
         still works correctly after the None-guard fix."""
-        hass = MagicMock()
+        hass = hass_mock()
         def _close_coro(*args, **kwargs):
             import asyncio as _asyncio
             for a in args:
@@ -1247,7 +1250,7 @@ class TestAdvanceRoomCleanMissionStatusNoneGuard:
         ent_reg_entry = MagicMock()
         ent_reg_entry.config_entry_id = "ce1"
 
-        mts = MagicMock()
+        mts = stand_in(MissionTimerStore)
         mts.mission_id = "m1"
 
         config_entry = _make_config_entry(
@@ -1274,7 +1277,7 @@ class TestCleanRoomNotReadyNoneGuard:
     async def test_cleanmissionstatus_none_does_not_block_clean_room(self):
         from custom_components.roomba_plus.services import async_handle_clean_room
 
-        hass = MagicMock()
+        hass = hass_mock()
         def _close_coro(*args, **kwargs):
             import asyncio as _asyncio
             for a in args:
@@ -1563,7 +1566,7 @@ class TestDockHealthStateNoneGuard:
     @pytest.mark.asyncio
     async def test_state_explicit_none_does_not_crash(self):
         entry = _entry({"state": None})
-        hass = MagicMock()
+        hass = hass_mock()
         def _close_coro(*args, **kwargs):
             import asyncio as _asyncio
             for a in args:
@@ -1579,7 +1582,7 @@ class TestDockHealthStateNoneGuard:
             "nChatters": 150, "nKnockoffs": 0, "nAborts": 0,
         }}}})
         entry.runtime_data.maintenance_store = _dock_store_seen_at_zero()
-        hass = MagicMock()
+        hass = hass_mock()
         def _close_coro(*args, **kwargs):
             import asyncio as _asyncio
             for a in args:

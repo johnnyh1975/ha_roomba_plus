@@ -2,6 +2,7 @@
 (`sensor_diagnostics.py`)."""
 
 from tests.config_entries import make_entry
+from tests.conftest import hass_mock
 from tests.entities import built
 from unittest.mock import MagicMock
 
@@ -178,7 +179,7 @@ class TestIntegrationHealthSensor:
         from custom_components.roomba_plus.entity import IRobotEntity
 
         s = built(sd.RoombaIntegrationHealthSensor)
-        s.hass = MagicMock()
+        s.hass = hass_mock()
         s._unsub_tick = None
         stop = MagicMock()
         monkeypatch.setattr(sd, "async_track_time_interval", lambda *a, **k: stop)

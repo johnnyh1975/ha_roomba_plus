@@ -13,7 +13,7 @@ import pytest
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 
 from tests.clients import classic_client
-from tests.conftest import entry_tasks_via_hass
+from tests.conftest import entry_tasks_via_hass, hass_mock
 from tests.fake_classic_robot import FakeClassicRobot
 from tests.mission_records import record_of
 from tests.replay import Replay, smart_map
@@ -44,7 +44,7 @@ def _maintenance(key, entry, state=None):
     [description] = [d for d in (*btn.PART_RESETS, *btn.CLEANING_TASKS) if d.key == key]
     cls = btn.PartResetButton if description in btn.PART_RESETS else btn.CleaningTaskButton
     button = cls(roomba, entry.runtime_data.blid, entry, description)
-    button.hass = MagicMock()
+    button.hass = hass_mock()
     return button
 
 
@@ -207,7 +207,7 @@ class TestFavoriteButton:
             "commanddefs": [{"command": "start", "pmap_id": "map1", "regions": [{"region_id": "3"}]}],
         }
         btn = FavoriteButton(_make_roomba(), "test_blid", entry, fav)
-        btn.hass = MagicMock()
+        btn.hass = hass_mock()
         btn.hass.async_add_executor_job = AsyncMock()
 
         await btn.async_press()
@@ -225,7 +225,7 @@ class TestFavoriteButton:
         entry = make_config_entry(has_cloud=True)
         fav = {"favorite_id": "f1", "name": "Empty", "commanddefs": []}
         btn = FavoriteButton(_make_roomba(), "test_blid", entry, fav)
-        btn.hass = MagicMock()
+        btn.hass = hass_mock()
         btn.hass.async_add_executor_job = AsyncMock()
 
         with patch("custom_components.roomba_plus.button._LOGGER") as mock_log:
@@ -242,7 +242,7 @@ class TestFavoriteButton:
         entry = make_config_entry(has_cloud=True)
         fav = {"favorite_id": "f1", "name": "NoCmd"}
         btn = FavoriteButton(_make_roomba(), "test_blid", entry, fav)
-        btn.hass = MagicMock()
+        btn.hass = hass_mock()
         btn.hass.async_add_executor_job = AsyncMock()
 
         with pytest.raises(HomeAssistantError) as exc_info:
@@ -264,7 +264,7 @@ class TestFavoriteButton:
             ],
         }
         btn = FavoriteButton(_make_roomba(), "test_blid", entry, fav)
-        btn.hass = MagicMock()
+        btn.hass = hass_mock()
         btn.hass.async_add_executor_job = AsyncMock()
 
         with patch("custom_components.roomba_plus.button._LOGGER") as mock_log:
@@ -284,7 +284,7 @@ class TestFavoriteButton:
             "commanddefs": [{"command": "start", "pmap_id": "map1"}],
         }
         btn = FavoriteButton(_make_roomba(), "test_blid", entry, fav)
-        btn.hass = MagicMock()
+        btn.hass = hass_mock()
         btn.hass.async_add_executor_job = AsyncMock()
 
         with patch("custom_components.roomba_plus.button._LOGGER") as mock_log:
@@ -302,7 +302,7 @@ class TestFavoriteButton:
             "commanddefs": [{"command": "start", "pmap_id": "p1", "ordered": 1}],
         }
         btn = FavoriteButton(_make_roomba(), "test_blid", entry, fav)
-        btn.hass = MagicMock()
+        btn.hass = hass_mock()
         btn.hass.async_add_executor_job = AsyncMock()
 
         await btn.async_press()
@@ -324,7 +324,7 @@ def _zone_button(monkeypatch, *, pickers=(), state=None, options=None, pmapv="v7
     from homeassistant.helpers import entity_platform as ep
 
     b = built(btn.SmartZoneButton)
-    b.hass = MagicMock()
+    b.hass = hass_mock()
     b._blid = "B"
     b._config_entry = make_entry()
     b._config_entry.options = options or {}
@@ -1139,13 +1139,13 @@ class TestStartButtonsAreWatched:
         entry = make_config_entry(has_cloud=True)
         fav = {"favorite_id": "f1", "name": "Morning", "commanddefs": [{"command": "start"}]}
         btn = FavoriteButton(_make_roomba(), "test_blid", entry, fav)
-        btn.hass = MagicMock()
+        btn.hass = hass_mock()
         await btn.async_press()
         assert watched.await_args.args[2] == "favorite"
         btn.vacuum.send_command.assert_awaited_once()
 
         repeat = RepeatLastMissionButton(_make_roomba(), "test_blid", entry)
-        repeat.hass = MagicMock()
+        repeat.hass = hass_mock()
         repeat.vacuum_state = {"lastCommand": {"command": "start"}}
         await repeat.async_press()
         assert watched.await_args.args[2] == "repeat_last_mission"
@@ -1172,7 +1172,7 @@ class TestAFavouriteGetsTheMapsCurrentVersion:
         monkeypatch.setattr(svc, "async_send_watched", AsyncMock(side_effect=_through))
         monkeypatch.setattr(rc, "resolve_user_pmapv_id", lambda state, cloud, pmap: "current")
         btn = FavoriteButton(_make_roomba(), "test_blid", make_config_entry(has_cloud=True), self._FAV)
-        btn.hass = MagicMock()
+        btn.hass = hass_mock()
         await btn.async_press()
         command, params = btn.vacuum.send_command.await_args.args
         assert params["pmap_id"] == "P1" and params["user_pmapv_id"] == "current"
@@ -1187,7 +1187,7 @@ class TestAFavouriteGetsTheMapsCurrentVersion:
         monkeypatch.setattr(svc, "async_send_watched", AsyncMock(side_effect=_through))
         monkeypatch.setattr(rc, "resolve_user_pmapv_id", lambda state, cloud, pmap: None)
         btn = FavoriteButton(_make_roomba(), "test_blid", make_config_entry(has_cloud=True), self._FAV)
-        btn.hass = MagicMock()
+        btn.hass = hass_mock()
         await btn.async_press()
         assert btn.vacuum.send_command.await_args.args[1]["user_pmapv_id"] == "saved"
 

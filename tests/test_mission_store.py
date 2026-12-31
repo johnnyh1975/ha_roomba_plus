@@ -10,6 +10,9 @@ from __future__ import annotations
 
 
 from tests.builders import derived, get_sensor
+from tests.clients import stand_in
+from custom_components.roomba_plus.mission_timer_store import MissionTimerStore
+from tests.conftest import hass_mock
 from tests.config_entries import make_entry
 from dataclasses import replace
 import datetime
@@ -321,7 +324,7 @@ def _make_hass_with_entry(
     runtime_data_set: bool = True,
 ) -> tuple[MagicMock, MagicMock]:
     """Return (hass, entry) pair for view tests."""
-    hass = MagicMock()
+    hass = hass_mock()
     if not entry_present:
         hass.config_entries.async_get_entry.return_value = None
         return hass, None
@@ -2437,7 +2440,7 @@ class TestRechargeAccumulation:
         entry.runtime_data.map_capability = None
         entry.runtime_data.cloud_coordinator = None
 
-        hass = MagicMock()
+        hass = hass_mock()
         hass.loop = None
 
         with patch(
@@ -2479,7 +2482,7 @@ class TestRechargeAccumulation:
         entry.runtime_data.map_capability = None
         entry.runtime_data.cloud_coordinator = None
 
-        hass = MagicMock()
+        hass = hass_mock()
 
         with patch(
             "asyncio.run_coroutine_threadsafe"
@@ -2519,11 +2522,11 @@ class TestRechargeAccumulationDoubleCountingFix:
         entry.runtime_data.map_capability = None
         entry.runtime_data.cloud_coordinator = None
 
-        mts = MagicMock()
+        mts = stand_in(MissionTimerStore)
         mts.mission_id = "fakeid_1700000000"
         entry.runtime_data.mission_timer_store = mts
 
-        hass = MagicMock()
+        hass = hass_mock()
         patcher = patch(
             "asyncio.run_coroutine_threadsafe"
         )
@@ -4874,7 +4877,7 @@ class TestOneMissionRecordedTwice:
 
     @pytest.mark.asyncio
     async def test_a_store_holding_both_is_cleaned_on_load(self):
-        hass = MagicMock()
+        hass = hass_mock()
         store = MissionStore()
         with patch(
             "custom_components.roomba_plus.mission_store.Store"

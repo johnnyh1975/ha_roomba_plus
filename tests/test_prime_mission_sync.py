@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 from tests.clients import prime_client
+from tests.clients import stand_in
+from custom_components.roomba_plus.robot_profile_store import RobotProfileStore
 from tests.entities import built
 from tests.config_entries import make_entry
 from dataclasses import replace
@@ -215,7 +217,7 @@ class TestReconciliation:
         entry, store = self._config_entry([self._hist("a", 27)])
         store.async_append.return_value = True
         store.query.return_value = records_of([])
-        profile = MagicMock()
+        profile = stand_in(RobotProfileStore)
         profile.update_mission_stats.return_value = False
         profile.async_save = AsyncMock()
         entry.runtime_data.robot_profile_store = profile

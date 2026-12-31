@@ -9,6 +9,11 @@ from __future__ import annotations
 
 
 from tests.builders import set_master_state
+from tests.clients import stand_in
+from custom_components.roomba_plus.cloud_coordinator import IrobotCloudCoordinator
+from custom_components.roomba_plus.mission_timer_store import MissionTimerStore
+from custom_components.roomba_plus.robot_profile_store import RobotProfileStore
+from tests.conftest import hass_mock
 from tests.clients import classic_client
 from tests.config_entries import make_entry
 from dataclasses import replace
@@ -134,7 +139,7 @@ class TestCloudRoomFallback:
         current_room_idx: int = 1,
     ) -> list[dict]:
         hass, entry, recorded, _ = callback_env()
-        mts = MagicMock()
+        mts = stand_in(MissionTimerStore)
         mts.planned_rooms = planned_rooms
         mts.current_room_idx = current_room_idx
         mts.room_estimates_sec = [600.0] * len(planned_rooms)
@@ -152,7 +157,7 @@ class TestCloudRoomFallback:
             },
         }
 
-        cc = MagicMock()
+        cc = stand_in(IrobotCloudCoordinator)
         if cloud_room_events is None:
             cc.missions = cc.cloud_missions = cloud_missions([])
         else:
@@ -284,7 +289,7 @@ class TestRoomIndexCorroboration:
         cannot be trusted. They are set explicitly, because an unset MagicMock
         attribute is not None."""
         hass, entry, recorded, _ = callback_env()
-        mts = MagicMock()
+        mts = stand_in(MissionTimerStore)
         mts.planned_rooms = planned_rooms or []
         mts.current_room_idx = current_room_idx
         mts.room_estimates_sec = room_estimates_sec or []
@@ -1074,7 +1079,7 @@ class TestPhaseTrackingReplayGuard:
 
     def test_replay_pulse_does_not_restart_timer_or_reopen_mission(self):
         hass, entry, _recorded, mission_store = callback_env()
-        mts = MagicMock()
+        mts = stand_in(MissionTimerStore)
         mts.mission_id = None
         entry.runtime_data.mission_timer_store = mts
         cb = make_mission_callback(hass, entry)
@@ -1115,7 +1120,7 @@ class TestPhaseTrackingReplayGuard:
         window is a real segment resume, so the phase guard must not treat
         it as a replay pulse."""
         hass, entry, _recorded, mission_store = callback_env()
-        mts = MagicMock()
+        mts = stand_in(MissionTimerStore)
         mts.mission_id = None
         entry.runtime_data.mission_timer_store = mts
         cb = make_mission_callback(hass, entry)
@@ -1176,7 +1181,7 @@ class TestCrossCorrCaptureGlue:
         from custom_components.roomba_plus.callbacks import make_mission_callback
         hass, entry, _recorded, _store = callback_env()
         entry.options = {"correlation_entities": ["sensor.humidity"]}
-        rps = MagicMock()
+        rps = stand_in(RobotProfileStore)
         entry.runtime_data.robot_profile_store = rps
         rps.async_save = AsyncMock()
 
@@ -1212,7 +1217,7 @@ class TestCrossCorrCaptureGlue:
         from custom_components.roomba_plus.callbacks import make_mission_callback
         hass, entry, _recorded, _store = callback_env()
         entry.options = {}
-        rps = MagicMock()
+        rps = stand_in(RobotProfileStore)
         entry.runtime_data.robot_profile_store = rps
 
         cb = make_mission_callback(hass, entry)
@@ -1229,7 +1234,7 @@ class TestCrossCorrCaptureGlue:
         from custom_components.roomba_plus.callbacks import make_mission_callback
         hass, entry, _recorded, _store = callback_env()
         entry.options = {"correlation_entities": ["sensor.broken"]}
-        rps = MagicMock()
+        rps = stand_in(RobotProfileStore)
         entry.runtime_data.robot_profile_store = rps
         rps.async_save = AsyncMock()
 
@@ -1831,7 +1836,7 @@ class TestEndGateRoomChecksDirectly:
             entry.runtime_data.cloud_coordinator.missions = entry.runtime_data.cloud_coordinator.cloud_missions = cloud_missions(records or [])
         else:
             entry.runtime_data.cloud_coordinator = None
-        mts = MagicMock()
+        mts = stand_in(MissionTimerStore)
         mts.planned_rooms = planned if planned is not None else ["A", "B", "C"]
         mts.current_room_idx = idx
         mts.room_estimates_sec = estimates if estimates is not None else [600.0, 500.0, 900.0]
@@ -2144,7 +2149,7 @@ class TestSmallHelpers:
 
     @pytest.mark.parametrize("room,seconds", [(None, 60), ("Kitchen", 0), ("Kitchen", -5)])
     def test_no_room_or_no_time_is_not_remembered(self, room, seconds):
-        profile = MagicMock()
+        profile = stand_in(RobotProfileStore)
         entry = make_entry(runtime_data=runtime_data(robot_profile_store=profile))
         cb._remember_measured_room_time(entry, room, seconds)
         profile.room_estimate_cache.__setitem__.assert_not_called()
@@ -2405,7 +2410,7 @@ class TestLiveRoomTimesOnlyWithoutACloudAccount:
         ms = cb._MissionState()
         ms.mission_start_ts = 1
         ms.last_phase = "run"
-        mts = MagicMock(planned_rooms=["Kitchen", "Hall"], current_room_idx=0,
+        mts = stand_in(MissionTimerStore, planned_rooms=["Kitchen", "Hall"], current_room_idx=0,
                         time_in_current_room_sec=600.0)
         mts.advance_room.return_value = True
         entry = make_entry(entry_id="e", title="Robot")
@@ -2518,7 +2523,7 @@ class TestRoomFromThePosition:
 
     def test_the_room_left_is_reported_not_the_first_planned(self):
         entry, mts, _clock = self._entry(["Kitchen", "Hall", "Bath"])
-        hass = MagicMock()
+        hass = hass_mock()
         ms = self._ms()
         cb._apply_position_room(ms, hass, entry, None, "Bath")
         hass.bus.async_fire.assert_not_called()
@@ -2533,7 +2538,7 @@ class TestRoomFromThePosition:
 
     def test_nothing_outside_a_mission(self):
         entry, mts, _clock = self._entry(["Kitchen"])
-        hass = MagicMock()
+        hass = hass_mock()
         cb._apply_position_room(cb._MissionState(), hass, entry, None, "Kitchen")
         assert mts.visited_rooms == []
 
@@ -3780,7 +3785,7 @@ class TestAStartLeavesNothingOfTheMissionBefore:
                                     "time": 1700000000}}
         if battery is not None:
             reported["batPct"] = battery
-        hass = MagicMock()
+        hass = hass_mock()
         hass.states.get = lambda eid: (states or {}).get(eid)
         cb._handle_mission_start(
             ms, hass, entry, phase="run", reported=reported, mission=status_of(status),

@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 from tests.builders import pixels_of
+from tests.clients import stand_in
+from custom_components.roomba_plus.room_cleaning import RoomCleaningBackend
 from tests.config_entries import make_entry
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -196,7 +198,7 @@ class TestTheRoomMapIsRefreshedOnlyWhenItChanges:
         entity._config_entry.runtime_data.prime_rest.get_active_map_versions = AsyncMock(
             return_value=[]
         )
-        backend = MagicMock()
+        backend = stand_in(RoomCleaningBackend)
         backend._all_map_ids = AsyncMock(return_value=["MAP-1"])
         backend._current_map_id = AsyncMock(return_value="MAP-1")
 

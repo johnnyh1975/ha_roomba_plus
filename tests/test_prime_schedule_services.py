@@ -4,6 +4,7 @@ lock, whether a schedule is the only one in its container, and that nothing is w
 after a read that failed."""
 
 from tests.config_entries import make_entry
+from tests.conftest import hass_mock
 from tests.entities import built
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -730,7 +731,7 @@ class TestPrimeEntryFor:
 
     def _hass(self, reg_entry, config_entry):
 
-        hass = MagicMock()
+        hass = hass_mock()
         hass.config_entries.async_get_entry.return_value = config_entry
         return hass, reg_entry
 
@@ -742,7 +743,7 @@ class TestPrimeEntryFor:
         cfg = make_entry(domain="hue" if case == "foreign" else pss.DOMAIN,
                               runtime_data=runtime_data(prime_robot=None, prime_rest=None, prime_household_id=None))
         monkeypatch.setattr(er, "async_get", lambda _h: MagicMock(async_get=lambda _e: reg_entry))
-        hass = MagicMock()
+        hass = hass_mock()
         hass.config_entries.async_get_entry.return_value = cfg
         with pytest.raises(ServiceValidationError):
             pss._prime_entry_for(hass, "vacuum.robbie")

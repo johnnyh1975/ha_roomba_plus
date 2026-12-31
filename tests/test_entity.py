@@ -3,6 +3,7 @@ robot's state; an error in its constructor would break every entity of that robo
 from __future__ import annotations
 
 from tests.config_entries import make_entry
+from tests.conftest import hass_mock
 from tests.entities import built
 from unittest.mock import MagicMock, patch
 
@@ -163,7 +164,7 @@ class TestPrimeNeverRenamesItsOwnDevice:
         entity.vacuum = None
         entity.vacuum_state = {}
         entity._blid = "31B8091056099"
-        entity.hass = MagicMock()
+        entity.hass = hass_mock()
 
         with patch(
             "custom_components.roomba_plus.entity.dr.async_get"
@@ -188,7 +189,7 @@ class TestPrimeNeverRenamesItsOwnDevice:
         entity = IRobotEntity(
             _make_roomba({"name": "Kitchen bot", "sku": "i755840"}), "31B8091056099"
         )
-        entity.hass = MagicMock()
+        entity.hass = hass_mock()
 
         with patch(
             "custom_components.roomba_plus.entity.dr.async_get"
@@ -527,7 +528,7 @@ class TestMaintenanceEntitiesFollowTheEntries:
         e = built(RoombaMaintenanceDue)
         e.vacuum = None
         e._blid = "B"
-        e.hass = MagicMock()
+        e.hass = hass_mock()
         e._shows_maintenance = shows
         e._async_update_device_name = AsyncMock()
         e.schedule_update_ha_state = MagicMock()
@@ -588,7 +589,7 @@ class TestDeviceInfoAsADataclass:
         roomba = _make_roomba({"sku": "i755840", "name": "Robbie",
                                "hwPartsRev": {"wlan0HwAddr": "aa:bb:cc:dd:ee:ff"}})
         entity = IRobotEntity(roomba, "0123456789ABCDEF")
-        entity.hass = MagicMock()
+        entity.hass = hass_mock()
         roomba.master_state["state"]["reported"]["name"] = "Kitchen bot"
         entity.vacuum_state = roomba.master_state["state"]["reported"]
 

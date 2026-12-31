@@ -3,6 +3,10 @@
 from __future__ import annotations
 
 from tests.config_entries import make_entry
+from tests.clients import stand_in
+from custom_components.roomba_plus.maintenance_model import MaintenanceTracker
+from custom_components.roomba_plus.room_cleaning import RoomCleaningBackend
+from tests.conftest import hass_mock
 from tests.entities import built
 from tests.runtime_data import prime_data
 import logging
@@ -868,7 +872,7 @@ class TestZoneCleanButton:
         b = built(bp.PrimeZoneCleanButton)
         b._config_entry = make_entry()
         b._blid = BLID
-        b.hass = MagicMock()
+        b.hass = hass_mock()
         monkeypatch.setattr(bp.PrimeZoneCleanButton, "robot_unique_id", property(lambda _s: "u1"))
         selector = SimpleNamespace(unique_id="u1_prime_zone_select", selected_segment_id=selected)
         other = SimpleNamespace(unique_id="u1_something_else")
@@ -880,7 +884,7 @@ class TestZoneCleanButton:
     async def test_it_cleans_the_selected_room(self, monkeypatch):
         from custom_components.roomba_plus import room_cleaning
 
-        backend = MagicMock()
+        backend = stand_in(RoomCleaningBackend)
         backend.clean_segments = AsyncMock()
         monkeypatch.setattr(room_cleaning, "async_get_room_cleaning_backend", lambda *_a: backend)
         await self._button(monkeypatch, "map1/3").async_press()
@@ -931,7 +935,7 @@ class TestPrimeStartButtonsAreWatched:
         entry = _entry([_favorite("f1", commands=[MagicMock(name="cmd")])])
         buttons = await async_build_prime_buttons(entry)
         button = next(b for b in buttons if hasattr(b, "_favorite_id"))
-        button.hass = MagicMock()
+        button.hass = hass_mock()
         await button.async_press()
         assert watched.await_args.args[2] == "favorite"
         entry.runtime_data.prime_robot.send_routine_command_via_cmd_topic.assert_awaited_once()
@@ -942,7 +946,7 @@ class TestPrimeStartButtonsAreWatched:
 
         watched = AsyncMock(side_effect=_through)
         monkeypatch.setattr(button_prime, "async_send_watched", watched)
-        backend = MagicMock(clean_segments=AsyncMock())
+        backend = stand_in(RoomCleaningBackend, clean_segments=AsyncMock())
         monkeypatch.setattr(room_cleaning, "async_get_room_cleaning_backend", lambda *_a: backend)
         await TestZoneCleanButton._button(TestZoneCleanButton(), monkeypatch, "map1/3").async_press()
         assert watched.await_args.args[2] == "zone_button"
@@ -978,7 +982,7 @@ class TestAPrimePartIsMarkedDoneByItsButton:
     async def test_pressing_it_marks_the_parts_entry_done(self):
         from custom_components.roomba_plus.button_prime import PrimePartDoneButton
 
-        tracker = MagicMock()
+        tracker = stand_in(MaintenanceTracker)
         tracker.item_for_part.return_value = SimpleNamespace(id="replace.filter")
         tracker.async_done = AsyncMock()
         entry, _ = self._entry({}, tracker)
@@ -997,7 +1001,7 @@ class TestAPrimePartIsMarkedDoneByItsButton:
 
         from custom_components.roomba_plus.button_prime import PrimePartDoneButton
 
-        tracker = MagicMock()
+        tracker = stand_in(MaintenanceTracker)
         tracker.item_for_part.return_value = None
         entry, _ = self._entry({}, tracker)
         button = PrimePartDoneButton("0123456789ABCDEF", "999", entry)
@@ -1185,7 +1189,7 @@ class TestRepeatLastMissionOnPrime:
         entry = _entry()
         entry.runtime_data.mission_store = store
         button = PrimeRepeatMissionButton("BLID", entry)
-        button.hass = MagicMock()
+        button.hass = hass_mock()
         return button, entry
 
     @pytest.mark.asyncio
@@ -1198,7 +1202,7 @@ class TestRepeatLastMissionOnPrime:
              "cmd": {"operatingMode": 6}},
             {"scope": None},  # a record that says nothing is skipped
         )
-        backend = MagicMock(clean_rooms=AsyncMock())
+        backend = stand_in(RoomCleaningBackend, clean_rooms=AsyncMock())
         monkeypatch.setattr(room_cleaning, "async_get_room_cleaning_backend", lambda *_a: backend)
         sent = []
 
@@ -1234,7 +1238,7 @@ class TestRepeatLastMissionOnPrime:
         from custom_components.roomba_plus import room_cleaning
 
         button, _ = self._button({"scope": "rooms", "requested_region_ids": ["200"]})
-        backend = MagicMock(clean_rooms=AsyncMock())
+        backend = stand_in(RoomCleaningBackend, clean_rooms=AsyncMock())
         monkeypatch.setattr(room_cleaning, "async_get_room_cleaning_backend", lambda *_a: backend)
         with pytest.raises(ServiceValidationError) as err:
             await button.async_press()

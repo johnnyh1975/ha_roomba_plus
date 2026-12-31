@@ -18,7 +18,7 @@ from unittest.mock import AsyncMock, MagicMock, NonCallableMock
 
 from custom_components.roomba_plus import models
 from custom_components.roomba_plus.models import ConnectionType, RoombaData
-from tests.clients import calls_must_fit, classic_client, prime_client, set_by_constructor
+from tests.clients import classic_client, knows_its_class, prime_client
 
 BLID = "0123456789ABCDEF"
 
@@ -69,19 +69,6 @@ def class_of_field(name: str) -> type | None:
     return None
 
 
-def _knows_its_class(mock: Any, cls: type) -> None:
-    """Give a plain mock the names and the methods' signatures of `cls`."""
-    mock.mock_add_spec(sorted({*dir(cls), *set_by_constructor(cls)}))
-    for name in dir(cls):
-        method = inspect.getattr_static(cls, name)
-        if inspect.isfunction(method) and not name.startswith("__"):
-            if inspect.iscoroutinefunction(method) and name not in {*vars(mock), *mock._mock_children}:
-                setattr(mock, name, AsyncMock(return_value=MagicMock()))
-            child = getattr(mock, name)
-            if isinstance(child, NonCallableMock):
-                calls_must_fit(child, name, [inspect.signature(method)])
-
-
 def mocks_know_their_class(monkeypatch: Any) -> None:
     """A mock put into `RoombaData` as a store or a coordinator answers
     what the real one answers."""
@@ -89,7 +76,7 @@ def mocks_know_their_class(monkeypatch: Any) -> None:
         if isinstance(value, NonCallableMock) and value._mock_methods is None:
             cls = class_of_field(name)
             if isinstance(cls, type) and not issubclass(cls, Enum):
-                _knows_its_class(value, cls)
+                knows_its_class(value, cls)
         object.__setattr__(self, name, value)
 
     monkeypatch.setattr(RoombaData, "__setattr__", set_field)

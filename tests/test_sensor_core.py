@@ -1,6 +1,7 @@
 """The RoombaSensor entity and the sensors on the mission store (`sensor_core.py`)."""
 
 from tests.config_entries import make_entry
+from tests.conftest import hass_mock
 from tests.entities import built
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -369,7 +370,7 @@ class TestRoombaSensorCountdownTick:
         sensor = built(RoombaSensor)
         sensor.entity_description = MagicMock(key=key)
         sensor._unsub_tick = None
-        sensor.hass = MagicMock()
+        sensor.hass = hass_mock()
         return sensor
 
     def test_only_the_countdown_sensors_are_ticked(self):
@@ -783,7 +784,7 @@ def _full_sensor(key, *, value=None, role=None, extra_fn=None, threshold=None, m
     s._config_entry = make_entry()
     for k, v in runtime.items():
         setattr(s._config_entry.runtime_data, k, v)
-    s.hass = MagicMock()
+    s.hass = hass_mock()
     s.hass.config.language = "de"
     type(s)  # keep linters quiet
     s.__dict__["_value_for_test"] = value
@@ -908,7 +909,7 @@ def _s(key, **desc):
     s.entity_description = SimpleNamespace(**base)
     s._config_entry = make_entry()
     s._config_entry.options = {}
-    s.hass = MagicMock()
+    s.hass = hass_mock()
     s.vacuum_state = {"bbrun": {"hr": 100}}   # run_stats reads it
     return s
 

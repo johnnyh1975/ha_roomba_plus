@@ -1,6 +1,9 @@
 """Sensor helper behaviour, including readiness decoding."""
 
 from tests.builders import FakeEntity, entity_reporting, utcnow_returning
+from tests.clients import stand_in
+from custom_components.roomba_plus.mission_archive import MissionArchive
+from tests.conftest import hass_mock
 from tests.entities import built
 from tests.config_entries import make_entry
 import datetime
@@ -1126,7 +1129,7 @@ class TestAMissionTheArchiveHasNoRecordOf:
         )
 
         now = dt_util.utcnow()
-        archive = MagicMock()
+        archive = stand_in(MissionArchive)
         archive.record_count = 1
         archive.latest = archived(
             {"end_ts": (now - datetime.timedelta(hours=archived_hours_ago)).isoformat()}
@@ -1206,7 +1209,7 @@ class TestAMissionTheArchiveHasNoRecordOf:
             _integration_health_plain_status,
         )
 
-        hass = MagicMock()
+        hass = hass_mock()
         hass.config.language = "en"
         text, rec = _integration_health_plain_status(hass, {
             "active_issues": 0, "mqtt_age_hours": 1.0,

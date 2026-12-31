@@ -5,6 +5,9 @@ from __future__ import annotations
 
 from custom_components.roomba_plus.models import MapCapability
 from tests.config_entries import make_entry
+from tests.clients import stand_in
+from custom_components.roomba_plus.mission_timer_store import MissionTimerStore
+from custom_components.roomba_plus.room_cleaning import RoomCleaningBackend
 import math
 
 from unittest.mock import MagicMock, patch
@@ -253,7 +256,7 @@ class TestExtraStateAttributes:
 
     def test_room_and_next_room_exposed_during_active_smart_mission(self):
         tracker, roomba, entry = _make_tracker(map_capability_value="smart")
-        mts = MagicMock()
+        mts = stand_in(MissionTimerStore)
         mts.mission_id = "m1"
         entry.runtime_data.mission_timer_store = mts
         _set_state(roomba, phase="run")
@@ -271,7 +274,7 @@ class TestExtraStateAttributes:
         """No active mission — room/next_room attributes must not appear
         at all (not even as None), since they're meaningless while docked."""
         tracker, roomba, entry = _make_tracker(map_capability_value="smart")
-        mts = MagicMock()
+        mts = stand_in(MissionTimerStore)
         mts.mission_id = "m1"
         entry.runtime_data.mission_timer_store = mts
         _set_state(roomba, phase="charge")
@@ -429,7 +432,7 @@ class TestZonesReachTheTrackerCache:
         entry.runtime_data.prime_room_names = zone_names
         tracker._config_entry = entry
         tracker.hass = hass_mock()
-        backend = MagicMock()
+        backend = stand_in(RoomCleaningBackend)
         backend.available_rooms = AsyncMock(return_value=dict(rooms))
         return tracker, backend, patch
 
@@ -721,7 +724,7 @@ def _tracker(prime_rooms=None):
 
     t = built(RoombaDeviceTracker)
     t._config_entry = make_entry()
-    t.hass = MagicMock()
+    t.hass = hass_mock()
     t._prime_rooms = dict(prime_rooms or {})
     return t
 

@@ -32,7 +32,7 @@ from tests.mission_statuses import status_of
 
 
 def _make_coordinator() -> tuple[PrimeCoordinator, MagicMock, MagicMock]:
-    hass = MagicMock()
+    hass = hass_mock()
     config_entry = make_entry()
     # The mock takes the coroutine and never runs it, so it is closed here.
     config_entry.async_create_background_task.side_effect = (
@@ -201,7 +201,7 @@ class TestAsyncWatchMissionTimeline:
 def _make_status_coordinator(
     *, classic_on_cloud: bool = False
 ) -> tuple[PrimeStatusCoordinator, MagicMock, MagicMock]:
-    hass = MagicMock()
+    hass = hass_mock()
     config_entry = make_entry()
     config_entry.async_create_background_task.side_effect = (
         lambda hass, coro, name, **kw: coro.close()
@@ -585,7 +585,6 @@ class TestPrimePushFeedsTheFreshnessSignal:
         coordinator.blid = "B"
         coordinator.prime_robot = robot
         coordinator.prime_rest = coordinator.prime_robot
-        # Both, since `__new__` skips the constructor that sets them.
         coordinator.config_entry = entry
         coordinator.entry = entry
         coordinator.async_set_updated_data = MagicMock()
@@ -672,7 +671,7 @@ class TestDemandCleaningAfterTheMission:
         entry.runtime_data.dirt_threshold_manager = dtm
         c.config_entry = entry
         scheduled = []
-        c.hass = MagicMock()
+        c.hass = hass_mock()
         c.hass.async_create_task = lambda coro, *a, **k: scheduled.append(coro)
         entry.async_create_task = lambda _h, coro, *a, **k: scheduled.append(coro)
         entry.async_create_background_task = lambda _h, coro, *a, **k: scheduled.append(coro)
@@ -705,7 +704,7 @@ class TestDemandCleaningAfterTheMission:
         c.config_entry = make_entry()
         dtm = MagicMock(async_evaluate_prime=AsyncMock())
         c.config_entry.runtime_data.dirt_threshold_manager = dtm
-        c.hass = MagicMock()
+        c.hass = hass_mock()
         scheduled = []
         c.config_entry.async_create_background_task = lambda _h, coro, *a, **k: scheduled.append(coro)
         with patch.object(prime_mission_sync, "async_sync_prime_missions", AsyncMock(return_value=1)):
@@ -926,9 +925,6 @@ def _sched(hass, **runtime):
 
 
 def _status(hass):
-    # THROUGH THE CONSTRUCTOR (AGENTS.md rule 3): built with __new__, this
-    # helper had no `classic_on_cloud`, and the tests on it failed for a
-    # missing attribute rather than for what they test.
     c = pc.PrimeStatusCoordinator(hass, MagicMock(), "PRIMECOORD", MagicMock())
     c.async_set_updated_data = MagicMock()
     return c
@@ -1198,7 +1194,7 @@ class TestHistorySyncAfterMission:
     def test_a_running_sync_is_not_started_twice(self, hass):
         c = _status(hass)
         c._history_sync_running = True
-        c.hass = MagicMock()
+        c.hass = hass_mock()
         c._schedule_mission_history_sync()
         c.hass.async_create_task.assert_not_called()
 
@@ -1207,7 +1203,7 @@ class TestHistorySyncAfterMission:
         c = _status(hass)
         c._history_sync_running = False
         c.config_entry = entry
-        c.hass = MagicMock()
+        c.hass = hass_mock()
         c._schedule_mission_history_sync()
         c.hass.async_create_task.assert_not_called()
 
@@ -1721,7 +1717,7 @@ class TestAMissionStartedElsewhereGetsAPlan:
         )
 
         store = MissionTimerStore()
-        hass = MagicMock()
+        hass = hass_mock()
         if plan is not None:
             store.set_mission_plan(plan[0], plan[1], None, hass, "e1")
         c = PrimeStatusCoordinator(hass_mock(), MagicMock(), "PRIME", MagicMock())

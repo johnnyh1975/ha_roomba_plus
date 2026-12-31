@@ -6,6 +6,7 @@ RoombaSensor machinery (sensor_core.py)."""
 from __future__ import annotations
 
 from tests.builders import make_mission_timeline_report
+from tests.conftest import hass_mock
 from tests.config_entries import make_entry
 from unittest.mock import AsyncMock, MagicMock
 
@@ -303,7 +304,7 @@ class TestPrimeMissionEventSensor:
 
         config_entry = _make_config_entry()
         sensor = PrimeMissionEventSensor("BLID123", config_entry)
-        sensor.hass = MagicMock()
+        sensor.hass = hass_mock()
         with patch.object(sensor, "_async_update_device_name", new=AsyncMock()):
             with patch.object(sensor, "schedule_update_ha_state") as mock_schedule:
                 await sensor.async_added_to_hass()
@@ -1354,7 +1355,7 @@ class TestTheVendorTextArrivesAsAttributes:
         entity = built(PrimeErrorSensor)
         entity._config_entry = make_entry()
         if with_hass:
-            entity.hass = MagicMock()
+            entity.hass = hass_mock()
             entity.hass.config.language = language
         # The sensor reads more of the status than the error alone, so
         # a two-field namespace is not enough to exercise it.
@@ -2204,7 +2205,7 @@ def _without_data(cls):
                  "prime_mission_coordinator", "prime_software_coordinator"):
         setattr(rt, name, None)
     e._blid = "PRIMESENS01"
-    e.hass = MagicMock()
+    e.hass = hass_mock()
     return e
 
 
@@ -2238,7 +2239,7 @@ async def test_it_attaches_to_its_coordinators(cls, monkeypatch):
     e = built(cls)
     e._config_entry = make_entry(runtime_data=prime_data())
     e._blid = "PRIMESENS01"
-    e.hass = MagicMock()
+    e.hass = hass_mock()
     e.async_on_remove = MagicMock()
     e.async_write_ha_state = MagicMock()
     e.schedule_update_ha_state = MagicMock()

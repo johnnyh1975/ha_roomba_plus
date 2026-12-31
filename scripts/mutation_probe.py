@@ -2310,7 +2310,7 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X280', 'clean_room checks its suction level only when the start goes (review of C11, S3)',
         'services.py',
-        '            _run_suction_level(\n                backend, getattr(backend, "_config_entry", None),\n                call.data.get(ATTR_RUN_SUCTION_LEVEL),\n            )\n            waiting_rooms',
+        '            _run_suction_level(\n                backend, backend._config_entry,\n                call.data.get(ATTR_RUN_SUCTION_LEVEL),\n            )\n            waiting_rooms',
         '            waiting_rooms',
         ('tests/test_services.py',),
     ),

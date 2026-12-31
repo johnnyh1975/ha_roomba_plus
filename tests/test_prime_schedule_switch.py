@@ -6,6 +6,7 @@ would pass where the feature makes no switch."""
 from __future__ import annotations
 
 from tests.config_entries import make_entry
+from tests.conftest import hass_mock
 from tests.entities import built
 from unittest.mock import AsyncMock, MagicMock
 
@@ -284,7 +285,7 @@ class TestScheduleSwitchesDoNotPoll:
         entry = _entry([("c1", [_schedule_json("s1", enabled=True)])])
         entry.runtime_data.prime_schedule_coordinator = None
         switch = PrimeScheduleSwitch(entry, "c1", "s1", "Weekdays")
-        switch.hass = MagicMock()
+        switch.hass = hass_mock()
         switch.async_write_ha_state = MagicMock()
         await switch.async_added_to_hass()
         assert switch.is_on is True

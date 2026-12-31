@@ -242,6 +242,8 @@ class RoomCleaningBackend(ABC):
     #: The map whose rooms `available_rooms` lists by their bare ids, once that has
     #: run; None when every id names its map.
     bare_map: str | None = None
+    _data: RoombaData
+    _config_entry: RoombaConfigEntry | None
 
     @abstractmethod
     async def available_rooms(self) -> dict[str, str]:
@@ -1178,6 +1180,8 @@ class PrimeRoomCleaning(RoomCleaningBackend):
 
 class ClassicRoomCleaning(RoomCleaningBackend):
     """The rooms of a Classic robot with a Smart Map."""
+
+    _config_entry: RoombaConfigEntry
 
     def __init__(
         self, data: RoombaData, config_entry: RoombaConfigEntry, hass: Any = None

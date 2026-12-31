@@ -10,6 +10,9 @@ from __future__ import annotations
 
 
 import pytest
+from tests.conftest import hass_mock
+from tests.clients import stand_in
+from homeassistant.helpers.storage import Store
 from unittest.mock import AsyncMock
 from unittest.mock import MagicMock
 from unittest.mock import patch
@@ -514,7 +517,7 @@ class TestPersistence:
         gs._stuck[(3, 4)] = {"count": 5, "times": []}
 
         saved_data: dict = {}
-        hass = MagicMock()
+        hass = hass_mock()
         store_mock = AsyncMock()
 
         async def _capture_save(data):
@@ -543,7 +546,7 @@ class TestPersistence:
         gs._coverage_history_age[(1, 2)] = 23
 
         saved_data: dict = {}
-        hass = MagicMock()
+        hass = hass_mock()
         store_mock = AsyncMock()
 
         async def _capture_save(data):
@@ -583,7 +586,7 @@ class TestPersistence:
         assert gs.furniture_candidates()
 
         saved: dict = {}
-        hass = MagicMock()
+        hass = hass_mock()
         store_mock = AsyncMock()
 
         async def _capture_save(data):
@@ -615,7 +618,7 @@ class TestPersistence:
         """A payload saved before FURNITURE existed has no
         coverage_history key at all — must load as empty, not error."""
         gs = GridStore()
-        hass = MagicMock()
+        hass = hass_mock()
         store_mock = AsyncMock()
         store_mock.async_load = AsyncMock(return_value={
             "version": PAYLOAD_VERSION, "cells": {}, "stuck": {},
@@ -628,7 +631,7 @@ class TestPersistence:
     @pytest.mark.asyncio
     async def test_load_empty_starts_blank(self):
         gs = GridStore()
-        hass = MagicMock()
+        hass = hass_mock()
         store_mock = AsyncMock()
         store_mock.async_load = AsyncMock(return_value=None)
         with patch("homeassistant.helpers.storage.Store", return_value=store_mock):
@@ -639,7 +642,7 @@ class TestPersistence:
     @pytest.mark.asyncio
     async def test_load_corrupted_data_starts_blank(self):
         gs = GridStore()
-        hass = MagicMock()
+        hass = hass_mock()
         store_mock = AsyncMock()
         store_mock.async_load = AsyncMock(return_value={"cells": {"bad_key": 0.5}})
         with patch("homeassistant.helpers.storage.Store", return_value=store_mock):
@@ -654,7 +657,7 @@ class TestPersistence:
         gs.record_processed_nmssn(42)
 
         saved_data: dict = {}
-        hass = MagicMock()
+        hass = hass_mock()
         store_mock = AsyncMock()
 
         async def _capture_save(data):
@@ -678,7 +681,7 @@ class TestPersistence:
         """A payload saved before GS-SMART-COVERAGE existed has no
         last_processed_nmssn key at all — must load as 0, not error."""
         gs = GridStore()
-        hass = MagicMock()
+        hass = hass_mock()
         store_mock = AsyncMock()
         store_mock.async_load = AsyncMock(return_value={
             "version": PAYLOAD_VERSION, "cells": {}, "stuck": {},
@@ -691,7 +694,7 @@ class TestPersistence:
     async def test_last_processed_nmssn_reset_on_corrupted_load(self):
         gs = GridStore()
         gs.record_processed_nmssn(99)
-        hass = MagicMock()
+        hass = hass_mock()
         store_mock = AsyncMock()
         # Passes the version check, then fails while parsing "cells"
         # (no comma to split on) — exercises the actual exception-handler
@@ -978,7 +981,7 @@ class TestEdgeCoverageRatioRetainedAcrossSparseMissions:
         assert gs.edge_coverage_ratio() == valid
 
         saved_data: dict = {}
-        hass = MagicMock()
+        hass = hass_mock()
         store_mock = AsyncMock()
 
         async def _capture_save(data):
@@ -1286,7 +1289,7 @@ class TestDualGridStructureCells:
         saved = {}
         async def fake_save(data):
             saved.update(data)
-        store_mock = MagicMock()
+        store_mock = stand_in(Store)
         store_mock.async_save = fake_save
         with patch("homeassistant.helpers.storage.Store", return_value=store_mock):
             await gs.async_save(MagicMock(), "e1")
@@ -1314,7 +1317,7 @@ class TestDualGridStructureCells:
             "cells": {"1,1": 0.5},
             "stuck": {},
         }
-        store_mock = MagicMock()
+        store_mock = stand_in(Store)
         store_mock.async_load = AsyncMock(return_value=old_payload)
         with patch("homeassistant.helpers.storage.Store", return_value=store_mock):
             await gs.async_load(MagicMock(), "e1")
@@ -1373,11 +1376,11 @@ class TestGridStoreCorruptionResilience:
     def _load_with(self, payload):
         async def mock_load_fn():
             return payload
-        store_mock = MagicMock()
+        store_mock = stand_in(Store)
         store_mock.async_load = mock_load_fn
         store_mock.async_save = AsyncMock()
         gs = GridStore()
-        hass = MagicMock()
+        hass = hass_mock()
         with patch(
             "homeassistant.helpers.storage.Store",
             return_value=store_mock,

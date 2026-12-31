@@ -16,6 +16,7 @@ from custom_components.roomba_plus.map_renderer import RendererConfig
 from custom_components.roomba_plus.models import MapCapability
 from tests.clients import classic_client, prime_client, rest_client
 from tests.config_entries import make_entry
+from tests.conftest import hass_mock
 from tests.runtime_data import BLID, prime_data, runtime_data
 
 EntityT = TypeVar("EntityT")
@@ -49,7 +50,7 @@ def built(cls: type[EntityT], **given: Any) -> EntityT:
         "config": RendererConfig(),
         "renderer": None,
         "map_capability": MapCapability.NONE,
-        "hass": MagicMock(),
+        "hass": hass_mock(),
         "points2d": [], "regions": [], "geometry_store": GeometryStore(),
         "pmap_id": "M1", "region_id": "3", "region_name": "Kitchen",
         "part_id": "1", "favorite_id": "f1", "name": "Name",

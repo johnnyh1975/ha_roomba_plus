@@ -18,7 +18,7 @@ from custom_components.roomba_plus.const import (
     EVENT_STUCK,
 )
 from custom_components.roomba_plus.models import ConnectionType
-from tests.conftest import entry_mock
+from tests.conftest import entry_mock, hass_mock
 
 
 def _entry(connection_type=ConnectionType.LOCAL_PUSH, entry_id="E1", maintenance=None):
@@ -125,7 +125,7 @@ class TestTheyFollowTheBus:
     @pytest.mark.asyncio
     async def test_it_listens_once_added(self):
         entity = (await _created(_entry()))["room_completed"]
-        entity.hass = MagicMock()
+        entity.hass = hass_mock()
         entity.async_on_remove = MagicMock()
         await event_mod.RoombaMomentEvent.async_added_to_hass(entity)
         entity.hass.bus.async_listen.assert_any_call(
@@ -164,7 +164,7 @@ class TestTheMaintenanceEvent:
         from custom_components.roomba_plus.const import maintenance_event_signal
 
         entity = (await _created(_entry(maintenance=object())))["maintenance"]
-        entity.hass = MagicMock()
+        entity.hass = hass_mock()
         entity.async_on_remove = MagicMock()
         connected = []
         with patch.object(
@@ -556,7 +556,7 @@ class TestTheCommandEntityFollowsBothBusEvents:
     @pytest.mark.asyncio
     async def test_it_listens_to_both_and_ignores_others(self):
         entity = (await _created(_entry()))["command"]
-        entity.hass = MagicMock()
+        entity.hass = hass_mock()
         entity.async_on_remove = MagicMock()
         with patch.object(event_mod.IRobotEntity, "async_added_to_hass", return_value=None):
             await entity.async_added_to_hass()
@@ -605,7 +605,7 @@ class TestTheMissionResultEntity:
     @pytest.mark.asyncio
     async def test_it_listens_on_the_bus(self):
         entity = (await _created(_entry()))["mission_result"]
-        entity.hass = MagicMock()
+        entity.hass = hass_mock()
         entity.async_on_remove = MagicMock()
         with patch.object(event_mod.IRobotEntity, "async_added_to_hass", return_value=None):
             await entity.async_added_to_hass()

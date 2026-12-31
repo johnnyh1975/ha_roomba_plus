@@ -10,6 +10,9 @@ from __future__ import annotations
 
 
 from tests.builders import make_aligner
+from tests.clients import stand_in
+from custom_components.roomba_plus.cloud_coordinator import IrobotCloudCoordinator
+from custom_components.roomba_plus.grid_store import GridStore
 from tests.entities import built
 from tests.config_entries import make_entry
 import math
@@ -23,7 +26,7 @@ from custom_components.roomba_plus.umf_aligner import _DOOR_GAP_MAX
 
 
 def _make_gs(markers: list[_FakeMarker]) -> MagicMock:
-    gs = MagicMock()
+    gs = stand_in(GridStore)
     gs.door_markers = markers
     return gs
 
@@ -689,27 +692,27 @@ class TestUmfVersionChanged:
         return _umf_version_changed
 
     def test_no_version_in_coordinator(self):
-        coord = MagicMock()
+        coord = stand_in(IrobotCloudCoordinator)
         coord.umf_data = {}
         entry = make_entry()
         assert self._fn()(coord, entry) is False
 
     def test_same_version_no_change(self):
-        coord = MagicMock()
+        coord = stand_in(IrobotCloudCoordinator)
         coord.umf_data = {"version_id": "v1"}
         entry = make_entry()
         entry.runtime_data.umf_aligner = make_aligner()
         assert self._fn()(coord, entry) is False
 
     def test_different_version_returns_true(self):
-        coord = MagicMock()
+        coord = stand_in(IrobotCloudCoordinator)
         coord.umf_data = {"version_id": "v2"}
         entry = make_entry()
         entry.runtime_data.umf_aligner = make_aligner()
         assert self._fn()(coord, entry) is True
 
     def test_no_aligner_returns_true(self):
-        coord = MagicMock()
+        coord = stand_in(IrobotCloudCoordinator)
         coord.umf_data = {"version_id": "v1"}
         entry = make_entry()
         entry.runtime_data.umf_aligner = None
@@ -718,7 +721,7 @@ class TestUmfVersionChanged:
     def test_another_map_with_an_equal_version_is_a_change(self):
         """4.5.4: the floor plan can switch maps; a version is only a
         timestamp, and two maps can share one."""
-        coord = MagicMock()
+        coord = stand_in(IrobotCloudCoordinator)
         coord.umf_data = {"version_id": "v1", "pmap_id": "map-b"}
         entry = make_entry()
         aligner = make_aligner()
@@ -727,7 +730,7 @@ class TestUmfVersionChanged:
         assert self._fn()(coord, entry) is True
 
     def test_the_same_map_and_version_is_no_change(self):
-        coord = MagicMock()
+        coord = stand_in(IrobotCloudCoordinator)
         coord.umf_data = {"version_id": "v1", "pmap_id": "map-a"}
         entry = make_entry()
         aligner = make_aligner()
@@ -942,7 +945,7 @@ class TestReviewRemainderRebindSemantics:
 def _aligner():
     from custom_components.roomba_plus.umf_aligner import UmfAligner
 
-    gs = MagicMock()
+    gs = stand_in(GridStore)
     gs.door_markers = []
     return UmfAligner([], [], gs)
 

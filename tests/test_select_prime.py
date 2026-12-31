@@ -1,6 +1,8 @@
 """Prime select entities (`select_prime.py`)."""
 
 from tests.config_entries import make_entry
+from tests.clients import stand_in
+from custom_components.roomba_plus.room_cleaning import RoomCleaningBackend
 import pytest
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
@@ -821,7 +823,7 @@ class TestTheServiceFieldOutranksTheSelect:
         from custom_components.roomba_plus.models import ConnectionType
         from custom_components.roomba_plus.services import _modes_for_backend
 
-        backend = MagicMock()
+        backend = stand_in(RoomCleaningBackend)
         backend._data.connection_type = ConnectionType.CLOUD_ONLY
 
         modes = _modes_for_backend(backend)
@@ -1186,7 +1188,7 @@ def _zone(segments=None, selected=None):
     entry = make_entry(runtime_data=prime_data())
     entry.entry_id = "e1"
     z = sp.PrimeZoneSelect("PRIMESEL01", entry)
-    z.hass = MagicMock()
+    z.hass = hass_mock()
     z._segments = dict(segments or {})
     z._selected = selected
     z.async_write_ha_state = MagicMock()
@@ -1531,7 +1533,7 @@ async def test_a_prime_select_detaches_what_it_attaches(cls, monkeypatch):
     e._config_entry = make_entry(runtime_data=prime_data())
     e._config_entry.entry_id = "e1"
     e._blid = "PRIMESEL01"
-    e.hass = MagicMock()
+    e.hass = hass_mock()
     e._segments, e._selected, e._restored, e._restore = {}, None, None, None
     e._segment_maps, e._robot_on_map, e._robot_map_is_live = {}, None, False
     e._names, e._maps = {}, {}
@@ -1838,7 +1840,7 @@ async def test_a_zone_name_two_floors_share_keeps_its_room(monkeypatch):
                         lambda *_a: _backend(segments=segments,
                                              maps={"MAP-1": "Ground", "MAP-2": "Upstairs"}))
     select = PrimeZoneSelect("0123456789ABCDEF", entry)
-    select.hass = MagicMock()
+    select.hass = hass_mock()
     await select._async_load_segments()
 
     assert select.extra_state_attributes["zone_room"] == {

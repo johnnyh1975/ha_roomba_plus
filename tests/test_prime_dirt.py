@@ -1,3 +1,4 @@
+from tests.conftest import hass_mock
 from tests.config_entries import make_entry
 from tests.entities import built
 import pytest
@@ -168,7 +169,7 @@ class TestThePrimeEvaluationPath:
             prime_robot=robot, prime_rest=robot, prime_selected_map_id=selected
         )
         mgr._entry = entry
-        mgr._hass = MagicMock()
+        mgr._hass = hass_mock()
         mgr._last_trigger_time = None
         mgr.gate_blocked = MagicMock(
             return_value=(blocked, "not_all_away" if blocked else "")

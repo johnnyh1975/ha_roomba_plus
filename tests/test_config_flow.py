@@ -9,6 +9,8 @@ from __future__ import annotations
 
 
 from tests.config_entries import make_entry
+from tests.clients import stand_in
+from custom_components.roomba_plus.umf_aligner import UmfAligner
 from tests.entities import built
 from tests.runtime_data import runtime_data, set_cloud
 import asyncio
@@ -69,7 +71,7 @@ def _cloud_login(exc: BaseException | None = None, robots: dict | None = None):
 
 
 def _make_options_flow(room_seg_store=None):
-    """A RoombaPlusOptionsFlow made with __new__, with the attributes its steps read;
+    """A RoombaPlusOptionsFlow with the attributes its steps read;
     the methods are the real ones."""
     from custom_components.roomba_plus.config_flow import RoombaPlusOptionsFlow
     from custom_components.roomba_plus.models import MapCapability
@@ -366,12 +368,8 @@ class TestAsyncStepZonesEphemeral:
 # ConfigEntryAuthFailed on a rejected login, which leads here.
 
 def _make_reauth_flow(reauth_entry_data=None):
-    """Bare-construct RoombaPlusConfigFlow with just enough wired up for the
-    reauth steps: hass, minimal FlowHandler attributes (context/flow_id/
-    handler — needed by HA's own async_abort/async_show_form, which
-    object.__new__ bypasses the normal __init__ for), and _get_reauth_entry()
-    short-circuited directly rather than threading through HA's real
-    context/source machinery."""
+    """A RoombaPlusConfigFlow with what the reauth steps need: hass, what the flow
+    manager sets (context, flow_id, handler) and the entry, given directly."""
     from custom_components.roomba_plus.config_flow import RoombaPlusConfigFlow
     from custom_components.roomba_plus.const import CONF_BLID
 
@@ -1738,7 +1736,7 @@ class TestSmartZonesNamingStep:
             data.cloud_coordinator = coordinator
         else:
             data.cloud_coordinator = None
-        aligner = MagicMock()
+        aligner = stand_in(UmfAligner)
         aligner.room_polygons_umf = {rid: [(0, 0), (1, 0), (1, 1)] for rid in polygons}
         aligner.rid_to_name.return_value = dict(on_map or {})
         data.umf_aligner = aligner
@@ -2009,7 +2007,7 @@ class TestReconfigureStep:
         entry.data = dict(current_data)
         entry.entry_id = "test_entry"
         flow._get_reconfigure_entry = lambda: entry
-        flow.hass = MagicMock()
+        flow.hass = hass_mock()
         flow._entry_for_test = entry
         return flow
 
@@ -2311,7 +2309,7 @@ class TestCloudConnectionTestStep:
         entry.entry_id = "test_entry"
         from unittest.mock import AsyncMock as _AsyncMock
 
-        flow.hass = MagicMock()
+        flow.hass = hass_mock()
         # How Home Assistant hands a flow its entry: `handler` is the entry
         # id and the entry is looked up on hass. Setting `_config_entry`
         # alone worked only through a compatibility path 2026 removed.
@@ -3085,7 +3083,7 @@ class TestReconfigureError:
         entry = entry_mock()
         entry.data = {"host": "192.0.2.11", "blid": "B1", "password": "pw"}
         flow._get_reconfigure_entry = lambda: entry
-        flow.hass = MagicMock()
+        flow.hass = hass_mock()
         monkeypatch.setattr(cf, "validate_input", AsyncMock(side_effect=cf.CannotConnect))
         result = await flow.async_step_reconfigure({"host": "192.0.2.17", "password": "pw"})
         assert result["type"] == "form"
@@ -3143,7 +3141,7 @@ class TestLastBranches:
 
 # ── A Prime account in the config flow ── The account, the choice of a robot, the entry
 # it makes, and the local address and analytics of a Classic robot found there. The flow
-# is made with object.__new__ and the few attributes its answers need.
+# gets the few attributes its answers need.
 
 def _setup_methods(result) -> list[str]:
     """What the first dialog offers."""
@@ -3153,7 +3151,7 @@ def _setup_methods(result) -> list[str]:
 
 def _make_flow() -> RoombaPlusConfigFlow:
     flow = RoombaPlusConfigFlow()
-    flow.hass = MagicMock()
+    flow.hass = hass_mock()
     flow.context = {}
     flow.flow_id = "test_flow_id"
     flow.handler = "roomba_plus"
@@ -3557,7 +3555,7 @@ class TestAsyncStepPrimeClassicIp:
         from custom_components.roomba_plus import config_flow as cf
 
         order: list[str] = []
-        hass = MagicMock()
+        hass = hass_mock()
 
         async def executor(func, *args):
             order.append(getattr(func, "__name__", str(func)))
@@ -3812,7 +3810,7 @@ class TestLocalDiscoveryFiltersOnPositiveClassicMatch:
 def _make_hass_with_rest980(entities: list[tuple[str, dict]] | None = None,
                              rest980_entries: list | None = None):
     """entities: list of (entity_id, room_data_dict_or_None)."""
-    hass = MagicMock()
+    hass = hass_mock()
     hass.config_entries.async_entries.return_value = (
         rest980_entries if rest980_entries is not None else [MagicMock(entry_id="r980_1")]
     )
@@ -3836,7 +3834,7 @@ def _make_hass_with_rest980(entities: list[tuple[str, dict]] | None = None,
 def _make_flow_m(discovered_rooms: dict, existing_labels: dict | None = None,
                 state: dict | None = None):
     flow = RoombaPlusOptionsFlow()
-    hass = MagicMock()
+    hass = hass_mock()
     flow.hass = hass
 
     config_entry = make_entry()
@@ -3981,7 +3979,7 @@ class TestRest980MigrateMenuVisibility:
     @pytest.mark.asyncio
     async def test_menu_includes_rest980_migrate_when_smart_and_detected(self):
         flow = RoombaPlusOptionsFlow()
-        hass = MagicMock()
+        hass = hass_mock()
         hass.config_entries.async_entries.return_value = [MagicMock()]  # rest980 present
         flow.hass = hass
 
@@ -4005,7 +4003,7 @@ class TestRest980MigrateMenuVisibility:
     @pytest.mark.asyncio
     async def test_menu_omits_rest980_migrate_when_not_detected(self):
         flow = RoombaPlusOptionsFlow()
-        hass = MagicMock()
+        hass = hass_mock()
         hass.config_entries.async_entries.return_value = []  # nothing detected
         flow.hass = hass
 
@@ -4031,7 +4029,7 @@ class TestRest980MigrateMenuVisibility:
         """EPHEMERAL robots have no smart_zone_data concept — migration target
         doesn't apply even if roomba_rest980 happens to be installed."""
         flow = RoombaPlusOptionsFlow()
-        hass = MagicMock()
+        hass = hass_mock()
         hass.config_entries.async_entries.return_value = [MagicMock()]
         flow.hass = hass
 
@@ -4064,7 +4062,7 @@ class TestFlowsResolveTheirEntryAsHa2026Does:
 
         flow = RoombaPlusOptionsFlow()
         flow._config_entry = make_entry()
-        flow.hass = MagicMock()
+        flow.hass = hass_mock()
         flow.handler = None
         with pytest.raises(ValueError):
             flow.config_entry
@@ -4152,7 +4150,7 @@ class TestRest980ImportTakesRoomsOfThisMapOnly:
     @staticmethod
     def _rest980(*items):
         """items: (region id, name, 'r'|'z', pmap id)."""
-        hass = MagicMock()
+        hass = hass_mock()
         hass.config_entries.async_entries.return_value = [MagicMock(entry_id="r980")]
         ents, states = [], {}
         for rid, name, kind, pmap in items:

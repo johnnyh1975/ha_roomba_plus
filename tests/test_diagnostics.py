@@ -11,6 +11,10 @@ from __future__ import annotations
 from custom_components.roomba_plus.robot_command import RobotCommand
 from custom_components.roomba_plus.models import MapCapability
 from tests.config_entries import make_entry
+from tests.clients import stand_in
+from custom_components.roomba_plus.cloud_coordinator import IrobotCloudCoordinator
+from custom_components.roomba_plus.umf_aligner import UmfAligner
+from tests.conftest import hass_mock
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 from unittest.mock import patch
@@ -57,7 +61,7 @@ async def _run_diag(reported: dict) -> dict:
         async_get_config_entry_diagnostics,
     )
     entry = _make_entry(reported)
-    hass = MagicMock()
+    hass = hass_mock()
     hass.config_entries.async_entries.return_value = []
 
     # diagnostics.py imports roomba_reported_state lazily from the package,
@@ -125,7 +129,7 @@ class TestCloudOnlyDiagnostics:
         from custom_components.roomba_plus.diagnostics import async_get_config_entry_diagnostics
 
         entry = self._make_cloud_only_entry()
-        hass = MagicMock()
+        hass = hass_mock()
 
         result = await async_get_config_entry_diagnostics(hass, entry)
 
@@ -144,7 +148,7 @@ class TestCloudOnlyDiagnostics:
         entry = self._make_cloud_only_entry()
         entry.runtime_data.prime_household_id = None
         entry.runtime_data.prime_serial_info = None
-        hass = MagicMock()
+        hass = hass_mock()
 
         result = await async_get_config_entry_diagnostics(hass, entry)
 
@@ -162,7 +166,7 @@ class TestCloudOnlyDiagnostics:
 
         entry = self._make_cloud_only_entry()
         assert entry.runtime_data.roomba is None  # sanity-check the premise
-        hass = MagicMock()
+        hass = hass_mock()
 
         # Must not raise.
         await async_get_config_entry_diagnostics(hass, entry)
@@ -1883,7 +1887,7 @@ class TestTheCloudMapVersionsAreVisible:
         entry.runtime_data.cloud_coordinator = MagicMock()
         entry.runtime_data.cloud_coordinator.data = self._CLOUD
         entry.runtime_data.cloud_coordinator.last_exception = None
-        hass = MagicMock()
+        hass = hass_mock()
         hass.config_entries.async_entries.return_value = []
         with patch(
             "custom_components.roomba_plus.diagnostics.roomba_reported_state",
@@ -2222,7 +2226,7 @@ class TestTheTrajectoryOnlyWithDebugLogging:
             point_count=2, points_mm=[[100.0, 200.0], [300.0, 400.0]],
         )
         entry.runtime_data.renderer.diagnostic_info.return_value = {}
-        hass = MagicMock()
+        hass = hass_mock()
         hass.config_entries.async_entries.return_value = []
         logger = logging.getLogger("custom_components.roomba_plus")
         before = logger.level
@@ -2259,7 +2263,7 @@ class TestThePositionOnlyWithDebugLogging:
 
         reported = {"pose": pose} if pose is not None else {}
         entry = _make_entry(reported)
-        hass = MagicMock()
+        hass = hass_mock()
         hass.config_entries.async_entries.return_value = []
         logger = logging.getLogger("custom_components.roomba_plus")
         before = logger.level
@@ -2308,7 +2312,7 @@ class TestTheLayoutInTheDiagnostics:
             missions=[{"points": [[float(x), 0.0] for x in range(0, 30_000, 100)]}]
         )
         entry.options = {"wall_thickness_cm": 20}
-        hass = MagicMock()
+        hass = hass_mock()
         hass.config_entries.async_entries.return_value = []
         with patch(
             "custom_components.roomba_plus.diagnostics.roomba_reported_state",
@@ -2329,13 +2333,13 @@ class TestTheMapsDoorsInTheDiagnostics:
             _position_chain, _rooms_map_walls, _umf_door_layers,
         )
 
-        cc = MagicMock(umf_data={"doors": [{"id": "d"}], "thresholds": []})
+        cc = stand_in(IrobotCloudCoordinator, umf_data={"doors": [{"id": "d"}], "thresholds": []})
         assert _umf_door_layers(cc) == {"map_doors": 1, "map_thresholds": 0}
         assert _umf_door_layers(MagicMock(umf_data=None)) == {"map_doors": None, "map_thresholds": None}
         room = [(0, 0), (3000, 0), (3000, 3000), (0, 3000)]
         hall = [(0, -1500), (6000, -1500), (6000, -150), (2000, -150),
                 (2000, 0), (1100, 0), (1100, -150), (0, -150)]
-        aligner = MagicMock(room_polygons_umf={"1": room, "2": hall})
+        aligner = stand_in(UmfAligner, room_polygons_umf={"1": room, "2": hall})
         walls = _rooms_map_walls(aligner, {"door_width_cm": 100})
         assert walls["doors"] == 1 and walls["door_width_mm"] == 1000.0
         assert _rooms_map_walls(MagicMock(room_polygons_umf={}), None) is None
@@ -2526,7 +2530,7 @@ class TestTheBatteryClock:
         entry.runtime_data.robot_profile_store = SimpleNamespace(
             room_runs=[], room_runs_seeded=True, travel_checks=[],
             mission_overhead_sec=160.0, whole_home_mean_sec=None)
-        hass = MagicMock()
+        hass = hass_mock()
         hass.config_entries.async_entries.return_value = []
         from custom_components.roomba_plus.diagnostics import async_get_config_entry_diagnostics
 

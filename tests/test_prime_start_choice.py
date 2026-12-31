@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from tests.config_entries import make_entry
+from tests.conftest import hass_mock
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -115,7 +116,7 @@ class TestARestartKeepsThePick:
         entry = _entry({"command": "start", "time": 9})
         entry.runtime_data.prime_status_coordinator.async_add_listener = MagicMock()
         select = self._select(entry)
-        select.hass = MagicMock()
+        select.hass = hass_mock()
         with (
             patch("custom_components.roomba_plus.entity.IRobotEntity.async_added_to_hass",
                   new=AsyncMock()),

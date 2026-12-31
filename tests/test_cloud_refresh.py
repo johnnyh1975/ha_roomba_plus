@@ -10,6 +10,12 @@ import pytest
 
 from custom_components.roomba_plus import cloud_refresh
 from tests.clients import classic_client
+from tests.clients import stand_in
+from custom_components.roomba_plus.cloud_coordinator import IrobotCloudCoordinator
+from custom_components.roomba_plus.grid_store import GridStore
+from custom_components.roomba_plus.mission_store import MissionStore
+from custom_components.roomba_plus.robot_profile_store import RobotProfileStore
+from custom_components.roomba_plus.umf_aligner import UmfAligner
 from tests.config_entries import make_entry
 from tests.conftest import entry_mock, hass_mock
 from tests.mission_records import cloud_missions, cloud_with_maps, record_of, records_of
@@ -19,14 +25,14 @@ from tests.robot_maps import rooms_of
 
 
 def _refresh_env(*, ok=True, store=True, corrected=False, dtm=True):
-    hass = MagicMock()
+    hass = hass_mock()
     entry = make_entry()
     entry.entry_id = "e1"
     tasks = []
     entry.async_create_task = lambda _h, coro, **k: tasks.append(coro) or (coro.close() if hasattr(coro, "close") else None)
     coordinator = MagicMock(last_update_success=ok, missions=cloud_missions([]), cloud_missions=cloud_missions([]))
     if store:
-        ms = MagicMock()
+        ms = stand_in(MissionStore)
         ms.backfill_from_cloud.return_value = SimpleNamespace(corrected=corrected, enriched=False)
         ms.async_save = AsyncMock()
         entry.runtime_data.mission_store = ms
@@ -72,15 +78,15 @@ def _gs_coverage_env(*, aligned=True, watermark=0):
     entry = entry_mock(schedule_on=hass)
     entry.entry_id = "test_entry"
 
-    gs = MagicMock()
+    gs = stand_in(GridStore)
     gs.last_processed_nmssn = watermark
     gs.async_save = AsyncMock()
 
-    aligner = MagicMock()
+    aligner = stand_in(UmfAligner)
     aligner.aligned = aligned
     aligner.umf_to_pose.side_effect = lambda x, y: (x * 10, y * 10)
 
-    ms = MagicMock()
+    ms = stand_in(MissionStore)
 
     data = runtime_data()
     data.grid_store = gs
@@ -98,7 +104,7 @@ def _real_arithmetic_aligner():
     v3.4.0 bug-hunt finding below, since an identity mock silently
     passes non-numeric input straight through without ever hitting the
     TypeError the real aligner would raise."""
-    aligner = MagicMock()
+    aligner = stand_in(UmfAligner)
     aligner.aligned = True
 
     def _umf_to_pose(x, y):
@@ -262,7 +268,7 @@ class TestL5CorrelationFinalizeGlue:
     def test_finalize_called_with_record_dirt_and_started_at(self):
         from custom_components.roomba_plus.cloud_refresh import _async_update_robot_profile_store
         hass, entry, _recorded, mission_store = callback_env()
-        rps = MagicMock()
+        rps = stand_in(RobotProfileStore)
         rps.update_mission_stats.return_value = False
         rps.finalize_correlation.return_value = True
         rps.async_save = AsyncMock()
@@ -306,7 +312,7 @@ class TestL5CorrelationFinalizeGlue:
         latest.get('dirt') is the thing under test."""
         from custom_components.roomba_plus.cloud_refresh import _async_update_robot_profile_store
         hass, entry, _recorded, mission_store = callback_env()
-        rps = MagicMock()
+        rps = stand_in(RobotProfileStore)
         rps.update_mission_stats.return_value = False
         rps.room_dirt.learn.return_value = False
         record = record_of({"id": "m_1", "started_at": "2026-07-04T10:00:00+00:00",
@@ -760,7 +766,7 @@ class TestGsCoverageHelperFunctions:
 
     def test_umf_points_to_pose_converts_and_skips_unresolvable(self):
         from custom_components.roomba_plus.cloud_refresh import _gs_coverage_umf_points_to_pose
-        aligner = MagicMock()
+        aligner = stand_in(UmfAligner)
         aligner.umf_to_pose.side_effect = (
             lambda x, y: None if x == 999 else (x + 1, y + 1)
         )
@@ -771,7 +777,7 @@ class TestGsCoverageHelperFunctions:
 
     def test_classify_stuck_events_excludes_start_evade(self):
         from custom_components.roomba_plus.cloud_refresh import _gs_coverage_classify_stuck_events
-        aligner = MagicMock()
+        aligner = stand_in(UmfAligner)
         aligner.umf_to_pose.side_effect = lambda x, y: (x, y)
         events = [
             {"pose": [1.0, 1.0, 0.0], "event": "start_stuck"},
@@ -785,7 +791,7 @@ class TestGsCoverageHelperFunctions:
 
     def test_classify_stuck_events_logs_unknown_type_not_counted(self, caplog):
         from custom_components.roomba_plus.cloud_refresh import _gs_coverage_classify_stuck_events
-        aligner = MagicMock()
+        aligner = stand_in(UmfAligner)
         aligner.umf_to_pose.side_effect = lambda x, y: (x, y)
         events = [{"pose": [1.0, 1.0, 0.0], "event": "some_future_event_type"}]
         with caplog.at_level("INFO"):
@@ -795,7 +801,7 @@ class TestGsCoverageHelperFunctions:
 
     def test_classify_stuck_events_skips_malformed_entries(self):
         from custom_components.roomba_plus.cloud_refresh import _gs_coverage_classify_stuck_events
-        aligner = MagicMock()
+        aligner = stand_in(UmfAligner)
         aligner.umf_to_pose.side_effect = lambda x, y: (x, y)
         events = [
             "not_a_dict",
@@ -972,7 +978,7 @@ class TestBootstrapAligner:
     async def test_an_unaligned_aligner_waits_for_doors_or_a_good_refresh(self, hass, markers, ok):
         """Enough door markers already, or a failed cloud refresh: no
         bootstrap from history now."""
-        aligner = MagicMock(aligned=False, _door_candidates=[1])
+        aligner = stand_in(UmfAligner, aligned=False, _door_candidates=[1])
         entry, coordinator = _align_env(hass, aligner=aligner, ok=ok)
         entry.runtime_data.geometry_store.door_markers = [MagicMock(mission_count=3)] * markers
         await cloud_refresh._async_bootstrap_umf_aligner(hass, entry, coordinator)
@@ -987,7 +993,7 @@ class TestBootstrapAligner:
         get_mission_history_page(), measured to page on both."""
         from custom_components.roomba_plus.const import CONF_BLID
 
-        aligner = MagicMock(aligned=False, _door_candidates=[1])
+        aligner = stand_in(UmfAligner, aligned=False, _door_candidates=[1])
         entry, coordinator = _align_env(hass, aligner=aligner)
         entry.data = {CONF_BLID: "BLID1"}
         coordinator.missions = coordinator.cloud_missions = cloud_missions([{"startTime": 500}, {"startTime": 300}])
@@ -1034,7 +1040,7 @@ class TestProfileStoreLearning:
 
     @pytest.mark.asyncio
     async def test_coverage_and_lifetime_area_are_learned(self, hass):
-        rps = MagicMock()
+        rps = stand_in(RobotProfileStore)
         rps.update_lifetime_sqft_tracking.return_value = True
         rps.async_save = AsyncMock()
         entry = make_entry()
@@ -1042,7 +1048,7 @@ class TestProfileStoreLearning:
         entry.runtime_data.grid_store = MagicMock(edge_coverage_ratio=MagicMock(return_value=0.8))
         entry.runtime_data.roomba = classic_client()
         entry.runtime_data.roomba.master_state = {"state": {"reported": {"runtimeStats": {"sqft": 4000}}}}
-        ms = MagicMock()
+        ms = stand_in(MissionStore)
         ms.query.return_value = records_of([{"timeline": {"finEvents": [
             {"type": "travel"}, {"type": "room", "room": {"rid": "3", "status": 1}}]}}])
         await cloud_refresh._async_update_robot_profile_store(hass, entry, ms, rps)
@@ -1050,7 +1056,7 @@ class TestProfileStoreLearning:
         rps.update_lifetime_sqft_tracking.assert_called_once_with(4000.0)
 
     async def test_a_broken_coverage_grid_does_not_keep_the_rest_from_being_saved(self, hass):
-        profile = MagicMock(async_save=AsyncMock())
+        profile = stand_in(RobotProfileStore, async_save=AsyncMock())
         entry = make_entry()
         entry.runtime_data.grid_store = MagicMock(edge_coverage_ratio=MagicMock(side_effect=ValueError))
         missions = MagicMock()
@@ -1098,7 +1104,7 @@ class TestTheCloudMergeIsShownAtOnce:
         rd.dirt_threshold_manager = None
         rd.grid_store = None
         rd.robot_profile_store = None
-        cc = MagicMock()
+        cc = stand_in(IrobotCloudCoordinator)
         cc.last_update_success = True
         cc.umf_data = {}
         with patch.object(cloud_refresh, "async_dispatcher_send") as send, \
@@ -1185,7 +1191,7 @@ class TestTheCloudMergeIsShownAtOnce:
         rd.roomba_reported_state = lambda: {"sku": "m611020"}
         rd.dirt_threshold_manager = None
         rd.grid_store = None
-        cc = MagicMock(last_update_success=True, umf_data={})
+        cc = stand_in(IrobotCloudCoordinator, last_update_success=True, umf_data={})
         with patch.object(cloud_refresh, "async_dispatcher_send") as send, \
              patch.object(cloud_refresh, "region_names_across_maps", return_value={"1": "A"}):
             cloud_refresh.make_cloud_refresh_callback(hass, config_entry, cc)()

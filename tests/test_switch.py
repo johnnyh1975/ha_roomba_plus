@@ -4,6 +4,7 @@ on or off sends with set_preference."""
 from __future__ import annotations
 
 from tests.config_entries import make_entry
+from tests.conftest import hass_mock
 from tests.entities import built
 from tests.runtime_data import prime_data
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -35,7 +36,7 @@ def _make(cls, state):
     s.vacuum = roomba
     s.vacuum_state = state
     s._blid = "test_blid"
-    s.hass = MagicMock()
+    s.hass = hass_mock()
     s.hass.async_add_executor_job = AsyncMock()
     return s
 
@@ -136,7 +137,7 @@ class TestSwitchSetupGating:
         def _add(entities):
             added.extend(entities)
 
-        hass = MagicMock()
+        hass = hass_mock()
         # Stub IRobotEntity.__init__ so the switch constructors don't try to
         # build DeviceInfo / read robot_unique_id from a MagicMock.
         with patch("custom_components.roomba_plus.switch.IRobotEntity.__init__",

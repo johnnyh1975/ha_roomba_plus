@@ -7,6 +7,10 @@
 
 
 from tests.builders import archive_with, make_config_entry, make_coordinator, make_history, make_history_coordinator, sensor_entry
+from tests.clients import stand_in
+from custom_components.roomba_plus.cloud_coordinator import IrobotCloudCoordinator
+from custom_components.roomba_plus.robot_profile_store import RobotProfileStore
+from tests.conftest import hass_mock
 from tests.entities import built
 from tests.runtime_data import set_cloud
 from tests.config_entries import make_entry
@@ -950,7 +954,7 @@ def _bare(cls, *, cloud):
     e._config_entry.options = {}
     e._entry = e._config_entry
     e._blid = "CLOUDSENS1"
-    e.hass = MagicMock()
+    e.hass = hass_mock()
     e._coordinator = cloud
     e.async_on_remove = MagicMock()
     e.async_write_ha_state = MagicMock()
@@ -983,13 +987,13 @@ class TestHealthScore:
         assert self._sensor([{}] * 30, None)._score_and_breakdown() == (None, {})
 
     def test_fewer_than_twenty_missions_no_score(self):
-        rps = MagicMock()
+        rps = stand_in(RobotProfileStore)
         assert self._sensor([{}] * 19, rps)._score_and_breakdown() == (None, {})
         rps.compute_health_score.assert_not_called()
 
     def test_the_stuck_rate_feeds_the_score_and_the_score_is_kept(self):
         records = [{"result": "stuck"}] * 5 + [{"result": "completed"}] * 20
-        rps = MagicMock()
+        rps = stand_in(RobotProfileStore)
         rps.coverage_ratio.return_value = None
         rps.compute_health_score.return_value = (82.0, {"stuck": 0.2})
         s = self._sensor(records, rps)
@@ -999,7 +1003,7 @@ class TestHealthScore:
         rps.record_health_score.assert_called_once()
 
     def test_no_score_is_not_recorded(self):
-        rps = MagicMock()
+        rps = stand_in(RobotProfileStore)
         rps.coverage_ratio.return_value = None
         rps.compute_health_score.return_value = (None, {})
         self._sensor([{"result": "completed"}] * 25, rps)._score_and_breakdown()
@@ -1014,7 +1018,7 @@ def test_the_classes_were_found():
 @pytest.mark.asyncio
 async def test_it_detaches_what_it_attaches(cls, monkeypatch):
     monkeypatch.setattr(IRobotEntity, "async_added_to_hass", AsyncMock())
-    cloud = MagicMock()
+    cloud = stand_in(IrobotCloudCoordinator)
     e = _bare(cls, cloud=cloud)
     await e.async_added_to_hass()
     assert e.async_on_remove.call_count >= cloud.async_add_listener.call_count, cls.__name__
@@ -1043,7 +1047,7 @@ async def test_a_coordinator_update_rewrites_the_state(cls, monkeypatch):
     """Cloud sensors ignore robot messages and redraw on coordinator
     updates only."""
     monkeypatch.setattr(IRobotEntity, "async_added_to_hass", AsyncMock())
-    cloud = MagicMock()
+    cloud = stand_in(IrobotCloudCoordinator)
     e = _bare(cls, cloud=cloud)
     await e.async_added_to_hass()
     for call in cloud.async_add_listener.call_args_list:

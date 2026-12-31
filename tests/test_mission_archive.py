@@ -27,6 +27,9 @@ from custom_components.roomba_plus import mission_archive as ma
 from custom_components.roomba_plus.mission_record import MissionRecord
 from custom_components.roomba_plus.mission_store import MissionStore
 from tests.clients import cloud_client
+from tests.clients import stand_in
+from homeassistant.helpers.storage import Store
+from tests.conftest import hass_mock
 from tests.mission_records import archive_of, cloud_missions
 
 
@@ -101,7 +104,7 @@ def _traversal(src: str = "19", dst: str = "21") -> dict:
 
 
 def _make_hass() -> MagicMock:
-    hass = MagicMock()
+    hass = hass_mock()
     hass.async_add_executor_job = AsyncMock(return_value=None)
     return hass
 
@@ -534,7 +537,7 @@ class TestMissionArchiveStorage:
         async def mock_load():
             return stored if stored else None
 
-        store_mock = MagicMock()
+        store_mock = stand_in(Store)
         store_mock.async_save = mock_save
         store_mock.async_load = mock_load
 
@@ -572,7 +575,7 @@ class TestMissionArchiveStorage:
             "kidnap_count": 0, "reloc_count": 0, "disc_count": 0,
             "error_in_mission": [], "unknown_event_types": ["plan"],
         }
-        store_mock = MagicMock()
+        store_mock = stand_in(Store)
         store_mock.async_load = AsyncMock(return_value={
             "version": 1, "last_nMssn": 945, "last_nMssn_start_ts": 1798454551,
             "initial_load_done": True, "paged_back_done": True, "dedup_v1_done": True,
@@ -612,7 +615,7 @@ class TestMissionArchiveStorage:
         async def mock_load():
             return stored if stored else None
 
-        store_mock = MagicMock()
+        store_mock = stand_in(Store)
         store_mock.async_save = mock_save
         store_mock.async_load = mock_load
 
@@ -644,7 +647,7 @@ class TestMissionArchiveStorage:
             "derived": [r.to_archive() for r in archive._records],
             "cumulative_sqft": 0.0,
         }
-        store_mock = MagicMock()
+        store_mock = stand_in(Store)
         store_mock.async_load = AsyncMock(return_value=old_data)
         store_mock.async_save = AsyncMock()
 
@@ -659,7 +662,7 @@ class TestMissionArchiveStorage:
     @pytest.mark.asyncio
     async def test_load_empty(self):
         archive = MissionArchive()
-        store_mock = MagicMock()
+        store_mock = stand_in(Store)
         store_mock.async_load = AsyncMock(return_value=None)
         hass = _make_hass()
         with patch("custom_components.roomba_plus.mission_archive.Store",
@@ -681,7 +684,7 @@ class TestMissionArchiveStorage:
         async def mock_load():
             return stored if stored else None
 
-        store_mock = MagicMock()
+        store_mock = stand_in(Store)
         store_mock.async_save = mock_save
         store_mock.async_load = mock_load
 
@@ -700,7 +703,7 @@ class TestMissionArchiveStorage:
         """A file without "cumulative_sqft" starts from the records it holds. From 0.0
         the total would be too low until enough new missions came."""
         archive = MissionArchive()
-        store_mock = MagicMock()
+        store_mock = stand_in(Store)
         store_mock.async_load = AsyncMock(return_value={
             "last_nMssn": 2,
             "initial_load_done": True,
@@ -732,7 +735,7 @@ class TestMissionArchiveStorage:
         since that live recomputation is exactly the bug this field fixes.
         """
         archive = MissionArchive()
-        store_mock = MagicMock()
+        store_mock = stand_in(Store)
         store_mock.async_load = AsyncMock(return_value={
             "last_nMssn": 1,
             "initial_load_done": True,
@@ -785,7 +788,7 @@ class TestMissionArchiveDedupV1:
     @pytest.mark.asyncio
     async def test_first_load_collapses_tripled_records(self):
         archive = MissionArchive()
-        store_mock = MagicMock()
+        store_mock = stand_in(Store)
         store_mock.async_load = AsyncMock(return_value=self._corrupted_data())
         store_mock.async_save = AsyncMock()
         hass = _make_hass()
@@ -801,7 +804,7 @@ class TestMissionArchiveDedupV1:
     @pytest.mark.asyncio
     async def test_dedup_sets_flag_and_triggers_one_save(self):
         archive = MissionArchive()
-        store_mock = MagicMock()
+        store_mock = stand_in(Store)
         store_mock.async_load = AsyncMock(return_value=self._corrupted_data())
         store_mock.async_save = AsyncMock()
         hass = _make_hass()
@@ -824,7 +827,7 @@ class TestMissionArchiveDedupV1:
         hard gate, not a "rescan if dirty" check — matching the documented
         intent that DEDUP-V1 runs at most once."""
         archive = MissionArchive()
-        store_mock = MagicMock()
+        store_mock = stand_in(Store)
         store_mock.async_load = AsyncMock(
             return_value=self._corrupted_data(dedup_v1_done=True)
         )
@@ -849,7 +852,7 @@ class TestMissionArchiveDedupV1:
         the gate is about having RUN once, not about whether it found
         anything."""
         archive = MissionArchive()
-        store_mock = MagicMock()
+        store_mock = stand_in(Store)
         store_mock.async_load = AsyncMock(return_value={
             "last_nMssn": 2,
             "initial_load_done": True,
@@ -884,7 +887,7 @@ class TestMissionArchiveDedupV1:
         async def mock_load():
             return dict(stored) if stored else None
 
-        store_mock = MagicMock()
+        store_mock = stand_in(Store)
         store_mock.async_save = mock_save
         store_mock.async_load = mock_load
         hass = _make_hass()
@@ -913,7 +916,7 @@ class TestMissionArchiveDedupV1:
     async def test_new_record_appended(self):
         archive = MissionArchive()
         hass = _make_hass()
-        store_mock = MagicMock()
+        store_mock = stand_in(Store)
         store_mock.async_save = AsyncMock()
         with patch("custom_components.roomba_plus.mission_archive.Store",
                    return_value=store_mock):
@@ -927,7 +930,7 @@ class TestMissionArchiveDedupV1:
         archive = MissionArchive()
         archive._append(_raw(n_mssn=5))
         hass = _make_hass()
-        store_mock = MagicMock()
+        store_mock = stand_in(Store)
         store_mock.async_save = AsyncMock()
         with patch("custom_components.roomba_plus.mission_archive.Store",
                    return_value=store_mock):
@@ -948,7 +951,7 @@ class TestMissionArchiveDedupV1:
         assert archive.last_nMssn == 5
 
         hass = _make_hass()
-        store_mock = MagicMock()
+        store_mock = stand_in(Store)
         store_mock.async_save = AsyncMock()
         with patch("custom_components.roomba_plus.mission_archive.Store",
                    return_value=store_mock):
@@ -989,7 +992,7 @@ class TestMissionArchiveDedupV1:
             archive._append(_raw(n_mssn=i))
 
         hass = _make_hass()
-        store_mock = MagicMock()
+        store_mock = stand_in(Store)
         store_mock.async_save = AsyncMock()
         with patch("custom_components.roomba_plus.mission_archive.Store",
                    return_value=store_mock):
@@ -1020,7 +1023,7 @@ class TestMissionArchiveDedupV1:
         must never trigger the discontinuity path at all."""
         archive = MissionArchive()
         hass = _make_hass()
-        store_mock = MagicMock()
+        store_mock = stand_in(Store)
         store_mock.async_save = AsyncMock()
         with patch("custom_components.roomba_plus.mission_archive.Store",
                    return_value=store_mock):
@@ -1051,7 +1054,7 @@ class TestMissionArchiveDedupV1:
         archived_before = set(archive._archived_nmssns)
 
         hass = _make_hass()
-        store_mock = MagicMock()
+        store_mock = stand_in(Store)
         store_mock.async_save = AsyncMock()
         with patch("custom_components.roomba_plus.mission_archive.Store",
                    return_value=store_mock):
@@ -1089,7 +1092,7 @@ class TestMissionArchiveDedupV1:
         count_before = archive.record_count
 
         hass = _make_hass()
-        store_mock = MagicMock()
+        store_mock = stand_in(Store)
         store_mock.async_save = AsyncMock()
         with patch("custom_components.roomba_plus.mission_archive.Store",
                    return_value=store_mock):
@@ -1216,11 +1219,11 @@ class TestMissionArchiveCorruptionResilience:
         import asyncio
         async def mock_load_fn():
             return payload
-        store_mock = MagicMock()
+        store_mock = stand_in(Store)
         store_mock.async_load = mock_load_fn
         store_mock.async_save = AsyncMock()
         ma = MissionArchive()
-        hass = MagicMock()
+        hass = hass_mock()
         with patch("custom_components.roomba_plus.mission_archive.Store",
                    return_value=store_mock):
             asyncio.get_event_loop().run_until_complete(ma.async_load(hass, "e1"))
@@ -1548,7 +1551,7 @@ class TestPagedBackPersistence:
         async def mock_save(data):
             stored.update(data)
 
-        store_mock = MagicMock()
+        store_mock = stand_in(Store)
         store_mock.async_save = mock_save
         store_mock.async_load = AsyncMock(side_effect=lambda: dict(stored))
         a = MissionArchive()
