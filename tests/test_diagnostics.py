@@ -2976,7 +2976,7 @@ class TestTheWholeDownload:
         assert [c["verb"] for c in file["sent_commands"]] == ["start"]
         assert file["active_map_versions"] == {"map-1": "V1"}
         assert file["trail_points"] == 2
-        assert file["trail_last_point"] == [3.0, 4.0, 90.0]
+        assert "debug logging" in file["trail_last_point"]
         assert file["irbt_topic_prefix_present"] is True
         assert file["topic_prefix_matches_robot_deployment"] is False
 
@@ -2985,6 +2985,16 @@ class TestTheWholeDownload:
         assert missions["latest_record"]["area_sqft"] == 74
         assert missions["records_with_area"] == missions["records_with_result"] == 4
         assert missions["result_values"] == ["completed"]
+
+    async def test_a_prime_robots_last_position_with_debug_logging(
+        self, hass, monkeypatch, freezer, enable_custom_integrations, caplog,
+    ):
+        caplog.set_level(logging.DEBUG, logger="custom_components.roomba_plus")
+        file = await self._prime(
+            hass, monkeypatch, freezer,
+            lambda entry, _: entry.runtime_data.prime_positions.append((3.0, 4.0, 90.0)),
+        )
+        assert file["trail_last_point"] == [3.0, 4.0, 90.0]
 
     async def test_a_prime_file_before_anything_arrived(
         self, hass, monkeypatch, freezer, enable_custom_integrations,
