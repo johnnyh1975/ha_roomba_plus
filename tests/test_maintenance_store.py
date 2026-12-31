@@ -13,7 +13,7 @@ import pytest
 from tests.clients import classic_client, prime_client
 from tests.conftest import hass_mock, entry_mock
 from custom_components.roomba_plus.const import DEFAULT_FILTER_HOURS as _F, DEFAULT_BRUSH_HOURS as _B, DEFAULT_SIDE_BRUSH_HOURS as _S, DEFAULT_CLEAN_BASE_BAG_HOURS as _G
-from custom_components.roomba_plus.maintenance_store import MaintenanceStore
+from custom_components.roomba_plus.maintenance_store import STORAGE_KEY_PREFIX, MaintenanceStore
 from custom_components.roomba_plus.const import CARE_TASKS
 import datetime
 from custom_components.roomba_plus.sensor import RoombaSensorDescription
@@ -437,55 +437,6 @@ class TestMaintenanceStoreDueItems:
         assert "filter" not in store.due_items({"bbrun": {"hr": 300}}, {})
 
 
-class TestMaintenanceStoreSerialisation:
-    def test_data_dict_round_trip(self):
-        """Simulate what async_save / async_load does with the dict."""
-        store = MaintenanceStore()
-        store.reset_filter(100)
-        store.reset_brush(200)
-        store.reset_battery(300)
-
-        # Simulate save
-        data = {
-            "filter_reset_hr":  store.filter_reset_hr,
-            "brush_reset_hr":   store.brush_reset_hr,
-            "battery_reset_hr": store.battery_reset_hr,
-        }
-
-        # Simulate load into a fresh store
-        store2 = MaintenanceStore()
-        store2.filter_reset_hr  = int(data.get("filter_reset_hr",  0))
-        store2.brush_reset_hr   = int(data.get("brush_reset_hr",   0))
-        store2.battery_reset_hr = int(data.get("battery_reset_hr", 0))
-
-        assert store2.filter_reset_hr  == 100
-        assert store2.brush_reset_hr   == 200
-        assert store2.battery_reset_hr == 300
-        assert store2.remaining_hours("filter", 250, 200) == 50
-        assert store2.remaining_hours("main_brush", 350, 200) == 50
-
-    def test_load_missing_keys_defaults_to_zero(self):
-        """Partial data (missing keys) must not crash."""
-        store = MaintenanceStore()
-        data = {"filter_reset_hr": 50}  # brush and battery missing
-        store.filter_reset_hr  = int(data.get("filter_reset_hr",  0))
-        store.brush_reset_hr   = int(data.get("brush_reset_hr",   0))
-        store.battery_reset_hr = int(data.get("battery_reset_hr", 0))
-        assert store.filter_reset_hr  == 50
-        assert store.brush_reset_hr   == 0
-        assert store.battery_reset_hr == 0
-
-    def test_load_invalid_value_type(self):
-        """String values must be safely cast to int."""
-        data = {"filter_reset_hr": "150", "brush_reset_hr": "75", "battery_reset_hr": "0"}
-        store = MaintenanceStore()
-        store.filter_reset_hr  = int(data.get("filter_reset_hr",  0))
-        store.brush_reset_hr   = int(data.get("brush_reset_hr",   0))
-        store.battery_reset_hr = int(data.get("battery_reset_hr", 0))
-        assert store.filter_reset_hr == 150
-        assert store.brush_reset_hr  == 75
-
-
 class TestResetAtTimestamps:
     """v1.7.0: reset_* methods must set _reset_at ISO strings."""
 
@@ -549,98 +500,43 @@ class TestResetPad:
         assert store.filter_reset_at is None
 
 
-class TestBackwardCompatLoad:
-    """Loading pre-v1.7 data (no _reset_at keys) must succeed silently."""
+class TestWhatIsStored:
 
-    def test_missing_reset_at_keys_default_to_none(self):
-        """Simulate loading from a v1.6 store (no _reset_at keys)."""
-        data = {
-            "filter_reset_hr": 100,
-            "brush_reset_hr": 50,
-            "battery_reset_hr": 0,
-            # No _reset_at keys — pre-v1.7 data
-        }
+    @staticmethod
+    async def _loaded(hass, hass_storage, data):
+        key = f"{STORAGE_KEY_PREFIX}_e1"
+        hass_storage[key] = {"version": 1, "minor_version": 1, "key": key, "data": data}
         store = MaintenanceStore()
-        store.filter_reset_hr  = int(data.get("filter_reset_hr", 0))
-        store.brush_reset_hr   = int(data.get("brush_reset_hr", 0))
-        store.battery_reset_hr = int(data.get("battery_reset_hr", 0))
-        store.filter_reset_at  = data.get("filter_reset_at")
-        store.brush_reset_at   = data.get("brush_reset_at")
-        store.battery_reset_at = data.get("battery_reset_at")
+        await store.async_load(hass, "e1")
+        return store
 
-        assert store.filter_reset_hr == 100
-        assert store.filter_reset_at is None  # expected: upgrade path
-        assert store.brush_reset_hr == 50
-        assert store.brush_reset_at is None
-
-    def test_partial_reset_at_keys(self):
-        """Only some _reset_at keys present (mixed version)."""
-        data = {
-            "filter_reset_hr": 100,
-            "filter_reset_at": "2025-01-15T09:00:00+00:00",
-            "brush_reset_hr": 50,
-            # brush_reset_at missing
-        }
-        store = MaintenanceStore()
-        store.filter_reset_hr  = int(data.get("filter_reset_hr", 0))
-        store.brush_reset_hr   = int(data.get("brush_reset_hr", 0))
-        store.battery_reset_hr = int(data.get("battery_reset_hr", 0))
-        store.filter_reset_at  = data.get("filter_reset_at")
-        store.brush_reset_at   = data.get("brush_reset_at")
-        store.battery_reset_at = data.get("battery_reset_at")
-
-        assert store.filter_reset_at == "2025-01-15T09:00:00+00:00"
-        assert store.brush_reset_at is None
-
-
-class TestSerialisationRoundTrip:
-    """Full save/load cycle with v1.7.0 fields."""
-
-    def test_round_trip_with_all_fields(self):
+    @pytest.mark.asyncio
+    async def test_the_resets_come_back_after_a_restart(self, hass, hass_storage):
         store = MaintenanceStore()
         store.reset_filter(100)
         store.reset_brush(200)
         store.reset_battery(300)
+        await store.async_save(hass, "e1")
 
-        # Simulate async_save dict
-        saved = {
-            "filter_reset_hr":  store.filter_reset_hr,
-            "brush_reset_hr":   store.brush_reset_hr,
-            "battery_reset_hr": store.battery_reset_hr,
-            "filter_reset_at":  store.filter_reset_at,
-            "brush_reset_at":   store.brush_reset_at,
-            "battery_reset_at": store.battery_reset_at,
-        }
+        back = MaintenanceStore()
+        await back.async_load(hass, "e1")
+        for part in ("filter", "brush", "battery"):
+            for field in (f"{part}_reset_hr", f"{part}_reset_at"):
+                assert getattr(back, field) == getattr(store, field), field
+        assert (back.filter_reset_hr, back.brush_reset_hr, back.battery_reset_hr) == (100, 200, 300)
+        assert datetime.datetime.fromisoformat(back.filter_reset_at)
 
-        # Simulate async_load into fresh store
-        store2 = MaintenanceStore()
-        store2.filter_reset_hr  = int(saved.get("filter_reset_hr", 0))
-        store2.brush_reset_hr   = int(saved.get("brush_reset_hr", 0))
-        store2.battery_reset_hr = int(saved.get("battery_reset_hr", 0))
-        store2.filter_reset_at  = saved.get("filter_reset_at")
-        store2.brush_reset_at   = saved.get("brush_reset_at")
-        store2.battery_reset_at = saved.get("battery_reset_at")
+    @pytest.mark.asyncio
+    async def test_an_old_file_lacks_fields(self, hass, hass_storage):
+        store = await self._loaded(hass, hass_storage, {"filter_reset_hr": 50})
+        assert (store.filter_reset_hr, store.brush_reset_hr, store.battery_reset_hr) == (50, 0, 0)
+        assert (store.filter_reset_at, store.brush_reset_at, store.battery_reset_at) == (None, None, None)
 
-        assert store2.filter_reset_hr == 100
-        assert store2.brush_reset_hr == 200
-        assert store2.battery_reset_hr == 300
-        assert store2.filter_reset_at == store.filter_reset_at
-        assert store2.brush_reset_at == store.brush_reset_at
-        assert store2.battery_reset_at == store.battery_reset_at
-        # Calculations still correct
-        assert store2.remaining_hours("filter", 250, 200) == 50
-        assert store2.remaining_hours("main_brush", 350, 200) == 50
-
-    def test_reset_at_is_valid_iso_after_round_trip(self):
-        store = MaintenanceStore()
-        store.reset_filter(100)
-        saved_at = store.filter_reset_at
-
-        store2 = MaintenanceStore()
-        store2.filter_reset_at = saved_at
-        assert store2.filter_reset_at is not None
-        dt = datetime.datetime.fromisoformat(store2.filter_reset_at)
-        assert isinstance(dt, datetime.datetime)
+    @pytest.mark.asyncio
+    async def test_hours_stored_as_text_are_numbers(self, hass, hass_storage):
+        store = await self._loaded(hass, hass_storage, {
+            "filter_reset_hr": "150", "brush_reset_hr": "75", "battery_reset_hr": "0"})
+        assert (store.filter_reset_hr, store.brush_reset_hr, store.battery_reset_hr) == (150, 75, 0)
 
 
 class TestNoDatetimeNow:
@@ -778,130 +674,6 @@ class TestTimestampSensorValues:
         entity = _FakeEntity(entry)
         desc = next(d for d in SENSORS if d.key == "filter_last_replaced")
         assert desc.value_fn(entity) is None
-
-
-class TestMaintenanceDueLogic:
-    """Test the _due_items() and overdue_by_hours logic in isolation."""
-
-    def _due_items(self, current_hr, filter_reset_hr, brush_reset_hr,
-                   filter_threshold=60, brush_threshold=200, is_mop_device=False):
-        """Mirror RoombaMaintenanceDue._due_items logic."""
-        store = MaintenanceStore()
-        store.filter_reset_hr = filter_reset_hr
-        store.brush_reset_hr = brush_reset_hr
-        items = []
-        if store.remaining_hours("filter", current_hr, filter_threshold) == 0:
-            items.append("filter")
-        brush_key = "pad" if is_mop_device else "brush"
-        if store.remaining_hours("main_brush", current_hr, brush_threshold) == 0:
-            items.append(brush_key)
-        return items
-
-    def _overdue_hours(self, current_hr, reset_hr, threshold):
-        """Mirror overdue_by_hours calculation from extra_state_attributes."""
-        hours_since_reset = current_hr - reset_hr
-        return max(0, hours_since_reset - threshold)
-
-    def test_no_consumables_due_when_fresh(self):
-        items = self._due_items(current_hr=10, filter_reset_hr=0, brush_reset_hr=0)
-        assert items == []
-
-    def test_filter_due_at_threshold(self):
-        items = self._due_items(current_hr=60, filter_reset_hr=0, brush_reset_hr=0,
-                                filter_threshold=60, brush_threshold=200)
-        assert "filter" in items
-
-    def test_brush_due_at_threshold(self):
-        items = self._due_items(current_hr=200, filter_reset_hr=200, brush_reset_hr=0,
-                                filter_threshold=60, brush_threshold=200)
-        assert "brush" in items
-
-    def test_both_due(self):
-        items = self._due_items(current_hr=200, filter_reset_hr=0, brush_reset_hr=0,
-                                filter_threshold=60, brush_threshold=200)
-        assert "filter" in items
-        assert "brush" in items
-
-    def test_braava_uses_pad_key(self):
-        items = self._due_items(current_hr=200, filter_reset_hr=0, brush_reset_hr=0,
-                                brush_threshold=200, is_mop_device=True)
-        assert "pad" in items
-        assert "brush" not in items
-
-    def test_after_reset_not_due(self):
-        # Reset filter at hr=100, threshold=60 → remaining = 60 at hr=100
-        items = self._due_items(current_hr=100, filter_reset_hr=100, brush_reset_hr=0,
-                                filter_threshold=60, brush_threshold=200)
-        assert "filter" not in items
-
-    def test_overdue_still_shows_as_due(self):
-        # 100 hours past threshold
-        items = self._due_items(current_hr=160, filter_reset_hr=0, brush_reset_hr=0,
-                                filter_threshold=60)
-        assert "filter" in items
-
-    def test_overdue_by_hours_at_exact_threshold(self):
-        assert self._overdue_hours(current_hr=60, reset_hr=0, threshold=60) == 0
-
-    def test_overdue_by_hours_past_threshold(self):
-        # 100 hours past threshold
-        assert self._overdue_hours(current_hr=160, reset_hr=0, threshold=60) == 100
-
-    def test_overdue_by_hours_after_reset(self):
-        # Reset at hr=200, threshold=60, now at hr=220 → only 20h used, not overdue
-        assert self._overdue_hours(current_hr=220, reset_hr=200, threshold=60) == 0
-
-    def test_overdue_by_hours_never_negative(self):
-        # Before threshold — never negative
-        assert self._overdue_hours(current_hr=30, reset_hr=0, threshold=60) == 0
-
-
-class TestMidMissionAttributes:
-    """Test the attribute extraction logic (not the entity class directly)."""
-
-    def _extract_mid_mission(self, state: dict) -> dict:
-        """Mirror IRobotVacuum.extra_state_attributes mid-mission logic."""
-        mission = state.get("cleanMissionStatus", {})
-        return {
-            "mission_elapsed_min": mission.get("mssnM"),
-            "mission_area_sqft": mission.get("sqft"),
-        }
-
-    def test_elapsed_min_present_during_mission(self):
-        state = {"cleanMissionStatus": {"mssnM": 23, "sqft": 180}}
-        attrs = self._extract_mid_mission(state)
-        assert attrs["mission_elapsed_min"] == 23
-
-    def test_area_sqft_present_during_mission(self):
-        state = {"cleanMissionStatus": {"mssnM": 23, "sqft": 180}}
-        attrs = self._extract_mid_mission(state)
-        assert attrs["mission_area_sqft"] == 180
-
-    def test_none_when_docked(self):
-        state = {"cleanMissionStatus": {"phase": "charge", "cycle": "none"}}
-        attrs = self._extract_mid_mission(state)
-        assert attrs["mission_elapsed_min"] is None
-        assert attrs["mission_area_sqft"] is None
-
-    def test_none_when_600_series(self):
-        """600-series does not report sqft."""
-        state = {"cleanMissionStatus": {"mssnM": 15}}  # no sqft key
-        attrs = self._extract_mid_mission(state)
-        assert attrs["mission_area_sqft"] is None
-
-    def test_no_cleanMissionStatus_key(self):
-        attrs = self._extract_mid_mission({})
-        assert attrs["mission_elapsed_min"] is None
-        assert attrs["mission_area_sqft"] is None
-
-    def test_attributes_are_primitives(self):
-        """Values must be JSON-serialisable (int or None, not datetime)."""
-        state = {"cleanMissionStatus": {"mssnM": 10, "sqft": 200}}
-        attrs = self._extract_mid_mission(state)
-        for val in attrs.values():
-            assert val is None or isinstance(val, (int, float)), (
-                f"Non-primitive value in mid-mission attrs: {val!r}"
-            )
 
 
 class TestBatteryCapacityRetention:

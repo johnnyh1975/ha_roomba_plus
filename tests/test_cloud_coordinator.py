@@ -21,7 +21,6 @@ from tests.conftest import hass_mock, entry_mock
 from tests.fake_irobot_cloud import I3PLUS_NO_UMF
 from custom_components.roomba_plus.cloud_coordinator import IrobotCloudCoordinator
 from custom_components.roomba_plus.models import RoombaData
-from custom_components.roomba_plus.models import MapCapability
 from unittest.mock import MagicMock
 from unittest.mock import AsyncMock
 from datetime import UTC
@@ -396,45 +395,6 @@ class TestRoombaDataHasCloud:
         cc.data = _make_data()
         rd = self._roomba_data(cc)
         assert rd.has_cloud is True
-
-
-class TestMissionHistoryNormalization:
-    """Coordinator must normalize list API response to a dict before storing."""
-
-    def _bare_coordinator_with_history(self, raw_history):
-        """Simulate what _async_update_data does with the raw API result."""
-        if isinstance(raw_history, list):
-            return raw_history[0] if raw_history else {}
-        elif isinstance(raw_history, dict):
-            return raw_history
-        return {}
-
-    def test_list_normalized_to_first_element(self):
-        raw = [{"runtimeStats": {"sqft": 1000, "hr": 10, "min": 0}, "bbmssn": {"nMssn": 50}}]
-        result = self._bare_coordinator_with_history(raw)
-        assert isinstance(result, dict)
-        assert result["runtimeStats"]["sqft"] == 1000
-
-    def test_empty_list_normalized_to_empty_dict(self):
-        result = self._bare_coordinator_with_history([])
-        assert result == {}
-
-    def test_dict_passed_through_unchanged(self):
-        raw = {"runtimeStats": {"sqft": 500}, "bbmssn": {"nMssn": 20}}
-        result = self._bare_coordinator_with_history(raw)
-        assert result == raw
-
-    def test_unexpected_type_produces_empty_dict(self):
-        result = self._bare_coordinator_with_history("unexpected")
-        assert result == {}
-
-    def test_result_is_always_dict(self):
-        for raw in [[], [{"a": 1}], {}, {"b": 2}, None, 42, "str"]:
-            if raw is None or isinstance(raw, (int, str)):
-                result = self._bare_coordinator_with_history(raw) if isinstance(raw, (list, dict)) else {}
-            else:
-                result = self._bare_coordinator_with_history(raw)
-            assert isinstance(result, dict), f"Expected dict for input {raw!r}, got {type(result)}"
 
 
 class TestTheMissionsOfTheCloud:
@@ -2477,33 +2437,6 @@ class TestAggregateHistory:
         assert result["runtimeStats"]["sqft"] == 237
 
 
-class TestHasPmapsFlag:
-    def test_has_pmaps_false_by_default(self):
-        cc = object.__new__(IrobotCloudCoordinator)
-        # Simulate __init__ setting _has_pmaps with default
-        cc._has_pmaps = False
-        assert cc._has_pmaps is False
-
-    def test_has_pmaps_true_when_set(self):
-        cc = _bare_coordinator_m(has_pmaps=True)
-        assert cc._has_pmaps is True
-
-    def test_has_pmaps_false_for_ephemeral(self):
-        """EPHEMERAL capability maps to has_pmaps=False."""
-        has_pmaps = MapCapability.EPHEMERAL == MapCapability.SMART
-        assert has_pmaps is False
-
-    def test_has_pmaps_true_for_smart(self):
-        """SMART capability maps to has_pmaps=True."""
-        has_pmaps = MapCapability.SMART == MapCapability.SMART
-        assert has_pmaps is True
-
-    def test_has_pmaps_false_for_none(self):
-        """NONE capability never creates coordinator — but if it did, has_pmaps=False."""
-        has_pmaps = MapCapability.NONE == MapCapability.SMART
-        assert has_pmaps is False
-
-
 class TestCoordinatorEphemeral:
     @pytest.mark.asyncio
     async def test_pmaps_not_fetched_when_has_pmaps_false(self):
@@ -2590,72 +2523,6 @@ class TestCoordinatorSmart:
         api = _FakeApi()
         result = await _run_update(cc, api)
         assert len(result["favorites"]) == 1
-
-
-class TestCloudGateLogic:
-    def test_none_capability_never_gets_coordinator(self):
-        """MapCapability.NONE != NONE check: gate is != NONE."""
-        capability = MapCapability.NONE
-        should_create = capability != MapCapability.NONE
-        assert should_create is False
-
-    def test_ephemeral_capability_gets_coordinator_with_credentials(self):
-        capability = MapCapability.EPHEMERAL
-        credentials_present = True
-        should_create = capability != MapCapability.NONE and credentials_present
-        assert should_create is True
-
-    def test_smart_capability_gets_coordinator_with_credentials(self):
-        capability = MapCapability.SMART
-        credentials_present = True
-        should_create = capability != MapCapability.NONE and credentials_present
-        assert should_create is True
-
-    def test_no_coordinator_without_credentials(self):
-        for cap in (MapCapability.EPHEMERAL, MapCapability.SMART):
-            should_create = cap != MapCapability.NONE and False  # no credentials
-            assert should_create is False
-
-    def test_ephemeral_has_pmaps_false(self):
-        has_pmaps = MapCapability.EPHEMERAL == MapCapability.SMART
-        assert has_pmaps is False
-
-    def test_smart_has_pmaps_true(self):
-        has_pmaps = MapCapability.SMART == MapCapability.SMART
-        assert has_pmaps is True
-
-
-class TestConfigFlowCloudMenu:
-    """Test the menu-building logic for cloud_credentials."""
-
-    def _build_menu(self, capability: MapCapability) -> list[str]:
-        """Replicate the config_flow menu logic for cloud_credentials."""
-        menu = ["settings", "blocking_sensors"]
-        if capability in (MapCapability.EPHEMERAL, MapCapability.SMART):
-            menu.insert(1, "map_management")
-        if capability in (MapCapability.EPHEMERAL, MapCapability.SMART):
-            menu.append("cloud_credentials")
-        return menu
-
-    def test_cloud_credentials_in_menu_for_smart(self):
-        menu = self._build_menu(MapCapability.SMART)
-        assert "cloud_credentials" in menu
-
-    def test_cloud_credentials_in_menu_for_ephemeral(self):
-        menu = self._build_menu(MapCapability.EPHEMERAL)
-        assert "cloud_credentials" in menu
-
-    def test_cloud_credentials_not_in_menu_for_none(self):
-        menu = self._build_menu(MapCapability.NONE)
-        assert "cloud_credentials" not in menu
-
-    def test_map_management_in_menu_for_ephemeral(self):
-        menu = self._build_menu(MapCapability.EPHEMERAL)
-        assert "map_management" in menu
-
-    def test_map_management_not_in_menu_for_none(self):
-        menu = self._build_menu(MapCapability.NONE)
-        assert "map_management" not in menu
 
 
 class TestTheActiveMapsVersion:

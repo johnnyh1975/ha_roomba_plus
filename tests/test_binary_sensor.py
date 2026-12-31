@@ -122,6 +122,26 @@ class TestMissionActiveSensor:
         assert recharge.is_on is False
 
 
+class TestMidMissionRecharge:
+
+    @pytest.mark.parametrize(("mission", "on"), [
+        ({"phase": "charge", "cycle": "clean"}, True),
+        ({"phase": "charge", "cycle": "none"}, False),
+        ({"phase": "charge"}, False),
+        ({"phase": "run", "cycle": "clean"}, False),
+        (None, False),
+    ])
+    def test_on_only_while_it_charges_within_a_mission(self, mission, on):
+        from custom_components.roomba_plus.binary_sensor import RoombaMidMissionRecharge
+
+        roomba = classic_client()
+        roomba.master_state = {"state": {"reported": {"cleanMissionStatus": mission}}}
+        sensor = built(RoombaMidMissionRecharge, roomba=roomba)
+        assert sensor.is_on is on
+        assert sensor.new_state_filter({"cleanMissionStatus": mission})
+        assert not sensor.new_state_filter({"batPct": 80})
+
+
 def _mqtt_stale_sensor(
     phase="run",
     last_mqtt_message_ts=0.0,
@@ -511,6 +531,7 @@ class TestMqttWatchdogStartGrace:
 
 # ── Map saving tests (merged from test_map_saving_sensor.py) ───────
 
+from tests.entities import built
 from custom_components.roomba_plus.binary_sensor import (
     REPORTED_STATE_SENSORS,
     ReportedStateSensor,

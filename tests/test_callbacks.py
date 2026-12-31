@@ -123,78 +123,6 @@ class TestANewMapVersionFromTheRobot:
         assert await self._send(hass, "v1", "v2", error=RuntimeError("down")) == 1
 
 
-class TestErrorContextFields:
-    """Verify F8b fields are set correctly in the record dict.
-
-    The full callbacks.py integration is covered in tests_integration/.
-    These unit tests verify the field logic in isolation by constructing
-    record dicts directly.
-    """
-
-    def test_error_position_present_when_error_and_pose(self):
-        record = {
-            "error_code": 17,
-            "phase_at_error": "charge",
-            "error_position_mm": {"x": 1200.0, "y": -800.0},
-            "self_recovered": None,
-        }
-        assert record["error_position_mm"]["x"] == 1200.0
-        assert record["phase_at_error"] == "charge"
-
-    def test_self_recovered_true_on_stuck_and_resumed(self):
-        result = "stuck_and_resumed"
-        self_recovered = (
-            True  if result == "stuck_and_resumed"   else
-            False if result == "stuck_and_abandoned" else
-            None
-        )
-        assert self_recovered is True
-
-    def test_self_recovered_false_on_stuck_and_abandoned(self):
-        result = "stuck_and_abandoned"
-        self_recovered = (
-            True  if result == "stuck_and_resumed"   else
-            False if result == "stuck_and_abandoned" else
-            None
-        )
-        assert self_recovered is False
-
-    def test_self_recovered_none_on_completed(self):
-        result = "completed"
-        self_recovered = (
-            True  if result == "stuck_and_resumed"   else
-            False if result == "stuck_and_abandoned" else
-            None
-        )
-        assert self_recovered is None
-
-    def test_error_position_none_when_no_error_code(self):
-        record = {
-            "error_code": None,
-            "error_position_mm": None,
-            "phase_at_error": None,
-        }
-        assert record["error_position_mm"] is None
-        assert record["phase_at_error"] is None
-
-    def test_phase_at_error_none_when_no_error(self):
-        # phase_at_error should only be set when error_code > 0
-        error_code = 0
-        phase = "run"
-        phase_at_error = phase if error_code else None
-        assert phase_at_error is None
-
-    def test_error_position_float_conversion(self):
-        # Verify x/y are stored as floats
-        pose_point = {"x": "1200", "y": "-800"}
-        error_position_mm = {
-            "x": float(pose_point.get("x", 0)),
-            "y": float(pose_point.get("y", 0)),
-        }
-        assert isinstance(error_position_mm["x"], float)
-        assert error_position_mm["x"] == 1200.0
-
-
 class TestCloudRoomFallback:
     """v2.10.1 CLOUD-ROOM-FALLBACK — current_room_idx structurally can
     never advance into the LAST planned room (AUTO-ADVANCE-ROOM's
@@ -970,6 +898,54 @@ class TestEvacPhaseClassification:
             )
 
 
+class TestARealRunIsOneMission:
+    """An i3's mission 519: every phase and cycle it sent, with the two
+    bounces of 383 ms and 195 ms around its recharge."""
+
+    _MESSAGES = [
+        ("run", "clean"),
+        ("hmMidMsn", "clean"), ("charge", "clean"), ("hmMidMsn", "clean"), ("charge", "clean"),
+        ("charge", "clean"), ("run", "clean"), ("charge", "clean"), ("run", "clean"),
+        ("hmPostMsn", "clean"), ("evac", "clean"), ("hmPostMsn", "clean"),
+    ]
+
+    def test_only_the_last_charge_ends_it(self):
+        hass, entry, _, _ = callback_env()
+        cb = make_mission_callback(hass, entry)
+
+        def send(phase, cycle):
+            message = phase_message(phase)
+            message["state"]["reported"]["cleanMissionStatus"]["cycle"] = cycle
+            cb(message)
+            hass.loop.run_until_complete(asyncio.sleep(0))
+
+        with patch("custom_components.roomba_plus.callbacks.async_record_mission",
+                   new_callable=AsyncMock) as record, callbacks_clock():
+            for phase, cycle in self._MESSAGES:
+                send(phase, cycle)
+                assert record.call_count == 0, (phase, cycle)
+            send("charge", "none")
+            send("charge", "none")
+            assert record.call_count == 1
+
+
+class TestADockedEvacuationIsNotAMission:
+    """`dock` sent to a robot on its dock empties the bin. The burst is as
+    the robot sent it; its `run` carries the start of the last mission."""
+
+    @pytest.mark.parametrize(("cycle", "starts"), [("evac", False), ("clean", True), (None, True)])
+    def test_only_a_cleaning_starts_one(self, cycle, starts):
+        hass, entry, _, _ = callback_env()
+        cb = make_mission_callback(hass, entry)
+        with callbacks_clock():
+            for phase, start in (("charge", 0), ("run", 1788609326)) * 2:
+                message = phase_message(phase)
+                message["state"]["reported"]["cleanMissionStatus"].update(
+                    {"mssnStrtTm": start} | ({"cycle": cycle} if cycle else {}))
+                cb(message)
+        assert cb.state.had_cleaning_phase is starts
+
+
 # ═══════════════════════════════════════════════════════════════════════
 # PARTIAL-MESSAGE-SAFE LOOKUP (v2.9.1) — Thonno's "stuck_and_resumed
 # instead of completed" report. Root cause: the mission-start-triggering
@@ -1406,101 +1382,6 @@ class TestTheTravelSignalIsReadDuringCleaning:
         assert not phases & set(_ROOM_TRANSITION_CANDIDATE_PHASES)
 
 
-class TestTheRoomFloorAgainstARealMission:
-    """@AlakazipLabs' i3 on `daredevil` 2.6.0, an ordered three-room run
-    from the dock, recalled unfinished after 51 minutes. Their own stack,
-    not this integration -- so the timeline is an independent check of
-    the logic rather than of the code.
-
-        mode 1  12 s      leaving the dock
-        mode 2  4.8 min   room 1
-        mode 1  11.3 min  drive to room 2
-        mode 2  17.3 min  room 2
-        mode 1  69 s      drive to room 3
-        mode 2  16.2 min  room 3, cut short by the recall
-
-    Phase stayed `run` throughout: zero non-run phases in 51 minutes. So
-    on this firmware, as on the S9-series, the driving signal is the only
-    boundary marker in the shadow.
-
-    THE ONE-MINUTE FLOOR EARNS ITS PLACE HERE. The drive off the dock
-    ends 12 seconds into the mission and is not a room change; every
-    real boundary follows minutes of cleaning.
-
-    AND IT SETTLES THAT DURATION IS USELESS as a discriminator -- an idea
-    considered and dropped. Their drives ran 12 seconds, 69 seconds and
-    **11.3 minutes**, the long one probably the robot re-finding itself
-    on a cold map. Nothing separates a boundary from a reposition by how
-    long the drive took.
-    """
-
-    #: (operatingMode, seconds, what it was)
-    TIMELINE = [
-        (1, 12, "leaving the dock"),
-        (2, 288, "room 1"),
-        (1, 678, "drive to room 2"),
-        (2, 1037, "room 2"),
-        (1, 69, "drive to room 3"),
-        (2, 970, "room 3"),
-    ]
-
-    @classmethod
-    def _advances(cls, floor_sec):
-        was_travelling, in_room, out = False, 0.0, []
-        for mode, duration, label in cls.TIMELINE:
-            travelling = bool(mode & 1)
-            if was_travelling and not travelling:
-                advanced = in_room >= floor_sec
-                out.append((label, in_room, advanced))
-                if advanced:
-                    in_room = 0.0
-            if not travelling:
-                in_room += duration
-            was_travelling = travelling
-        return out
-
-    def test_the_dock_departure_is_not_a_room_change(self) -> None:
-        from custom_components.roomba_plus.callbacks import (
-            _ROOM_TRANSITION_MIN_SECONDS,
-        )
-
-        first = self._advances(_ROOM_TRANSITION_MIN_SECONDS)[0]
-
-        assert first[0] == "room 1"
-        assert first[2] is False, "12 s off the dock is not a boundary"
-
-    def test_both_real_boundaries_advance(self) -> None:
-        from custom_components.roomba_plus.callbacks import (
-            _ROOM_TRANSITION_MIN_SECONDS,
-        )
-
-        advanced = [
-            label
-            for label, _elapsed, ok in self._advances(
-                _ROOM_TRANSITION_MIN_SECONDS
-            )
-            if ok
-        ]
-
-        assert advanced == ["room 2", "room 3"]
-
-    def test_an_eleven_minute_drive_is_still_one_edge(self) -> None:
-        """Their longest drive was 11.3 minutes. However long it runs, a
-        drive that ends is one boundary, not several."""
-        from custom_components.roomba_plus.callbacks import (
-            _ROOM_TRANSITION_MIN_SECONDS,
-        )
-
-        assert len(self._advances(_ROOM_TRANSITION_MIN_SECONDS)) == 3
-
-    def test_no_floor_would_count_the_dock_departure(self) -> None:
-        """Without a floor the mission starts one room ahead of itself,
-        and stays wrong for the rest of the run."""
-        first = self._advances(0)[0]
-
-        assert first[2] is True, "this is what the floor exists to stop"
-
-
 class TestTheRobotLearnsItsOwnRoomTimes:
     """@ScenicSystemsLLC watched his robot finish the Hallway and dock
     while the display still read Guest Bathroom -- the fourth run of the
@@ -1859,8 +1740,6 @@ class TestTravelEdgeDrivenThroughTheCallback:
 import contextlib as _contextlib
 from types import SimpleNamespace
 from custom_components.roomba_plus import callbacks as cb
-from custom_components.roomba_plus.callbacks import _MISSION_END_PHASES
-from custom_components.roomba_plus.const import ROOM_TRANSITION_CANDIDATE_PHASES
 
 
 @_contextlib.contextmanager
@@ -2502,210 +2381,6 @@ class TestSmallHelpers:
 # This integration already reads it that way. Nothing here fixes
 # anything; it pins a discriminator that had no test, on a sequence where
 # getting it wrong costs two thirds of a mission.
-
-#: Mission 519, verbatim: every phase or cycle change across the run.
-#: Local time, missionId constant throughout.
-_MISSION_519 = [
-    ("07:55:25", "charge", "clean", 518),   # previous mission still closed
-    ("07:55:29", "run", "clean", 519),
-    ("09:14:28", "hmMidMsn", "clean", 519), # heading home to recharge
-    ("09:16:39", "charge", "clean", 519),   # ON THE DOCK, mission still open
-    ("10:15:15", "run", "clean", 519),      # resumed, 58 minutes later
-    ("11:01:24", "hmPostMsn", "clean", 519),
-    ("11:03:54", "evac", "clean", 519),
-    ("11:04:09", "hmPostMsn", "clean", 519),
-    ("11:04:10", "charge", "none", 519),    # THE END
-]
-
-
-def _looks_like_end(phase: str, cycle: str) -> bool:
-    """The integration's own test, as `make_mission_callback` applies it.
-
-    REIMPLEMENTED, AND THAT IS A WEAKNESS WORTH NAMING. The real
-    expression lives inline in a closure inside `make_mission_callback`,
-    which needs a Home Assistant instance and a live coordinator to
-    reach. So this mirrors it -- and a mirror cannot catch the
-    production code changing underneath it.
-
-    Two things narrow the gap. `_MISSION_END_PHASES` is imported from
-    the module rather than copied, so the phase half is real. And the
-    test below reads the source for the cycle half, which fails if the
-    check is removed or its wording changes.
-    """
-    return phase in _MISSION_END_PHASES and cycle not in ("clean", "quick")
-
-
-#: The two sub-second phase bounces from the same run, as the robot sent
-#: them. Millisecond receive times, one clock, missionId constant across
-#: all eight -- the fields this integration reads, verbatim.
-#:
-#: These are what the debounce and hold-time machinery exists for, and
-#: this project had never had a real one. A synthetic bounce proves only
-#: that whoever wrote it understood the code they were testing.
-_BOUNCE_AT_THE_RECHARGE = [
-    # 13:16:38.841Z, four messages in 383 ms
-    ("hmMidMsn", "clean", 15, 0),
-    ("charge", "clean", 15, 1788619598),
-    ("hmMidMsn", "clean", 15, 0),
-    ("charge", "clean", 15, 1788619598),
-]
-
-
-_BOUNCE_AT_THE_RESUME = [
-    # 14:15:15.807Z, four messages in 195 ms -- the first flap is 5 ms
-    ("charge", "clean", 0, 1788619598),
-    ("run", "clean", 0, 0),
-    ("charge", "clean", 0, 1788619598),
-    ("run", "clean", 0, 0),
-]
-
-
-class TestTheRechargeIsNotTheEnd:
-    def test_the_recharge_does_not_look_like_an_end(self) -> None:
-        """09:16:39 -- on the dock, charging, 20% battery, and the
-        mission has 46 more minutes of cleaning ahead of it."""
-        assert not _looks_like_end("charge", "clean")
-
-    def test_the_real_end_does(self) -> None:
-        """11:04:10 -- the same phase, and this time it is over."""
-        assert _looks_like_end("charge", "none")
-
-    def test_exactly_one_moment_in_the_run_ends_it(self) -> None:
-        """The whole sequence, in order. A second end would mean a
-        mission recorded twice; none would mean one never closed."""
-        ends = [
-            (at, phase)
-            for at, phase, cycle, _n in _MISSION_519
-            if _looks_like_end(phase, cycle)
-        ]
-
-        assert ends == [("11:04:10", "charge")], (
-            f"exactly one end expected, got {ends}"
-        )
-
-    @pytest.mark.parametrize("phase", sorted(ROOM_TRANSITION_CANDIDATE_PHASES))
-    def test_no_ambiguous_phase_ends_a_mission_while_cleaning(
-        self, phase: str
-    ) -> None:
-        """`charge` and `hmPostMsn` both appear mid-run in this capture
-        -- `hmPostMsn` twice, once 46 minutes before the finish. Neither
-        may end a mission while the cleaning cycle is still open."""
-        assert not _looks_like_end(phase, "clean")
-
-
-class TestTheSubSecondBounces:
-    """Real captured flapping, from @AlakazipLabs' archive.
-
-    A phase-only end test has bounce 2 as its hard case: `charge` to
-    `run` in FIVE milliseconds. Debounce counts and hold times are how
-    such a thing is normally survived -- but they are timing
-    heuristics, and timing heuristics fail on a machine under load.
-
-    The cycle check does not need them. `cycle` is `clean` in all eight
-    messages, so none of them can end a mission whatever the timing
-    does. That is worth pinning: it means the guard is structural, not
-    a race that happens to be won.
-    """
-
-    @pytest.mark.parametrize(
-        ("phase", "cycle", "not_ready", "expire_tm"),
-        _BOUNCE_AT_THE_RECHARGE + _BOUNCE_AT_THE_RESUME,
-    )
-    def test_no_message_in_either_bounce_ends_the_mission(
-        self, phase: str, cycle: str, not_ready: int, expire_tm: int
-    ) -> None:
-        assert not _looks_like_end(phase, cycle)
-
-    def test_the_expiry_timer_is_reported_per_phase(self) -> None:
-        """Not once at the recharge, as this project's own comment said.
-
-        Every `charge` message carries the deadline and every moving
-        message carries 0, alternating inside a 383 ms bounce and again
-        an hour later. The VALUE never changes -- recharge arrival plus
-        5,399 seconds -- so a countdown must tick locally rather than
-        wait to be told.
-        """
-        armed = {
-            expire_tm
-            for phase, _c, _n, expire_tm in _BOUNCE_AT_THE_RECHARGE + _BOUNCE_AT_THE_RESUME
-            if phase == "charge"
-        }
-        moving = {
-            expire_tm
-            for phase, _c, _n, expire_tm in _BOUNCE_AT_THE_RECHARGE + _BOUNCE_AT_THE_RESUME
-            if phase in ("run", "hmMidMsn")
-        }
-
-        assert armed == {1788619598}, "the deadline must be constant while charging"
-        assert moving == {0}, "and absent while moving"
-
-
-class TestADockedEvacuationIsNotAMission:
-    """A `dock` command sent to an ALREADY DOCKED robot is not ignored.
-
-    @AlakazipLabs ran the test: one publish to a robot on its dock at
-    100%, nothing else sent for 125 s, every MQTT packet captured. The
-    robot accepted it and ran an evacuation -- 22 seconds of bin-empty
-    and dock handshake, then idle. No search, no mission, `nMssn`
-    unchanged.
-
-    THE HAZARD IS IN THE FIRST THREE SECONDS. Four cleanMissionStatus
-    updates arrive in 317 ms alternating `charge` and `run`, with
-    `cycle` staying `evac` throughout. The two `run` messages carry the
-    `mssnStrtTm` and `missionId` of the LAST mission -- three days old
-    in his capture.
-
-    `phase` alone would open a mission on those. So would the
-    replay-pulse guard, which only suppresses a terminal record from the
-    last 120 seconds, deliberately, so that a genuinely resumed segment
-    is not swallowed. Three days is far outside it.
-
-    `cycle` is what holds -- the same discriminator his recharge capture
-    established for the other end of a mission.
-    """
-
-    #: The burst at +3.3 s, as the robot sent it.
-    _EVAC_BURST = [
-        ("charge", "evac", 0),
-        ("run", "evac", 1788609326),
-        ("charge", "evac", 0),
-        ("run", "evac", 1788609326),
-    ]
-
-    @pytest.mark.parametrize(("phase", "cycle", "mssn_strt_tm"), _EVAC_BURST)
-    def test_no_message_in_the_burst_starts_a_mission(
-        self, phase: str, cycle: str, mssn_strt_tm: int
-    ) -> None:
-        from custom_components.roomba_plus.callbacks import _NON_MISSION_CYCLES
-        from custom_components.roomba_plus.const import CLEANING_PHASES
-
-        # `run` and `evac` are both cleaning phases, so phase alone says
-        # yes to half of these.
-        looks_like_cleaning = phase in CLEANING_PHASES
-        blocked_by_cycle = cycle in _NON_MISSION_CYCLES
-
-        assert not (looks_like_cleaning and not blocked_by_cycle)
-
-    def test_a_real_mission_start_is_untouched(self) -> None:
-        """The negative control: `run` with `cycle: clean` must still
-        open a mission, or this fix costs more than the bug."""
-        from custom_components.roomba_plus.callbacks import _NON_MISSION_CYCLES
-        from custom_components.roomba_plus.const import CLEANING_PHASES
-
-        assert "run" in CLEANING_PHASES
-        assert "clean" not in _NON_MISSION_CYCLES
-        assert "quick" not in _NON_MISSION_CYCLES
-
-    def test_an_absent_cycle_is_not_treated_as_a_refusal(self) -> None:
-        """A missing key is no statement. Requiring the cycle to be
-        present would suppress a genuine mission for a message that
-        merely arrived thin -- cloud-derived state does not always carry
-        everything the robot sends."""
-        from custom_components.roomba_plus.callbacks import _NON_MISSION_CYCLES
-
-        assert None not in _NON_MISSION_CYCLES
-        assert "" not in _NON_MISSION_CYCLES
-
 
 class TestAReachedRoomIsNotACleanedRoom:
     """4.2.13. A j7+ was sent to two rooms; the second one's door was
@@ -4257,6 +3932,8 @@ class TestHowAMissionEnds:
         ({"error": 46, "stuck": True}, "error"),
         # ... but only with a stuck the robot counted.
         ({"error": 46, "stuck": True, "nstuck": 0}, None),
+        # Any other error leaves it a stuck.
+        ({"error": 17, "stuck": True}, "stuck_and_abandoned"),
         ({"stuck": True, "finished": True}, "stuck_and_resumed"),
         ({"stuck": True, "recovered": False}, "stuck_and_abandoned"),
         ({"stuck": True, "recovered": True}, "stuck_and_resumed"),

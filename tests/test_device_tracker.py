@@ -23,6 +23,8 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 from tests.runtime_data import runtime_data
 
+from custom_components.roomba_plus.device_tracker import RoombaDeviceTracker
+
 
 def _make_tracker(map_capability_value: str = "smart"):
     """Build a minimal RoombaDeviceTracker with stubbed vacuum/entry state."""
@@ -415,15 +417,20 @@ class TestTheRoomNameCacheRefillsWhenEmpty:
         # On the entry since 4.5.0.
         tracker._config_entry.async_create_task.assert_called_once()
 
-    def test_a_filled_cache_does_not(self):
-        """A robot with named rooms must not refetch the list on every
-        coordinator message."""
-        tracker = self._tracker({"Kitchen": "MAP-1/16"})
+    @pytest.mark.parametrize(("seen", "refetched"), [
+        ({"10"}, True),             # a zone came after the rooms
+        ({"10", "11", "100"}, False),   # two regions may share a name
+    ])
+    def test_a_filled_cache_refetches_only_for_a_new_region(self, seen, refetched):
+        tracker = self._tracker({"Kitchen": "MAP-1/10"})
+        tracker._config_entry.runtime_data.prime_room_names = {
+            "10": "Kitchen", "11": "Kitchen", "100": "Clean Kitchen"}
+        tracker._seen_region_ids = seen
 
         tracker._handle_prime_update()
 
         tracker.async_write_ha_state.assert_called_once()
-        tracker.hass.async_create_task.assert_not_called()
+        assert tracker._config_entry.async_create_task.called is refetched
 
 
 class TestZonesReachTheTrackerCache:
@@ -567,6 +574,17 @@ class TestAZoneCleanIsNamedToo:
 
         assert name == "Kitchen"
 
+    def test_the_last_room_event_is_where_the_robot_is(self):
+        tracker = built(RoombaDeviceTracker)
+        tracker._prime_rooms = {"Kitchen": "MAP/10", "Hall": "MAP/11"}
+        data = runtime_data()
+        data.prime_coordinator = SimpleNamespace(data=SimpleNamespace(event=[
+            SimpleNamespace(room=self._room("10")),
+            SimpleNamespace(room=self._room("11")),
+            SimpleNamespace(travel=SimpleNamespace()),
+        ]))
+        assert tracker._resolve_prime_room(data) == "Hall"
+
     def test_neither_present_resolves_nothing(self):
         assert self._resolve(
             {"room": None, "travel": None, "zone": None}, {"Kitchen": "10"}
@@ -660,65 +678,6 @@ class TestAnErrorIsNotAnArrival:
         _set_state(roomba, phase="run", error=6)
 
         assert tracker.state == "Error"
-
-
-class TestZonesReachTheNameCacheToo:
-    """@chairstacker: rooms resolved to names, zones stayed as
-    `Room 100`.
-
-    The cache merges two sources — `available_rooms()` for rooms, and
-    the flat `prime_room_names` for zones. The merge was correct. The
-    **refetch gate** was not: it fired only while the cache was empty.
-
-    Rooms arrive first, from map metadata. Zones arrive later, once a
-    map build has filled `prime_room_names`. So the first room to land
-    closed the gate, and no zone was ever picked up.
-    """
-
-    @staticmethod
-    def _should_refetch(cached, flat, seen=frozenset()):
-        """The gate, as the tracker evaluates it.
-
-        Compares against the region ids the merge has SEEN, not against
-        the cache. Two earlier versions of this fix got it wrong:
-
-        - counting entries: `cached` is keyed by name and `flat` by
-          region id, so two regions sharing a name made the flat table
-          permanently larger
-        - subtracting the cache: the merge legitimately skips unnamed
-          regions and names a room already holds, so those stayed
-          "missing" forever
-
-        Both refetched on every coordinator message.
-        """
-        return not cached or bool({str(r) for r in flat} - seen)
-
-    def test_rooms_present_but_zones_pending_still_refetches(self):
-        """His exact state: eight rooms cached, zones now available."""
-        cached = {f"Room {i}": str(i) for i in range(10, 18)}
-        flat = {**{str(i): f"Room {i}" for i in range(10, 18)},
-                "100": "Clean Kitchen", "101": "Testing Zone 01"}
-
-        assert self._should_refetch(cached, flat, seen=set(map(str, range(10, 18))))
-
-    def test_an_empty_cache_still_refetches(self):
-        assert self._should_refetch({}, {})
-
-    def test_a_complete_cache_does_not(self):
-        """The behaviour the old gate was protecting: no refetch on
-        every coordinator message once everything is known."""
-        cached = {"Kitchen": "10", "Clean Kitchen": "100"}
-        flat = {"10": "Kitchen", "100": "Clean Kitchen"}
-
-        assert not self._should_refetch(cached, flat, seen={"10", "100"})
-
-    def test_two_regions_sharing_a_name_settle(self):
-        """The bug in the first fix: by count this stays true forever,
-        because the cache can only hold one entry per name."""
-        flat = {"10": "Kitchen", "11": "Kitchen"}
-        cached = {"Kitchen": "MAP-A/10"}
-
-        assert not self._should_refetch(cached, flat, seen={"10", "11"})
 
 
 class TestTheDockWorkingIsNotTheRobotCleaning:
