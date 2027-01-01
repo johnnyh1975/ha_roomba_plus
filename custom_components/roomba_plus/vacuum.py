@@ -493,7 +493,7 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
         # lewis robots send `mssnM` 0 during a mission. The clock counts then.
         _mssn_m = mission.minutes
         if not _mssn_m:
-            _start_ts = mission.started_ts
+            _start_ts = mission.start_time
             if _start_ts and mission.phase in CLEANING_PHASES:
                 import datetime as _dt
                 _now = dt_util.now(_dt.timezone.utc).timestamp()
@@ -645,7 +645,7 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
         mission = MissionStatus.of(state)
         cleaning_time = mission.minutes
         if not cleaning_time:
-            start_ts = mission.started_ts
+            start_ts = mission.start_time
             if start_ts:
                 now = dt_util.now(datetime.timezone.utc).timestamp()
                 if now > start_ts:

@@ -21,6 +21,8 @@ MISSION_KEY: Final = "cleanMissionStatus"
 _PRIME_SHADOW: Final = "ro-currentstate"
 #: A robot in one of these keeps sending the error of the mission before.
 _AT_REST: Final = frozenset({"charge", "stop", "idle", ""})
+#: 1 January 2020. A 405 whose clock was not set gave a start in 1970 (#438).
+_EARLIEST_START: Final = 1_577_836_800
 
 
 def _int(value: Any) -> int | None:
@@ -116,6 +118,15 @@ class MissionStatus:
         Not by `started_ts`, which the robot keeps after the mission.
         """
         return self.is_open and self.phase not in MISSION_STOPPED_PHASES
+
+    @property
+    def start_time(self) -> int | None:
+        """`started_ts` as a time to show or count from, None where it cannot be right.
+
+        `started_ts` itself also tells one mission from the next, so a wrong one stays.
+        """
+        ts = self.started_ts
+        return None if ts is None or ts < _EARLIEST_START else ts
 
     @property
     def is_recharging(self) -> bool:

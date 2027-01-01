@@ -104,6 +104,10 @@ class FrozenStateDetector:
     """Watches one robot's phase and battery for `run` while charging."""
 
     run_since: float | None = None
+    #: The level when `run` began. It is the last report from the dock, up
+    #: to a quarter of an hour old, and the robot charged on after it, so
+    #: the first report out cleaning can be higher.
+    level_at_start: int | None = None
     lowest_battery: int | None = None
     reported: bool = False
 
@@ -112,12 +116,17 @@ class FrozenStateDetector:
         now = time.time() if now is None else now
         if phase != "run":
             self.run_since = None
+            self.level_at_start = None
             self.lowest_battery = None
             self.reported = False
             return None
         if self.run_since is None:
             self.run_since = now
         if not isinstance(battery, int) or isinstance(battery, bool):
+            return None
+        if self.level_at_start is None:
+            self.level_at_start = battery
+        if self.lowest_battery is None and battery == self.level_at_start:
             return None
         if self.lowest_battery is None or battery < self.lowest_battery:
             self.lowest_battery = battery
