@@ -143,7 +143,7 @@
     "sensor.snr": {"state": "unknown"},
     "sensor.stuck_count_30d": {"state": "0"},
     "sensor.successful_missions": {"state": "1684"},
-    "sensor.total_cleaned_area": {"archived_mission_count": 0, "onboard_counter_days_unchanged": 0.0, "onboard_counter_last_changed_at": "2026-12-08T03:35:07.595562-08:00", "onboard_counter_m2": 47733.6, "state": "47733.6"},
+    "sensor.total_cleaned_area": {"archived_mission_count": 0, "onboard_counter_days_unchanged": 0.0, "onboard_counter_last_changed_at": "2026-12-08T03:34:37.595562-08:00", "onboard_counter_m2": 47733.6, "state": "47733.6"},
     "sensor.total_cleaning_time": {"state": "1958"},
     "sensor.total_energy_consumed": {"state": "196.031"},
     "sensor.total_missions": {"state": "1856"},

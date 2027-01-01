@@ -218,8 +218,8 @@ the mission; the trigger above only fires once it comes back on.
 Which rooms a mission cleaned, and how much of each (`last_cleaned_rooms`,
 `room_coverage` on the vacuum, the *Last cleaned* sensors per room), come
 from iRobot's cloud. It files its report some minutes after the robot
-docks, sometimes more than ten. Roomba+ asks about 90 seconds after the
-end and, while the report is missing, again at about 10, 20, 30 and 45
+docks, sometimes more than ten. Roomba+ asks about a minute after the
+end and, while the report is missing, again at about 2, 4, 8, 15, 30 and 45
 minutes. When it is in, `roomba_plus_mission_reported` fires with
 `mission_id`, `ended_at`, `rooms`, `room_coverage`, `rooms_source` and
 `after_sec` (when Roomba+ asked, counted from the end).

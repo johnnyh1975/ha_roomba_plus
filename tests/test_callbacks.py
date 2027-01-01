@@ -3417,10 +3417,10 @@ class TestNoMissionStartFromTheMonotonicClock:
 
 class TestALateCloudReportEndToEnd:
     """C12 through everything real: a room clean sent by the action, the
-    fake robot's mission, its end, and iRobot's record arriving 1 000 s
-    later at the fake cloud. Only the checkpoint 20 minutes after the end
-    can find it; before C12 the asking stopped at 10 minutes and the
-    record went to the next mission (@msva17)."""
+    fake robot's mission, its end, and iRobot's record arriving 700 s
+    later at the fake cloud. The checkpoint 15 minutes after the end finds
+    it; before C12 the asking stopped at 10 minutes and the record went to
+    the next mission (@msva17)."""
 
     BLID = "0123456789ABCDEF"
     MAP = "D8MepS5KRD6DTWlG-g5IEw"
@@ -3443,7 +3443,7 @@ class TestALateCloudReportEndToEnd:
         return record
 
     @pytest.mark.asyncio
-    async def test_the_record_found_at_twenty_minutes_is_reported(
+    async def test_the_record_found_at_fifteen_minutes_is_reported(
         self, hass, monkeypatch, aioclient_mock, freezer, enable_custom_integrations,
     ):
         from tests.fake_classic_robot import FakeClassicRobot
@@ -3487,16 +3487,16 @@ class TestALateCloudReportEndToEnd:
             assert len(completed) == 1
             ended = int(replay.clock.time())
 
-            # Asked at 90 s and 10 minutes after the end: nothing yet.
-            await replay.run_timers_until(620 + 1000, freezer)
+            # Asked at 1, 2, 4 and 8 minutes after the end: nothing yet.
+            await replay.run_timers_until(620 + 700, freezer)
             assert reported == []
             asked = cloud.calls(rf"^/v1/{self.BLID}/missionhistory$")
 
             cloud.report_mission(self.BLID, self._record(811, started, ended))
-            await replay.run_timers_until(620 + 1250, freezer)
+            await replay.run_timers_until(620 + 950, freezer)
             assert cloud.calls(rf"^/v1/{self.BLID}/missionhistory$") > asked
             (event,) = reported
-            assert event["after_sec"] == 1200
+            assert event["after_sec"] == 900
             assert event["rooms"] == ["Kuchnia"]
             (record,) = replay.entry.runtime_data.mission_store.records
             assert event["mission_id"] == record.id

@@ -24,12 +24,10 @@ if TYPE_CHECKING:
 
 _LOGGER = logging.getLogger(__name__)
 
-# When it asks: the first two are waits, one after the other, the later ones
-# seconds after the mission's end. All but the first only while the report is
-# missing. Why: docs/development/missions.md#the-cloud-is-asked-at-fixed-times
-CLOUD_CATCHUP_FIRST_DELAY_SEC = 90
-CLOUD_CATCHUP_SECOND_DELAY_SEC = 600
-CLOUD_CATCHUP_LATER_SEC: tuple[int, ...] = (1200, 1800, 2700)
+# When it asks, in seconds after the mission's end. All but the first only
+# while the report is missing. Why: docs/development/missions.md#the-cloud-is-asked-at-fixed-times
+CLOUD_CATCHUP_FIRST_DELAY_SEC = 60
+CLOUD_CATCHUP_LATER_SEC: tuple[int, ...] = (120, 240, 480, 900, 1800, 2700)
 # How close a record's end must be to the start of the asking to be the mission
 # that just ended: the window `backfill_from_cloud` matches with.
 CLOUD_CATCHUP_MISSION_MATCH_SEC = 120
@@ -64,11 +62,7 @@ class CloudCatchUp:
         self._asking: bool = False
         self._cut_short: list[tuple[MissionRecord, float]] = []
         #: Seconds after the mission's end, checkpoint by checkpoint.
-        self._at = (
-            CLOUD_CATCHUP_FIRST_DELAY_SEC,
-            CLOUD_CATCHUP_FIRST_DELAY_SEC + CLOUD_CATCHUP_SECOND_DELAY_SEC,
-            *CLOUD_CATCHUP_LATER_SEC,
-        )
+        self._at = (CLOUD_CATCHUP_FIRST_DELAY_SEC, *CLOUD_CATCHUP_LATER_SEC)
 
     def unload(self, *_args: Any) -> None:
         self._unloaded = True

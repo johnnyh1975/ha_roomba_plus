@@ -512,14 +512,15 @@ error twice.
 
 ### The cloud is asked at fixed times
 
-Its report of a mission arrives minutes after the end. Roomba+ asks 90 seconds after the end, and then,
-only while the report is missing, after 11, 20, 30 and 45 minutes. After that the next daily refresh
+Its report of a mission arrives minutes after the end. Roomba+ asks a minute after the end, and then,
+only while the report is missing, after 2, 4, 8, 15, 30 and 45 minutes. After that the next daily refresh
 brings it. `roomba_plus_mission_reported` says that the report is there.
 
 On a Smart Map robot the report has arrived when the timeline is there. A 900-series robot never gets a
 timeline, so its `durationM` tells.
 
-**Tried before:** asking right when the mission ends. The report is never there yet.
+**Tried before:** asking right when the mission ends. The report is never there yet. Asking at
+90 seconds and then only after 11 minutes. A script that waits for the report before it sends the next robot stood still that long.
 
 **Seen on:** 980: 74 of 74 missions without a timeline.
 

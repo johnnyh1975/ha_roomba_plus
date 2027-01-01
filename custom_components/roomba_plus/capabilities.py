@@ -391,7 +391,7 @@ def make_classic_listener(
 _RELOADED_FOR_MAP = f"{DOMAIN}_reloaded_for_map"
 _FIRST_MAP = "the robot reported its first saved map"
 
-#: Longer than the end of a mission and the first two questions to the cloud after it.
+#: Longer than the end of a mission and the first questions to the cloud after it.
 #: Why: docs/development/capabilities.md#what-setup-decided-stays-until-a-reload
 CLEAN_BASE_RELOAD_QUIET_SEC = 900
 
