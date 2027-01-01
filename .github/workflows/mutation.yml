@@ -1,0 +1,76 @@
+name: Mutation tests
+
+# What no test notices, in the lines that changed since the last release. It only makes a
+# list: read it before a release (docs/MUTATION_TESTING.md). A gap turns nothing red; a run
+# that looked at nothing does.
+#
+# A schedule runs from main only, and the work is on dev-*. So at night the newest of these
+# branches is told to run this workflow itself: its code never runs with the rights of main.
+on:
+  schedule:
+    - cron: "17 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  start:
+    name: Start it on the development branch
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - name: Start it where something was changed since the last night
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          newest=$(git ls-remote --heads "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" 'dev-*' \
+            | sed 's#.*refs/heads/##' | grep -xE 'dev-[0-9.]+' | sort -V | tail -n 1 || true)
+          branch=${newest:-main}
+          since=$(date -u -d '25 hours ago' +%Y-%m-%dT%H:%M:%SZ)
+          new=$(gh api "repos/$GITHUB_REPOSITORY/commits?sha=$branch&since=$since" --jq length)
+          echo "$branch: $new new commits" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$new" -gt 0 ]; then
+            gh api "repos/$GITHUB_REPOSITORY/actions/workflows/mutation.yml/dispatches" -f ref="$branch"
+          fi
+
+  mutate:
+    name: List the gaps
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The last release tag, and what came after it.
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+
+      - name: Install Home Assistant and the test tools
+        run: |
+          python -m pip install "uv==0.12.18"
+          python scripts/mutation_night.py requirements | xargs uv pip install --system aiohttp pillow "mutmut==3.10.0"
+
+      # Ends by itself; the list then says what was not reached.
+      - name: Run the tests against each change
+        run: python scripts/mutation_night.py 200 > survivors.md
+
+      - name: Show the list
+        if: always()
+        run: cat survivors.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the list
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: survivors
+          path: survivors.md
