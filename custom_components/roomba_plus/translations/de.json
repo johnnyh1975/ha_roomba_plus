@@ -250,7 +250,8 @@
           "resend_swallowed_command": "Ignorierten Befehl einmal erneut senden",
           "pause_timeout_minutes": "Nach einer Pause heimschicken (Minuten)",
           "obstacle_review": "Hindernisprüfung abrufen",
-          "record_last_mission": "Letzte Reinigung aufzeichnen"
+          "record_last_mission": "Letzte Reinigung aufzeichnen",
+          "sleep_in_dock": "Roboter in der Station schlafen lassen"
         },
         "data_description": {
           "map_enabled": "Aktiviert die Live-Reinigungskarte für Roboter mit Positionserkennung (Roomba 900, i, s, j, Braava m).",
@@ -273,7 +274,8 @@
           "resend_swallowed_command": "Nimmt der Roboter einen Start-, Raum- oder Zonenbefehl an und beginnt keine Mission, sendet Roomba+ ihn noch einmal. Nur wenn der Roboter keinen Grund für die Ablehnung meldet.",
           "pause_timeout_minutes": "Ein Roboter, der so lange pausiert steht, wird zur Basis zurückgeschickt. 0 schaltet das aus.",
           "obstacle_review": "Liest nach jeder Mission aus dem iRobot-Konto, ob der Roboter Hindernisse fotografiert hat und welche Arten. Für Classic-Roboter mit Kamera. Die Fotos bleiben in der iRobot-App.",
-          "record_last_mission": "Behält auf diesem System, was der Roboter bei der neuesten Reinigung meldet, auch seinen Weg. So lässt es sich teilen, wenn etwas schiefging. Ausschalten löscht die Aufzeichnung."
+          "record_last_mission": "Behält auf diesem System, was der Roboter bei der neuesten Reinigung meldet, auch seinen Weg. So lässt es sich teilen, wenn etwas schiefging. Ausschalten löscht die Aufzeichnung.",
+          "sleep_in_dock": "Für einen Roboter, dessen Lichter in der Station an bleiben. Roomba+ fragt ihn dann nur alle 5 Minuten: Ein Start per Taste oder App erscheint später, Befehle dauern Sekunden länger."
         }
       },
       "smart_zones_manual": {
@@ -530,7 +532,8 @@
           "floor_label": "Etage (z. B. Erdgeschoss)",
           "correlation_entities": "Schmutz mit Sensoren korrelieren (optional)",
           "obstacle_review": "Hindernisprüfung abrufen",
-          "record_last_mission": "Letzte Reinigung aufzeichnen"
+          "record_last_mission": "Letzte Reinigung aufzeichnen",
+          "sleep_in_dock": "Roboter in der Station schlafen lassen"
         },
         "data_description": {
           "resend_swallowed_command": "Nimmt der Roboter einen Start-, Raum- oder Zonenbefehl an und beginnt keine Mission, sendet Roomba+ ihn noch einmal. Nur wenn der Roboter keinen Grund für die Ablehnung meldet.",
@@ -541,7 +544,8 @@
           "floor_label": "Freitext, zum Beispiel Erdgeschoss. Gruppiert Roboter in der Flottenansicht.",
           "correlation_entities": "Sensoren wie Luftfeuchte oder Pollen. Nach 30 Missionen meldet Roomba+, ob der Roboter bei hohen Werten mehr Schmutz sammelt. Wird lokal berechnet.",
           "obstacle_review": "Liest nach jeder Mission aus dem iRobot-Konto, ob der Roboter Hindernisse fotografiert hat und welche Arten. Für Classic-Roboter mit Kamera. Die Fotos bleiben in der iRobot-App.",
-          "record_last_mission": "Behält auf diesem System, was der Roboter bei der neuesten Reinigung meldet, auch seinen Weg. So lässt es sich teilen, wenn etwas schiefging. Ausschalten löscht die Aufzeichnung."
+          "record_last_mission": "Behält auf diesem System, was der Roboter bei der neuesten Reinigung meldet, auch seinen Weg. So lässt es sich teilen, wenn etwas schiefging. Ausschalten löscht die Aufzeichnung.",
+          "sleep_in_dock": "Für einen Roboter, dessen Lichter in der Station an bleiben. Roomba+ fragt ihn dann nur alle 5 Minuten: Ein Start per Taste oder App erscheint später, Befehle dauern Sekunden länger."
         }
       },
       "rooms_menu": {

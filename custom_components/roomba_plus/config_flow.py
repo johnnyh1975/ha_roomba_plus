@@ -128,8 +128,10 @@ from .const import (
     CONF_REGION_SENSORS,
     CONF_OBSTACLE_REVIEW,
     CONF_RECORD_LAST_MISSION,
+    CONF_SLEEP_IN_DOCK,
     CONF_RESEND_SWALLOWED,
     DEFAULT_RECORD_LAST_MISSION,
+    DEFAULT_SLEEP_IN_DOCK,
     DEFAULT_OBSTACLE_REVIEW,
     DEFAULT_RESEND_SWALLOWED,
     CONF_PAUSE_TIMEOUT_MIN,
@@ -199,7 +201,7 @@ SETTINGS_SECTIONS: dict[str, frozenset[str]] = {
         "resend_swallowed_command", "pause_timeout_minutes",
         "prime_favorite_buttons", "enable_schedule_calendar",
         "region_sensors", "floor_label", "correlation_entities",
-        "obstacle_review", "record_last_mission",
+        "obstacle_review", "record_last_mission", "sleep_in_dock",
     }),
 }
 
@@ -1779,6 +1781,7 @@ class RoombaPlusOptionsFlow(OptionsFlow):
         ):
             schema[_field(options, CONF_OBSTACLE_REVIEW, DEFAULT_OBSTACLE_REVIEW)] = bool
         schema[_field(options, CONF_RECORD_LAST_MISSION, DEFAULT_RECORD_LAST_MISSION)] = bool
+        schema[_field(options, CONF_SLEEP_IN_DOCK, DEFAULT_SLEEP_IN_DOCK)] = bool
         return schema
 
     def _robot_has_camera(self) -> bool:

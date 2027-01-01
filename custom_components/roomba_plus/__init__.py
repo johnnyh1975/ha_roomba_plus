@@ -99,6 +99,8 @@ from .const import (
     CONF_PRESENCE_SCHEDULING_ENABLED,
     CONF_DEMAND_CLEANING_ENABLED,
     CONF_SMART_ZONE_DATA,
+    CONF_SLEEP_IN_DOCK,
+    DEFAULT_SLEEP_IN_DOCK,
     DEFAULT_CONTINUOUS,
     DEFAULT_DELAY,
     DEFAULT_ENABLE_MAINTENANCE_LIST,
@@ -325,7 +327,10 @@ async def _async_connect_client(
     Why: docs/development/account.md#a-new-local-password-comes-from-the-account
     """
     def _client(password: str) -> RoombaClient:
-        return RoombaClient(
+        from . import dock_sleep  # noqa: PLC0415
+
+        client = dock_sleep.WakingClient if dock_sleep.enabled(config_entry) else RoombaClient
+        return client(
             config_entry.data[CONF_HOST], config_entry.data[CONF_BLID], password,
         )
 
@@ -404,10 +409,9 @@ async def _phase_connect(ctx: _SetupContext) -> bool:
     # where nothing reads them.
     if config_entry.options.get(CONF_CONTINUOUS) is False:
         _LOGGER.info(
-            "Roomba+: this entry had the persistent connection turned off. "
-            "roombapy 2.x has no polling mode -- the connection is now "
-            "always kept open and reconnects on its own, and the option "
-            "has been removed from the settings form"
+            "Roomba+: this entry had the persistent connection turned off. That option "
+            "is gone. To let the robot sleep in its dock, turn on \"Let the robot sleep "
+            "in its dock\" under Configure -> Behavior"
         )
 
     try:
@@ -1086,6 +1090,10 @@ async def _phase_finalize(ctx: _SetupContext) -> None:
     config_entry.async_on_unload(_watcher.stop)
     # Why: docs/development/account.md#a-new-local-password-comes-from-the-account
     local_password.async_watch(hass, config_entry, roomba)
+    from .dock_sleep import DockSleep, WakingClient
+    if isinstance(roomba, WakingClient):
+        config_entry.runtime_data.dock_sleep = DockSleep(hass, config_entry, roomba)
+        config_entry.runtime_data.dock_sleep.start()
 
     # Made before the platforms, which look for it, and started after them: the first position
     # needs somewhere to go.
@@ -2098,6 +2106,8 @@ async def async_unload_entry(
         except STORE_ERRORS:  # unload must never fail on this
             _LOGGER.debug("Path turn unload flush failed", exc_info=True)
 
+        if config_entry.runtime_data.dock_sleep is not None:
+            config_entry.runtime_data.dock_sleep.stop()
         _roomba = config_entry.runtime_data.roomba
         if _roomba is not None:
             await async_disconnect_or_timeout(hass, roomba=_roomba)
@@ -2126,6 +2136,7 @@ async def _async_reload_on_options_change(
         CONF_DEMAND_CLEANING_ENABLED,
         CONF_OBSTACLE_REVIEW,
         CONF_CORRELATION_ENTITIES,
+        CONF_SLEEP_IN_DOCK,
     }
     # A key missing in `.data` must count as its default, on both sides.
     _DEFAULTS: dict[str, Any] = {
@@ -2137,6 +2148,7 @@ async def _async_reload_on_options_change(
         CONF_PRESENCE_SCHEDULING_ENABLED: False,
         CONF_DEMAND_CLEANING_ENABLED: False,
         CONF_OBSTACLE_REVIEW: DEFAULT_OBSTACLE_REVIEW,
+        CONF_SLEEP_IN_DOCK: DEFAULT_SLEEP_IN_DOCK,
     }
 
     def _get(source: Mapping[str, Any], key: str) -> Any:

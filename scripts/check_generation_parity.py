@@ -138,6 +138,7 @@ DELIBERATE: dict[str, dict[str, str]] = {
         ),
     },
     "__init__.py::async_unload_entry": {
+        "stop": "only a local robot is disconnected to sleep; Prime is reached through the cloud",
         "async_disconnect_or_timeout": (
             "closes the local MQTT connection. Prime disconnects its own "
             "PrimeRobot in its branch; there is no local socket to close"
@@ -154,6 +155,7 @@ DELIBERATE: dict[str, dict[str, str]] = {
         ),
     },
     "vacuum.py::async_start": {
+        "async_know_state": "only a local robot is disconnected to sleep; Prime is reached through the cloud",
         "send_command": (
             "Classic speaks roombapy; Prime speaks roombapy-prime, whose "
             "verb is send_simple_command. Two libraries, not a gap. Was "
@@ -172,6 +174,7 @@ DELIBERATE: dict[str, dict[str, str]] = {
         "watch_for_swallowed_command": _SWALLOW_WATCH,
     },
     "vacuum.py::async_return_to_base": {
+        "async_know_state": "only a local robot is disconnected to sleep; Prime is reached through the cloud",
         "send_command": (
             "Classic speaks roombapy; Prime speaks roombapy-prime, whose "
             "verb is send_simple_command. Two libraries, not a gap. Was "

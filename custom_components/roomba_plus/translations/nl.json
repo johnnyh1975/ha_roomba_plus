@@ -250,7 +250,8 @@
           "resend_swallowed_command": "Genegeerde opdracht één keer opnieuw sturen",
           "pause_timeout_minutes": "Na een pauze naar huis sturen (minuten)",
           "obstacle_review": "Obstakelcontrole ophalen",
-          "record_last_mission": "Laatste schoonmaak opnemen"
+          "record_last_mission": "Laatste schoonmaak opnemen",
+          "sleep_in_dock": "Robot in het dock laten slapen"
         },
         "data_description": {
           "map_enabled": "De live reinigingskaart inschakelen voor robots met positiebepaling (Roomba 900, i, s, j, Braava m).",
@@ -273,7 +274,8 @@
           "resend_swallowed_command": "Als de robot een start-, kamer- of zoneopdracht aanneemt en er begint geen missie, stuurt Roomba+ hem nog één keer. Alleen als de robot geen reden voor de weigering meldt.",
           "pause_timeout_minutes": "Een robot die zo lang gepauzeerd staat, wordt naar zijn basis teruggestuurd. 0 schakelt dit uit.",
           "obstacle_review": "Leest na elke missie uit het iRobot-account of de robot obstakels heeft gefotografeerd, en welke soorten. Voor Classic-robots met camera. De foto's blijven in de iRobot-app.",
-          "record_last_mission": "Bewaart op dit systeem wat de robot tijdens de nieuwste schoonmaak meldt, ook de route, om te delen als er iets misging. Uitschakelen verwijdert de opname."
+          "record_last_mission": "Bewaart op dit systeem wat de robot tijdens de nieuwste schoonmaak meldt, ook de route, om te delen als er iets misging. Uitschakelen verwijdert de opname.",
+          "sleep_in_dock": "Voor een robot waarvan de lampjes in het dock aan blijven. Roomba+ vraagt hem dan maar elke 5 minuten: een start via knop of app verschijnt later, opdrachten duren seconden langer."
         }
       },
       "smart_zones_manual": {
@@ -530,7 +532,8 @@
           "floor_label": "Verdieping (bijv. Begane grond)",
           "correlation_entities": "Vuil correleren met sensoren (optioneel)",
           "obstacle_review": "Obstakelcontrole ophalen",
-          "record_last_mission": "Laatste schoonmaak opnemen"
+          "record_last_mission": "Laatste schoonmaak opnemen",
+          "sleep_in_dock": "Robot in het dock laten slapen"
         },
         "data_description": {
           "resend_swallowed_command": "Als de robot een start-, kamer- of zoneopdracht aanneemt en er begint geen missie, stuurt Roomba+ hem nog één keer. Alleen als de robot geen reden voor de weigering meldt.",
@@ -541,7 +544,8 @@
           "floor_label": "Vrije tekst, bijvoorbeeld Begane grond. Groepeert robots in het vlootoverzicht.",
           "correlation_entities": "Sensoren zoals luchtvochtigheid of pollen. Na 30 missies meldt Roomba+ of de robot meer vuil verzamelt als ze hoog zijn. Lokaal berekend.",
           "obstacle_review": "Leest na elke missie uit het iRobot-account of de robot obstakels heeft gefotografeerd, en welke soorten. Voor Classic-robots met camera. De foto's blijven in de iRobot-app.",
-          "record_last_mission": "Bewaart op dit systeem wat de robot tijdens de nieuwste schoonmaak meldt, ook de route, om te delen als er iets misging. Uitschakelen verwijdert de opname."
+          "record_last_mission": "Bewaart op dit systeem wat de robot tijdens de nieuwste schoonmaak meldt, ook de route, om te delen als er iets misging. Uitschakelen verwijdert de opname.",
+          "sleep_in_dock": "Voor een robot waarvan de lampjes in het dock aan blijven. Roomba+ vraagt hem dan maar elke 5 minuten: een start via knop of app verschijnt later, opdrachten duren seconden langer."
         }
       },
       "rooms_menu": {

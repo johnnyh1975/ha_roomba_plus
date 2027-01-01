@@ -67,7 +67,7 @@ from .mission_rules import mission_command, mission_command_regions, mission_sco
 from .entity import IRobotEntity
 from .models import ConnectionType, MapCapability, RoombaConfigEntry
 from .command_record import record_command
-from .command_watch import note_halt
+from .command_watch import async_know_state, note_halt
 from .services import (
     _in_open_cycle,
     _mission_snapshot,
@@ -688,6 +688,7 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
                     lambda: self._async_send_start(mode),
                 )
             return
+        await async_know_state(self._config_entry)
         if self.activity == VacuumActivity.PAUSED:
             await self.vacuum.send_command("resume")
             return
@@ -958,6 +959,7 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
         if self._connection_type is ConnectionType.CLOUD_ONLY:
             await self._async_send_verb("dock")
             return
+        await async_know_state(self._config_entry)
         if self.activity == VacuumActivity.CLEANING:
             await self.async_pause()
             for _ in range(10):

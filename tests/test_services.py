@@ -2799,6 +2799,7 @@ class TestPerRoomOptionsCoverAllFour:
         from custom_components.roomba_plus.models import ConnectionType
 
         backend = stand_in(RoomCleaningBackend)
+        backend._config_entry = make_entry()
         backend._data.connection_type = ConnectionType(connection)
         backend.available_rooms = AsyncMock(
             return_value={"Schlafzimmer": "11", "Badezimmer": "13"},
@@ -2826,6 +2827,7 @@ class TestPerRoomOptionsCoverAllFour:
         from custom_components.roomba_plus.models import ConnectionType
 
         backend = stand_in(RoomCleaningBackend)
+        backend._config_entry = make_entry()
         backend._data.connection_type = ConnectionType.CLOUD_ONLY
         backend.available_rooms = AsyncMock(return_value={"Schlafzimmer": "11"})
         backend.clean_rooms = AsyncMock()
@@ -3555,7 +3557,7 @@ class TestSendWatched:
         monkeypatch.setattr(svc, "watch_for_swallowed_command", watch)
         monkeypatch.setattr(svc, "_mission_snapshot", lambda _e: self._closed())
         send = AsyncMock(return_value=True)
-        hass, entry = make_entry(), MagicMock()
+        hass, entry = hass_mock(), make_entry()
         assert await svc.async_send_watched(hass, entry, "favorite", send) is True
         send.assert_awaited_once()
         assert watch.call_args.args == (hass, entry, "favorite", self._closed(), send)
@@ -3571,10 +3573,10 @@ class TestSendWatched:
         monkeypatch.setattr(
             svc, "_mission_snapshot", lambda _e: {"cycle": "clean", "phase": "run"}
         )
-        await svc.async_send_watched(MagicMock(), MagicMock(), "x", AsyncMock())
+        await svc.async_send_watched(MagicMock(), make_entry(), "x", AsyncMock())
         monkeypatch.setattr(svc, "_mission_snapshot", lambda _e: self._closed())
         assert await svc.async_send_watched(
-            MagicMock(), MagicMock(), "x", AsyncMock(return_value=False)
+            MagicMock(), make_entry(), "x", AsyncMock(return_value=False)
         ) is False
         send = AsyncMock()
         await svc.async_send_watched(MagicMock(), None, "x", send)
@@ -4114,6 +4116,7 @@ class TestAStartWaitsForTheBattery:
         backend.zones_by_name = AsyncMock(return_value={})
         backend.bare_map = None
         backend.clean_rooms = AsyncMock()
+        backend._config_entry = make_entry()
         return backend
 
     async def _run(

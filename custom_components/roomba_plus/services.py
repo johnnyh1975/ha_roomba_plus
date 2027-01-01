@@ -119,6 +119,7 @@ from .models import (
     prime_rooms_gone,
 )
 from .robot_log import robot_logger
+from .command_watch import async_know_state
 from .reported_state import loaded_data, roomba_reported_state
 from .prime_rest import prime_rest
 from .robot_command import COMMAND_KEY, Region, RobotCommand
@@ -429,6 +430,7 @@ async def async_send_watched(
 
     Why: docs/development/actions.md#a-command-taken-is-not-a-command-done
     """
+    await async_know_state(entry)
     before = _mission_snapshot(entry) if entry is not None else None
     result = await send()
     if before is not None and not _in_open_cycle(before) and result is not False:
@@ -744,6 +746,7 @@ async def _async_clean_rooms_via_backend(
     _suction = _run_suction_level(
         backend, backend._config_entry, call.data.get(ATTR_RUN_SUCTION_LEVEL),
     )
+    await async_know_state(_entry)
     _before = _mission_snapshot(_entry) if _entry is not None else None
 
     # One entry for each room: a short list is not filled up.
@@ -967,6 +970,7 @@ async def _async_send_zones_watched(
     """Send the start for zones and watch it. The state before is taken here, when it goes
     out.
     """
+    await async_know_state(config_entry)
     before = _mission_snapshot(config_entry)
     await send()
     watch_for_swallowed_command(hass, config_entry, "clean_zone", before, send)
