@@ -25,6 +25,8 @@ from .const import (
 
 ROOM: Final = "room"
 ZONE: Final = "zone"
+#: The robot stands still: stuck, lifted or paused by someone.
+PAUSE: Final = "pause"
 
 #: Events that end the visit to a room or zone before them: the next room
 #: or zone, or a drive (to the next one, to the dock, to recharge or to
@@ -134,6 +136,8 @@ class Visit:
     report: RegionReport
     start: float
     end: float | None
+    #: Seconds of it in which the robot stood still: stuck, lifted or paused.
+    paused: float = 0.0
 
     @property
     def region_id(self) -> str:
@@ -142,8 +146,10 @@ class Visit:
 
     @property
     def seconds(self) -> float | None:
-        """How long it lasted; None when nothing says when it was over."""
-        return None if self.end is None else self.end - self.start
+        """How long the robot worked there, without the pauses; None when nothing says
+        when it was over.
+        Why: docs/development/rooms.md#standing-still-is-not-cleaning"""
+        return None if self.end is None else self.end - self.start - self.paused
 
 
 def read_timeline(timeline: object) -> tuple[TimelineEvent, ...]:
@@ -212,10 +218,28 @@ def visits(
     alone; Prime has one set of ids for both. Either ends a visit."""
     timed = [(ev.start, ev) for ev in events if ev.start is not None]
     boundaries = sorted(start for start, ev in timed if ev.kind in _ENDS_A_VISIT)
-    return [
-        Visit(ev.kind or "", ev.region, start, visit_end(start, ev.end, boundaries, mission_end))
-        for start, ev in timed if ev.region is not None and ev.kind in kinds
-    ]
+    pauses = sorted(
+        (start, ev.end) for start, ev in timed if ev.kind == PAUSE and ev.end is not None
+    )
+    found: list[Visit] = []
+    for start, ev in timed:
+        if ev.region is None or ev.kind not in kinds:
+            continue
+        end = visit_end(start, ev.end, boundaries, mission_end)
+        paused = 0.0 if end is None else _paused(pauses, start, end)
+        found.append(Visit(ev.kind or "", ev.region, start, end, paused))
+    return found
+
+
+def _paused(pauses: list[tuple[float, float]], start: float, end: float) -> float:
+    """The seconds of `pauses`, oldest first, between `start` and `end`; overlapping ones once."""
+    seconds, counted_to = 0.0, start
+    for begun, over in pauses:
+        begun, over = max(begun, counted_to), min(over, end)
+        if over > begun:
+            seconds += over - begun
+            counted_to = over
+    return seconds
 
 
 def visit_end(

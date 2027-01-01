@@ -315,6 +315,7 @@ class TestWhateverTheCloudSends:
                 assert not later
             else:
                 assert visit.end > visit.start
+                assert 0 <= visit.paused <= visit.end - visit.start
                 assert all(visit.end <= start for start in later)
         for report in reports(events, ROOM, ZONE):
             assert report.region_id
@@ -328,6 +329,22 @@ class TestWhateverTheCloudSends:
         entry = MissionHistoryEntry.from_json(raw)
         assert entry.timeline
         assert read_timeline(entry.timeline) == read_timeline(raw["timeline"])
+
+    @pytest.mark.parametrize(("pauses", "seconds"), [
+        ([(150, 170)], 180),
+        ([(50, 120), (290, 400)], 170),     # only the part in the room
+        ([(150, 170), (160, 180)], 170),    # overlapping ones count once
+        ([(250, None)], 200),               # no end: nobody knows how long
+        ([(310, 330)], 200),                # in the next room
+    ])
+    def test_pauses_are_taken_off_the_visit(self, pauses, seconds):
+        events = _events(
+            {"type": "room", "ts": 100, "room": {"rid": "3"}},
+            {"type": "travel", "ts": 300},
+            *({"type": "pause", "ts": ts, "ets": ets} for ts, ets in pauses),
+        )
+        (visit,) = visits(events, 900, ROOM)
+        assert visit.seconds == seconds
 
     def test_classic_rooms_are_read_apart_from_zones(self):
         """Room 3 and zone 3 are different places on Classic."""

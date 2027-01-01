@@ -287,6 +287,19 @@ count.
 
 **Code:** `_nothing_reason`, `_timeline_rooms` in [`room_times.py`](../../custom_components/roomba_plus/room_times.py).
 
+### Standing still is not cleaning
+
+A robot can get stuck in the middle of a mission, be freed and finish. iRobot calls that mission "ok" with no paused minutes, so
+the rule above does not catch it. The timeline has a `pause` event with its start and end, and that time is taken off the room
+it falls into. A pause without an end says nothing about its length
+and is left out.
+
+The time a robot needs to find its position again stays in.
+
+**Seen on:** 775 Combo, #288: 131 seconds stuck made a room of 217 seconds one of 348.
+
+**Code:** `visits`, `_paused` in [`mission_timeline.py`](../../custom_components/roomba_plus/mission_timeline.py).
+
 ### One mission can be taken out of the times
 
 A closed door or a robot that was held up can teach nonsense without any error. A mean cannot give one run

@@ -250,15 +250,19 @@ still sends the command. The app locks its buttons instead, and a drying it has 
 
 **Code:** `PrimeErrorSensor` in [`sensor_prime.py`](../../custom_components/roomba_plus/sensor_prime.py), `PrimeStartBlockedSensor` in [`binary_sensor.py`](../../custom_components/roomba_plus/binary_sensor.py), `prime_blocking_faults` in [`mission_rules.py`](../../custom_components/roomba_plus/mission_rules.py).
 
-### Readiness above 10 is not decided
+### Readiness above 10 is read like Classic
 
-A Prime robot refuses a start without a word, and `notReady` is the reason. On Classic a number above 10 is
-[looked up in a table](classic-robots.md#readiness-is-looked-up-never-calculated). Whether a Prime robot sends the same
-numbers is not known. The sensor looks the number up as it is, and gives both readings as attributes. Each change is
-kept for the diagnostics, together with what the robot was doing.
+A Prime robot refuses a start without a word, and `notReady` is the reason. A number above 10 is
+[looked up in the table of the Classic robots](classic-robots.md#readiness-is-looked-up-never-calculated). One that is not in it is
+"unrecognized".
 
-It would be decided by one recording of a Prime robot with a number from 11 to 79 and a known reason, such as a battery too
-low to start.
+Both readings stay as attributes, and each change is kept for the diagnostics with what the robot was doing:
+only the number 22 has been seen with a known reason.
+
+**Tried before:** the number as the index of the state. 22 then read "Map version mismatch".
+
+**Seen on:** 775 Combo, #288: 22 came twice, each time exactly while the robot was lifted (`kidnap` in the timeline), and went
+when it stood again. In the table 22 is the gyro.
 
 **Code:** `PrimeReadinessSensor`, `readiness_readings`, `readiness_observation` in [`sensor_prime.py`](../../custom_components/roomba_plus/sensor_prime.py).
 

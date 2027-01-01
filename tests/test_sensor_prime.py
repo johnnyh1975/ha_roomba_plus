@@ -1538,11 +1538,13 @@ class TestPrimeReadinessSensor:
             assert sensor.extra_state_attributes == {"code": 0}
 
     @pytest.mark.parametrize(("code", "state", "as_index", "as_wire"), [
-        (13, "bin_full", "bin_full", None),
+        # Lifted (775 Combo): it read "map_version_mismatch".
+        (22, "gyro", "map_version_mismatch", "gyro"),
+        (13, "unrecognized", "bin_full", None),
         # In no table: a valid state all the same, not a blank sensor.
         (236, "unrecognized", None, None),
-        # Two readings: the state shows one, the attributes both.
-        (15, "in_cloud_upgrade", "in_cloud_upgrade", "insufficient_charge"),
+        # Two readings: the state shows Classic's, the attributes both.
+        (15, "insufficient_charge", "in_cloud_upgrade", "insufficient_charge"),
     ])
     def test_a_code_above_ten_shows_both_readings(self, code, state, as_index, as_wire):
         sensor, patched = self._sensor(code)
