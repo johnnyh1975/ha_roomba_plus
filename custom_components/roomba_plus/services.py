@@ -179,6 +179,8 @@ _NOT_BACKED_UP: frozenset[str] = frozenset({
     # Would switch on schedules the user has switched off since.
     "roomba_plus_presence",
     "roomba_plus_mission_flow",
+    # For a report; the next mission replaces it.
+    "roomba_plus_last_mission",
 })
 
 

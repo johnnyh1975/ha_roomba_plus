@@ -215,7 +215,8 @@
           "room_schedule": "Cleaning frequency per room",
           "rest980_migrate": "Import rooms from roomba_rest980",
           "maintenance": "Maintenance",
-          "rooms_menu": "Rooms & zones"
+          "rooms_menu": "Rooms & zones",
+          "share_last_mission": "Share the last cleaning"
         }
       },
       "zones": {
@@ -248,7 +249,8 @@
           "door_width_cm": "Door width (cm)",
           "resend_swallowed_command": "Send an ignored command once more",
           "pause_timeout_minutes": "Send home after a pause (minutes)",
-          "obstacle_review": "Fetch the obstacle review"
+          "obstacle_review": "Fetch the obstacle review",
+          "record_last_mission": "Record the last cleaning"
         },
         "data_description": {
           "map_enabled": "Enable the live cleaning map for robots with position sensing (Roomba 900, i, s, j, Braava m).",
@@ -270,7 +272,8 @@
           "door_width_cm": "How wide a door is drawn; a clearly wider opening is drawn as an open passage. A Smart Map robot also uses it to line up its path. Default 80.",
           "resend_swallowed_command": "If the robot accepts a start, room or zone command and no mission begins, Roomba+ sends it once more. Only when the robot reports no reason for refusing it.",
           "pause_timeout_minutes": "A robot that stands paused this long is sent back to its base. 0 turns this off.",
-          "obstacle_review": "After each mission, reads from the iRobot account whether the robot photographed obstacles, and which kinds. For Classic robots with a camera. The photos stay in the iRobot app."
+          "obstacle_review": "After each mission, reads from the iRobot account whether the robot photographed obstacles, and which kinds. For Classic robots with a camera. The photos stay in the iRobot app.",
+          "record_last_mission": "Keeps what the robot reports during its newest cleaning, its path included, on this system, to share when something went wrong. Switching it off deletes the recording."
         }
       },
       "smart_zones_manual": {
@@ -526,7 +529,8 @@
           "region_sensors": "Separate sensor per room and zone",
           "floor_label": "Floor label (e.g. Ground Floor)",
           "correlation_entities": "Correlate dirt with sensors (optional)",
-          "obstacle_review": "Fetch the obstacle review"
+          "obstacle_review": "Fetch the obstacle review",
+          "record_last_mission": "Record the last cleaning"
         },
         "data_description": {
           "resend_swallowed_command": "If the robot accepts a start, room or zone command and no mission begins, Roomba+ sends it once more. Only when the robot reports no reason for refusing it.",
@@ -536,7 +540,8 @@
           "region_sensors": "Creates a separate sensor for every room and zone.",
           "floor_label": "Free text, for example Ground Floor. Groups robots in the fleet view.",
           "correlation_entities": "Sensors such as humidity or pollen. After 30 missions Roomba+ reports whether the robot collects more dirt when they are high. Calculated locally.",
-          "obstacle_review": "After each mission, reads from the iRobot account whether the robot photographed obstacles, and which kinds. For Classic robots with a camera. The photos stay in the iRobot app."
+          "obstacle_review": "After each mission, reads from the iRobot account whether the robot photographed obstacles, and which kinds. For Classic robots with a camera. The photos stay in the iRobot app.",
+          "record_last_mission": "Keeps what the robot reports during its newest cleaning, its path included, on this system, to share when something went wrong. Switching it off deletes the recording."
         }
       },
       "rooms_menu": {
@@ -547,6 +552,10 @@
           "map_management": "Zone management",
           "smart_zones_manual": "Manually enter Smart Map zones"
         }
+      },
+      "share_last_mission": {
+        "title": "Share the last cleaning",
+        "description": "Did a cleaning go wrong? Its recording helps to find out why. Roomba+ sends nothing by itself, and submitting only closes this page.\n\n**Recorded since:** {started}. If the robot is still cleaning, the file holds everything up to now.\n\n**Before you download:** the file shows where the robot drove, and that reveals the floor plan of your home. Room names, addresses and passwords are not in it. A report on GitHub is public, and so is every file you attach.\n\n1. {download} (the link works for 30 minutes)\n2. [Open a prepared report on GitHub]({issue_url}), say what went wrong and drag the file into it."
       }
     },
     "error": {
@@ -586,7 +595,9 @@
       "account_rooms_not_loaded": "Roomba+ has not read the rooms from your iRobot account yet. Try again in a minute; if this stays, the Home Assistant log says why the account could not be read.",
       "naming_needs_map": "Naming needs the robot's map, so you can see which number is which room, and Roomba+ has no map to show yet. On a Smart Map robot it is the Room map, drawn from your iRobot account. On a robot without a Smart Map it is the Cleaning path map: turn on “Enable live map” under Configure → Map and let the robot clean once. Either way the map's image entity must be enabled.",
       "care_guides_unavailable": "The care guides could not be loaded. The log says why.",
-      "no_zones_yet": "No zones yet. Zones appear after the robot has cleaned and mapped your home, or once your iRobot account is added."
+      "no_zones_yet": "No zones yet. Zones appear after the robot has cleaned and mapped your home, or once your iRobot account is added.",
+      "last_mission_off": "The last cleaning is not recorded. Turn on “Record the last cleaning” under Configure → Behavior, and Roomba+ records from the next cleaning on.",
+      "no_last_mission": "There is no recording yet. Roomba+ records each cleaning by itself: open this page again after the next one."
     }
   },
   "entity": {
@@ -3513,6 +3524,11 @@
       "options": {
         "start": "Start anyway",
         "cancel": "Give up"
+      }
+    },
+    "last_mission": {
+      "options": {
+        "download": "Download the recording"
       }
     }
   }

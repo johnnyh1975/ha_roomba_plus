@@ -215,7 +215,8 @@
           "room_schedule": "Schoonmaakfrequentie per kamer",
           "rest980_migrate": "Kamers importeren uit roomba_rest980",
           "maintenance": "Onderhoud",
-          "rooms_menu": "Kamers en zones"
+          "rooms_menu": "Kamers en zones",
+          "share_last_mission": "Laatste schoonmaak delen"
         }
       },
       "zones": {
@@ -248,7 +249,8 @@
           "door_width_cm": "Deurbreedte (cm)",
           "resend_swallowed_command": "Genegeerde opdracht één keer opnieuw sturen",
           "pause_timeout_minutes": "Na een pauze naar huis sturen (minuten)",
-          "obstacle_review": "Obstakelcontrole ophalen"
+          "obstacle_review": "Obstakelcontrole ophalen",
+          "record_last_mission": "Laatste schoonmaak opnemen"
         },
         "data_description": {
           "map_enabled": "De live reinigingskaart inschakelen voor robots met positiebepaling (Roomba 900, i, s, j, Braava m).",
@@ -270,7 +272,8 @@
           "door_width_cm": "Hoe breed een deur wordt getekend; een duidelijk bredere opening wordt een open doorgang. Een robot met Smart Map gebruikt dit ook om zijn pad uit te lijnen. Standaard 80.",
           "resend_swallowed_command": "Als de robot een start-, kamer- of zoneopdracht aanneemt en er begint geen missie, stuurt Roomba+ hem nog één keer. Alleen als de robot geen reden voor de weigering meldt.",
           "pause_timeout_minutes": "Een robot die zo lang gepauzeerd staat, wordt naar zijn basis teruggestuurd. 0 schakelt dit uit.",
-          "obstacle_review": "Leest na elke missie uit het iRobot-account of de robot obstakels heeft gefotografeerd, en welke soorten. Voor Classic-robots met camera. De foto's blijven in de iRobot-app."
+          "obstacle_review": "Leest na elke missie uit het iRobot-account of de robot obstakels heeft gefotografeerd, en welke soorten. Voor Classic-robots met camera. De foto's blijven in de iRobot-app.",
+          "record_last_mission": "Bewaart op dit systeem wat de robot tijdens de nieuwste schoonmaak meldt, ook de route, om te delen als er iets misging. Uitschakelen verwijdert de opname."
         }
       },
       "smart_zones_manual": {
@@ -526,7 +529,8 @@
           "region_sensors": "Aparte sensor per kamer en zone",
           "floor_label": "Verdieping (bijv. Begane grond)",
           "correlation_entities": "Vuil correleren met sensoren (optioneel)",
-          "obstacle_review": "Obstakelcontrole ophalen"
+          "obstacle_review": "Obstakelcontrole ophalen",
+          "record_last_mission": "Laatste schoonmaak opnemen"
         },
         "data_description": {
           "resend_swallowed_command": "Als de robot een start-, kamer- of zoneopdracht aanneemt en er begint geen missie, stuurt Roomba+ hem nog één keer. Alleen als de robot geen reden voor de weigering meldt.",
@@ -536,7 +540,8 @@
           "region_sensors": "Maakt een aparte sensor voor elke kamer en zone.",
           "floor_label": "Vrije tekst, bijvoorbeeld Begane grond. Groepeert robots in het vlootoverzicht.",
           "correlation_entities": "Sensoren zoals luchtvochtigheid of pollen. Na 30 missies meldt Roomba+ of de robot meer vuil verzamelt als ze hoog zijn. Lokaal berekend.",
-          "obstacle_review": "Leest na elke missie uit het iRobot-account of de robot obstakels heeft gefotografeerd, en welke soorten. Voor Classic-robots met camera. De foto's blijven in de iRobot-app."
+          "obstacle_review": "Leest na elke missie uit het iRobot-account of de robot obstakels heeft gefotografeerd, en welke soorten. Voor Classic-robots met camera. De foto's blijven in de iRobot-app.",
+          "record_last_mission": "Bewaart op dit systeem wat de robot tijdens de nieuwste schoonmaak meldt, ook de route, om te delen als er iets misging. Uitschakelen verwijdert de opname."
         }
       },
       "rooms_menu": {
@@ -547,6 +552,10 @@
           "map_management": "Zonebeheer",
           "smart_zones_manual": "Smart Map-zones handmatig invoeren"
         }
+      },
+      "share_last_mission": {
+        "title": "Laatste schoonmaak delen",
+        "description": "Ging er iets mis bij een schoonmaak? De opname ervan helpt om uit te zoeken waarom. Roomba+ verstuurt niets uit zichzelf, en verzenden sluit alleen deze pagina.\n\n**Opgenomen sinds:** {started}. Als de robot nog bezig is, bevat het bestand alles tot nu toe.\n\n**Voordat u downloadt:** het bestand laat zien waar de robot heeft gereden, en daaruit is de plattegrond van uw huis af te leiden. Kamernamen, adressen en wachtwoorden staan er niet in. Een melding op GitHub is openbaar, en elk bestand dat u toevoegt ook.\n\n1. {download} (de link werkt 30 minuten)\n2. [Een voorbereide melding op GitHub openen]({issue_url}), beschrijven wat er misging en het bestand erin slepen."
       }
     },
     "error": {
@@ -586,7 +595,9 @@
       "account_rooms_not_loaded": "Roomba+ heeft de kamers uit uw iRobot-account nog niet gelezen. Probeer het over een minuut opnieuw; blijft dit zo, dan staat in het Home Assistant-logboek waarom het account niet gelezen kon worden.",
       "naming_needs_map": "Voor het benoemen is de kaart van de robot nodig, zodat u ziet welk nummer welke kamer is, en Roomba+ heeft nog geen kaart om te tonen. Bij een robot met Smart Map is dat de Kamerkaart uit uw iRobot-account. Bij een robot zonder Smart Map is het de kaart ‘Schoonmaakroute’: zet ‘Live kaart inschakelen’ aan onder Configureren → Kaart en laat de robot één keer schoonmaken. In beide gevallen moet de afbeeldingsentiteit van de kaart ingeschakeld zijn.",
       "care_guides_unavailable": "De onderhoudsgidsen konden niet worden geladen. Het logboek zegt waarom.",
-      "no_zones_yet": "Nog geen zones. Zones verschijnen zodra de robot je huis heeft schoongemaakt en in kaart gebracht, of als je je iRobot-account toevoegt."
+      "no_zones_yet": "Nog geen zones. Zones verschijnen zodra de robot je huis heeft schoongemaakt en in kaart gebracht, of als je je iRobot-account toevoegt.",
+      "last_mission_off": "De laatste schoonmaak wordt niet opgenomen. Zet ‘Laatste schoonmaak opnemen’ aan onder Configureren → Gedrag, dan neemt Roomba+ op vanaf de volgende schoonmaak.",
+      "no_last_mission": "Er is nog geen opname. Roomba+ neemt elke schoonmaak uit zichzelf op: open deze pagina opnieuw na de volgende."
     }
   },
   "entity": {
@@ -3513,6 +3524,11 @@
       "options": {
         "start": "Toch starten",
         "cancel": "Opgeven"
+      }
+    },
+    "last_mission": {
+      "options": {
+        "download": "Opname downloaden"
       }
     }
   }

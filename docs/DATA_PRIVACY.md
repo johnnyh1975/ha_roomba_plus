@@ -66,6 +66,7 @@ The library writes nothing. Roomba+ does, and this is the list:
 | `roomba_plus_geometry`, `_grid`, `_outline` | map geometry for rendering |
 | `roomba_plus_trajectories` | where the robot drove, for the map trail |
 | `roomba_plus_dirt_threshold` | learned per-room dirt levels |
+| `roomba_plus_last_mission` | what the robot reported during its last cleaning, its path included ([what is in it](#what-is-in-a-mission-recording)); the next cleaning replaces it, and turning off *Record the last cleaning* deletes it |
 | `roomba_plus_freeze` | which rooms are excluded from automatic cleaning |
 
 These live in Home Assistant's own `.storage` directory, on your machine, and
@@ -165,17 +166,28 @@ identifies you personally unless your own room or zone names do.
 
 **Applies to:** all robots
 
-Only made when you start one (`roomba_plus.mission_recording_start`), and
-kept in memory, never on disk. It holds the state fields the mission logic
+There are two, with the same content:
+
+- **The last cleaning** of each robot, recorded by itself and kept on your
+  disk until the next cleaning replaces it. Configure → Behavior → *Record the
+  last cleaning* turns it off, and deletes it. Only an administrator can
+  download it (Configure → *Share the last cleaning*), and **Roomba+ sends it
+  nowhere**: it leaves your system when you attach it to a report.
+- **One you start yourself** (`roomba_plus.mission_recording_start`), kept in
+  memory, never on disk.
+
+A recording holds the state fields the mission logic
 reads, with robot ids, addresses, e-mail addresses and tokens redacted and
 map ids replaced by `map-1`, `map-2`. With a Smart Map, the rooms of the
 active map by id, room type and time estimate. On a Prime robot, the
-mission's timeline and the cloud's record of it, without room outlines. No
+mission's timeline and the cloud's record of it and of the few before it,
+without room outlines. No
 names of rooms or anything else, no network details, no schedules.
 
 **It keeps the robot's positions**, in millimetres from the dock. That is
 what makes it replayable, and over a whole mission it traces the floor plan
-of your home. [In full →](reference/status-and-controls.md#mission-recording)
+of your home. A report on GitHub is public, and so is a file attached to it.
+[In full →](reference/status-and-controls.md#mission-recording)
 
 ## Getting rid of it
 

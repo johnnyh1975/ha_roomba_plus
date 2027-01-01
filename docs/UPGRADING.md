@@ -54,6 +54,10 @@ What to look at:
 
 What you may notice:
 
+- **Each robot's last cleaning is recorded**, so that you can send it when
+  something went wrong: Configure → *Share the last cleaning*. The recording
+  stays on your system and shows where the robot drove; the next one replaces
+  it. Configure → Behavior → *Record the last cleaning* turns it off.
 - **Home Assistant's areas can be cleaned without an iRobot account** on a
   Classic robot with a Smart Map, once its rooms have names under
   Configure → Rooms & zones. An area mapping from before works as it is.

@@ -215,7 +215,8 @@
           "room_schedule": "Frequência de limpeza por divisão",
           "rest980_migrate": "Importar divisões do roomba_rest980",
           "maintenance": "Manutenção",
-          "rooms_menu": "Divisões e zonas"
+          "rooms_menu": "Divisões e zonas",
+          "share_last_mission": "Partilhar a última limpeza"
         }
       },
       "zones": {
@@ -248,7 +249,8 @@
           "door_width_cm": "Largura das portas (cm)",
           "resend_swallowed_command": "Reenviar uma vez um comando ignorado",
           "pause_timeout_minutes": "Enviar para a base após uma pausa (minutos)",
-          "obstacle_review": "Obter a revisão de obstáculos"
+          "obstacle_review": "Obter a revisão de obstáculos",
+          "record_last_mission": "Gravar a última limpeza"
         },
         "data_description": {
           "map_enabled": "Ativar o mapa de limpeza em tempo real para robôs com deteção de posição (Roomba 900, i, s, j, Braava m).",
@@ -270,7 +272,8 @@
           "door_width_cm": "Largura com que uma porta é desenhada; uma abertura claramente mais larga aparece como passagem aberta. Um robô com Smart Map usa-a também para alinhar o percurso. Predefinição 80.",
           "resend_swallowed_command": "Se o robô aceitar um comando de início, divisão ou zona e nenhuma missão começar, o Roomba+ envia-o mais uma vez. Apenas quando o robô não indica nenhum motivo para a recusa.",
           "pause_timeout_minutes": "Um robô que fique em pausa este tempo é enviado de volta à base. 0 desativa.",
-          "obstacle_review": "Depois de cada missão, lê na conta iRobot se o robô fotografou obstáculos e de que tipos. Para robôs Classic com câmara. As fotos ficam na app iRobot."
+          "obstacle_review": "Depois de cada missão, lê na conta iRobot se o robô fotografou obstáculos e de que tipos. Para robôs Classic com câmara. As fotos ficam na app iRobot.",
+          "record_last_mission": "Guarda neste sistema o que o robô comunica na limpeza mais recente, incluindo o percurso, para partilhar se algo correr mal. Desativar apaga a gravação."
         }
       },
       "smart_zones_manual": {
@@ -526,7 +529,8 @@
           "region_sensors": "Sensor separado por divisão e zona",
           "floor_label": "Andar (ex.: Rés do chão)",
           "correlation_entities": "Correlacionar sujidade com sensores (opcional)",
-          "obstacle_review": "Obter a revisão de obstáculos"
+          "obstacle_review": "Obter a revisão de obstáculos",
+          "record_last_mission": "Gravar a última limpeza"
         },
         "data_description": {
           "resend_swallowed_command": "Se o robô aceitar um comando de início, divisão ou zona e nenhuma missão começar, o Roomba+ envia-o mais uma vez. Apenas quando o robô não indica nenhum motivo para a recusa.",
@@ -536,7 +540,8 @@
           "region_sensors": "Cria um sensor próprio para cada divisão e zona.",
           "floor_label": "Texto livre, por exemplo Rés-do-chão. Agrupa os robôs na vista de frota.",
           "correlation_entities": "Sensores como humidade ou pólen. Após 30 missões, o Roomba+ indica se o robô recolhe mais sujidade quando estão altos. Calculado localmente.",
-          "obstacle_review": "Depois de cada missão, lê na conta iRobot se o robô fotografou obstáculos e de que tipos. Para robôs Classic com câmara. As fotos ficam na app iRobot."
+          "obstacle_review": "Depois de cada missão, lê na conta iRobot se o robô fotografou obstáculos e de que tipos. Para robôs Classic com câmara. As fotos ficam na app iRobot.",
+          "record_last_mission": "Guarda neste sistema o que o robô comunica na limpeza mais recente, incluindo o percurso, para partilhar se algo correr mal. Desativar apaga a gravação."
         }
       },
       "rooms_menu": {
@@ -547,6 +552,10 @@
           "map_management": "Gestão de zonas",
           "smart_zones_manual": "Introduzir zonas Smart Map manualmente"
         }
+      },
+      "share_last_mission": {
+        "title": "Partilhar a última limpeza",
+        "description": "Algo correu mal numa limpeza? A gravação ajuda a perceber porquê. O Roomba+ não envia nada por si próprio, e submeter apenas fecha esta página.\n\n**Gravado desde:** {started}. Se o robô ainda estiver a limpar, o ficheiro contém tudo até agora.\n\n**Antes de transferir:** o ficheiro mostra por onde o robô passou, e isso revela a planta da sua casa. Não contém nomes de divisões, endereços nem palavras-passe. Um relatório no GitHub é público, e cada ficheiro que anexar também.\n\n1. {download} (a ligação funciona durante 30 minutos)\n2. [Abrir um relatório preparado no GitHub]({issue_url}), descrever o que correu mal e arrastar o ficheiro para lá."
       }
     },
     "error": {
@@ -586,7 +595,9 @@
       "account_rooms_not_loaded": "O Roomba+ ainda não leu as divisões da sua conta iRobot. Tente novamente dentro de um minuto; se continuar assim, o registo do Home Assistant indica porque não foi possível ler a conta.",
       "naming_needs_map": "Para nomear é preciso o mapa do robô, para ver que número é cada divisão, e o Roomba+ ainda não tem um mapa para mostrar. Num robô com Smart Map é o Mapa de divisões, obtido da sua conta iRobot. Num robô sem Smart Map é o mapa «Percurso de limpeza»: ative «Ativar mapa em tempo real» em Configurar → Mapa e deixe o robô limpar uma vez. Em ambos os casos, a entidade de imagem do mapa tem de estar ativada.",
       "care_guides_unavailable": "Não foi possível carregar os guias de cuidados. O registo indica o motivo.",
-      "no_zones_yet": "Ainda não há zonas. Aparecem depois de o robô limpar e mapear a casa, ou quando adicionar a sua conta iRobot."
+      "no_zones_yet": "Ainda não há zonas. Aparecem depois de o robô limpar e mapear a casa, ou quando adicionar a sua conta iRobot.",
+      "last_mission_off": "A última limpeza não é gravada. Ative «Gravar a última limpeza» em Configurar → Comportamento e o Roomba+ grava a partir da próxima limpeza.",
+      "no_last_mission": "Ainda não há nenhuma gravação. O Roomba+ grava cada limpeza por si próprio: volte a abrir esta página depois da próxima."
     }
   },
   "entity": {
@@ -3513,6 +3524,11 @@
       "options": {
         "start": "Iniciar mesmo assim",
         "cancel": "Desistir"
+      }
+    },
+    "last_mission": {
+      "options": {
+        "download": "Transferir a gravação"
       }
     }
   }

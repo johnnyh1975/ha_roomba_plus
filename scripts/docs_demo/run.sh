@@ -102,7 +102,7 @@ sleep 45
 "$PY" "$HERE/demo.py" wait-docked "$DEMO"
 sleep 60  # the mission's end is confirmed and its notification there
 "$PY" "$HERE/demo.py" shots "$DEMO" device calendar notification todo blueprints blueprint_form action_battery \
-  options_menu options_zones options_blocking options_maintenance care_guide coverage_map rooms_map areas
+  options_menu options_share options_zones options_blocking options_maintenance care_guide coverage_map rooms_map areas
 "$PY" "$HERE/demo.py" images "$DEMO" "$REPO/docs/images"
 
 echo "== the maps of an invented home"

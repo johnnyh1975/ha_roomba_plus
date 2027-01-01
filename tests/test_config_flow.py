@@ -1189,10 +1189,10 @@ class TestMaintenancePage:
     @pytest.mark.asyncio
     async def test_maintenance_comes_last_in_the_menu(self):
         """Second, under the connection, only because its settings came
-        out of Settings (18.10.): it belongs at the end."""
+        out of Settings (18.10.): it belongs at the end of what can be set."""
         flow = self._flow()
         menu = (await flow.async_step_init())["menu_options"]
-        assert menu.count("maintenance") == 1 and menu[-1] == "maintenance"
+        assert menu.count("maintenance") == 1 and menu[-2:] == ["maintenance", "share_last_mission"]
 
     @pytest.mark.parametrize(("capability", "offered"), [
         (MapCapability.NONE, False),

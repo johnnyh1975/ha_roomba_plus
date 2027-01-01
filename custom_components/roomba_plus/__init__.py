@@ -174,7 +174,10 @@ from .prime_coordinator import (
     PrimeStatusCoordinator,
     note_prime_firmware,
 )
-from . import capabilities, cloud_errors, cloud_map_store, local_password, log_ring, mission_recorder, mqtt_session
+from . import (
+    capabilities, cloud_errors, cloud_map_store, last_mission, local_password, log_ring,
+    mission_recorder, mqtt_session,
+)
 from .reported_state import loaded_data, roomba_reported_state
 from .cloud_account import async_acquire, async_release
 from .robot_counters import lifetime_hours
@@ -1119,6 +1122,7 @@ async def _phase_finalize(ctx: _SetupContext) -> None:
     await config_entry.runtime_data.mission_flow.async_load(hass, config_entry)
     _mission_cb = make_mission_callback(hass, config_entry)
     roomba.register_on_message_callback(_mission_cb)
+    await last_mission.async_setup(hass, config_entry)
     await hass.config_entries.async_forward_entry_setups(config_entry, platforms)
     _start_maintenance(config_entry)
 
@@ -1936,6 +1940,8 @@ async def _prime_phase_finalize(ctx: _PrimeSetupContext) -> None:
     await hass.config_entries.async_forward_entry_setups(config_entry, platforms)
     _start_maintenance(config_entry)
 
+    await last_mission.async_setup(hass, config_entry)
+
     # A task, as it is a trip to the cloud.
     # Why: docs/development/prime-robots.md#the-first-reading-comes-before-the-entry-is-ready
     async def _first_mission_sync() -> None:
@@ -2236,6 +2242,7 @@ def _async_register_views(hass: HomeAssistant) -> None:
     hass.http.register_view(MissionMapJsonView())
     hass.http.register_view(MissionMapPngView())
     hass.http.register_view(NamingMapView())
+    hass.http.register_view(last_mission.LastMissionView())
     hass.data["_roomba_plus_view_registered"] = True
 
 
@@ -2285,6 +2292,7 @@ _STORAGE_KEYS_TO_REMOVE: Final[list[tuple[str, str]]] = [
     ("path turn", "roomba_plus_path_turn_{entry_id}"),
     ("presence pause", "roomba_plus_presence_{entry_id}"),
     ("mission flow", "roomba_plus_mission_flow_{entry_id}"),
+    ("last mission", "roomba_plus_last_mission_{entry_id}"),
 ]
 
 
