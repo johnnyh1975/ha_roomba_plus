@@ -999,6 +999,57 @@ class TestAPrimeComboFromHomeAssistant:
         assert "13" in played.rooms
 
 
+class TestAPrimeComboThatGotStuck:
+    """@jouwdan's 775 Combo, #288: four rooms from the app, mission 18. In the third it
+    drove to the dock to empty its bin and refill its water, and came back. In the fourth
+    something caught in the rollers (error 2); it was lifted, freed and resumed in the app.
+    81 minutes, all four rooms cleaned."""
+
+    NAME = "prime_combo_775_app_rooms_stuck_resumed.json"
+    SKU = "X775040"   # placeholder: the recording names the prefix only
+    #: The seconds of the recording at the start, and when the robot was back in room 19.
+    START, BACK_IN_THE_THIRD_ROOM = 9732, 13796
+
+    @pytest.mark.asyncio
+    async def test_it_is_one_completed_mission(
+        self, hass, monkeypatch, freezer, enable_custom_integrations,
+    ):
+        stuck: list[Any] = []
+        hass.bus.async_listen("roomba_plus_stuck", lambda e: stuck.append(e.data["error"]))
+        played = await _play_prime(hass, monkeypatch, freezer, self.NAME, self.SKU)
+        assert [n for _t, n in played.started] == [18]
+        assert stuck == [2]
+        record = _record(played, 18)
+        ((at, mission),) = played.completed
+        assert mission == record.id and at == pytest.approx(self.START + 81 * 60, abs=30)
+        assert (record.result, record.initiator, record.duration_min, record.area_sqft,
+                record.evac_count) == ("completed", "localApp", 81, 484, 2)
+        outcome = mission_outcome(record)
+        assert outcome is not None and outcome["missed_rooms"] == []
+
+    @pytest.mark.asyncio
+    async def test_a_room_left_for_the_dock_is_done_after_the_return(
+        self, hass, monkeypatch, freezer, enable_custom_integrations,
+    ):
+        """Room 19 has status 1 at the drive to the dock and 0 after the second visit."""
+        done: dict[str, float] = {}
+        clock = shared_clock(hass)
+        hass.bus.async_listen("roomba_plus_room_completed", lambda e: done.setdefault(
+            e.data["room_id"], clock.elapsed))
+        played = await _play_prime(hass, monkeypatch, freezer, self.NAME, self.SKU)
+        assert played.rooms == ["10", "11", "19", "20"]
+        assert done["19"] > self.BACK_IN_THE_THIRD_ROOM
+
+    @pytest.mark.asyncio
+    async def test_the_time_stuck_is_not_cleaning_time(
+        self, hass, monkeypatch, freezer, enable_custom_integrations,
+    ):
+        """`finEvents`: 348 s in room 20, with a `pause` of 131 s."""
+        played = await _play_prime(hass, monkeypatch, freezer, self.NAME, self.SKU)
+        durations = _record(played, 18).room_durations_sec
+        assert durations is not None and durations["20"] == 348 - 131
+
+
 class TestAPrimeWithRooms:
     """@LasseBSJ's Prime (x185040): three rooms from the app, the bin
     emptied. Mission 225. `finEvents` lists rooms 15, 12 and 14; the live
