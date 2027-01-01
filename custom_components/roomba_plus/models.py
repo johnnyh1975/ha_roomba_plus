@@ -261,7 +261,7 @@ class RoombaData:
     #: Drawn but not learned from, since they began away from the dock. For the diagnostics.
     missions_kept_out_of_grid: int = 0
     #: For the diagnostics: each change of `notReady` with both meanings.
-    #: Why: docs/development/prime-robots.md#readiness-above-10-is-not-decided
+    #: Why: docs/development/prime-robots.md#readiness-above-10-is-read-like-classic
     readiness_observations: deque[dict[str, Any]] = field(
         default_factory=lambda: deque(maxlen=20)
     )

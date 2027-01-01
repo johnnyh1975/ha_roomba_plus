@@ -365,6 +365,25 @@ class TestRegionVisits:
         assert visit["seconds"] == 500.0
         assert visit["ended_at"] == 700.0
 
+    def test_the_time_stuck_is_not_cleaning_time(self):
+        """A 775 Combo got stuck in its fourth room, was lifted twice, freed and
+        finished. iRobot reports the mission as "ok" and `pauseM` 0."""
+        from custom_components.roomba_plus.room_times import region_visits
+
+        events = [
+            self._room("20", 224, status=None),
+            {"type": "error", "ts": 261, "ets": 392, "error": {"value": 2}},
+            {"type": "pause", "ts": 261, "ets": 392},
+            {"type": "kidnap", "ts": 335, "ets": 344},
+            {"type": "reloc", "ts": 393, "ets": 443},
+            self._room("20", 441, ets=572),
+            {"type": "travel", "ts": 573, "ets": 643, "travel": {"dest": "dock", "reason": 1}},
+        ]
+
+        visit = region_visits(read_timeline({"finEvents": events}), 932, ROOM, ZONE)["20"]
+        assert visit["seconds"] == 348.0 - 131.0
+        assert visit["ended_at"] == 572.0
+
     def test_a_zone_ends_the_room_before_it(self):
         from custom_components.roomba_plus.room_times import region_visits
 

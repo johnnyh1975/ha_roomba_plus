@@ -1222,7 +1222,7 @@ class PrimePhaseSensor(_PrimeCurrentStateSensorBase):
 def readiness_readings(code: int) -> dict[str, str | None]:
     """Both readings of a `notReady` above 10, empty below: as it is, and by Classic's table.
 
-    Why: docs/development/prime-robots.md#readiness-above-10-is-not-decided
+    Why: docs/development/prime-robots.md#readiness-above-10-is-read-like-classic
     """
     if code <= 10:
         return {}
@@ -1263,7 +1263,7 @@ def readiness_observation(state: CurrentStateShadow | None, at: str) -> dict[str
 class PrimeReadinessSensor(_PrimeCurrentStateSensorBase):
     """Why the robot will not start. It refuses without a word, only this says why.
 
-    Why: docs/development/prime-robots.md#readiness-above-10-is-not-decided
+    Why: docs/development/prime-robots.md#readiness-above-10-is-read-like-classic
     """
     _live_state = True   # mirrors the robot now; stale when unreachable
 
@@ -1284,9 +1284,9 @@ class PrimeReadinessSensor(_PrimeCurrentStateSensorBase):
             code_int = int(code)
         except (TypeError, ValueError):
             return None
-        # Looked up as it is. An unknown number is "unrecognized".
-        # Why: docs/development/prime-robots.md#readiness-above-10-is-not-decided
-        label = READINESS_STATE_LABELS.get(code_int)
+        # By Classic's table. An unknown number is "unrecognized".
+        index = decode_not_ready(code_int)
+        label = None if index is None else READINESS_STATE_LABELS.get(index)
         return state_slug(label) if label else "unrecognized"
 
     @property
