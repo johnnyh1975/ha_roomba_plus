@@ -339,7 +339,7 @@ class TestParsePrimeScheduleOccurrences:
         # Five fields: the schedule id travels with the occurrence,
         # because a calendar event without a uid cannot be deleted or
         # edited -- Home Assistant has nothing to pass back.
-        occ_start, occ_end, region_ids, name, schedule_id, mode = result[0]
+        occ_start, occ_end, region_ids, name, schedule_id, mode, _once = result[0]
         assert schedule_id and schedule_id == schedule.schedule_id
         assert occ_start.weekday() == 1  # Tuesday (roomba day 2, 0=Sunday convention)
         assert occ_end == occ_start + DEFAULT_EVENT_DURATION

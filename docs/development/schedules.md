@@ -307,6 +307,22 @@ Without a rule the frequency stays too. For a new event, no rule means once.
 
 **Code:** `_days_for_update` in [`prime_schedule_services.py`](../../custom_components/roomba_plus/prime_schedule_services.py), `async_update_event` in [`calendar.py`](../../custom_components/roomba_plus/calendar.py).
 
+### A single cleaning moves with its date
+
+**Applies to:** Prime.
+
+A single cleaning runs on the first of its days from `options.after` on. So an event moved to another day takes that date along, unless the
+day is within a week of the stored date: then the date leads there already and stays. A time stored in it is set to midnight, or it could
+lie after the start. A single cleaning made from another one gets its own date the same way.
+
+Without a date in the schedule none is added. The event has no rule, so that an edit does not make it weekly.
+
+**Not confirmed:** nobody has moved a single cleaning on a real account. That the cloud counts from the date as Roomba+ does is an assumption.
+
+**Tried before:** keeping the date. A cleaning moved by two weeks came back to its old day, one moved a day ahead came a week late.
+
+**Code:** `_on_date` in [`prime_schedule_services.py`](../../custom_components/roomba_plus/prime_schedule_services.py).
+
 ### An event ends when the robot does
 
 A schedule has a start and no length. An event lasts an hour. For a Prime schedule with rooms, it is the sum of iRobot's

@@ -9,6 +9,7 @@ from __future__ import annotations
 import logging
 import re
 from dataclasses import replace
+from datetime import date
 from typing import Any
 
 import voluptuous as vol
@@ -16,6 +17,8 @@ import voluptuous as vol
 from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import config_validation as cv, entity_registry as er
+
+from roombapy_prime.models.schedules_dnd import ScheduleFrequency, ScheduleOptions, ScheduleTime
 
 from .service_guard import ONE_ROBOT, register as register_guarded
 from .const import DOMAIN
@@ -366,11 +369,6 @@ def _reshaped_options(template_options: Any, call_data: dict[str, Any], containe
     """The template's options with the changes of the call. For an update the template is the
     schedule itself.
     """
-    from roombapy_prime.models.schedules_dnd import (  # noqa: PLC0415
-        ScheduleFrequency,
-        ScheduleTime,
-    )
-
     changes: dict[str, Any] = {}
     if "name" in call_data:
         changes["name"] = call_data["name"]
@@ -421,6 +419,28 @@ def _reshaped_options(template_options: Any, call_data: dict[str, Any], containe
     return replace(template_options, **changes)
 
 
+def _on_date(options: ScheduleOptions, day: date) -> ScheduleOptions:
+    """A one-time schedule's date moved to `day`, unless it leads there already.
+
+    Why: docs/development/schedules.md#a-single-cleaning-moves-with-its-date
+    """
+    after = options.after
+    if options.frequency != ScheduleFrequency.ONCE or after is None:
+        return options
+    if after.year and after.month and after.day_of_month:
+        try:
+            stored = date(after.year, after.month, after.day_of_month)
+        except ValueError:
+            stored = date.min
+        if 0 <= (day - stored).days < 7:
+            return options
+    # A time in it must not lie after the start.
+    midnight = {k: 0 for k in ("hour", "min") if getattr(after, k) is not None}
+    return replace(options, after=replace(
+        after, year=day.year, month=day.month, day_of_month=day.day, **midnight
+    ))
+
+
 async def _refresh(config_entry: RoombaConfigEntry) -> None:
     """Read again now, not in up to 15 minutes."""
     coordinator = config_entry.runtime_data.prime_schedule_coordinator
@@ -439,7 +459,7 @@ async def _read_containers_or_error(config_entry: Any) -> list[Any]:
 
 async def _async_create_from_template(
     config_entry: RoombaConfigEntry, call_data: dict[str, Any], default_name: str,
-    *, refresh: bool = True,
+    *, refresh: bool = True, on_date: date | None = None,
 ) -> Any:
     """Create a schedule made from an existing one, for the action and the calendar.
 
@@ -475,6 +495,8 @@ async def _async_create_from_template(
         raise refusal
     if not call_data.get("name"):
         options = replace(options, name=default_name)
+    if on_date is not None:
+        options = _on_date(options, on_date)
     response = await the_prime_rest(data).create_schedules(data.prime_household_id or "", [options])
     if refresh:
         await _refresh(config_entry)
@@ -572,6 +594,7 @@ async def async_create_schedule_from_calendar(
     room_ids: list[str],
     note: str,
     operating_mode: int | None = None,
+    on_date: date | None = None,
 ) -> None:
     """Create a schedule from the calendar dialog, the same way as the action.
 
@@ -594,7 +617,9 @@ async def async_create_schedule_from_calendar(
     if operating_mode is not None:
         call_data["operating_mode"] = operating_mode
 
-    await _async_create_from_template(config_entry, call_data, f"HA {hour:02d}:{minute:02d}")
+    await _async_create_from_template(
+        config_entry, call_data, f"HA {hour:02d}:{minute:02d}", on_date=on_date
+    )
 
 
 def _days_for_update(
@@ -635,8 +660,9 @@ async def async_update_schedule_from_calendar(
     room_ids: list[str],
     note: str,
     operating_mode: int | None = None,
-    #: None when the edit named no days.
+    #: As the robot counts them, Sunday first. None when the edit named no days.
     explicit_days: list[int] | None = None,
+    on_date: date | None = None,
 ) -> None:
     """Rewrite a schedule from an edited event.
 
@@ -717,6 +743,8 @@ async def async_update_schedule_from_calendar(
         options = _reshaped_options(
             target.options, call_data, containers, config_entry
         )
+        if on_date is not None:
+            options = _on_date(options, on_date)
         rest = [
             s for s in dict(containers)[container_id]
             if s.schedule_id != schedule_id

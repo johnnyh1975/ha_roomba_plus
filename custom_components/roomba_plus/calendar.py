@@ -126,6 +126,11 @@ def _uid_of(occurrence: tuple[Any, ...]) -> str | None:
     return occurrence[4] if len(occurrence) > 4 else None
 
 
+def _is_once(occurrence: tuple[Any, ...]) -> bool:
+    """Whether a Prime occurrence comes from a one-time schedule."""
+    return len(occurrence) > 6 and bool(occurrence[6])
+
+
 def _classic_uid(start: dt_stdlib.datetime, region_ids: list[str]) -> str:
     """A Classic occurrence's identity, see `classic_calendar_events`."""
     local = dt_util.as_local(start)
@@ -364,7 +369,7 @@ class PrimeScheduleCalendar(IRobotEntity, CalendarEntity):
         self._attr_unique_id = f"{self.robot_unique_id}_prime_schedule"
         #: What `parse_prime_schedule_occurrences` returned last.
         self._cached_occurrences: list[
-            tuple[Any, Any, list[str], str | None, str | None, int | None]
+            tuple[Any, Any, list[str], str | None, str | None, int | None, bool]
         ] = []
         self._cached_room_names: dict[str, str] = {}
 
@@ -504,7 +509,7 @@ class PrimeScheduleCalendar(IRobotEntity, CalendarEntity):
     ) -> list[
         tuple[
             dt_stdlib.datetime, dt_stdlib.datetime, list[str],
-            str | None, str | None, int | None,
+            str | None, str | None, int | None, bool,
         ]
     ]:
         """The cleanings between two times, from the shared coordinator."""
@@ -641,6 +646,7 @@ class PrimeScheduleCalendar(IRobotEntity, CalendarEntity):
             frequency=frequency,
             room_ids=room_ids,
             note=describe_match(room_ids, self._room_names()),
+            on_date=local_start.date(),
             # None keeps the mode of the schedule it is made from.
             operating_mode=match_mode(text),
         )
@@ -683,7 +689,7 @@ class PrimeScheduleCalendar(IRobotEntity, CalendarEntity):
 
         # No rule in an edit means: keep what the schedule has.
         # Why: docs/development/schedules.md#an-edit-is-about-the-whole-schedule
-        explicit_days = _weekdays_from_rrule(event.get("rrule"))
+        explicit_days = _robot_days(event.get("rrule")) or None
         if event.get("rrule"):
             frequency = self._frequency_from_rrule(event.get("rrule"))
         else:
@@ -712,6 +718,7 @@ class PrimeScheduleCalendar(IRobotEntity, CalendarEntity):
             frequency=frequency,
             room_ids=room_ids,
             note=describe_match(room_ids, self._room_names()),
+            on_date=local_start.date(),
             # None keeps the mode it has.
             operating_mode=match_mode(text),
         )
@@ -824,7 +831,7 @@ class PrimeScheduleCalendar(IRobotEntity, CalendarEntity):
             start, end, region_ids = chosen[0], chosen[1], chosen[2]
             return _to_calendar_event(
                 start, end, self._zone_labels(region_ids),
-                uid=_uid_of(chosen), mode=_mode_of(chosen),
+                uid=_uid_of(chosen), mode=_mode_of(chosen), once=_is_once(chosen),
             )
         future = [o for o in self._cached_occurrences if o[0] > now]
         if not future:
@@ -833,7 +840,7 @@ class PrimeScheduleCalendar(IRobotEntity, CalendarEntity):
         start, end, region_ids = chosen[0], chosen[1], chosen[2]
         return _to_calendar_event(
             start, end, self._zone_labels(region_ids, _uid_of(chosen)),
-            uid=_uid_of(chosen), mode=_mode_of(chosen),
+            uid=_uid_of(chosen), mode=_mode_of(chosen), once=_is_once(chosen),
         )
 
     async def async_get_events(
@@ -850,6 +857,7 @@ class PrimeScheduleCalendar(IRobotEntity, CalendarEntity):
                 self._labels(room_names, occurrence[2], _uid_of(occurrence)),
                 uid=_uid_of(occurrence),
                 mode=_mode_of(occurrence),
+                once=_is_once(occurrence),
             )
             for occurrence in occurrences
         ]

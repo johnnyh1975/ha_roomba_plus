@@ -230,11 +230,11 @@ def parse_prime_schedule_occurrences(
 ) -> list[
     tuple[
         datetime.datetime, datetime.datetime, list[str],
-        str | None, str | None, int | None,
+        str | None, str | None, int | None, bool,
     ]
 ]:
     """Every cleaning in [start, end) of Prime schedules, as sorted (start, end, regions, name,
-    schedule id, operating mode).
+    schedule id, operating mode, whether it runs once).
 
     Why: docs/development/schedules.md#only-weekly-and-once-are-shown
     """
@@ -242,7 +242,7 @@ def parse_prime_schedule_occurrences(
     results: list[
         tuple[
             datetime.datetime, datetime.datetime, list[str],
-            str | None, str | None, int | None,
+            str | None, str | None, int | None, bool,
         ]
     ] = []
     for schedule in schedules:
@@ -303,6 +303,7 @@ def parse_prime_schedule_occurrences(
                     region_ids, options.name,
                     schedule.schedule_id,
                     operating_mode,
+                    once,
                 ))
 
     results.sort(key=lambda item: item[0])

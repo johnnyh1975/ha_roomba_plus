@@ -1535,6 +1535,30 @@ class TestPrimeCalendarUpdateAndDelete:
         assert kw["explicit_days"] is None
 
     @pytest.mark.asyncio
+    async def test_a_one_time_cleaning_has_no_rule_and_moves_with_its_date(self, monkeypatch):
+        """With a weekly rule, a client that sends it back made it weekly."""
+        from roombapy_prime.models.schedules_dnd import HouseholdSchedule
+
+        from custom_components.roomba_plus import prime_schedule_services as pss
+
+        day = _at(0)
+        schedule = HouseholdSchedule.from_json({"schedule_id": "s1", "options": {
+            "enabled": True, "frequency": "ONCE", "start": {"day": [1], "hour": 9, "min": 30},
+            "after": {"year": day.year, "month": day.month, "dayOfMonth": day.day},
+        }})
+        calendar = _make_prime_calendar(schedule_containers=[("C1", [schedule])])
+        (event,) = await calendar.async_get_events(
+            hass_mock(), day - dt.timedelta(days=1), day + dt.timedelta(days=30))
+        assert (event.start, event.rrule) == (day, None)
+
+        update = AsyncMock()
+        monkeypatch.setattr(pss, "async_update_schedule_from_calendar", update)
+        later = day + dt.timedelta(days=14)
+        await calendar.async_update_event("s1", {"dtstart": later, "summary": event.summary})
+        kw = update.await_args.kwargs
+        assert (kw["frequency"], kw["on_date"]) == ("ONCE", later.date())
+
+    @pytest.mark.asyncio
     async def test_the_days_of_a_new_rule_are_passed_on(self, monkeypatch):
         """@chairstacker (#71): an entry could not be moved to another day."""
         from custom_components.roomba_plus import prime_schedule_services as pss
@@ -1543,7 +1567,7 @@ class TestPrimeCalendarUpdateAndDelete:
         monkeypatch.setattr(pss, "async_update_schedule_from_calendar", update)
         await _prime().async_update_event(
             "s1", {"dtstart": _at(0), "summary": "Hall", "rrule": "FREQ=WEEKLY;BYDAY=WE"})
-        assert update.await_args.kwargs["explicit_days"] == [2]
+        assert update.await_args.kwargs["explicit_days"] == [3], "as the robot counts"
 
     @pytest.mark.asyncio
     async def test_update_refuses_what_create_refuses(self, monkeypatch):
