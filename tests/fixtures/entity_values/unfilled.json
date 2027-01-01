@@ -1,5 +1,6 @@
 [
   "binary_sensor.firmware_updated",
+  "event.command",
   "image.prime_cleaning_map",
   "select.prime_pad_wetness",
   "select.prime_zone_select",

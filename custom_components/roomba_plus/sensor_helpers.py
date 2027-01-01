@@ -196,7 +196,7 @@ def _mission_elapsed_value(entity: "IRobotEntity") -> float | None:
     status = entity.mission_status
     if not status.in_progress:
         return None
-    ts = status.started_ts
+    ts = status.start_time
     if not ts:
         return None
     try:

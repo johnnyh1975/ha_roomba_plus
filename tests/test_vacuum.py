@@ -2501,6 +2501,12 @@ class TestVacuumAttributes:
         _v, attrs = _attrs({"cleanMissionStatus": {"phase": "run", "mssnM": 0, "mssnStrtTm": start}})
         assert attrs["mission_elapsed_min"] in (24, 25)
 
+    def test_a_start_in_1970_gives_no_elapsed_minutes(self):
+        """A 405 whose clock was not set (#438)."""
+        _v, attrs = _attrs({"cleanMissionStatus": {"phase": "run", "mssnM": 0, "mssnStrtTm": 1449472}})
+        assert attrs["mission_elapsed_min"] is None
+        assert attrs["cleaning_time"] == 0
+
     def test_outside_a_cleaning_phase_no_time_is_invented(self):
         start = int(time.time()) - 25 * 60
         _v, attrs = _attrs({"cleanMissionStatus": {"phase": "charge", "mssnM": 0, "mssnStrtTm": start}})

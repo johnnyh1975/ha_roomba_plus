@@ -79,20 +79,31 @@ class TestAFrozenState:
         d = cw.FrozenStateDetector()
         assert d.feed("run", 60, now=0) is None
         assert d.feed("run", 62, now=300) is None
-        found = d.feed("run", 63, now=cw.FROZEN_MIN_SECONDS)
-        assert found == {"minutes_in_run": 10, "battery_from": 60, "battery_to": 63}
+        found = d.feed("run", 65, now=cw.FROZEN_MIN_SECONDS)
+        assert found == {"minutes_in_run": 10, "battery_from": 62, "battery_to": 65}
         assert d.feed("run", 70, now=cw.FROZEN_MIN_SECONDS + 600) is None
         assert d.reported is True
+
+    def test_the_last_level_from_the_dock_does_not_count(self):
+        """A j9+ in discussion #426: 91 % reported on the dock, the start 12
+        minutes later, and the first report out cleaning says 96 %."""
+        d = cw.FrozenStateDetector()
+        d.feed("charge", 91, now=-714)
+        for now, battery in ((0, 91), (108, 96), (601, 96), (819, 88), (1598, 80)):
+            assert d.feed("run", battery, now=now) is None
+        assert d.reported is False
 
     @pytest.mark.parametrize("battery", [61, 62])
     def test_a_point_or_two_of_jitter_is_not_frozen(self, battery):
         d = cw.FrozenStateDetector()
-        d.feed("run", 60, now=0)
+        d.feed("run", 59, now=0)
+        d.feed("run", 60, now=60)
         assert d.feed("run", battery, now=2 * cw.FROZEN_MIN_SECONDS) is None
 
     def test_a_short_run_is_not_frozen(self):
         d = cw.FrozenStateDetector()
-        d.feed("run", 60, now=0)
+        d.feed("run", 59, now=0)
+        d.feed("run", 60, now=60)
         assert d.feed("run", 70, now=cw.FROZEN_MIN_SECONDS - 1) is None
 
     def test_leaving_run_starts_over(self):

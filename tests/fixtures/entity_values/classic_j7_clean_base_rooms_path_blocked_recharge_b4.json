@@ -30,7 +30,7 @@
     "button.skip_room": {"state": "unavailable"},
     "calendar.schedule": {"state": "off", "supported_features": 7},
     "device_tracker.position": {"source_type": "router", "state": "Docked"},
-    "event.command": {"battery_from": 52, "battery_to": 59, "error": 0, "event_type": "state_frozen", "event_types": ["not_delivered", "state_frozen", "start_blocked", "start_timeout", "start_waiting"], "minutes_in_run": 10, "name": "Robbie", "phase": "run", "state": "2026-12-24T16:50:16.713+00:00"},
+    "event.command": {"event_type": null, "event_types": ["not_delivered", "state_frozen", "start_blocked", "start_timeout", "start_waiting"], "state": "unknown"},
     "event.maintenance": {"event_type": null, "event_types": ["due", "overdue", "done", "snoozed"], "state": "unknown"},
     "event.mission_completed": {"anomaly_reason": null, "area_sqft": null, "ended_by": null, "event_type": "mission_completed", "event_types": ["mission_completed"], "is_anomalous": false, "mission_id": "m_1798131193", "missions_added": 1, "name": "Robbie", "recommended_action": null, "result": "completed", "robot_lifted": false, "rooms_cleaned": 1, "state": "2026-12-24T17:07:13.986+00:00", "stuck_count": 0},
     "event.mission_result": {"ended_by": null, "error_code": null, "event_type": "completed", "event_types": ["completed", "completed_with_skips", "cancelled", "stuck_abandoned", "error"], "missed_rooms": [], "mission_id": "m_1798131193", "name": "Robbie", "requested_rooms": ["Room 1"], "result": "completed", "skipped_rooms": [], "state": "2026-12-24T17:07:13.986+00:00", "type": "completed"},
@@ -157,7 +157,6 @@
   "halfway": {
     "binary_sensor.mission_active": {"state": "on"},
     "binary_sensor.ready_for_mission": {"state": "off", "waiting_for": "mission"},
-    "event.command": {"battery_from": 50, "battery_to": 59, "error": 0, "event_type": "state_frozen", "event_types": ["not_delivered", "state_frozen", "start_blocked", "start_timeout", "start_waiting"], "minutes_in_run": 12, "name": "Robbie", "phase": "run", "state": "2026-12-24T14:13:26.010+00:00"},
     "event.mission_completed": {"anomaly_reason": null, "area_sqft": null, "ended_by": null, "event_type": "mission_completed", "event_types": ["mission_completed"], "is_anomalous": false, "mission_id": "m_1798124259", "missions_added": 1, "name": "Robbie", "recommended_action": null, "result": "completed", "robot_lifted": false, "rooms_cleaned": 1, "state": "2026-12-24T15:04:28.421+00:00", "stuck_count": 0},
     "event.mission_result": {"ended_by": null, "error_code": null, "event_type": "completed", "event_types": ["completed", "completed_with_skips", "cancelled", "stuck_abandoned", "error"], "missed_rooms": [], "mission_id": "m_1798124259", "name": "Robbie", "requested_rooms": ["Room 7"], "result": "completed", "skipped_rooms": [], "state": "2026-12-24T15:04:28.421+00:00", "type": "completed"},
     "event.mission_started": {"areas": [null], "event_type": "mission_started", "event_types": ["mission_started"], "initiator": "localApp", "mission_number": 654, "name": "Robbie", "rooms": ["Room 2"], "scope": "rooms", "started_at": "2026-12-24T15:11:01+00:00", "state": "2026-12-24T15:11:01.606+00:00"},

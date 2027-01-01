@@ -200,7 +200,7 @@ class IRobotEntity(Entity):
 
         The Last mission sensor asks the MissionStore instead.
         """
-        ts = self.mission_status.started_ts
+        ts = self.mission_status.start_time
         if not ts:
             return None
         return datetime.datetime.fromtimestamp(ts, datetime.timezone.utc)
