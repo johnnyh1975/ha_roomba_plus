@@ -101,6 +101,17 @@ class TestTheRoomsFormat:
         "junk",
     ]
 
+    def test_a_one_time_entry_says_so(self, monday_8am: dt.datetime) -> None:
+        """Listed as weekly before. At eight its 07:30 start may still be running, so no next
+        run is named, and not the one a week later."""
+        def entry(hour: int) -> dict:
+            return {"enabled": True, "type": 1, "start": {"day": [1], "hour": hour, "min": 30}}
+
+        shown = sch.schedule2_schedules([entry(9), entry(7)])
+        assert [s["frequency"] for s in shown] == ["once", "once"]
+        assert [s["next_run"] for s in shown] == [
+            monday_8am.replace(hour=9, minute=30).isoformat(), None]
+
     def test_one_schedule_per_entry_with_its_rooms(self, monday_8am: dt.datetime) -> None:
         shown = sch.schedule2_schedules(
             self.ENTRIES,

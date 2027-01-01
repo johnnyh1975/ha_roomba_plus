@@ -113,6 +113,21 @@ async def test_a_move_too_close_to_another_clean_is_refused(hass, monkeypatch):
     assert refused.value.translation_key == "schedule_too_close" and not written
 
 
+@pytest.mark.parametrize(("rrule", "stored"), [(None, 1), ("FREQ=WEEKLY;BYDAY=MO", 0)])
+async def test_a_one_time_cleaning_is_one_event_without_a_rule(hass, monkeypatch, rrule, stored):
+    """It was shown in every week, as a weekly one. An edit keeps it a
+    one-time one unless a rule is set."""
+    calendar, written = await _calendar(hass, monkeypatch, MODERN, [_entry([1], 9, "1", type=1)])
+    now = dt_util.now()
+    (event,) = await calendar.async_get_events(
+        hass, now - dt.timedelta(days=30), now + dt.timedelta(days=30))
+    assert event.rrule is None
+    assert calendar.event.rrule is None
+    await calendar.async_update_event(
+        event.uid, _edited(event, dtstart=event.start.replace(hour=10), rrule=rrule))
+    assert [(e["type"], e["start"]["hour"]) for e in written[0]] == [(stored, 10)]
+
+
 async def test_deleting_one_of_two_on_a_day_keeps_the_other(hass, monkeypatch):
     calendar, written = await _calendar(hass, monkeypatch, MODERN, [KITCHEN, HALL])
     await calendar.async_delete_event((await _event(hass, calendar, 0, 9)).uid)

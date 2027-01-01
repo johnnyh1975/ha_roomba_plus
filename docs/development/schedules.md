@@ -35,7 +35,7 @@ What a robot can store, whose a schedule is, and how the calendar, the switches,
 |---|---|---|---|
 | robots | 900 series and older | i, s and j series | Prime |
 | stored | on the robot, `cleanSchedule` | on the robot, `cleanSchedule2` | in iRobot's cloud, for the household |
-| shape | one time for each weekday | a list of entries: days, time, on or off, command | schedules in containers |
+| shape | one time for each weekday | a list of entries: days, time, weekly or once, on or off, command | schedules in containers |
 | the id Roomba+ gives | the day, `mon` | the days, `mon-wed-fri` | the cloud's own |
 | cleanings a day | one | several, three hours apart | several |
 | rooms | no | yes | yes |
@@ -71,9 +71,9 @@ with a message of its own. The same goes for recurrences: "every third Tuesday" 
 
 | Field | Rule in the firmware |
 |---|---|
-| `type` | 0, the form with `cmd`. The form with `cmdStr` is refused by lewis firmware |
+| `type` | 0 or 1, see [below](#type-says-weekly-or-once). Another value is refused |
 | `enabled` | required |
-| `cmd` or `cmdStr` | one of them is required. Roomba+ writes `{"command": "start"}` when no room is named |
+| `cmd` or `cmdStr` | one of them is required; lewis firmware refuses `cmdStr`. Roomba+ writes `{"command": "start"}` when no room is named |
 | `start` | `day` is a list and not empty, `hour` 0 to 23, `min` 0 to 59 |
 | the list | 21 entries at most |
 
@@ -85,6 +85,29 @@ everybody has to ask it.
 **Seen on:** the error texts in the firmware (lewis, ruby); `cmdStr` on an S9+ (#296).
 
 **Code:** `schedule2_entry`, `SCHEDULE2_MAX_ENTRIES` in [`classic_schedule_write.py`](../../custom_components/roomba_plus/classic_schedule_write.py), `schedule2_command` in [`schedule_parser.py`](../../custom_components/roomba_plus/schedule_parser.py).
+
+### `type` says weekly or once
+
+**Applies to:** i, s and j series.
+
+0 is weekly, 1 is once. Any other value, and none, is read as weekly.
+
+A one-time entry has a weekday and no date. So its cleaning is the first that fits from now on, and the calendar shows it once, without a
+rule. For an hour after its start it stays where it is, as [the event may still run](#an-event-ends-when-the-robot-does).
+
+Roomba+ makes weekly entries only. A one-time entry made elsewhere stays one when its days, time or rooms change, and becomes weekly when the
+change asks for it: `frequency: weekly`, or a rule in the calendar. An edit in the calendar takes the weekday of the new date, not the
+date: a cleaning moved by more than a week runs in the week ahead.
+
+**Not confirmed:** nobody has recorded an entry with `type` 1, nor whether the robot deletes one after it ran or switches it off. An entry
+that stays on would show again a week later.
+
+**Seen on:** `type` 0 beside `cmdStr` on a j7 (sapphire 24.29.3), a j9 (ruby 24.29.1) and a Braava m6 (sanmarino 22.29.6). So it does not name the
+form of the command.
+
+**Tried before:** reading `type` as the form of the command. A one-time cleaning showed in every week.
+
+**Code:** `is_one_time`, `one_time_start` in [`schedule_parser.py`](../../custom_components/roomba_plus/schedule_parser.py), `make_weekly` in [`classic_schedule_actions.py`](../../custom_components/roomba_plus/classic_schedule_actions.py).
 
 ## Writing
 

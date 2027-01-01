@@ -186,11 +186,9 @@ class TestWhatTheFirmwareRequires:
         assert set(entry["start"]) == {"day", "hour", "min"}
         assert entry["cmd"] == {"command": "start"}
 
-    def test_type_is_zero_because_nothing_else_works(self) -> None:
-        """`type` selects the command FORMAT rather than a recurrence.
-        0 is the `cmd` object form; the `cmdStr` branch answers
-        "cmdStr is not supported" and a third value gets "Unknown
-        schedule type"."""
+    def test_a_new_entry_is_weekly(self) -> None:
+        """`type` 0 repeats weekly, 1 cleans once; a third value gets
+        "Unknown schedule type" from the firmware."""
         assert schedule2_entry(weekdays=[0], hour=7, minute=55)["type"] == 0
 
     def test_a_day_list_is_never_empty(self) -> None:

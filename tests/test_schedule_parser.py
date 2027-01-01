@@ -105,6 +105,30 @@ class TestOccurrencesFromSchedule2Range:
         assert occurrences_from_schedule2(entries, start, end) == []
 
 
+class TestAOneTimeEntryIsShownOnce:
+    """`type` 1 in `cleanSchedule2` was shown in every week. No recording
+    has one; `type` 0 stands beside `cmdStr` on three firmwares, so it does
+    not name the form of the command."""
+
+    ENTRY = {"enabled": True, "type": 1, "start": {"hour": 9, "min": 0, "day": [1]}}
+
+    def _in(self, start, end, now):
+        return [s for s, _e in parse_schedule_occurrences(
+            {"cleanSchedule2": [self.ENTRY]}, start, end, now)]
+
+    def test_only_the_next_one_from_now(self):
+        month = datetime.timedelta(days=28)
+        now = _monday(12)
+        following = _monday(9) + datetime.timedelta(days=7)
+        assert self._in(now - month, now + month, now) == [following]
+        assert self._in(now - month, now, now) == []
+        assert self._in(following + datetime.timedelta(days=1), now + month, now) == []
+
+    def test_it_stays_while_it_may_still_run(self):
+        now = _monday(9, 30)
+        assert self._in(_monday(), now + datetime.timedelta(days=14), now) == [_monday(9)]
+
+
 class TestOccurrencesFromScheduleV1Range:
     def test_sunday_index_zero(self):
         """Index 0 in cleanSchedule = Sunday = Python weekday 6 — same
@@ -487,7 +511,7 @@ class TestTheCommandAsText:
         found = parse_schedule_occurrences_with_regions(
             {"cleanSchedule2": [self.ENTRY]}, _monday(), _monday() + datetime.timedelta(days=1))
 
-        assert [regions for _s, _e, regions in found] == [["23", "4"]]
+        assert [regions for _s, _e, regions, _once in found] == [["23", "4"]]
 
 
 # ── Properties (Hypothesis; "ci" 200 examples, "nightly" 20 000) ────────
@@ -514,3 +538,18 @@ def test_both_forms_of_a_command_name_the_same_rooms(regions, pmap):
 
     assert region_ids_of_entry({"cmdStr": as_text}) == \
         region_ids_of_entry({"cmd": cmd}) == [r["region_id"] for r in regions]
+
+
+@given(
+    days=st.lists(st.integers(0, 6), min_size=1, max_size=7),
+    hour=st.integers(0, 23), minute=st.integers(0, 59),
+    now=st.datetimes(datetime.datetime(2026, 1, 1), datetime.datetime(2028, 1, 1)),
+)
+def test_a_one_time_entry_is_the_first_of_its_weekly_twin(days, hour, minute, now):
+    entry = {"enabled": True, "start": {"day": days, "hour": hour, "min": minute}}
+    since, until = now - DEFAULT_EVENT_DURATION, now + datetime.timedelta(days=21)
+
+    weekly = occurrences_from_schedule2([{**entry, "type": 0}], since, until, now)
+    once = occurrences_from_schedule2([{**entry, "type": 1}], since, until, now)
+
+    assert once == [min(weekly)]

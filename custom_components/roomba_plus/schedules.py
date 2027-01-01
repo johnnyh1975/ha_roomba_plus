@@ -34,7 +34,14 @@ from .reported_state import loaded_data, roomba_reported_state
 from .robot_command import RobotCommand
 from .robot_settings import RobotSettings
 from .room_cleaning import region_names_across_maps
-from .schedule_parser import _weekly_occurrences, is_quiet_hours, parse_prime_schedule_occurrences, schedule2_command
+from .schedule_parser import (
+    _weekly_occurrences,
+    is_one_time,
+    is_quiet_hours,
+    one_time_start,
+    parse_prime_schedule_occurrences,
+    schedule2_command,
+)
 from .zone_naming import resolve_zone_name
 
 if TYPE_CHECKING:
@@ -137,8 +144,11 @@ def schedule_format(data: RoombaData) -> str:
     return FORMAT_NONE
 
 
-def _classic_next_run(days: list[int], hour: Any, minute: Any) -> str | None:
+def _classic_next_run(days: list[int], hour: Any, minute: Any, *, once: bool) -> str | None:
     now = dt_util.now()
+    if once:
+        start = one_time_start(days, hour, minute, now)
+        return start.isoformat() if start is not None and start > now else None
     runs = [
         when
         for day in days
@@ -184,7 +194,7 @@ def legacy_schedules(schedule: Any) -> list[dict[str, Any]]:
 
 def _classic_entry(
     schedule_id: str, days: list[int], clock: str, enabled: bool,
-    rooms: list[dict[str, Any]], hour: int, minute: int,
+    rooms: list[dict[str, Any]], hour: int, minute: int, *, once: bool = False,
 ) -> dict[str, Any]:
     return {
         "id": schedule_id,
@@ -192,12 +202,14 @@ def _classic_entry(
         "name": None,
         "days": day_keys(days),
         "time": clock,
-        "frequency": "weekly",
+        "frequency": "once" if once else "weekly",
         "rooms": rooms,
         "mode": None,
         "pad_wetness": None,
         "switch": None,
-        "next_run": _classic_next_run(day_numbers(days), hour, minute) if enabled else None,
+        "next_run": (
+            _classic_next_run(day_numbers(days), hour, minute, once=once) if enabled else None
+        ),
     }
 
 
@@ -234,7 +246,7 @@ def schedule2_schedules(entries: Any, room_name: Any = None) -> list[dict[str, A
         hour, minute = (int(x) for x in clock.split(":"))
         result.append(_classic_entry(
             schedule_id, days, clock, bool(entry.get("enabled", False)),
-            _classic_rooms(entry, room_name), hour, minute,
+            _classic_rooms(entry, room_name), hour, minute, once=is_one_time(entry),
         ))
     return result
 

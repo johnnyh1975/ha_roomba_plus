@@ -30,6 +30,7 @@ from .classic_schedule_actions import (
     _stored_regions,
     _too_close,
     _too_close_error,
+    make_weekly,
     write_schedule,
 )
 from .classic_schedule_write import (
@@ -121,9 +122,11 @@ async def async_create(
 
 async def async_move(
     hass: HomeAssistant, config_entry: Any, uid: str, *,
-    days: list[int], hour: int, minute: int, rooms: list[str] | None,
+    days: list[int], hour: int, minute: int, rooms: list[str] | None, weekly: bool,
 ) -> bool:
-    """The event's day, time or rooms changed. `rooms` None keeps them, [] is the whole home."""
+    """The event's day, time or rooms changed. `rooms` None keeps them, [] is the whole home.
+    `weekly` makes a one-time cleaning repeat.
+    """
     async with schedule_lock(config_entry.entry_id):
         key, current = _state(config_entry)
         day = _day_of(uid)
@@ -151,6 +154,8 @@ async def async_move(
                         raise _too_close_error(clash)
                 entry = copy.deepcopy(old)
                 entry["start"] = {**entry["start"], "day": sorted(days), "hour": hour, "min": minute}
+                if weekly:
+                    make_weekly(entry)
                 if rooms is not None:
                     cmd = await _room_cmd(hass, config_entry, {"rooms": rooms}, *_stored_regions(old))
                     _set_command(entry, cmd, cleared=not rooms)

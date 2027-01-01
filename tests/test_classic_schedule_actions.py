@@ -415,6 +415,20 @@ class TestReview49Round2:
 
 class TestUpdate:
 
+    @pytest.mark.parametrize(("frequency", "stored"), [(None, 1), ("ONCE", 1), ("WEEKLY", 0)])
+    @pytest.mark.asyncio
+    async def test_a_one_time_entry_stays_one_until_weekly_is_asked(
+        self, hass: Any, frequency: str | None, stored: int
+    ) -> None:
+        robot = _Robot({"cleanSchedule2": [
+            {"enabled": True, "type": 1, "start": {"day": [1], "hour": 9, "min": 0},
+             "cmd": {"command": "start"}},
+        ]})
+        call = {"schedule_id": "mon", "time": dt.time(10, 0)}
+        await csa.async_update(hass, _entry(robot), call | ({"frequency": frequency} if frequency else {}))
+        ((_key, (entry,)),) = robot.sent
+        assert (entry["type"], entry["start"]["hour"]) == (stored, 10)
+
     @pytest.mark.asyncio
     async def test_the_answer_names_its_rooms_as_get_does(self, hass: Any) -> None:
         """Review W9: the answer had `name: None` where GET has the name."""

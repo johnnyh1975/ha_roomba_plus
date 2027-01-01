@@ -9,6 +9,7 @@ import json
 from typing import Any
 
 from roombapy_prime.models.schedules_dnd import ScheduleDateEntry, ScheduleFrequency, ScheduleOptions
+from .classic_schedule_write import SCHEDULE2_ONCE
 from .robot_command import RobotCommand
 
 # A schedule has a start and no length.
@@ -60,23 +61,56 @@ def _weekly_occurrences(
     return occurrences
 
 
+def is_one_time(entry: Any) -> bool:
+    """Whether a `cleanSchedule2` entry cleans once. Any other `type` is weekly.
+
+    Why: docs/development/schedules.md#type-says-weekly-or-once
+    """
+    return isinstance(entry, dict) and entry.get("type") == SCHEDULE2_ONCE
+
+
+def one_time_start(
+    days: Any, hour: Any, minute: Any, now: datetime.datetime,
+) -> datetime.datetime | None:
+    """The one start of a one-time entry: the first that fits, from the cleaning that may
+    still be running on.
+    """
+    since = now - DEFAULT_EVENT_DURATION
+    week = since + datetime.timedelta(days=7)
+    starts = [s for day in days for s in _weekly_occurrences(day, hour, minute, since, week)]
+    return min(starts, default=None)
+
+
+def _entry_starts(
+    entry: dict[str, Any], start: datetime.datetime, end: datetime.datetime,
+    now: datetime.datetime,
+) -> list[datetime.datetime]:
+    """Every start of one `cleanSchedule2` entry in [start, end)."""
+    entry_start = entry.get("start") or {}
+    days = entry_start.get("day") or []
+    hour = entry_start.get("hour", 0)
+    minute = entry_start.get("min", 0)
+    if is_one_time(entry):
+        once = one_time_start(days, hour, minute, now)
+        return [once] if once is not None and start <= once < end else []
+    return [s for day in days for s in _weekly_occurrences(day, hour, minute, start, end)]
+
+
 def occurrences_from_schedule2(
     entries: list[Any], start: datetime.datetime, end: datetime.datetime,
+    now: datetime.datetime | None = None,
 ) -> list[datetime.datetime]:
-    """cleanSchedule2 (i/s/j-series): a list of {"enabled": bool,
-    "start": {"hour": int, "min": int, "day": [0..6, ...]}} entries."""
-    occurrences: list[datetime.datetime] = []
-    for entry in entries:
-        if not isinstance(entry, dict) or not entry.get("enabled", False):
-            continue
-        entry_start = entry.get("start") or {}
-        hour = entry_start.get("hour", 0)
-        minute = entry_start.get("min", 0)
-        for roomba_day in entry_start.get("day") or []:
-            occurrences.extend(
-                _weekly_occurrences(roomba_day, hour, minute, start, end)
-            )
-    return occurrences
+    """cleanSchedule2 (i/s/j-series): a list of {"enabled": bool, "type": 0 | 1,
+    "start": {"hour": int, "min": int, "day": [0..6, ...]}} entries.
+
+    `now` places the one-time entries, `start` if left out.
+    """
+    return [
+        occurrence
+        for entry in entries
+        if isinstance(entry, dict) and entry.get("enabled", False)
+        for occurrence in _entry_starts(entry, start, end, now or start)
+    ]
 
 
 def schedule2_command(entry: Any) -> dict[str, Any] | None:
@@ -106,19 +140,19 @@ def region_ids_of_entry(entry: dict[str, Any]) -> list[str]:
 
 def occurrences_from_schedule2_with_regions(
     entries: list[Any], start: datetime.datetime, end: datetime.datetime,
-) -> list[tuple[datetime.datetime, list[str]]]:
-    """Like occurrences_from_schedule2(), each start with the regions of its entry."""
-    occurrences: list[tuple[datetime.datetime, list[str]]] = []
+    now: datetime.datetime | None = None,
+) -> list[tuple[datetime.datetime, list[str], bool]]:
+    """Like occurrences_from_schedule2(), each start with the regions of its entry and
+    whether it is a one-time one.
+    """
+    occurrences: list[tuple[datetime.datetime, list[str], bool]] = []
     for entry in entries:
         if not isinstance(entry, dict) or not entry.get("enabled", False):
             continue
-        entry_start = entry.get("start") or {}
-        hour = entry_start.get("hour", 0)
-        minute = entry_start.get("min", 0)
         region_ids = region_ids_of_entry(entry)
-        for roomba_day in entry_start.get("day") or []:
-            for occurrence in _weekly_occurrences(roomba_day, hour, minute, start, end):
-                occurrences.append((occurrence, region_ids))
+        once = is_one_time(entry)
+        for occurrence in _entry_starts(entry, start, end, now or start):
+            occurrences.append((occurrence, region_ids, once))
     return occurrences
 
 
@@ -143,14 +177,16 @@ def parse_schedule_occurrences(
     state: dict[str, Any],
     start: datetime.datetime,
     end: datetime.datetime,
+    now: datetime.datetime | None = None,
 ) -> list[tuple[datetime.datetime, datetime.datetime]]:
     """Every cleaning in [start, end) of a Classic robot, as sorted (start, end).
 
-    `cleanSchedule2` before `cleanSchedule`. The end is DEFAULT_EVENT_DURATION later.
+    `cleanSchedule2` before `cleanSchedule`. The end is DEFAULT_EVENT_DURATION later. `now`
+    places the one-time entries, `start` if left out.
     """
     schedule2 = state.get("cleanSchedule2") or []
     if schedule2:
-        starts = occurrences_from_schedule2(schedule2, start, end)
+        starts = occurrences_from_schedule2(schedule2, start, end, now)
     else:
         schedule_v1 = state.get("cleanSchedule") or {}
         starts = (
@@ -166,23 +202,25 @@ def parse_schedule_occurrences_with_regions(
     state: dict[str, Any],
     start: datetime.datetime,
     end: datetime.datetime,
-) -> list[tuple[datetime.datetime, datetime.datetime, list[str]]]:
-    """Like parse_schedule_occurrences(), each with the regions of its entry.
+    now: datetime.datetime | None = None,
+) -> list[tuple[datetime.datetime, datetime.datetime, list[str], bool]]:
+    """Like parse_schedule_occurrences(), each with the regions of its entry and whether it
+    is a one-time one.
 
     Empty means the whole home. `cleanSchedule` knows no regions.
     """
     schedule2 = state.get("cleanSchedule2") or []
     if schedule2:
-        with_regions = occurrences_from_schedule2_with_regions(schedule2, start, end)
+        with_regions = occurrences_from_schedule2_with_regions(schedule2, start, end, now)
     else:
         schedule_v1 = state.get("cleanSchedule") or {}
         with_regions = (
-            [(s, []) for s in occurrences_from_schedule_v1(schedule_v1, start, end)]
+            [(s, [], False) for s in occurrences_from_schedule_v1(schedule_v1, start, end)]
             if schedule_v1 else []
         )
 
     with_regions.sort(key=lambda item: item[0])
-    return [(s, s + DEFAULT_EVENT_DURATION, region_ids) for s, region_ids in with_regions]
+    return [(s, s + DEFAULT_EVENT_DURATION, regions, once) for s, regions, once in with_regions]
 
 
 def parse_prime_schedule_occurrences(
