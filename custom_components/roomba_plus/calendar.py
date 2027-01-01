@@ -95,6 +95,7 @@ def _to_calendar_event(
     zone_labels: list[str],
     uid: str | None = None,
     mode: str | None = None,
+    once: bool = False,
 ) -> CalendarEvent:
     """One cleaning as an event, with the id and the rule Home Assistant needs to edit it.
 
@@ -104,7 +105,7 @@ def _to_calendar_event(
         start=start, end=end,
         summary=_event_summary(zone_labels, mode), description=_EVENT_DESCRIPTION,
         uid=uid,
-        rrule=_weekly_rrule(start),
+        rrule=None if once else _weekly_rrule(start),
     )
 
 
@@ -238,6 +239,7 @@ class RoombaScheduleCalendar(IRobotEntity, CalendarEntity):
         self._say_if_unconfirmed(await classic_calendar_events.async_move(
             self.hass, self._config_entry, uid, hour=hour, minute=minute,
             days=_robot_days(event.get("rrule")) or [weekday],
+            weekly=bool(event.get("rrule")),
             rooms=await self._rooms_changed_to(uid, event),
         ))
 
@@ -279,22 +281,22 @@ class RoombaScheduleCalendar(IRobotEntity, CalendarEntity):
         now = dt_util.now()
         occurrences = parse_schedule_occurrences_with_regions(
             self.vacuum_state, now - DEFAULT_EVENT_DURATION,
-            now + _NEXT_EVENT_LOOKAHEAD,
+            now + _NEXT_EVENT_LOOKAHEAD, now,
         )
-        ongoing = [(s, e, r) for s, e, r in occurrences if s <= now < e]
+        ongoing = [o for o in occurrences if o[0] <= now < o[1]]
         if ongoing:
-            start, end, region_ids = min(ongoing, key=lambda o: o[0])
+            start, end, region_ids, once = min(ongoing, key=lambda o: o[0])
             return _to_calendar_event(
                 start, end, self._zone_labels(region_ids),
-                uid=_classic_uid(start, region_ids),
+                uid=_classic_uid(start, region_ids), once=once,
             )
-        future = [(s, e, r) for s, e, r in occurrences if s > now]
+        future = [o for o in occurrences if o[0] > now]
         if not future:
             return None
-        start, end, region_ids = min(future, key=lambda o: o[0])
+        start, end, region_ids, once = min(future, key=lambda o: o[0])
         return _to_calendar_event(
             start, end, self._zone_labels(region_ids),
-            uid=_classic_uid(start, region_ids),
+            uid=_classic_uid(start, region_ids), once=once,
         )
 
     async def async_get_events(
@@ -305,14 +307,14 @@ class RoombaScheduleCalendar(IRobotEntity, CalendarEntity):
     ) -> list[CalendarEvent]:
         """Return every scheduled occurrence within [start_date, end_date)."""
         occurrences = parse_schedule_occurrences_with_regions(
-            self.vacuum_state, start_date, end_date
+            self.vacuum_state, start_date, end_date, dt_util.now()
         )
         return [
             _to_calendar_event(
                 s, e, self._zone_labels(region_ids),
-                uid=_classic_uid(s, region_ids),
+                uid=_classic_uid(s, region_ids), once=once,
             )
-            for s, e, region_ids in occurrences
+            for s, e, region_ids, once in occurrences
         ]
 
 

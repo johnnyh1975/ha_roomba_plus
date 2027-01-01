@@ -489,8 +489,9 @@ GET /api/roomba_plus/{entry_id}/schedules
 | `quiet_hours` | Prime: the windows of the quiet-hours sensor. Classic: `[]` |
 | `schedules[].id` | Prime: the schedule id. `classic_legacy`: the weekday (`mon`), one schedule per day. `classic_rooms`: the entry's days, Monday first (`mon-wed-fri`); a second entry on the same days gets `~2`. A Classic id stays when the time changes; it changes with the days, and an entry that loses a day to `replace_day` or a deleted twin changes too: read the list again after a change |
 | `schedules[].rooms` | Empty: the whole home. Ids as `clean_room` and the schedule actions take them: `map/12` for a room, `map/zid_3` for a zone (`kind: "zone"`); `zid_3` when the command names no map. A zone's `name` is the zone's own: on Prime from the zones of the robot's last command, on Classic from the map's zones; `null` where none is known. A Prime room is named from its own map (since 4.9): room numbers repeat across maps. On `classic_rooms` each room also carries `two_pass` (two cleaning passes; `null` for the robot's own default) and `gentle` (gentle mode, "Careful Drive" in the iRobot app; `null` when the schedule does not say) |
+| `schedules[].frequency` | `weekly`, `bi_weekly`, `monthly` or `once`. On `classic_rooms` `weekly` or `once`: a one-time schedule made elsewhere is listed, `limits.frequency` says what can be created |
 | `schedules[].mode` | A `cleaning_mode` key when every room shares it, else `null` |
-| `schedules[].next_run` | The next run within a week, for a weekly schedule that is on; else `null` |
+| `schedules[].next_run` | The next run within a week, for a weekly or one-time schedule that is on; else `null` |
 | `schedules[].robot` | Whose the schedule is. Classic: always `own`. Prime: `own` (it names this robot), `household` (it names no robot), `other` (it names another robot), or `null` when that cannot be told (below) |
 | `schedules[].robot_entity` | For an `other` schedule whose robot is set up in Roomba+ too: that robot's vacuum entity. Else `null` |
 

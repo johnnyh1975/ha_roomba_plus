@@ -1801,7 +1801,7 @@ class RoombaSensor(IRobotEntity, RestoreSensor):
             return None
         now = dt_util.now()
         occurrences = parse_schedule_occurrences(
-            self.vacuum_state, now, now + dt_stdlib.timedelta(weeks=2)
+            self.vacuum_state, now, now + dt_stdlib.timedelta(weeks=2), now
         )
         strictly_future = [start for start, _end in occurrences if start > now]
         return min(strictly_future) if strictly_future else None

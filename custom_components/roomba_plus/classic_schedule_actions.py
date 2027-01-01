@@ -27,10 +27,11 @@ from .classic_schedule_write import (
     schedule_key,
     schedule_lock,
     SCHEDULE2_MAX_ENTRIES,
+    SCHEDULE2_WEEKLY,
 )
 from .const import DOMAIN
 from .reported_state import roomba_reported_state
-from .schedule_parser import schedule2_command
+from .schedule_parser import is_one_time, schedule2_command
 from .schedules import (
     DAY_KEYS,
     SAME_DAY_GAP_H,
@@ -88,10 +89,14 @@ def _unsupported(field: str) -> ServiceValidationError:
     )
 
 
-def _refuse_what_it_cannot_hold(key: str, call: dict[str, Any], *, enabled: bool) -> None:
-    """What the format cannot hold, each with its own message."""
+def _refuse_what_it_cannot_hold(
+    key: str, call: dict[str, Any], *, enabled: bool, once: bool = False,
+) -> None:
+    """What the format cannot hold, each with its own message. `once`: the schedule to change
+    is a one-time one and may stay so.
+    """
     frequency = str(call.get("frequency") or "WEEKLY").upper()
-    if frequency != "WEEKLY":
+    if frequency != "WEEKLY" and not (once and frequency == "ONCE"):
         raise ServiceValidationError(
             "This robot's schedule only repeats weekly.",
             translation_domain=DOMAIN, translation_key="schedule_only_weekly",
@@ -494,6 +499,12 @@ def _set_command(entry: dict[str, Any], cmd: dict[str, Any] | None, *, cleared: 
     entry.pop("cmdStr", None)
 
 
+def make_weekly(entry: dict[str, Any]) -> None:
+    """A one-time entry repeats from now on. Any other stays as it is."""
+    if is_one_time(entry):
+        entry["type"] = SCHEDULE2_WEEKLY
+
+
 async def _create(hass: HomeAssistant, config_entry: Any, call: dict[str, Any]) -> dict[str, Any]:
     """A new schedule on these days at this time."""
     key, current = _state(config_entry)
@@ -550,7 +561,9 @@ async def _update(hass: HomeAssistant, config_entry: Any, call: dict[str, Any]) 
     schedule_id = _schedule_id(call)
     target = _target(key, current, schedule_id)
     enabled = bool(call.get("enabled", target["enabled"]))
-    _refuse_what_it_cannot_hold(key, call, enabled=enabled)
+    _refuse_what_it_cannot_hold(
+        key, call, enabled=enabled, once=target["frequency"] == "once"
+    )
     old_days = {DAY_KEYS.index(d) for d in target["days"]}
     days = _days(call) if call.get("days") else sorted(old_days)
     hour, minute, clock = _clock(call, target["time"])
@@ -604,6 +617,8 @@ async def _update(hass: HomeAssistant, config_entry: Any, call: dict[str, Any]) 
             start = entry.get("start") if isinstance(entry.get("start"), dict) else {}
             entry["start"] = {**start, "day": days, "hour": hour, "min": minute}
             entry["enabled"] = enabled
+            if str(call.get("frequency") or "").upper() == "WEEKLY":
+                make_weekly(entry)
             _set_command(entry, cmd, cleared=rooms_cleared)
             # A shared day keeps the other entries.
             strip = set() if same_day else gained

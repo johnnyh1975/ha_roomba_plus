@@ -98,8 +98,10 @@ def legacy_without_day(current: dict[str, Any], weekday: int) -> dict[str, Any]:
 #: Read from the firmware, which refuses a longer list as a whole.
 SCHEDULE2_MAX_ENTRIES = 21
 
-#: `type` says which form the command has. The other one, `cmdStr`, is refused.
-_SCHEDULE2_CMD_FORMAT = 0
+#: `type` of an entry. Roomba+ makes weekly ones only.
+#: Why: docs/development/schedules.md#type-says-weekly-or-once
+SCHEDULE2_WEEKLY = 0
+SCHEDULE2_ONCE = 1
 
 
 def schedule2_entry(
@@ -124,7 +126,7 @@ def schedule2_entry(
 
     return {
         "enabled": bool(enabled),
-        "type": _SCHEDULE2_CMD_FORMAT,
+        "type": SCHEDULE2_WEEKLY,
         "start": {
             "day": [int(d) for d in sorted(set(weekdays))],
             "hour": int(hour),
