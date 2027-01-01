@@ -14,6 +14,7 @@ from homeassistant.exceptions import ServiceValidationError
 from custom_components.roomba_plus import prime_schedule_services as pss
 import datetime as dt
 import copy
+from dataclasses import replace
 import json
 import pathlib
 from tests.clients import prime_client
@@ -1633,3 +1634,74 @@ class TestPrimeRefusesRoomPasses:
         assert pss._refuse_room_passes_on_prime(
             SimpleNamespace(data={"entity_id": "switch.x", "room_passes": []})
         ) is None
+
+
+# ── A one-time schedule and its date ────────────────────────────────────
+
+from hypothesis import given, strategies as st  # noqa: E402
+
+
+def _once(stored: dt.date):
+    """A one-time schedule at nine that is due on `stored`."""
+    from roombapy_prime.models.schedules_dnd import ScheduleDateEntry, ScheduleFrequency, ScheduleTime
+
+    schedule = _options("S1")
+    return replace(schedule, options=replace(
+        schedule.options, frequency=ScheduleFrequency.ONCE,
+        start=ScheduleTime(day=[stored.isoweekday() % 7], hour=9, min=0),
+        after=ScheduleDateEntry(year=stored.year, month=stored.month, day_of_month=stored.day, hour=15, min=30),
+    ))
+
+
+def _runs(options, around: dt.date):
+    """The dates the calendar shows it on, in the year before and after."""
+    from custom_components.roomba_plus.schedule_parser import parse_prime_schedule_occurrences
+
+    middle = dt.datetime.combine(around, dt.time(), dt.UTC)
+    year = dt.timedelta(days=366)
+    found = parse_prime_schedule_occurrences(
+        [SimpleNamespace(schedule_id="S1", options=options)], middle - year, middle + year)
+    return [occurrence[0].date() for occurrence in found]
+
+
+@pytest.mark.usefixtures("_io")
+class TestAOneTimeScheduleMovesWithItsDate:
+    """Moved by two weeks it came back to its old day, moved a day ahead
+    it came a week late: `after` kept the old date."""
+
+    STORED = dt.date(2027, 1, 3)
+
+    @pytest.mark.parametrize("days", [-1, 0, 2, 14])
+    @pytest.mark.asyncio
+    async def test_an_edit(self, hass, monkeypatch, days):
+        entry, robot = _wire(monkeypatch, [[("c1", [_once(self.STORED)])]] * 2)
+        to = self.STORED + dt.timedelta(days=days)
+        await pss.async_update_schedule_from_calendar(
+            hass, entry, "S1", name="x", weekday=to.isoweekday() % 7, hour=9, minute=0,
+            frequency="ONCE", room_ids=[], note="", on_date=to)
+        (sent,) = robot.update_schedules.await_args.args[2]
+        assert _runs(sent.options, to) == [to]
+        kept = days in range(7)
+        assert (sent.options.after.hour, sent.options.after.min) == ((15, 30) if kept else (0, 0))
+
+    @pytest.mark.asyncio
+    async def test_a_new_one_made_from_it(self, hass, monkeypatch):
+        _containers(monkeypatch, [("c1", [_once(self.STORED)])])
+        entry, robot = _entry(None)
+        to = self.STORED + dt.timedelta(days=20)
+        await pss.async_create_schedule_from_calendar(
+            hass, entry, name="x", weekday=to.isoweekday() % 7, hour=9, minute=0,
+            frequency="ONCE", room_ids=[], note="", on_date=to)
+        assert _runs(robot.create_schedules.await_args.args[1][0], to) == [to]
+
+
+_DATES = st.dates(dt.date(2026, 1, 1), dt.date(2028, 1, 1))
+
+
+@given(stored=_DATES, to=_DATES)
+def test_a_moved_one_time_schedule_runs_on_its_new_date(stored, to):
+    from roombapy_prime.models.schedules_dnd import ScheduleTime
+
+    moved = replace(_once(stored).options, start=ScheduleTime(day=[to.isoweekday() % 7], hour=9, min=0))
+
+    assert _runs(pss._on_date(moved, to), to) == [to]
