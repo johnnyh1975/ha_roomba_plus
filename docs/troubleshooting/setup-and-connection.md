@@ -54,6 +54,17 @@ slot" errors: **one slot, and whoever holds it wins.** A robot that
 refuses a connection is usually not broken; something else is already
 connected to it.
 
+## The robot's lights stay on in the dock
+
+**Applies to:** Classic robots
+
+**Cause:** Some robots, such as the 600 and e series, do not sleep while something is connected to them, and Roomba+ keeps its connection open.  
+**Fix:** Turn on Configure → Behavior → *Let the robot sleep in its dock*.
+
+Roomba+ then disconnects once the robot rests in its dock, and looks at it every five minutes. It stays connected during a cleaning, for ten minutes after it, for five minutes after a command, and around a cleaning of the robot's own schedule. So give the robot some minutes before you judge its lights.
+
+What changes: a start with the robot's button or the iRobot app shows up to five minutes later, and a command from Home Assistant takes some seconds longer. If the lights still stay on, something else is connected: the built-in Roomba integration, a rest980 server or the iRobot app on your network.
+
 ## The robot rejects its password
 
 **Applies to:** Classic robots

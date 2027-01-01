@@ -72,6 +72,7 @@ What Roomba+ does by itself and which extra entities it creates. The robot's own
 | **Correlate dirt with sensors (optional)** | Sensors such as humidity or pollen. After 30 missions Roomba+ reports whether the robot collects more dirt when they are high. Calculated locally. |
 | **Fetch the obstacle review** | After each mission, reads from the iRobot account whether the robot photographed obstacles, and which kinds. For Classic robots with a camera. The photos stay in the iRobot app. |
 | **Record the last cleaning** | Keeps what the robot reports during its newest cleaning, its path included, on this system, to share when something went wrong. Switching it off deletes the recording. |
+| **Let the robot sleep in its dock** | For a robot whose lights stay on in the dock. Roomba+ then asks it only every 5 minutes: a start by button or app shows later, commands take seconds longer. |
 
 ## iRobot cloud credentials
 

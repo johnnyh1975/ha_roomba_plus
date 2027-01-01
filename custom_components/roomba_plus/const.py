@@ -130,6 +130,10 @@ DEFAULT_ENABLE_MAINTENANCE_LIST: Final = False
 CONF_RECORD_LAST_MISSION: Final = "record_last_mission"
 DEFAULT_RECORD_LAST_MISSION: Final = True
 
+#: Classic: no connection while the robot rests in its dock.
+CONF_SLEEP_IN_DOCK: Final = "sleep_in_dock"
+DEFAULT_SLEEP_IN_DOCK: Final = False
+
 # Blocking sensors
 CONF_BLOCKING_SENSORS: Final = "blocking_sensors"        # list[str] entity IDs
 CONF_BLOCKING_BEHAVIOR: Final = "blocking_behavior"      # "abort" | "queue"

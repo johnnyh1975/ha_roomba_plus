@@ -1669,6 +1669,8 @@ async def _classic_diagnostics(
         "push_freshness": _push_freshness(data),
         "connection": {
             "connected": roomba.connected,
+            # Not connected on purpose, with the option for it; None without it.
+            "asleep_in_dock": None if data.dock_sleep is None else data.dock_sleep.asleep,
             "current_state": roomba.current_state,
             "error_code": roomba.error_code,
             "error_message": roomba.error_message,

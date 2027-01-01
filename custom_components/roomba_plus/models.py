@@ -38,6 +38,7 @@ if TYPE_CHECKING:
     from .map_renderer import MapRenderer
     from .live_position import LivePositionStream
     from .obstacle_review import ObstacleReviewChecker
+    from .dock_sleep import DockSleep
     from .presence_manager import PresenceManager
     from .dirt_threshold_manager import DirtThresholdManager
     from .outline_store import OutlineStore
@@ -178,6 +179,8 @@ class RoombaData:
     live_position: LivePositionStream | None = None
     #: Only with its option and an account.
     obstacle_review: "ObstacleReviewChecker | None" = None
+    #: Classic, only with its option.
+    dock_sleep: "DockSleep | None" = None
     #: The room by position.
     position_room: PositionRoomTracker = field(default_factory=PositionRoomTracker)
     #: How the answers are turned, by map.

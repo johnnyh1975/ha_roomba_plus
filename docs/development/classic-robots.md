@@ -27,6 +27,7 @@ j9. Where they disagree, a recording wins.
 | whose error text is shown | `get_localized_error_entry` in [`const.py`](../../custom_components/roomba_plus/const.py) | `TestTheRobotsOwnAppSpeaks`, `TestOurTextWhereTheAppPointsToAGuide` in [`test_const.py`](../../tests/test_const.py) |
 | who has a Clean Base | `has_clean_base` in [`const.py`](../../custom_components/roomba_plus/const.py) | `TestHasCleanBase` in [`test_const.py`](../../tests/test_const.py) |
 | who has carpet boost | `has_carpet_boost` in [`const.py`](../../custom_components/roomba_plus/const.py) | `TestTheCapabilityBlockDecidesCarpetBoost` in [`test_const.py`](../../tests/test_const.py) |
+| when a robot in its dock is disconnected | `DockSleep` in [`dock_sleep.py`](../../custom_components/roomba_plus/dock_sleep.py) | [`test_dock_sleep.py`](../../tests/test_dock_sleep.py) |
 | battery and part figures of a series | `ROBOT_PROFILES` in [`const.py`](../../custom_components/roomba_plus/const.py) | `TestGetRobotProfile`, `TestAnRSkuIsTheSeriesAfterTheR` in [`test_const.py`](../../tests/test_const.py) |
 
 ## Phases
@@ -85,6 +86,35 @@ event for automations.
 robot raised the alarm.
 
 **Code:** `RoombaMqttStale` in [`binary_sensor.py`](../../custom_components/roomba_plus/binary_sensor.py), `MQTT_WATCHDOG_SECONDS` in [`const.py`](../../custom_components/roomba_plus/const.py).
+
+## A robot sleeps only without a connection
+
+Some robots stay awake in their dock, lights on, for as long as somebody is connected to them. roombapy always keeps the
+connection, so an option closes it while the robot rests (`sleep_in_dock`, off by default). With the option off nothing here runs.
+
+| | |
+|---|---|
+| Disconnected | in the dock (`charge`) without an open mission, no map work, no start waiting, no recording running, no cleaning of its own schedule near |
+| Not before | five minutes after the setup or a command, ten after a mission |
+| A look | every five minutes: connect, wait until it has told its mission and is quiet for five seconds (`signal` does not count), disconnect |
+| Connected at once | for a command or a setting, for a start that waits, two minutes before its own schedule |
+| A robot that does not answer | asked again every minute; its live entities are unavailable after one |
+
+**Disconnecting is no outage.** roombapy reports no change of the connection when it is told to disconnect, so the entities stay
+available with the last state. It reports nothing either when a new connection fails: `tell_unreachable` does.
+
+**What is decided by the state needs a new one.** Somebody may have started the robot by its button since the last look.
+`async_know_state` connects before a start and before sending it home, and waits up to ten seconds for the state.
+
+**The price:** a start by button or app is seen up to five minutes late, and a 900-series lacks the beginning of its path. A mission shorter
+than that can be missed.
+
+**Tried before:** the option `continuous: false` of roombapy 1. It connected anew every few seconds without ever disconnecting, and ended for good
+at the first failure. A stored value is therefore not taken over.
+
+**Seen on:** Home Assistant core #191352 (676), #190847 (e5) and PR #194623 (896). **Assumed:** that five minutes are enough sleep for the others.
+
+**Code:** `DockSleep`, `WakingClient` in [`dock_sleep.py`](../../custom_components/roomba_plus/dock_sleep.py).
 
 ## Two repairs to roombapy
 

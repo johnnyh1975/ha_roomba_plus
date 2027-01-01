@@ -250,7 +250,8 @@
           "resend_swallowed_command": "Reenviar uma vez um comando ignorado",
           "pause_timeout_minutes": "Enviar para a base após uma pausa (minutos)",
           "obstacle_review": "Obter a revisão de obstáculos",
-          "record_last_mission": "Gravar a última limpeza"
+          "record_last_mission": "Gravar a última limpeza",
+          "sleep_in_dock": "Deixar o robô dormir na base"
         },
         "data_description": {
           "map_enabled": "Ativar o mapa de limpeza em tempo real para robôs com deteção de posição (Roomba 900, i, s, j, Braava m).",
@@ -273,7 +274,8 @@
           "resend_swallowed_command": "Se o robô aceitar um comando de início, divisão ou zona e nenhuma missão começar, o Roomba+ envia-o mais uma vez. Apenas quando o robô não indica nenhum motivo para a recusa.",
           "pause_timeout_minutes": "Um robô que fique em pausa este tempo é enviado de volta à base. 0 desativa.",
           "obstacle_review": "Depois de cada missão, lê na conta iRobot se o robô fotografou obstáculos e de que tipos. Para robôs Classic com câmara. As fotos ficam na app iRobot.",
-          "record_last_mission": "Guarda neste sistema o que o robô comunica na limpeza mais recente, incluindo o percurso, para partilhar se algo correr mal. Desativar apaga a gravação."
+          "record_last_mission": "Guarda neste sistema o que o robô comunica na limpeza mais recente, incluindo o percurso, para partilhar se algo correr mal. Desativar apaga a gravação.",
+          "sleep_in_dock": "Para um robô cujas luzes ficam acesas na base. O Roomba+ só o consulta a cada 5 minutos: um início pelo botão ou pela app aparece mais tarde e os comandos demoram mais alguns segundos."
         }
       },
       "smart_zones_manual": {
@@ -530,7 +532,8 @@
           "floor_label": "Andar (ex.: Rés do chão)",
           "correlation_entities": "Correlacionar sujidade com sensores (opcional)",
           "obstacle_review": "Obter a revisão de obstáculos",
-          "record_last_mission": "Gravar a última limpeza"
+          "record_last_mission": "Gravar a última limpeza",
+          "sleep_in_dock": "Deixar o robô dormir na base"
         },
         "data_description": {
           "resend_swallowed_command": "Se o robô aceitar um comando de início, divisão ou zona e nenhuma missão começar, o Roomba+ envia-o mais uma vez. Apenas quando o robô não indica nenhum motivo para a recusa.",
@@ -541,7 +544,8 @@
           "floor_label": "Texto livre, por exemplo Rés-do-chão. Agrupa os robôs na vista de frota.",
           "correlation_entities": "Sensores como humidade ou pólen. Após 30 missões, o Roomba+ indica se o robô recolhe mais sujidade quando estão altos. Calculado localmente.",
           "obstacle_review": "Depois de cada missão, lê na conta iRobot se o robô fotografou obstáculos e de que tipos. Para robôs Classic com câmara. As fotos ficam na app iRobot.",
-          "record_last_mission": "Guarda neste sistema o que o robô comunica na limpeza mais recente, incluindo o percurso, para partilhar se algo correr mal. Desativar apaga a gravação."
+          "record_last_mission": "Guarda neste sistema o que o robô comunica na limpeza mais recente, incluindo o percurso, para partilhar se algo correr mal. Desativar apaga a gravação.",
+          "sleep_in_dock": "Para um robô cujas luzes ficam acesas na base. O Roomba+ só o consulta a cada 5 minutos: um início pelo botão ou pela app aparece mais tarde e os comandos demoram mais alguns segundos."
         }
       },
       "rooms_menu": {

@@ -38,6 +38,12 @@ PACKAGE = ROOT / "custom_components" / "roomba_plus"
 #: a circular import", because this script has established that they do
 #: not.
 NON_CYCLE_REASONS: dict[str, str] = {
+    "__init__ -> dock_sleep": (
+        "NOT A CYCLE -- `dock_sleep` derives a class from roombapy's client, so "
+        "it needs `roombapy` at import. At the top of `__init__` a missing or "
+        "conflicting roombapy would stop the integration from loading, before "
+        "the repair that names the conflict is raised."
+    ),
     "__init__ -> repairs": (
         "NOT A CYCLE -- a load-order requirement. This import sits in "
         "the branch that runs when `roombapy` failed to import, and it "

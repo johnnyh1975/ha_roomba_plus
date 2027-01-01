@@ -58,6 +58,9 @@ What you may notice:
   something went wrong: Configure → *Share the last cleaning*. The recording
   stays on your system and shows where the robot drove; the next one replaces
   it. Configure → Behavior → *Record the last cleaning* turns it off.
+- **A Classic robot can sleep in its dock again.** If its lights stay on there, turn
+  on Configure → Behavior → *Let the robot sleep in its dock*. It is off after the
+  update, also if you had *Continuous connection* turned off before 4.2.
 - **Home Assistant's areas can be cleaned without an iRobot account** on a
   Classic robot with a Smart Map, once its rooms have names under
   Configure → Rooms & zones. An area mapping from before works as it is.

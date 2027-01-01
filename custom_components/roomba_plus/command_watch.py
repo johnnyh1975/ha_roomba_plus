@@ -51,6 +51,16 @@ def mission_status(entry: RoombaConfigEntry) -> MissionStatus | None:
     return None
 
 
+async def async_know_state(entry: RoombaConfigEntry | None) -> None:
+    """Before a decision by what the robot does: connect to one that sleeps in its dock.
+
+    Why: docs/development/classic-robots.md#a-robot-sleeps-only-without-a-connection
+    """
+    data = loaded_data(entry) if entry is not None else None
+    if data is not None and data.dock_sleep is not None:
+        await data.dock_sleep.async_know_state()
+
+
 #: Commands that call off a start given before them.
 HALTS = frozenset({"stop", "pause", "dock", "off", "sleep"})
 
