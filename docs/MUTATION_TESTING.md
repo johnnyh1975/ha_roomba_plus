@@ -17,12 +17,15 @@ Roomba+ has two kinds:
 - **mutmut**: every mutation a tool can make in a module. It finds the
   faults nobody has reported yet. This page is about mutmut.
 
-It runs by hand, not in CI: its result needs reading, not a pass/fail
-gate. How much to run:
+Its result needs reading, not a pass/fail gate, so it never runs with a
+pull request:
 
-- **Before a release:** every module that changed since the last
-  release, whole.
-- **For a fix in between:** only the module it touched.
+- **Every night:** the lines that changed since the last release
+  (`.github/workflows/mutation.yml`). The list is in the summary of the
+  run, and a gap turns nothing red. Each module runs with its own test
+  file only, so look whether another test notices it first.
+- **Before a release:** read the list of the last night.
+- **By hand, whole:** a module that was rewritten, as below.
 - **List every other module in `do_not_mutate`** for the run, and leave
   log messages, error texts and type casts out of the reading: they are
   nearly always equivalent.

@@ -1,0 +1,74 @@
+name: Mutation tests
+
+# What no test notices, in the lines that changed since the last release. It only makes a
+# list: read it before a release (docs/MUTATION_TESTING.md). A gap turns nothing red; a run
+# that looked at nothing does.
+#
+# A schedule runs from main only, and the work is on dev-*: the newest of them is looked at.
+on:
+  schedule:
+    - cron: "17 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  mutate:
+    name: List the gaps
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - name: Find the newest development branch
+        id: branch
+        env:
+          REPOSITORY: ${{ github.server_url }}/${{ github.repository }}
+        run: |
+          newest=$(git ls-remote --heads "$REPOSITORY" 'dev-*' | sed 's#.*refs/heads/##' \
+            | grep -xE 'dev-[0-9.]+' | sort -V | tail -n 1)
+          echo "name=${newest:-main}" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ steps.branch.outputs.name }}
+          persist-credentials: false
+          # The last release tag, and what came after it.
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+
+      # At night only if something was changed since the last one.
+      - name: Look whether anything is new
+        id: new
+        env:
+          AT_NIGHT: ${{ github.event_name == 'schedule' }}
+        run: |
+          work=true
+          if [ "$AT_NIGHT" = true ] && [ -z "$(git log --since='25 hours ago' --oneline)" ]; then work=false; fi
+          echo "work=$work" >> "$GITHUB_OUTPUT"
+          echo "$(git rev-parse --abbrev-ref HEAD) at $(git rev-parse --short HEAD), anything new: $work" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Install Home Assistant and the test tools
+        if: steps.new.outputs.work == 'true'
+        run: |
+          python -m pip install "uv==0.12.18"
+          python scripts/mutation_night.py requirements | xargs uv pip install --system aiohttp pillow "mutmut==3.10.0"
+
+      # Ends by itself; the list then says what was not reached.
+      - name: Run the tests against each change
+        if: steps.new.outputs.work == 'true'
+        run: python scripts/mutation_night.py 200 > survivors.md
+
+      - name: Show the list
+        if: always() && steps.new.outputs.work == 'true'
+        run: cat survivors.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the list
+        if: always() && steps.new.outputs.work == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: survivors
+          path: survivors.md
