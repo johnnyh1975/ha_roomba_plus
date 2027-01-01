@@ -196,10 +196,7 @@ class TestMissionCompleteCallback:
             assert len(captured) == 1, "must not schedule a second checkpoint once caught up"
 
     def test_first_checkpoint_failing_schedules_second(self):
-        from custom_components.roomba_plus.cloud_catch_up import (
-            make_mission_complete_callback,
-            CLOUD_CATCHUP_SECOND_DELAY_SEC,
-        )
+        from custom_components.roomba_plus.cloud_catch_up import make_mission_complete_callback
         cc, hass, entry = self._setup(latest_record={"timeline": None})
         captured: list = []
         with patch("custom_components.roomba_plus.cloud_catch_up.async_call_later",
@@ -212,10 +209,10 @@ class TestMissionCompleteCallback:
             hass.loop.run_until_complete(captured[0][1](None))  # checkpoint 1: still no timeline
 
             assert len(captured) == 2
-            assert captured[1][0] == CLOUD_CATCHUP_SECOND_DELAY_SEC
+            assert captured[1][0] == 60, "2 min after the end"
 
     def test_the_last_checkpoint_failing_gives_up_and_logs(self, caplog):
-        """Asked 90 s, 11.5, 20, 30 and 45 min after the end (C12); then
+        """Asked 1, 2, 4, 8, 15, 30 and 45 min after the end (C12); then
         the 24 h idle poll is the backstop."""
         from custom_components.roomba_plus.cloud_catch_up import make_mission_complete_callback
         cc, hass, entry = self._setup(latest_record={"timeline": None})
@@ -227,10 +224,10 @@ class TestMissionCompleteCallback:
             self._drain(hass)
 
             with caplog.at_level("WARNING"):
-                for index in range(5):
+                for index in range(7):
                     hass.loop.run_until_complete(captured[index][1](None))
 
-        assert [delay for delay, _ in captured] == [90, 600, 510, 600, 900]
+        assert [delay for delay, _ in captured] == [60, 60, 120, 240, 420, 900, 900]
         assert any("giving up" in r.message.lower() for r in caplog.records)
         assert "2700s" in caplog.text
         hass.bus.async_fire.assert_not_called()
@@ -243,8 +240,8 @@ class TestMissionCompleteCallback:
         evac = {"state": {"reported": {"cleanMissionStatus": {
             "phase": phase, "cycle": cycle, "mssnStrtTm": 1700000000,
         }}}}
-        # One catch-up: its five checkpoints, as the record has no timeline.
-        assert _catch_ups_after(["run", "charge", evac, "charge"], timeline=None) == 5
+        # One catch-up: its seven checkpoints, as the record has no timeline.
+        assert _catch_ups_after(["run", "charge", evac, "charge"], timeline=None) == 7
 
     def _setup_without_smart_map(self, record):
         from custom_components.roomba_plus.models import MapCapability
@@ -289,7 +286,7 @@ class TestMissionCompleteCallback:
             hass.loop.run_until_complete(captured[0][1](None))
             assert len(captured) == 2, "nothing merged yet: second checkpoint"
             with caplog.at_level("INFO"):
-                for index in range(1, 5):
+                for index in range(1, 7):
                     hass.loop.run_until_complete(captured[index][1](None))
         assert not [r for r in caplog.records if r.levelname == "WARNING"]
         assert any("has not arrived" in r.message for r in caplog.records)
@@ -329,17 +326,24 @@ class TestMissionCompleteCallback:
     def test_a_report_after_ten_minutes_still_reaches_the_room_sensors(self):
         """@msva17, cleaning room by room: a report the cloud filed after
         the 10-minute checkpoint reached the sensors only after the next
-        mission. Asked again at 20 min, it arrives with this mission."""
-        delays, fired = self._late_report(arrives_at_checkpoint=3)
-        assert delays == [90, 600, 510]
+        mission. Asked again at 15 min, it arrives with this mission."""
+        delays, fired = self._late_report(arrives_at_checkpoint=5)
+        assert delays == [60, 60, 120, 240, 420]
         assert len(fired) == 1
+
+    def test_a_report_in_the_first_minutes_is_soon_seen(self):
+        """@msva17's script waits for the report before it sends the mop: after
+        an ask at 90 s, the next one came only 11.5 min after the end (#426)."""
+        delays, fired = self._late_report(arrives_at_checkpoint=3)
+        assert delays == [60, 60, 120]
+        assert fired[0].args[1]["after_sec"] == 240
 
     def test_scripts_hear_when_the_report_is_in(self):
         """`roomba_plus_mission_reported`: in place of polling for
         `last_cleaned_rooms_source` to say `cloud`."""
         from custom_components.roomba_plus.const import EVENT_MISSION_REPORTED
 
-        _delays, fired = self._late_report(arrives_at_checkpoint=4)
+        _delays, fired = self._late_report(arrives_at_checkpoint=6)
         event_type, data = fired[0].args
         assert event_type == EVENT_MISSION_REPORTED
         assert data["mission_id"] == "m_new"
@@ -353,7 +357,7 @@ class TestMissionCompleteCallback:
 
     def test_a_report_that_never_comes_says_nothing(self):
         delays, fired = self._late_report(arrives_at_checkpoint=99)
-        assert delays == [90, 600, 510, 600, 900]
+        assert delays == [60, 60, 120, 240, 420, 900, 900]
         assert fired == []
 
     def _two_missions(self):
@@ -382,21 +386,21 @@ class TestMissionCompleteCallback:
     def test_a_mission_ending_during_a_refresh_keeps_its_own_asks(self):
         """B ends while A's attempt awaits its refresh: A's attempt must
         leave B's sequence alone. It rescheduled with A's spacing and
-        cancelled B's 90 s ask (review of C12, B1)."""
+        cancelled B's first ask (review of C12, B1)."""
         cb, cc, hass, entry, state, captured = self._two_missions()
         record_a = record_of({"id": "m_a", "timeline": None, "ended_at": "2026-12-11T10:00:00+00:00"})
         cb(_flow_events()[1])
         self._drain(hass)
         state["latest"] = record_a
-        hass.loop.run_until_complete(captured[0][1](None))   # A at 90 s: missing
+        hass.loop.run_until_complete(captured[0][1](None))   # A at 1 min: missing
 
         async def _b_ends_during_the_refresh():
             cb(_flow_events()[1])
 
         cc.async_request_refresh.side_effect = _b_ends_during_the_refresh
-        hass.loop.run_until_complete(captured[1][1](None))   # A at 11.5 min
+        hass.loop.run_until_complete(captured[1][1](None))   # A at 2 min
         delays = [delay for delay, _ in captured]
-        assert delays == [90, 600, 90], "B's own first ask, nothing after it from A"
+        assert delays == [60, 60, 60], "B's own first ask, nothing after it from A"
 
     def test_a_mission_cut_short_is_said_when_its_report_comes(self):
         """A's asks end when B ends; A's report comes through B's asks,
@@ -414,19 +418,19 @@ class TestMissionCompleteCallback:
         self._drain(hass)
         state["latest"] = record_b
         record_a.timeline = {"finEvents": []}              # A's report arrives
-        hass.loop.run_until_complete(captured[2][1](None))   # B at 90 s
+        hass.loop.run_until_complete(captured[2][1](None))   # B at 1 min
         said = [c.args[1]["mission_id"] for c in hass.bus.async_fire.call_args_list
                 if c.args[0] == EVENT_MISSION_REPORTED]
         assert said == ["m_a"]
         record_b.timeline = {"finEvents": []}
-        hass.loop.run_until_complete(captured[3][1](None))   # B at 11.5 min
+        hass.loop.run_until_complete(captured[3][1](None))   # B at 2 min
         said = [c.args[1]["mission_id"] for c in hass.bus.async_fire.call_args_list
                 if c.args[0] == EVENT_MISSION_REPORTED]
         assert said == ["m_a", "m_b"]
 
     def test_a_mission_cut_short_says_how_long_its_report_took(self, monkeypatch):
         """A ended at 10:00, its report is read with B's first ask at
-        10:41:30: the event says 2490 s."""
+        10:41:00: the event says 2460 s."""
         import datetime
 
         from custom_components.roomba_plus.const import EVENT_MISSION_REPORTED
@@ -445,11 +449,11 @@ class TestMissionCompleteCallback:
         self._drain(hass)
         state["latest"] = record_b
         record_a.timeline = {"finEvents": []}
-        clock[0] += 90
-        hass.loop.run_until_complete(captured[2][1](None))   # B's ask at 10:41:30
+        clock[0] += 60
+        hass.loop.run_until_complete(captured[2][1](None))   # B's ask at 10:41:00
         (data,) = [c.args[1] for c in hass.bus.async_fire.call_args_list
                    if c.args[0] == EVENT_MISSION_REPORTED]
-        assert (data["mission_id"], data["after_sec"]) == ("m_a", 2490)
+        assert (data["mission_id"], data["after_sec"]) == ("m_a", 2460)
 
     @pytest.mark.parametrize(("ended_at", "said"), [
         ("2026-12-11T10:00:30+00:00", True),    # recorded 30 s after the end: this mission

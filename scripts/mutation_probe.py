@@ -2479,8 +2479,8 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X304', 'the cloud catch-up gives up after ten minutes, a mission early (C12, @msva17)',
         'cloud_catch_up.py',
-        'CLOUD_CATCHUP_LATER_SEC: tuple[int, ...] = (1200, 1800, 2700)\n',
-        'CLOUD_CATCHUP_LATER_SEC: tuple[int, ...] = ()\n',
+        'CLOUD_CATCHUP_LATER_SEC: tuple[int, ...] = (120, 240, 480, 900, 1800, 2700)\n',
+        'CLOUD_CATCHUP_LATER_SEC: tuple[int, ...] = (120, 240, 480)\n',
         ('tests/test_cloud_catch_up.py',),
     ),
     Mutation(

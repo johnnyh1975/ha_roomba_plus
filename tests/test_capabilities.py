@@ -588,11 +588,7 @@ class TestRecordedDocks:
         await replay.unload()
 
     def test_the_reload_waits_out_the_cloud_catch_up(self):
-        from custom_components.roomba_plus.cloud_catch_up import (
-            CLOUD_CATCHUP_FIRST_DELAY_SEC,
-            CLOUD_CATCHUP_SECOND_DELAY_SEC,
-        )
+        from custom_components.roomba_plus.cloud_catch_up import CLOUD_CATCHUP_LATER_SEC
 
-        assert caps_mod.CLEAN_BASE_RELOAD_QUIET_SEC > (
-            CLOUD_CATCHUP_FIRST_DELAY_SEC + CLOUD_CATCHUP_SECOND_DELAY_SEC
-        )
+        # Up to 8 min after the end; the later ones are not waited for.
+        assert caps_mod.CLEAN_BASE_RELOAD_QUIET_SEC > CLOUD_CATCHUP_LATER_SEC[2]
