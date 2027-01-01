@@ -562,9 +562,10 @@ class TestEntityEdges:
         assert e.battery_stats == {"nAvail": 12}, "a copy, not the live state"
         assert e.tank_level == 80
 
-    @pytest.mark.parametrize("ts,erwartet", [(0, None), (None, None)])
+    @pytest.mark.parametrize("ts,erwartet", [(0, None), (None, None), (1449472, None)])
     def test_no_mission_start_is_no_last_mission(self, ts, erwartet):
-        """900-series firmware reports mssnStrtTm 0 while docked."""
+        """900-series firmware reports mssnStrtTm 0 while docked; a 405 gave
+        1449472, in January 1970, for a running mission (#438)."""
         e = _bare_entity(mission={"mssnStrtTm": ts} if ts is not None else {})
         assert e.last_mission is erwartet
 

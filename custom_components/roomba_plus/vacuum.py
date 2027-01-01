@@ -71,7 +71,7 @@ from .const import (
     SQFT_TO_M2,
 )
 from .mission_rules import error_is_stale, mission_command, mission_command_regions, mission_scope
-from .entity import IRobotEntity
+from .entity import IRobotEntity, mission_started_ts
 from .models import ConnectionType, MapCapability, RoombaConfigEntry
 from .command_record import record_command
 from .command_watch import note_halt
@@ -769,8 +769,8 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
         # elapsed same as cleaning_time (lewis firmware reports mssnM=0 mid-mission).
         _mssn_m = mission.get("mssnM")
         if not _mssn_m:
-            _start_ts = mission.get("mssnStrtTm")
-            if _start_ts and mission.get("phase", "") in CLEANING_PHASES:
+            _start_ts = mission_started_ts(mission)
+            if _start_ts is not None and mission.get("phase", "") in CLEANING_PHASES:
                 import datetime as _dt
                 _now = dt_util.now(_dt.timezone.utc).timestamp()
                 if _now > _start_ts:
@@ -1079,7 +1079,7 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
 
         cleaning_time: int = mission.get("mssnM", 0)
         if not cleaning_time:
-            start_ts = mission.get("mssnStrtTm")
+            start_ts = mission_started_ts(mission)
             if start_ts:
                 now = dt_util.now(datetime.timezone.utc).timestamp()
                 if now > start_ts:

@@ -40,7 +40,7 @@ from .const import (
 )
 from .mission_record import FINISHED_RESULTS, MissionRecord
 from .mission_rules import error_is_stale
-from .entity import IRobotEntity, mission_in_progress
+from .entity import IRobotEntity, mission_in_progress, mission_started_ts
 from .parts_catalog import help_url_for, not_ready_help_url_for
 
 if TYPE_CHECKING:
@@ -319,8 +319,8 @@ def _mission_elapsed_value(entity: "IRobotEntity") -> float | None:
     status = entity.clean_mission_status
     if not mission_in_progress(status):
         return None
-    ts = status.get("mssnStrtTm")
-    if not ts:
+    ts = mission_started_ts(status)
+    if ts is None:
         return None
     try:
         elapsed = dt_util.now(datetime.timezone.utc) - datetime.datetime.fromtimestamp(ts, datetime.timezone.utc)

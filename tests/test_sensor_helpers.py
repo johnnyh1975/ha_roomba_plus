@@ -826,6 +826,11 @@ class TestMissionElapsedValue:
 
     RUNNING = {"cycle": "clean", "phase": "run"}
 
+    def test_a_start_in_1970_is_no_elapsed_time(self):
+        """A 405 whose clock was not set (#438)."""
+        e = _FakeEntity({"cleanMissionStatus": {**self.RUNNING, "mssnStrtTm": 1449472}})
+        assert _mission_elapsed_value(e) is None
+
     def test_recent_start_returns_positive(self):
         ts = int(time.time()) - 300  # 5 minutes ago
         e = _FakeEntity({"cleanMissionStatus": {**self.RUNNING, "mssnStrtTm": ts}})
