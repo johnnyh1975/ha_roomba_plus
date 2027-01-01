@@ -1,6 +1,6 @@
-"""Records a mission as the robot reports it, for tests (`tests/replay.py`). Only when asked.
+"""Records a mission as the robot reports it, for tests (`tests/replay.py`).
 
-Kept is what the code reads, by a list of allowed keys. Never names, addresses or outlines; map ids become
+Here when asked; `last_mission.py` records every mission with the same class. Kept is what the code reads, by a list of allowed keys. Never names, addresses or outlines; map ids become
 `map-1`. Positions are kept, without their map.
 """
 
@@ -74,6 +74,8 @@ class MissionRecording:
 
     def __init__(self, robot_ids: tuple[str, ...]) -> None:
         self._robot_ids = robot_ids
+        #: The last history kept whole, and where: the cloud sends the same one many times.
+        self._history: tuple[int, Any] | None = None
         self._maps: dict[str, str] = {}
         self.header: dict[str, Any] = {}
         self.initial: dict[str, Any] = {}
@@ -183,9 +185,30 @@ class MissionRecording:
             self._keep({"source": "shadow", "shadow": shadow, "reported": kept})
 
     def add_payload(self, source: str, payload: Any) -> None:
-        """One Prime timeline delta or history read, kept whole and cleaned."""
-        if isinstance(payload, (dict, list)):
-            self._keep({"source": source, "payload": self._clean(payload)})
+        """One Prime timeline delta or history read, kept whole and cleaned. A history read
+        again unchanged only points to the message that has it.
+        """
+        if not isinstance(payload, (dict, list)):
+            return
+        kept = self._clean(payload)
+        if source == "history":
+            if self._history is not None and self._history[1] == kept:
+                kept = {"same_as_message": self._history[0]}
+            else:
+                self._history = (len(self.messages), kept)
+        self._keep({"source": source, "payload": kept})
+
+    @callback
+    def begin(
+        self, header: dict[str, Any], initial: dict[str, Any], rooms: list[MapRegion] | None,
+    ) -> None:
+        """From now on, with `initial` already cleaned."""
+        self.header = header
+        self.initial = initial
+        self.rooms = self.clean_rooms(rooms)
+        self.started_at = dt_util.utcnow()
+        self._t0 = time.monotonic()
+        self._active = True
 
     @callback
     def start(
@@ -199,15 +222,12 @@ class MissionRecording:
         `initial` is its reported state. A Prime robot's coordinators hand
         their messages over (`note`); `initial` is its shadows.
         """
-        self.header = header
-        self.initial = (
+        self.begin(
+            header,
             self.clean_reported(initial) if roomba is not None
-            else {"shadows": self.clean_shadows(initial)}
+            else {"shadows": self.clean_shadows(initial)},
+            rooms,
         )
-        self.rooms = self.clean_rooms(rooms)
-        self.started_at = dt_util.utcnow()
-        self._t0 = time.monotonic()
-        self._active = True
         if roomba is not None:
             self._unsub_message = roomba.register_on_message_callback(self.add)
 
@@ -251,6 +271,10 @@ class MissionRecording:
 
 
 _DATA_KEY = f"{DOMAIN}_mission_recordings"
+_LISTENERS_KEY = f"{DOMAIN}_mission_recording_listeners"
+
+#: Takes what a Prime coordinator hands over: source, payload, name of the shadow.
+PrimeListener = Callable[[str, Any, str | None], None]
 
 
 def recordings(hass: HomeAssistant) -> dict[str, MissionRecording]:
@@ -259,7 +283,31 @@ def recordings(hass: HomeAssistant) -> dict[str, MissionRecording]:
     return found
 
 
-def _header(entry: RoombaConfigEntry, reported: dict[str, Any], version: str | None) -> dict[str, Any]:
+def prime_listeners(hass: HomeAssistant) -> dict[str, PrimeListener]:
+    """Who else hears every message of a Prime robot, by entry id."""
+    found: dict[str, PrimeListener] = hass.data.setdefault(_LISTENERS_KEY, {})
+    return found
+
+
+def robot_ids(entry: RoombaConfigEntry) -> tuple[str, ...]:
+    """What a recording of this robot must not contain."""
+    blid = entry.runtime_data.blid
+    return (blid,) if isinstance(blid, str) and blid else ()
+
+
+def prime_shadows(entry: RoombaConfigEntry) -> dict[str, Any]:
+    """The shadows of a Prime robot as they are now."""
+    status = entry.runtime_data.prime_status_coordinator
+    return dict((status.data if status is not None else None) or {})
+
+
+def classic_rooms(entry: RoombaConfigEntry) -> list[MapRegion]:
+    """The account's rooms of the map in use; none without an account."""
+    cloud = entry.runtime_data.cloud_coordinator
+    return list((cloud.regions if cloud is not None else None) or [])
+
+
+def header(entry: RoombaConfigEntry, reported: dict[str, Any], version: str | None) -> dict[str, Any]:
     data = loaded_data(entry)
     caps = capabilities.of(entry, reported)
     firmware = reported.get("softwareVer")
@@ -284,21 +332,16 @@ def async_start(
     if old is not None:
         old.stop()
     data = entry.runtime_data
-    blid = data.blid
-    recording = MissionRecording((blid,) if isinstance(blid, str) and blid else ())
+    recording = MissionRecording(robot_ids(entry))
     if capabilities.of(entry).is_prime:
-        status = data.prime_status_coordinator
-        shadows = dict((status.data if status is not None else None) or {})
+        shadows = prime_shadows(entry)
         current = shadows.get("ro-currentstate") or {}
-        recording.start(
-            hass, None, _header(entry, current, version), shadows, minutes,
-        )
+        recording.start(hass, None, header(entry, current, version), shadows, minutes)
     else:
         reported = roomba_reported_state(data.roomba)
-        cloud = data.cloud_coordinator if data is not None else None
-        rooms = list((cloud.regions if cloud is not None else None) or [])
         recording.start(
-            hass, data.roomba, _header(entry, reported, version), reported, minutes, rooms,
+            hass, data.roomba, header(entry, reported, version), reported, minutes,
+            classic_rooms(entry),
         )
     found[entry.entry_id] = recording
     return recording
@@ -318,14 +361,20 @@ def async_stop_for_entry(hass: HomeAssistant, entry_id: str) -> None:
 
 
 def note(hass: Any, entry_id: str, source: str, payload: Any, shadow: str | None = None) -> None:
-    """A Prime coordinator hands over one message, if a recording runs.
+    """A Prime coordinator hands over one message, before it takes it in itself.
 
-    Called on every shadow update and timeline delta, so it does nothing
-    but a dictionary lookup unless the robot is being recorded -- and it
-    never raises into the coordinator that called it.
+    Called on every shadow update and timeline delta, and never raises into the coordinator.
     """
+    if hass is None:
+        return
     try:
-        found = hass.data.get(_DATA_KEY) if hass is not None else None
+        listener = hass.data.get(_LISTENERS_KEY, {}).get(entry_id)
+        if listener is not None:
+            listener(source, payload, shadow)
+    except Exception:  # noqa: BLE001 - a recording must never break the robot
+        log_unexpected(_LOGGER, "Last mission: a %s message was not kept", source)
+    try:
+        found = hass.data.get(_DATA_KEY)
         recording = found.get(entry_id) if found else None
         if recording is None or not recording.running:
             return

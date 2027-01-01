@@ -877,7 +877,7 @@ class TestStorageKeyRegistry:
         """The number of files removed with an entry. A new store without a line in
         the removal shows here; otherwise a file, perhaps with a picture of a home,
         stays behind. Raise the number only after adding the key to the removal."""
-        assert len(_STORAGE_KEYS_TO_REMOVE) == 25
+        assert len(_STORAGE_KEYS_TO_REMOVE) == 26
 
     def test_no_duplicate_keys(self):
         templates = [k for _, k in _STORAGE_KEYS_TO_REMOVE]
@@ -1854,6 +1854,15 @@ _STATE_SMART_MAP_NO_POSE = {
 _STATE_NEITHER: dict[str, Any] = {"cap": {}}
 
 
+def _run_unload_hooks(ctx: Any) -> None:
+    """What the entry collected through `async_on_unload`; a hook that returns a
+    coroutine becomes a task, as a real entry does."""
+    for call in ctx.config_entry.async_on_unload.call_args_list:
+        job = call.args[0]()
+        if asyncio.iscoroutine(job):
+            asyncio.get_running_loop().create_task(job)
+
+
 def _ctx_for_finalize(hass: Any) -> _SetupContext:
     """A context populated as phases 1-4 would leave it."""
     ctx = _ctx(hass, _STATE_POSE_ONLY)
@@ -2293,9 +2302,7 @@ class TestPhaseFinalizeWiresTheRobotUp:
     def _teardown(ctx: Any) -> None:
         """Run what the entry collected through `async_on_unload`, as a real entry
         does. The phase sets a 30 s interval that would otherwise outlive the test."""
-        for aufruf in ctx.config_entry.async_on_unload.call_args_list:
-            if aufruf.args and callable(aufruf.args[0]):
-                aufruf.args[0]()
+        _run_unload_hooks(ctx)
 
     @pytest.mark.asyncio
     async def test_the_platforms_are_forwarded(self, hass: Any) -> None:
@@ -2717,9 +2724,7 @@ class TestRobotProfileArrivesLate:
         ctx, registriert = self._callback(hass)
         ctx.roomba.master_state = {"state": {"reported": {}}}
         await _phase_finalize(ctx)
-        for aufruf in ctx.config_entry.async_on_unload.call_args_list:
-            if aufruf.args and callable(aufruf.args[0]):
-                aufruf.args[0]()
+        _run_unload_hooks(ctx)
 
         ctx.roomba.master_state = {
             "state": {"reported": {"sku": "i755840", "batteryType": "lith"}}
@@ -2741,9 +2746,7 @@ class TestRobotProfileArrivesLate:
         ctx.config_entry.runtime_data.maintenance_store = store
         ctx.roomba.master_state = {"state": {"reported": {}}}
         await _phase_finalize(ctx)
-        for aufruf in ctx.config_entry.async_on_unload.call_args_list:
-            if aufruf.args and callable(aufruf.args[0]):
-                aufruf.args[0]()
+        _run_unload_hooks(ctx)
         for fn in registriert:
             fn({"state": {"reported": {"sku": "R980020"}}})
         assert store.profile_hours == {"filter": 60, "main_brush": 150, "side_brush": 150}

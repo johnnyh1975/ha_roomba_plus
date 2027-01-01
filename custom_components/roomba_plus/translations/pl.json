@@ -215,7 +215,8 @@
           "room_schedule": "Częstotliwość sprzątania na pokój",
           "rest980_migrate": "Importuj pomieszczenia z roomba_rest980",
           "maintenance": "Konserwacja",
-          "rooms_menu": "Pomieszczenia i strefy"
+          "rooms_menu": "Pomieszczenia i strefy",
+          "share_last_mission": "Udostępnij ostatnie sprzątanie"
         }
       },
       "zones": {
@@ -248,7 +249,8 @@
           "door_width_cm": "Szerokość drzwi (cm)",
           "resend_swallowed_command": "Wyślij zignorowane polecenie jeszcze raz",
           "pause_timeout_minutes": "Odeślij do bazy po pauzie (minuty)",
-          "obstacle_review": "Pobieraj przegląd przeszkód"
+          "obstacle_review": "Pobieraj przegląd przeszkód",
+          "record_last_mission": "Nagrywaj ostatnie sprzątanie"
         },
         "data_description": {
           "map_enabled": "Włącz mapę sprzątania na żywo dla robotów z wykrywaniem pozycji (Roomba 900, i, s, j, Braava m).",
@@ -270,7 +272,8 @@
           "door_width_cm": "Szerokość, z jaką rysowane są drzwi; wyraźnie szerszy otwór to otwarte przejście. Robot ze Smart Map używa jej też do dopasowania trasy. Domyślnie 80.",
           "resend_swallowed_command": "Jeśli robot przyjmie polecenie startu, pokoju lub strefy i nie rozpocznie misji, Roomba+ wyśle je jeszcze raz. Tylko gdy robot nie podaje powodu odmowy.",
           "pause_timeout_minutes": "Robot, który tak długo stoi w pauzie, zostaje odesłany do bazy. 0 wyłącza tę funkcję.",
-          "obstacle_review": "Po każdej misji odczytuje z konta iRobot, czy robot sfotografował przeszkody i jakiego rodzaju. Dla robotów Classic z kamerą. Zdjęcia pozostają w aplikacji iRobot."
+          "obstacle_review": "Po każdej misji odczytuje z konta iRobot, czy robot sfotografował przeszkody i jakiego rodzaju. Dla robotów Classic z kamerą. Zdjęcia pozostają w aplikacji iRobot.",
+          "record_last_mission": "Przechowuje w tym systemie to, co robot zgłasza podczas najnowszego sprzątania, także jego trasę, aby można było to udostępnić w razie problemu. Wyłączenie usuwa nagranie."
         }
       },
       "smart_zones_manual": {
@@ -526,7 +529,8 @@
           "region_sensors": "Osobny czujnik dla każdego pomieszczenia i strefy",
           "floor_label": "Etykieta piętra (np. Parter)",
           "correlation_entities": "Koreluj brud z czujnikami (opcjonalne)",
-          "obstacle_review": "Pobieraj przegląd przeszkód"
+          "obstacle_review": "Pobieraj przegląd przeszkód",
+          "record_last_mission": "Nagrywaj ostatnie sprzątanie"
         },
         "data_description": {
           "resend_swallowed_command": "Jeśli robot przyjmie polecenie startu, pokoju lub strefy i nie rozpocznie misji, Roomba+ wyśle je jeszcze raz. Tylko gdy robot nie podaje powodu odmowy.",
@@ -536,7 +540,8 @@
           "region_sensors": "Tworzy osobny czujnik dla każdego pomieszczenia i strefy.",
           "floor_label": "Dowolny tekst, np. Parter. Grupuje roboty w widoku floty.",
           "correlation_entities": "Czujniki, np. wilgotności lub pyłków. Po 30 misjach Roomba+ pokazuje, czy robot zbiera więcej brudu, gdy ich wartości są wysokie. Obliczane lokalnie.",
-          "obstacle_review": "Po każdej misji odczytuje z konta iRobot, czy robot sfotografował przeszkody i jakiego rodzaju. Dla robotów Classic z kamerą. Zdjęcia pozostają w aplikacji iRobot."
+          "obstacle_review": "Po każdej misji odczytuje z konta iRobot, czy robot sfotografował przeszkody i jakiego rodzaju. Dla robotów Classic z kamerą. Zdjęcia pozostają w aplikacji iRobot.",
+          "record_last_mission": "Przechowuje w tym systemie to, co robot zgłasza podczas najnowszego sprzątania, także jego trasę, aby można było to udostępnić w razie problemu. Wyłączenie usuwa nagranie."
         }
       },
       "rooms_menu": {
@@ -547,6 +552,10 @@
           "map_management": "Zarządzanie strefami",
           "smart_zones_manual": "Ręczne wprowadzenie stref Smart Map"
         }
+      },
+      "share_last_mission": {
+        "title": "Udostępnij ostatnie sprzątanie",
+        "description": "Coś poszło nie tak podczas sprzątania? Jego nagranie pomaga ustalić przyczynę. Roomba+ niczego samo nie wysyła, a zatwierdzenie tylko zamyka tę stronę.\n\n**Nagrywane od:** {started}. Jeśli robot jeszcze sprząta, plik zawiera wszystko do tej chwili.\n\n**Zanim pobierzesz:** plik pokazuje, którędy jechał robot, a to ujawnia rozkład Twojego mieszkania. Nie ma w nim nazw pomieszczeń, adresów ani haseł. Zgłoszenie na GitHubie jest publiczne, podobnie jak każdy załączony plik.\n\n1. {download} (link działa przez 30 minut)\n2. [Otwórz przygotowane zgłoszenie na GitHubie]({issue_url}), opisz, co poszło nie tak, i przeciągnij do niego plik."
       }
     },
     "error": {
@@ -586,7 +595,9 @@
       "account_rooms_not_loaded": "Roomba+ nie odczytał jeszcze pomieszczeń z Twojego konta iRobot. Spróbuj ponownie za minutę; jeśli to się nie zmieni, dziennik Home Assistant podaje, dlaczego nie udało się odczytać konta.",
       "naming_needs_map": "Do nadawania nazw potrzebna jest mapa robota, aby było widać, który numer jest którym pomieszczeniem, a Roomba+ nie ma jeszcze mapy do pokazania. W robocie ze Smart Map jest to Mapa pomieszczeń z Twojego konta iRobot. W robocie bez Smart Map jest to mapa „Trasa sprzątania”: włącz „Włącz mapę na żywo” w Konfiguruj → Mapa i pozwól robotowi raz posprzątać. W obu przypadkach encja obrazu mapy musi być włączona.",
       "care_guides_unavailable": "Nie udało się wczytać instrukcji pielęgnacji. Przyczyna jest w dzienniku.",
-      "no_zones_yet": "Nie ma jeszcze stref. Pojawią się, gdy robot posprząta i zmapuje dom albo gdy dodasz konto iRobot."
+      "no_zones_yet": "Nie ma jeszcze stref. Pojawią się, gdy robot posprząta i zmapuje dom albo gdy dodasz konto iRobot.",
+      "last_mission_off": "Ostatnie sprzątanie nie jest nagrywane. Włącz „Nagrywaj ostatnie sprzątanie” w Konfiguruj → Zachowanie, a Roomba+ zacznie nagrywać od następnego sprzątania.",
+      "no_last_mission": "Nie ma jeszcze nagrania. Roomba+ samo nagrywa każde sprzątanie: otwórz tę stronę ponownie po następnym."
     }
   },
   "entity": {
@@ -3513,6 +3524,11 @@
       "options": {
         "start": "Uruchom mimo to",
         "cancel": "Zrezygnuj"
+      }
+    },
+    "last_mission": {
+      "options": {
+        "download": "Pobierz nagranie"
       }
     }
   }

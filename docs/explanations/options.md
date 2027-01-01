@@ -4,7 +4,7 @@
 
 Nothing under **Configure** is required; the defaults are what a robot does out of the box. This page says what the optional features cost and why some are off. Every option with its text and menu path: [Options](../reference/options.md). How often each part talks to the cloud: [Data privacy](../DATA_PRIVACY.md).
 
-<img src="../images/options-menu.png" alt="The Configure menu of a 900-series: Map, Behavior, iRobot cloud credentials, Blocking sensors, Presence-aware scheduling, Rooms and zones, Maintenance" width="420">
+<img src="../images/options-menu.png" alt="The Configure menu of a 900-series: Map, Behavior, iRobot cloud credentials, Blocking sensors, Presence-aware scheduling, Rooms and zones, Maintenance, Share the last cleaning" width="420">
 
 <sub>The menu of a 900-series. With the iRobot account, a Smart Map robot also has *Demand cleaning* and *Cleaning frequency per room*; a Prime robot has *Demand cleaning*.</sub>
 
@@ -20,7 +20,7 @@ Nothing under **Configure** is required; the defaults are what a robot does out 
 | Draw room names | off | [xiaomi-vacuum-map-card](../xiaomi-vacuum-map-card.md) draws its own names, so drawing them into the image as well would show each one twice. Switch it on for a plain picture card. A room without a name shows its number |
 | Draw clean zones, keep-out zones, no-mop zones | off | They clutter a small canvas. They do not need a running mission |
 
-## Entities that take space
+## Entities and files that take space
 
 **Applies to:** all robots; the favorite buttons option on Prime
 
@@ -33,6 +33,7 @@ Nothing under **Configure** is required; the defaults are what a robot does out 
 | Maintenance calendar | off | A second calendar, read-only due dates as all-day events |
 | Hide the maintenance diagnostic entities | off | "Last replaced", "wear rate" and "days until due" per part; a new installation creates them disabled anyway |
 | Create a button for each saved favorite | off | Prime robots: one button per favorite, a lot of buttons on a busy account. Classic robots get their favorites' buttons without asking |
+| Record the last cleaning | **on** | One file per robot in Home Assistant's storage, usually below 2 MB, with the path of the newest cleaning ([what is in it](../DATA_PRIVACY.md#what-is-in-a-mission-recording)). Off: nothing to send when a cleaning went wrong |
 | Separate sensor per room and zone | off | One "last cleaned" sensor per room and saved zone; the cleaning history sensor holds the same in one entity |
 
 The calendar and the to-do list are the same kind of thing and default differently on purpose: the calendar existed before its option did, and switching it off for people already using it would have taken something away. **Both take a place in Home Assistant's sidebar**, which is the user's space rather than an integration's; that is why the list is asked for.

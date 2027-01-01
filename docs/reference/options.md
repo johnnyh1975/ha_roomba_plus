@@ -28,6 +28,7 @@ What leaving an option off costs you: [What leaving an option off costs you](../
 | Configure → Rooms & zones | [Rooms & zones](#rooms--zones) |
 | Configure → Rooms & zones → Zone management | [Zone management](#zone-management) |
 | Configure → Rooms & zones → Manually enter Smart Map zones | [Manually enter Smart Map zones](#manually-enter-smart-map-zones) |
+| Configure → Share the last cleaning | [Share the last cleaning](#share-the-last-cleaning) |
 
 ## Map
 
@@ -58,7 +59,7 @@ How this robot's maps are drawn. Nothing here changes how the robot cleans.
 
 What Roomba+ does by itself and which extra entities it creates. The robot's own settings stay as they are.
 
-**Applies to:** Classic robots; a Prime robot shows *Send an ignored command once more*, *Send home after a pause (minutes)*, *Create a button for each saved favorite*, *Show cleaning schedules as a calendar*, *Separate sensor per room and zone*, *Correlate dirt with sensors (optional)*.
+**Applies to:** Classic robots; a Prime robot shows *Send an ignored command once more*, *Send home after a pause (minutes)*, *Create a button for each saved favorite*, *Show cleaning schedules as a calendar*, *Separate sensor per room and zone*, *Correlate dirt with sensors (optional)*, *Record the last cleaning*.
 
 | Option | What it does |
 |---|---|
@@ -70,6 +71,7 @@ What Roomba+ does by itself and which extra entities it creates. The robot's own
 | **Floor label (e.g. Ground Floor)** | Free text, for example Ground Floor. Groups robots in the fleet view. |
 | **Correlate dirt with sensors (optional)** | Sensors such as humidity or pollen. After 30 missions Roomba+ reports whether the robot collects more dirt when they are high. Calculated locally. |
 | **Fetch the obstacle review** | After each mission, reads from the iRobot account whether the robot photographed obstacles, and which kinds. For Classic robots with a camera. The photos stay in the iRobot app. |
+| **Record the last cleaning** | Keeps what the robot reports during its newest cleaning, its path included, on this system, to share when something went wrong. Switching it off deletes the recording. |
 
 ## iRobot cloud credentials
 
@@ -254,6 +256,27 @@ Enter the region IDs of your rooms, separated by commas (e.g. 5, 12, 7). To find
 | Option | What it does |
 |---|---|
 | **Region IDs (comma-separated)** | Example: 5, 12, 7 |
+
+## Share the last cleaning
+
+*Configure → Share the last cleaning*
+
+Did a cleaning go wrong? Its recording helps to find out why. Roomba+ sends nothing by itself, and submitting only closes this page.
+
+
+
+**Recorded since:** {started}. If the robot is still cleaning, the file holds everything up to now.
+
+
+
+**Before you download:** the file shows where the robot drove, and that reveals the floor plan of your home. Room names, addresses and passwords are not in it. A report on GitHub is public, and so is every file you attach.
+
+
+
+1. {download} (the link works for 30 minutes)
+
+2. Open a prepared report on GitHub, say what went wrong and drag the file into it.
+
 
 ---
 

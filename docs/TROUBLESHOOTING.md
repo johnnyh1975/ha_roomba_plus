@@ -144,14 +144,16 @@ identity — the timing does not matter.
 **Applies to:** Every robot
 
 **Cause:** A log shows what Roomba+ decided, not what the robot said.  
-**Fix:** Record the next mission like it and send the recording.
+**Fix:** Send the recording of it: Configure → *Share the last cleaning*.
 
-When the room, the progress or the end of a mission came out wrong, start
-`roomba_plus.mission_recording_start` for the robot before the next mission
-of the same kind, and call `roomba_plus.mission_recording_stop` once it is
-back on the dock. The response is the recording: what the robot reported,
-in order, which can be played back through Roomba+ until a fix gives the
-right answer. It contains positions relative to the dock; [what else is in
+When the room, the progress or the end of a mission came out wrong, open
+Configure → *Share the last cleaning* before the robot cleans again. Download
+the file there, open the prepared report on GitHub, say what went wrong and
+drag the file into it. The file is what the robot reported, in order, which
+can be played back through Roomba+ until a fix gives the right answer.
+
+A report on GitHub is public, and the file shows the floor plan of your home:
+it contains positions relative to the dock; [what else is in
 it →](reference/status-and-controls.md#mission-recording)
 
 ---

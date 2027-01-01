@@ -125,6 +125,11 @@ CONF_ENABLE_SCHEDULE_CALENDAR: Final = "enable_schedule_calendar"
 CONF_ENABLE_MAINTENANCE_LIST: Final = "enable_maintenance_list"
 DEFAULT_ENABLE_MAINTENANCE_LIST: Final = False
 
+#: On by default: whoever notices that a cleaning went wrong notices it afterwards.
+#: Why: docs/development/diagnostics.md#the-last-mission-is-recorded-by-itself
+CONF_RECORD_LAST_MISSION: Final = "record_last_mission"
+DEFAULT_RECORD_LAST_MISSION: Final = True
+
 # Blocking sensors
 CONF_BLOCKING_SENSORS: Final = "blocking_sensors"        # list[str] entity IDs
 CONF_BLOCKING_BEHAVIOR: Final = "blocking_behavior"      # "abort" | "queue"

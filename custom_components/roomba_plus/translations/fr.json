@@ -215,7 +215,8 @@
           "room_schedule": "Fréquence de nettoyage par pièce",
           "rest980_migrate": "Importer les pièces depuis roomba_rest980",
           "maintenance": "Entretien",
-          "rooms_menu": "Pièces et zones"
+          "rooms_menu": "Pièces et zones",
+          "share_last_mission": "Partager le dernier nettoyage"
         }
       },
       "zones": {
@@ -248,7 +249,8 @@
           "door_width_cm": "Largeur des portes (cm)",
           "resend_swallowed_command": "Renvoyer une fois une commande ignorée",
           "pause_timeout_minutes": "Renvoyer à la base après une pause (minutes)",
-          "obstacle_review": "Récupérer la revue des obstacles"
+          "obstacle_review": "Récupérer la revue des obstacles",
+          "record_last_mission": "Enregistrer le dernier nettoyage"
         },
         "data_description": {
           "map_enabled": "Activer la carte de nettoyage en direct pour les robots avec détection de position (Roomba 900, i, s, j, Braava m).",
@@ -270,7 +272,8 @@
           "door_width_cm": "Largeur à laquelle une porte est dessinée ; une ouverture nettement plus large est dessinée comme un passage ouvert. Un robot avec Smart Map s'en sert aussi pour aligner son trajet. Par défaut 80.",
           "resend_swallowed_command": "Si le robot accepte une commande de démarrage, de pièce ou de zone sans lancer de mission, Roomba+ la renvoie une fois. Uniquement si le robot n’indique aucune raison de refus.",
           "pause_timeout_minutes": "Un robot resté en pause aussi longtemps est renvoyé à sa base. 0 désactive cette fonction.",
-          "obstacle_review": "Après chaque mission, lit dans le compte iRobot si le robot a photographié des obstacles, et de quels types. Pour les robots Classic avec caméra. Les photos restent dans l'application iRobot."
+          "obstacle_review": "Après chaque mission, lit dans le compte iRobot si le robot a photographié des obstacles, et de quels types. Pour les robots Classic avec caméra. Les photos restent dans l'application iRobot.",
+          "record_last_mission": "Garde sur ce système ce que le robot signale pendant son dernier nettoyage, trajet compris, pour le partager en cas de problème. Désactiver l'option supprime l'enregistrement."
         }
       },
       "smart_zones_manual": {
@@ -526,7 +529,8 @@
           "region_sensors": "Capteur distinct par pièce et zone",
           "floor_label": "Étage (ex. : Rez-de-chaussée)",
           "correlation_entities": "Corréler la saleté avec des capteurs (optionnel)",
-          "obstacle_review": "Récupérer la revue des obstacles"
+          "obstacle_review": "Récupérer la revue des obstacles",
+          "record_last_mission": "Enregistrer le dernier nettoyage"
         },
         "data_description": {
           "resend_swallowed_command": "Si le robot accepte une commande de démarrage, de pièce ou de zone sans lancer de mission, Roomba+ la renvoie une fois. Uniquement si le robot n’indique aucune raison de refus.",
@@ -536,7 +540,8 @@
           "region_sensors": "Crée un capteur distinct pour chaque pièce et zone.",
           "floor_label": "Texte libre, par exemple Rez-de-chaussée. Regroupe les robots dans la vue de flotte.",
           "correlation_entities": "Capteurs comme l'humidité ou le pollen. Après 30 missions, Roomba+ indique si le robot ramasse plus de saleté quand leurs valeurs sont élevées. Calculé en local.",
-          "obstacle_review": "Après chaque mission, lit dans le compte iRobot si le robot a photographié des obstacles, et de quels types. Pour les robots Classic avec caméra. Les photos restent dans l'application iRobot."
+          "obstacle_review": "Après chaque mission, lit dans le compte iRobot si le robot a photographié des obstacles, et de quels types. Pour les robots Classic avec caméra. Les photos restent dans l'application iRobot.",
+          "record_last_mission": "Garde sur ce système ce que le robot signale pendant son dernier nettoyage, trajet compris, pour le partager en cas de problème. Désactiver l'option supprime l'enregistrement."
         }
       },
       "rooms_menu": {
@@ -547,6 +552,10 @@
           "map_management": "Gestion des zones",
           "smart_zones_manual": "Saisir manuellement les zones Smart Map"
         }
+      },
+      "share_last_mission": {
+        "title": "Partager le dernier nettoyage",
+        "description": "Un nettoyage s'est mal passé ? Son enregistrement aide à comprendre pourquoi. Roomba+ n'envoie rien de lui-même, et valider ferme seulement cette page.\n\n**Enregistré depuis :** {started}. Si le robot nettoie encore, le fichier contient tout jusqu'à maintenant.\n\n**Avant de télécharger :** le fichier montre où le robot est passé, ce qui révèle le plan de votre logement. Il ne contient ni noms de pièces, ni adresses, ni mots de passe. Un rapport sur GitHub est public, tout comme chaque fichier que vous y joignez.\n\n1. {download} (le lien fonctionne pendant 30 minutes)\n2. [Ouvrir un rapport préparé sur GitHub]({issue_url}), décrire ce qui s'est mal passé et y glisser le fichier."
       }
     },
     "error": {
@@ -586,7 +595,9 @@
       "account_rooms_not_loaded": "Roomba+ n'a pas encore lu les pièces de votre compte iRobot. Réessayez dans une minute ; si cela persiste, le journal de Home Assistant indique pourquoi le compte n'a pas pu être lu.",
       "naming_needs_map": "Pour nommer, il faut la carte du robot, afin de voir quel numéro correspond à quelle pièce, et Roomba+ n'a encore aucune carte à afficher. Sur un robot avec Smart Map, c'est la Carte des pièces, issue de votre compte iRobot. Sur un robot sans Smart Map, c'est la carte « Trajet de nettoyage » : activez « Activer la carte en direct » sous Configurer → Carte et laissez le robot nettoyer une fois. Dans les deux cas, l'entité image de la carte doit être activée.",
       "care_guides_unavailable": "Les guides d'entretien n'ont pas pu être chargés. Le journal en donne la raison.",
-      "no_zones_yet": "Pas encore de zones. Elles apparaissent une fois que le robot a nettoyé et cartographié votre logement, ou que votre compte iRobot est ajouté."
+      "no_zones_yet": "Pas encore de zones. Elles apparaissent une fois que le robot a nettoyé et cartographié votre logement, ou que votre compte iRobot est ajouté.",
+      "last_mission_off": "Le dernier nettoyage n'est pas enregistré. Activez « Enregistrer le dernier nettoyage » sous Configurer → Comportement, et Roomba+ enregistrera dès le prochain nettoyage.",
+      "no_last_mission": "Il n'y a pas encore d'enregistrement. Roomba+ enregistre chaque nettoyage de lui-même : rouvrez cette page après le prochain."
     }
   },
   "entity": {
@@ -3513,6 +3524,11 @@
       "options": {
         "start": "Démarrer quand même",
         "cancel": "Abandonner"
+      }
+    },
+    "last_mission": {
+      "options": {
+        "download": "Télécharger l'enregistrement"
       }
     }
   }

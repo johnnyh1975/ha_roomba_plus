@@ -251,7 +251,8 @@ def options_page() -> str:
         lines.append(f"\n## {step.get('title', key)}\n\n")
         lines.append(f"*{path}*\n\n")
         if step.get("description"):
-            desc = step["description"].strip()
+            # A link the dialog fills in leads nowhere here.
+            desc = re.sub(r"\[([^\]]+)\]\(\{\w+\}\)", r"\1", step["description"].strip())
             lines.append(desc.replace("\n", "\n\n") + "\n\n")
         data = step.get("data") or {}
         explain = step.get("data_description") or {}

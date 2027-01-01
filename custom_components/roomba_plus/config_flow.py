@@ -55,10 +55,12 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.service_info.dhcp import DhcpServiceInfo
 from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
+from homeassistant.helpers.translation import async_get_translations
+from homeassistant.util import dt as dt_util
 
 from . import CannotConnect, _warm_tls_context, async_connect_or_timeout, async_disconnect_or_timeout
 from .reported_state import loaded_data, roomba_reported_state
-from . import cloud_errors, mqtt_session
+from . import cloud_errors, last_mission, mqtt_session
 from .cloud_account import async_login, async_offer, async_peek, robot_password_of
 from .entity_cleanup import (
     async_remove_prime_only_entities,
@@ -125,7 +127,9 @@ from .const import (
     CONF_MAP_ROOM_LABELS,
     CONF_REGION_SENSORS,
     CONF_OBSTACLE_REVIEW,
+    CONF_RECORD_LAST_MISSION,
     CONF_RESEND_SWALLOWED,
+    DEFAULT_RECORD_LAST_MISSION,
     DEFAULT_OBSTACLE_REVIEW,
     DEFAULT_RESEND_SWALLOWED,
     CONF_PAUSE_TIMEOUT_MIN,
@@ -195,9 +199,12 @@ SETTINGS_SECTIONS: dict[str, frozenset[str]] = {
         "resend_swallowed_command", "pause_timeout_minutes",
         "prime_favorite_buttons", "enable_schedule_calendar",
         "region_sensors", "floor_label", "correlation_entities",
-        "obstacle_review",
+        "obstacle_review", "record_last_mission",
     }),
 }
+
+#: The text of the download link, which goes into a placeholder.
+_DOWNLOAD_WORD = f"component.{DOMAIN}.selector.last_mission.options.download"
 
 #: Minutes a robot may stand paused before it is sent home; 0 is off.
 _PAUSE_MINUTES = vol.All(vol.Coerce(int), vol.Range(min=0, max=240))
@@ -1485,6 +1492,7 @@ def _prime_settings(options: Mapping[str, Any]) -> dict[Any, Any]:
         _field(options, CONF_MAP_CLEAN_ZONES, DEFAULT_MAP_ZONES): bool,
         _field(options, CONF_MAP_KEEPOUT_ZONES, DEFAULT_MAP_ZONES): bool,
         _field(options, CONF_MAP_NOMOP_ZONES, DEFAULT_MAP_ZONES): bool,
+        _field(options, CONF_RECORD_LAST_MISSION, DEFAULT_RECORD_LAST_MISSION): bool,
         **_wall_and_door_fields(options),
     }
 
@@ -1577,10 +1585,44 @@ class RoombaPlusOptionsFlow(OptionsFlow):
         ):
             menu.append("rest980_migrate")
 
+        menu.append("share_last_mission")
+
         return self.async_show_menu(
             step_id="init",
             menu_options=menu,
             description_placeholders={},
+        )
+
+    async def async_step_share_last_mission(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """What the file holds, the file itself, and a prepared report. Sends nothing."""
+        if user_input is not None:
+            return self.async_create_entry(title="", data=dict(self.config_entry.options))
+        # First, as everywhere: without a loaded entry the dialog closes and says so.
+        _ = self._loaded_data
+        entry = self.config_entry
+        last = last_mission.of(self.hass, entry.entry_id)
+        report = await last.async_latest() if last is not None else None
+        if report is None:
+            off = last is not None and not last.enabled
+            return self.async_abort(reason="last_mission_off" if off else "no_last_mission")
+        words = await async_get_translations(
+            self.hass, self.hass.config.language, "selector", {DOMAIN},
+        )
+        started = dt_util.parse_datetime(str(report.get("started_at") or ""))
+        return self.async_show_form(
+            step_id="share_last_mission",
+            data_schema=vol.Schema({}),
+            description_placeholders={
+                "started": f"{dt_util.as_local(started):%Y-%m-%d %H:%M}" if started else "?",
+                # HTML with a target, as for the guides: the frontend would open it itself.
+                "download": page_anchor(
+                    last_mission.download_path(self.hass, entry.entry_id),
+                    words.get(_DOWNLOAD_WORD) or "Download the recording",
+                ),
+                "issue_url": last_mission.issue_url(entry, report),
+            },
         )
 
     def _rooms_menu(self) -> list[str]:
@@ -1736,6 +1778,7 @@ class RoombaPlusOptionsFlow(OptionsFlow):
             self._loaded_data.has_cloud and self._robot_has_camera()
         ):
             schema[_field(options, CONF_OBSTACLE_REVIEW, DEFAULT_OBSTACLE_REVIEW)] = bool
+        schema[_field(options, CONF_RECORD_LAST_MISSION, DEFAULT_RECORD_LAST_MISSION)] = bool
         return schema
 
     def _robot_has_camera(self) -> bool:

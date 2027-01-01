@@ -12,6 +12,7 @@ What the download is built for, what must never be in it, and how to read the fi
 | add a section or a field | [Before you change something](#before-you-change-something) |
 | know what must not be in it | [Nothing private leaves](#nothing-private-leaves) |
 | read a download somebody sent | [How to read it](#how-to-read-it) |
+| change what is recorded of a mission | [The last mission is recorded by itself](#the-last-mission-is-recorded-by-itself) |
 
 ## Before you change something
 
@@ -21,6 +22,7 @@ What the download is built for, what must never be in it, and how to read the fi
 | a section for a cloud robot | `_prime_diagnostics` in [`diagnostics.py`](../../custom_components/roomba_plus/diagnostics.py) | `TestCloudOnlyDiagnostics`, `TestTheWholeDownload` in [`test_diagnostics.py`](../../tests/test_diagnostics.py) |
 | a section for a local robot | `_classic_diagnostics` in [`diagnostics.py`](../../custom_components/roomba_plus/diagnostics.py) | `TestTheWholeDownload` in [`test_diagnostics.py`](../../tests/test_diagnostics.py) |
 | the room and position sections | `_room_tracking_summary`, `_position_chain` in [`diagnostics.py`](../../custom_components/roomba_plus/diagnostics.py) | `TestAFailedAlignmentSaysWhy`, `TestLivePositionInThePositionChain` in [`test_diagnostics.py`](../../tests/test_diagnostics.py) |
+| what the recording of the last mission holds, and when it begins and ends | `LastMission` in [`last_mission.py`](../../custom_components/roomba_plus/last_mission.py), `MissionRecording` in [`mission_recorder.py`](../../custom_components/roomba_plus/mission_recorder.py) | [`test_last_mission.py`](../../tests/test_last_mission.py), [`test_mission_recorder.py`](../../tests/test_mission_recorder.py) |
 
 Ask of each new section whether the other kind of robot has it too. Most need nothing but the runtime data, and the state of
 a cloud robot has the same shape: `prime_reported_state`.
@@ -85,6 +87,26 @@ twice and never worked writes a warning, once, and is in the diagnostics.
 **Seen on:** six faults in four days, each found by a user who missed something: empty sensors, no buttons for favorites, an empty calendar.
 
 **Code:** `record_failure`, `record_success` in [`structural_failures.py`](../../custom_components/roomba_plus/structural_failures.py).
+
+## The last mission is recorded by itself
+
+Whoever sees that a mission went wrong sees it afterwards, when it is too late to start a recording. So each robot's mission is
+recorded as it runs, with the same class and the same list of fields as the action `mission_recording_start`, and the newest one is kept.
+
+- **By the robot's own word.** It begins when the robot opens a mission (`cycle`) and ends ten minutes after the robot closed it. What Roomba+
+  makes of the messages does not count: that may be what went wrong. The ten minutes cover the decision about the end, and a pause between
+  two rooms cleaned one after another, which then stay in one recording.
+- **From the state before.** `initial` is the state that the first message changed, so that a replay sees the mission start. On Prime the
+  timeline can come first; what came in the two minutes before belongs to it. If Roomba+ was loaded during the mission, `from_start` is false.
+- **In a file of its own**, written once at the end, on unload and when Home Assistant stops. After a restart in the middle of a mission,
+  the part after it replaces the part before.
+- **Nothing is sent.** "Share the last cleaning" gives the file to an administrator, by a link signed for 30 minutes, and opens the bug
+  report with model and versions filled in. The form takes the file in "What happened": a field with `render` takes none.
+
+Switching the option off deletes the file.
+
+**Code:** `LastMission`, `issue_url`, `LastMissionView` in [`last_mission.py`](../../custom_components/roomba_plus/last_mission.py),
+`async_step_share_last_mission` in [`config_flow.py`](../../custom_components/roomba_plus/config_flow.py).
 
 ## A section says why it is empty
 
