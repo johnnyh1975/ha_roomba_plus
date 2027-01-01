@@ -89,6 +89,11 @@ _hyp_settings.register_profile(
     print_blob=True,
     suppress_health_check=[_HealthCheck.too_slow],
 )
+# Each mutant runs the tests again, and the first example is slow under mutmut.
+_hyp_settings.register_profile(
+    "mutation", max_examples=50, deadline=None,
+    suppress_health_check=[_HealthCheck.too_slow],
+)
 _hyp_settings.load_profile(_os.environ.get("HYPOTHESIS_PROFILE", "ci"))
 
 

@@ -120,9 +120,9 @@ versions, the supported minimum (2025.5, Python 3.13) and a current one
    rule over mission records gets a Hypothesis property beside its
    example tests, in the module's test file. Pushes run 200 examples,
    the scheduled CI run 20 000 (`HYPOTHESIS_PROFILE`, `tests/conftest.py`).
-   A failing example becomes an example test before the fix. Before a
-   release, the changed modules go through mutmut
-   (`docs/MUTATION_TESTING.md`).
+   A failing example becomes an example test before the fix. Every
+   night the changed lines go through mutmut; its list is read before a
+   release (`docs/MUTATION_TESTING.md`).
 13. **What people see follows the UX standard**
    ([CONTRIBUTING.md](CONTRIBUTING.md#ux-standard)).
 14. **A mission is a `MissionRecord`** (`mission_record.py`), whether it
