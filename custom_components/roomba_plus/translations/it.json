@@ -3200,6 +3200,21 @@
     "cloud_shadow_rejected": {
       "message": "Il cloud iRobot si è rifiutato di leggere o modificare lo stato del robot."
     },
+    "cloud_not_supported": {
+      "message": "Questo robot non può farlo, oppure Roomba+ non ha con esso una connessione che lo permetta."
+    },
+    "cloud_robot_did_not_react": {
+      "message": "Il comando è stato inviato, ma il robot non lo ha eseguito in tempo. Controlla se il robot è bloccato, spento o fuori dalla portata del Wi-Fi, poi riprova."
+    },
+    "cloud_local_password_rejected": {
+      "message": "Il robot ha rifiutato la sua password. Ne riceve una nuova quando viene ripristinato o aggiunto di nuovo a un account iRobot. Scegli Riconfigura su questa voce (⋮): lascia vuota la password per prenderla dall'account iRobot collegato, oppure inserisci quella che il robot fornisce tenendo premuto il suo tasto HOME."
+    },
+    "cloud_room_unknown": {
+      "message": "Nessuna mappa di questo robot contiene questa stanza. Forse è stata rinominata, unita o divisa nell'app iRobot; scegli di nuovo la stanza."
+    },
+    "cloud_favorite_unknown": {
+      "message": "Il tuo account iRobot non ha questo preferito per questo robot. Controlla il nome nell'app iRobot."
+    },
     "skip_not_supported": {
       "message": "Questo robot non consente di saltare una stanza."
     },

@@ -23,7 +23,7 @@ import logging
 import time
 import pytest
 
-from tests.clients import classic_client, prime_client
+from tests.clients import classic_client, prime_client, rest_client
 from tests.mission_records import iso, record_of, records_of
 from tests.runtime_data import runtime_data
 
@@ -374,9 +374,12 @@ class TestPrimeConnectionDiagnostics:
     wrong, so a mistake here leads the search to the wrong place."""
 
     def _data_with_token(self, expires=None):
+        """The library's own robot, which is never connected here."""
         import time
 
+        from roombapy_prime import PrimeRobot
         from roombapy_prime.auth import ConnectionToken
+        from roombapy_prime.mqtt_client import PrimeMqttClient
 
         payload = {
             "client_id": "c", "iot_token": "t",
@@ -384,10 +387,10 @@ class TestPrimeConnectionDiagnostics:
         }
         if expires is not None:
             payload["expires"] = int(time.time()) + expires
-        data = runtime_data()
-        data.prime_robot = prime_client()
-        data.prime_robot._mqtt._token = ConnectionToken.from_json(payload)
-        return data
+        mqtt = PrimeMqttClient(
+            ConnectionToken.from_json(payload), "iot.example.invalid", "0123456789ABCDEF")
+        robot = PrimeRobot("0123456789ABCDEF", mqtt, rest_client())
+        return runtime_data(prime_robot=robot)
 
     def test_a_login_with_an_expiry_is_reported_as_schedulable(self):
         from custom_components.roomba_plus.diagnostics import _prime_token_expiry
@@ -844,7 +847,7 @@ class TestThePrefixIsCheckedAgainstTheRobotsDeployment:
 
         from custom_components.roomba_plus.diagnostics import _prefix_matches_deployment
 
-        robot = SimpleNamespace(_irbt_topic_prefix=prefix, svc_deployment_id=depl)
+        robot = SimpleNamespace(irbt_topic_prefix=prefix, svc_deployment_id=depl)
         assert _prefix_matches_deployment(robot) is expected
 
     def test_a_library_without_the_field_answers_none(self):
@@ -852,7 +855,7 @@ class TestThePrefixIsCheckedAgainstTheRobotsDeployment:
 
         from custom_components.roomba_plus.diagnostics import _prefix_matches_deployment
 
-        assert _prefix_matches_deployment(SimpleNamespace(_irbt_topic_prefix="v007-irbthbu")) is None
+        assert _prefix_matches_deployment(SimpleNamespace(irbt_topic_prefix="v007-irbthbu")) is None
         assert _prefix_matches_deployment(None) is None
 
 
@@ -2730,7 +2733,7 @@ class TestTheWholeDownload:
             data.prime_map_versions = {"map-1": "V1"}
             data.prime_positions.extend([(1.0, 2.0, 0.0), (3.0, 4.0, 90.0)])
             # Moved to another deployment, @ecovictor75.
-            replay.robot._irbt_topic_prefix = "v007-irbthbu"
+            replay.robot.irbt_topic_prefix = "v007-irbthbu"
             replay.robot.svc_deployment_id = "v011"
 
         file = await self._prime(hass, monkeypatch, freezer, prepare)

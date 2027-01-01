@@ -20,6 +20,7 @@ from roombapy_prime import (
 from custom_components.roomba_plus.cloud_errors import (
     FLOW_REASONS,
     MQTT_REASONS,
+    ROBOT_REASONS,
     flow_error,
     reason_of,
     translation_key,
@@ -48,10 +49,10 @@ def test_every_reason_has_an_exception_text(lang):
 
 @pytest.mark.parametrize("lang", [None, *LANGS])
 @pytest.mark.parametrize("section", ["config", "options"])
-def test_every_login_reason_has_a_form_text_and_no_mqtt_one(lang, section):
+def test_every_login_reason_has_a_form_text_and_no_other_one(lang, section):
     errors = _load(lang)[section]["error"]
     missing = [r.value for r in FLOW_REASONS if f"cloud_{r.value}" not in errors]
-    extra = [r.value for r in MQTT_REASONS if f"cloud_{r.value}" in errors]
+    extra = [r.value for r in MQTT_REASONS | ROBOT_REASONS if f"cloud_{r.value}" in errors]
     assert not missing, (lang, section, missing)
     assert not extra, (lang, section, extra)
 
@@ -143,15 +144,17 @@ def test_mqtt_reasons_are_the_ones_only_mqtt_raises():
 
     lib = pathlib.Path(roombapy_prime.__file__).parent
 
-    def raised(module: str) -> set[CloudErrorReason]:
-        text = (lib / module).read_text(encoding="utf-8")
+    def raised(*modules: str) -> set[CloudErrorReason]:
+        text = "".join(
+            path.read_text(encoding="utf-8") for module in modules for path in lib.glob(module))
         return {CloudErrorReason[m] for m in re.findall(r"CloudErrorReason\.([A-Z_]+)", text)}
 
-    only_mqtt = raised("mqtt_client.py") - raised("auth.py") - raised("rest_client.py")
+    login = raised("auth.py", "rest_client.py", "rest/*.py")
+    only_mqtt = raised("mqtt_client.py", "_mqtt_*.py") - login
     assert only_mqtt, "nothing found -- the check would pass vacuously"
     assert only_mqtt <= MQTT_REASONS, only_mqtt - MQTT_REASONS
-    assert not (raised("auth.py") | raised("rest_client.py")) & MQTT_REASONS
-    assert FLOW_REASONS | MQTT_REASONS == frozenset(CloudErrorReason)
+    assert not login & (MQTT_REASONS | ROBOT_REASONS)
+    assert FLOW_REASONS | MQTT_REASONS | ROBOT_REASONS == frozenset(CloudErrorReason)
 
 
 class TestTheReasonAsASentence:

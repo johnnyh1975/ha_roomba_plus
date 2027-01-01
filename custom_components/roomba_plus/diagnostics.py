@@ -270,12 +270,10 @@ def _prime_token_expiry(data: RoombaData) -> dict[str, Any]:
     """How long the login is still valid, about an hour in all. Without a stated end the
     library renews it blindly. Never the token itself.
     """
-    robot = data.prime_robot
-    token = getattr(getattr(robot, "_mqtt", None), "_token", None)
-    if token is None:
+    if data.prime_robot is None:
         return {"known": False, "note": "no MQTT token available to inspect"}
-    expires = getattr(token, "expires", None)
-    if expires is None:
+    remaining = data.prime_robot.token_seconds_remaining()
+    if remaining is None:
         return {
             "known": False,
             "note": (
@@ -284,10 +282,9 @@ def _prime_token_expiry(data: RoombaData) -> dict[str, Any]:
                 "limitation rather than a bug"
             ),
         }
-    remaining = getattr(token, "seconds_until_expiry", lambda: None)()
     return {
         "known": True,
-        "seconds_remaining": None if remaining is None else round(remaining),
+        "seconds_remaining": round(remaining),
         "note": "proactive refresh is schedulable against this",
     }
 
@@ -1107,7 +1104,7 @@ def _prefix_matches_deployment(robot: Any) -> bool | None:
     """
     if robot is None:
         return None
-    prefix = getattr(robot, "_irbt_topic_prefix", None)
+    prefix = robot.irbt_topic_prefix
     depl = getattr(robot, "svc_deployment_id", None)
     if not isinstance(prefix, str) or not isinstance(depl, str) or not depl:
         return None
@@ -1597,9 +1594,9 @@ async def _prime_diagnostics(
         "status_coordinator": _prime_status_coordinator(data),
         "push_freshness": _push_freshness(data),
         # Why: docs/development/diagnostics.md#how-to-read-it
-        "irbt_topic_prefix_present": bool(
-            getattr(data.prime_robot, "_irbt_topic_prefix", None)
-        ) if data.prime_robot is not None else None,
+        "irbt_topic_prefix_present": (
+            bool(data.prime_robot.irbt_topic_prefix) if data.prime_robot is not None else None
+        ),
         # Yes or no, since the addresses themselves are withheld.
         "topic_prefix_matches_robot_deployment": _prefix_matches_deployment(
             data.prime_robot

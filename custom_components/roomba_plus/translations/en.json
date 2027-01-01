@@ -3200,6 +3200,21 @@
     "cloud_shadow_rejected": {
       "message": "iRobot's cloud refused to read or change the robot's state."
     },
+    "cloud_not_supported": {
+      "message": "This robot cannot do this, or Roomba+ has no connection to it that can."
+    },
+    "cloud_robot_did_not_react": {
+      "message": "The command was sent, but the robot did not carry it out in time. Check whether the robot is stuck, switched off or out of Wi-Fi range, then try again."
+    },
+    "cloud_local_password_rejected": {
+      "message": "The robot rejected its password. It gets a new one when it is reset or added to an iRobot account again. Choose Reconfigure on this entry (⋮): leave the password empty to take it from the linked iRobot account, or enter the one the robot gives when you hold its HOME button."
+    },
+    "cloud_room_unknown": {
+      "message": "No map of this robot has this room. It may have been renamed, merged or divided in the iRobot app; choose the room again."
+    },
+    "cloud_favorite_unknown": {
+      "message": "Your iRobot account has no such favorite for this robot. Check its name in the iRobot app."
+    },
     "skip_not_supported": {
       "message": "This robot does not offer skipping a room."
     },

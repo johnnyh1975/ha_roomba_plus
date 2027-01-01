@@ -417,7 +417,7 @@ _OWN_PRIME_NAMES = (
     "get_serial_number_data", "get_mission_history", "topic_prefix_changed", "reconnect_log",
     "set_topic_prefix_changed_callback", "watch_named_shadows_updates",
     "watch_mission_timeline", "watch_rejected_commands", "watch_dock_reports",
-    "watch_live_map",
+    "watch_live_map", "irbt_topic_prefix", "token_seconds_remaining",
 )
 
 
@@ -458,6 +458,12 @@ class FakePrimeRobot:
     topic_prefix_changed = False
     #: Nor does it reconnect.
     reconnect_log: tuple[dict[str, Any], ...] = ()
+
+    #: The login of a replay names no prefix, and no end.
+    irbt_topic_prefix: str | None = None
+
+    def token_seconds_remaining(self) -> float | None:
+        return None
 
     def set_topic_prefix_changed_callback(self, _callback: Any) -> None:
         return None

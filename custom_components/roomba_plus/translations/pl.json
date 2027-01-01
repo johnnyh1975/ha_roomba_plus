@@ -3200,6 +3200,21 @@
     "cloud_shadow_rejected": {
       "message": "Chmura iRobot odmówiła odczytu lub zmiany stanu robota."
     },
+    "cloud_not_supported": {
+      "message": "Ten robot tego nie potrafi albo Roomba+ nie ma z nim połączenia, które na to pozwala."
+    },
+    "cloud_robot_did_not_react": {
+      "message": "Polecenie zostało wysłane, ale robot nie wykonał go na czas. Sprawdź, czy robot nie utknął, nie jest wyłączony lub poza zasięgiem Wi-Fi, a następnie spróbuj ponownie."
+    },
+    "cloud_local_password_rejected": {
+      "message": "Robot odrzucił swoje hasło. Dostaje nowe, gdy zostanie zresetowany lub ponownie dodany do konta iRobot. Wybierz Zmień konfigurację przy tym wpisie (⋮): pozostaw hasło puste, aby pobrać je z połączonego konta iRobot, albo wpisz to, które robot podaje po przytrzymaniu przycisku HOME."
+    },
+    "cloud_room_unknown": {
+      "message": "Żadna mapa tego robota nie zawiera tego pokoju. Być może zmieniono jego nazwę, połączono go lub podzielono w aplikacji iRobot; wybierz pokój ponownie."
+    },
+    "cloud_favorite_unknown": {
+      "message": "Na Twoim koncie iRobot nie ma takiego ulubionego dla tego robota. Sprawdź nazwę w aplikacji iRobot."
+    },
     "skip_not_supported": {
       "message": "Ten robot nie oferuje pomijania pomieszczenia."
     },

@@ -3200,6 +3200,21 @@
     "cloud_shadow_rejected": {
       "message": "Le cloud iRobot a refusé de lire ou de modifier l'état du robot."
     },
+    "cloud_not_supported": {
+      "message": "Ce robot ne peut pas le faire, ou Roomba+ n'a pas de connexion avec lui qui le permette."
+    },
+    "cloud_robot_did_not_react": {
+      "message": "La commande a été envoyée, mais le robot ne l'a pas exécutée à temps. Vérifiez si le robot est bloqué, éteint ou hors de portée du Wi-Fi, puis réessayez."
+    },
+    "cloud_local_password_rejected": {
+      "message": "Le robot a refusé son mot de passe. Il en reçoit un nouveau lorsqu'il est réinitialisé ou ajouté de nouveau à un compte iRobot. Choisissez Reconfigurer sur cette entrée (⋮) : laissez le mot de passe vide pour le reprendre du compte iRobot associé, ou saisissez celui que le robot donne quand vous maintenez son bouton HOME."
+    },
+    "cloud_room_unknown": {
+      "message": "Aucune carte de ce robot ne contient cette pièce. Elle a peut-être été renommée, fusionnée ou divisée dans l'application iRobot ; choisissez la pièce à nouveau."
+    },
+    "cloud_favorite_unknown": {
+      "message": "Votre compte iRobot n'a pas ce favori pour ce robot. Vérifiez son nom dans l'application iRobot."
+    },
     "skip_not_supported": {
       "message": "Ce robot ne permet pas de passer une pièce."
     },

@@ -3200,6 +3200,21 @@
     "cloud_shadow_rejected": {
       "message": "De iRobot-cloud weigerde de status van de robot te lezen of te wijzigen."
     },
+    "cloud_not_supported": {
+      "message": "Deze robot kan dit niet, of Roomba+ heeft er geen verbinding mee waarover het kan."
+    },
+    "cloud_robot_did_not_react": {
+      "message": "De opdracht is verstuurd, maar de robot heeft die niet op tijd uitgevoerd. Controleer of de robot vastzit, uit staat of buiten het bereik van de wifi is en probeer het daarna opnieuw."
+    },
+    "cloud_local_password_rejected": {
+      "message": "De robot heeft zijn wachtwoord geweigerd. Hij krijgt een nieuw wachtwoord wanneer hij wordt gereset of opnieuw aan een iRobot-account wordt toegevoegd. Kies Opnieuw configureren bij deze vermelding (⋮): laat het wachtwoord leeg om het uit het gekoppelde iRobot-account te halen, of voer het wachtwoord in dat de robot geeft als je zijn HOME-knop ingedrukt houdt."
+    },
+    "cloud_room_unknown": {
+      "message": "Geen kaart van deze robot heeft deze kamer. Misschien is die in de iRobot-app hernoemd, samengevoegd of gesplitst; kies de kamer opnieuw."
+    },
+    "cloud_favorite_unknown": {
+      "message": "Je iRobot-account heeft deze favoriet niet voor deze robot. Controleer de naam in de iRobot-app."
+    },
     "skip_not_supported": {
       "message": "Deze robot biedt het overslaan van een kamer niet aan."
     },

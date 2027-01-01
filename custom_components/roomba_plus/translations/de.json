@@ -3200,6 +3200,21 @@
     "cloud_shadow_rejected": {
       "message": "Die iRobot-Cloud hat es abgelehnt, den Zustand des Roboters zu lesen oder zu ändern."
     },
+    "cloud_not_supported": {
+      "message": "Das kann dieser Roboter nicht, oder Roomba+ hat keine Verbindung zu ihm, über die es geht."
+    },
+    "cloud_robot_did_not_react": {
+      "message": "Der Befehl wurde gesendet, aber der Roboter hat ihn nicht rechtzeitig ausgeführt. Prüfen Sie, ob der Roboter feststeckt, ausgeschaltet oder außerhalb des WLANs ist, und versuchen Sie es dann erneut."
+    },
+    "cloud_local_password_rejected": {
+      "message": "Der Roboter hat sein Passwort abgelehnt. Er bekommt ein neues, wenn er zurückgesetzt oder erneut zu einem iRobot-Konto hinzugefügt wird. Wähle bei diesem Eintrag (⋮) „Neu konfigurieren“: Lass das Passwort leer, um es aus dem verknüpften iRobot-Konto zu übernehmen, oder gib das ein, das der Roboter nennt, wenn du seine HOME-Taste gedrückt hältst."
+    },
+    "cloud_room_unknown": {
+      "message": "Keine Karte dieses Roboters hat diesen Raum. Vielleicht wurde er in der iRobot-App umbenannt, verbunden oder geteilt; wählen Sie den Raum neu aus."
+    },
+    "cloud_favorite_unknown": {
+      "message": "Ihr iRobot-Konto hat keinen solchen Favoriten für diesen Roboter. Prüfen Sie den Namen in der iRobot-App."
+    },
     "skip_not_supported": {
       "message": "Dieser Roboter bietet das Überspringen eines Raums nicht an."
     },

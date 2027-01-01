@@ -3200,6 +3200,21 @@
     "cloud_shadow_rejected": {
       "message": "A nuvem da iRobot recusou-se a ler ou alterar o estado do robô."
     },
+    "cloud_not_supported": {
+      "message": "Este robô não consegue fazer isto, ou o Roomba+ não tem com ele uma ligação que o permita."
+    },
+    "cloud_robot_did_not_react": {
+      "message": "O comando foi enviado, mas o robô não o executou a tempo. Verifique se o robô está preso, desligado ou fora do alcance do Wi-Fi e tente novamente."
+    },
+    "cloud_local_password_rejected": {
+      "message": "O robô rejeitou a sua palavra-passe. Recebe uma nova quando é reposto ou adicionado de novo a uma conta iRobot. Escolha Reconfigurar nesta entrada (⋮): deixe a palavra-passe vazia para a obter da conta iRobot associada, ou introduza a que o robô dá quando mantém premido o botão HOME."
+    },
+    "cloud_room_unknown": {
+      "message": "Nenhum mapa deste robô tem esta divisão. Pode ter sido renomeada, unida ou dividida na aplicação iRobot; escolha a divisão novamente."
+    },
+    "cloud_favorite_unknown": {
+      "message": "A sua conta iRobot não tem este favorito para este robô. Verifique o nome na aplicação iRobot."
+    },
     "skip_not_supported": {
       "message": "Este robô não permite saltar uma divisão."
     },
