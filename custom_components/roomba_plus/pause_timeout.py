@@ -19,7 +19,7 @@ _LOGGER = logging.getLogger(__name__)
 _PAUSED = "paused"
 
 
-def _vacuum_entity_id(hass: HomeAssistant, entry: Any) -> str | None:
+def vacuum_entity_id(hass: HomeAssistant, entry: Any) -> str | None:
     registry = er.async_get(hass)
     return next((
         e.entity_id for e in er.async_entries_for_config_entry(registry, entry.entry_id)
@@ -62,7 +62,7 @@ def async_setup_pause_timeout(hass: HomeAssistant, entry: Any) -> None:
         entity_id = (event.data or {}).get("entity_id")
         if not isinstance(entity_id, str) or not entity_id.startswith("vacuum."):
             return
-        if entity_id != _vacuum_entity_id(hass, entry):
+        if entity_id != vacuum_entity_id(hass, entry):
             return
         new = (event.data or {}).get("new_state")
         _cancel()

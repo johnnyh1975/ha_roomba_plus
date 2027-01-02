@@ -1474,6 +1474,13 @@ class TestPrimeEvents:
         await c.async_update_event("S1", _edited(event, dtstart=event.start.replace(hour=11)))
         assert robot.home.options("S1") == {**before, "start": {"day": [1], "hour": 11, "min": 0}}
 
+    async def test_a_description_changes_the_rooms_and_keeps_the_name(self, hass, prime):
+        """The title we wrote is not a name the user gave."""
+        c, robot = prime
+        await c.async_update_event("S1", _edited(await _event(hass, c, 0, 9), description="hall"))
+        assert robot.home.options("S1")["name"] == "Mine"
+        assert ("rid", "7") in [one[:2] for one in robot.planned()[0][2]]
+
     async def test_it_moves_with_its_date_or_with_its_rule(self, hass, prime):
         """An entry could not be moved to another day."""
         c, robot = prime
@@ -1606,14 +1613,13 @@ class TestClassicEvents:
         assert [r["region_id"] for r in new["cmd"].get("regions", [])] == regions
 
     async def test_without_a_rule_it_cleans_once_in_the_coming_week(self, classic, monkeypatch):
-        """The robot keeps a weekday and no date."""
+        """The robot keeps a weekday and no date: a later one is for Home Assistant."""
         calendar, sent = await classic([])
         # The library asks the real clock whether the day is over.
         monkeypatch.undo()
         day = dt_util.now().replace(hour=9, minute=0) + dt.timedelta(days=3)
-        with pytest.raises(ServiceValidationError) as refused:
-            await calendar.async_create_event(dtstart=day + dt.timedelta(days=7), summary="Kitchen")
-        assert refused.value.translation_key == "schedule_date_too_far" and not sent
+        await calendar.async_create_event(dtstart=day + dt.timedelta(days=7), summary="Kitchen")
+        assert not sent
         await calendar.async_create_event(dtstart=day, summary="Kitchen")
         ((new,),) = [sent[0][1]]
         assert (new["type"], new["start"]["day"]) == (1, [(day.weekday() + 1) % 7])
@@ -1657,7 +1663,8 @@ class TestEventsOfARobotWithoutRooms:
             await calendar.async_update_event(event.uid, _edited(event, rrule="FREQ=WEEKLY;BYDAY=WE"))
         assert refused.value.translation_key == "schedule_day_taken"
         with pytest.raises(ServiceValidationError):
-            await calendar.async_create_event(dtstart=wednesday, summary="Morning")
+            await calendar.async_create_event(
+                dtstart=wednesday, summary="Morning", rrule="FREQ=WEEKLY;BYDAY=WE")
         assert not sent
 
     async def test_one_is_deleted(self, hass, classic):
@@ -1665,14 +1672,14 @@ class TestEventsOfARobotWithoutRooms:
         await calendar.async_delete_event((await _event(hass, calendar, 0, 9)).uid)
         assert [d for d, on in enumerate(sent[0][1]["cycle"]) if on == "start"] == [3]
 
-    async def test_it_names_no_rooms_and_repeats_weekly(self, hass, classic):
-        """It knows neither rooms and zones nor a cleaning that happens once."""
+    async def test_it_names_no_rooms(self, hass, classic):
+        """It knows neither rooms nor zones."""
         calendar, sent = await classic(robot=EPHEMERAL)
         friday = (await _event(hass, calendar, 0, 9)).start + dt.timedelta(days=4)
         with pytest.raises(ServiceValidationError) as refused:
             await calendar.async_create_event(dtstart=friday, summary="Cleaning: Kitchen")
         assert refused.value.translation_key == "calendar_room_not_found" and not sent
-        await calendar.async_create_event(dtstart=friday, summary="Kitchen")
+        await calendar.async_create_event(dtstart=friday, summary="Kitchen", rrule="FREQ=WEEKLY;BYDAY=FR")
         assert [d for d, on in enumerate(sent[0][1]["cycle"]) if on == "start"] == [1, 3, 5]
 
 

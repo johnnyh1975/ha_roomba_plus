@@ -14,7 +14,7 @@ The robot's schedule as a calendar, schedules that wait until everyone is out, c
 
 **You can write to it on every generation**: create, move or delete a cleaning in the calendar and it reaches the robot. A write replaces the robot's whole list, so entries Roomba+ does not understand are carried through untouched, and a 21st entry raises an error rather than losing one.
 
-- **Without a repeat rule it cleans once.** An i-, s- or j-series robot keeps a weekday and no date, so that day has to be within the next week. A 900-series or older repeats every cleaning weekly.
+- **Without a repeat rule it cleans once**, on any date. What the robot cannot keep, Home Assistant starts: every single cleaning on a 900-series or older, which knows one time for each weekday, and on an i-, s- or j-series one more than six days ahead. Home Assistant has to be running at that time; up to 15 minutes late it still starts. It is left out while the schedule is on hold or the robot is cleaning already.
 - **Rooms and zones:** name them in the title, the description or the location, such as "Cleaning: Kitchen". Another title, such as "Morning", cleans the whole home in a new event and leaves the rooms of an existing one alone. The bare title "Cleaning" is the whole home in both. Robots without a Smart Map, such as the 900-series, clean the whole home only.
 - **How it repeats:** every week, and on Prime also every two weeks or monthly. Anything else is refused.
 - **Two cleanings on a day** have to be three hours apart on an i-, s- or j-series. A 900-series or older has one a day, so an event on a day that is taken is refused.
@@ -40,7 +40,7 @@ On Prime, each schedule has a switch to turn it on and off, and it is the target
 | | 900-series and older | i-, s-, j-series | Prime |
 |---|---|---|---|
 | rooms and zones, with their passes | no | yes | yes |
-| how often | weekly | weekly, once | weekly, once, every two weeks, monthly |
+| how often | weekly; once [in the calendar](#the-schedule-as-a-calendar) | weekly, once | weekly, once, every two weeks, monthly |
 | several cleanings a day | no | three hours apart | yes |
 | off, but kept | no | yes | yes |
 | gentle mode of a room | no | yes | no |

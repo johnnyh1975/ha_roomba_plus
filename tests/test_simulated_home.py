@@ -213,6 +213,19 @@ async def test_a_robot_without_maps_refuses_a_plan_with_rooms(hass, simulated, v
     assert simulated.robots[0].state["cleanSchedule"] == before
 
 
+@pytest.mark.parametrize("simulated", ["980"], indirect=True)
+async def test_a_single_event_starts_a_robot_that_knows_no_dates(hass, simulated, vacuum):
+    await _becomes(hass, vacuum, "docked")
+    before = dict(simulated.robots[0].state["cleanSchedule"])
+    # Soon: a jump of days would also run out the connection's own timers.
+    start = (dt_util.now() + timedelta(seconds=65)).replace(second=0, microsecond=0)
+    await _schedule_calendar(hass, simulated).async_create_event(
+        summary="Before the visit", dtstart=start, dtend=start + timedelta(hours=1))
+    assert simulated.robots[0].state["cleanSchedule"] == before
+    async_fire_time_changed(hass, start)
+    await _becomes(hass, vacuum, "cleaning")
+
+
 @pytest.mark.parametrize("simulated", ["max", "775"], indirect=True)
 async def test_a_prime_plan_for_the_whole_home_follows_the_one_from_the_app(hass, simulated, vacuum):
     async def create():

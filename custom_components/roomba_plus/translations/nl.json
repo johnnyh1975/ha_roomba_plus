@@ -3203,6 +3203,15 @@
     "cloud_robot_offline": {
       "message": "De cloud van iRobot kan de robot niet bereiken. Controleer of hij aanstaat en binnen het bereik van de wifi is en probeer het daarna opnieuw."
     },
+    "cloud_schedule_day_taken": {
+      "message": "Op die dag maakt al een ander schema schoon."
+    },
+    "cloud_schedule_too_close": {
+      "message": "Twee schoonmaakbeurten op één dag liggen te dicht bij elkaar."
+    },
+    "cloud_schedules_full": {
+      "message": "De robot kan geen schema's meer opslaan."
+    },
     "cloud_schedule_unknown": {
       "message": "Dit schema bestaat niet meer. Misschien is het in de iRobot-app gewijzigd of verwijderd; kies het opnieuw."
     },
@@ -3282,10 +3291,10 @@
       "message": "Geef het schema op met schedule_id."
     },
     "schedule_only_weekly": {
-      "message": "Het schema van deze robot herhaalt zich alleen wekelijks."
+      "message": "Het schema van deze robot herhaalt zich alleen wekelijks. Voeg voor één schoonmaak een afspraak zonder herhaling toe aan de agenda."
     },
-    "schedule_date_too_far": {
-      "message": "Deze robot onthoudt een weekdag en geen datum. Eenmalig schoonmaken kan daarom alleen binnen de komende zeven dagen. Kies een eerdere dag of laat de schoonmaak wekelijks herhalen."
+    "schedule_date_over": {
+      "message": "Dit tijdstip is al voorbij. Kies een later tijdstip."
     },
     "schedule_cannot_be_off": {
       "message": "Op deze robot staat een dag aan of ontbreekt hij: laat de dag weg of verwijder het schema."

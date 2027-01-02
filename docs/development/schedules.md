@@ -26,6 +26,7 @@ What a robot can store, whose a schedule is, and how the calendar, the switches,
 | the switches | `build_prime_schedule_switches`, `_schedule_label` in [`prime_schedule_switch.py`](../../custom_components/roomba_plus/prime_schedule_switch.py) | `TestTogglingASchedule`, `TestSwitchLabelsTellSchedulesApart` in [`test_prime_schedule_switch.py`](../../tests/test_prime_schedule_switch.py) |
 | when a cleaning is shown | `parse_schedule_occurrences`, `parse_prime_schedule_occurrences` in [`schedule_parser.py`](../../custom_components/roomba_plus/schedule_parser.py) | [`test_schedule_parser.py`](../../tests/test_schedule_parser.py) |
 | what an event in the calendar does | `_ScheduleCalendar` in [`calendar.py`](../../custom_components/roomba_plus/calendar.py); `async_change_event`, `async_move_day` in [`schedule_actions.py`](../../custom_components/roomba_plus/schedule_actions.py) | `TestPrimeEvents`, `TestClassicEvents`, `TestEventsOfARobotWithoutRooms` in [`test_calendar.py`](../../tests/test_calendar.py) |
+| a single cleaning that Home Assistant starts | `SingleCleanings` in [`single_cleanings.py`](../../custom_components/roomba_plus/single_cleanings.py) | [`test_single_cleanings.py`](../../tests/test_single_cleanings.py) |
 | presence | `_set_schedules_paused` in [`presence_manager.py`](../../custom_components/roomba_plus/presence_manager.py) | `TestPrimePausesSchedulesInsteadOfHolding`, `TestRobotUnreachable` in [`test_presence_manager.py`](../../tests/test_presence_manager.py) |
 
 ## Three formats
@@ -39,7 +40,7 @@ What a robot can store, whose a schedule is, and how the calendar, the switches,
 | cleanings a day | one | several, three hours apart | several |
 | rooms | no | yes | yes |
 | off, but kept | no | yes | yes |
-| once | no | yes, within a week | yes, on a date |
+| once | no, [Home Assistant starts it](#what-the-robot-cannot-keep-home-assistant-starts) | yes, within a week | yes, on a date |
 | every two weeks, monthly | no | no | yes |
 | name | no | no | yes |
 | passes of a room | no | yes | yes |
@@ -101,8 +102,8 @@ A one-time entry has a weekday and no date. So its cleaning is the first that fi
 rule. For an hour after its start it stays where it is, as [the event may still run](#an-event-ends-when-the-robot-does).
 
 `frequency: once`, or an event without a rule, makes one. It stays one when its days, time or rooms change, and becomes weekly when the
-change asks for it: `frequency: weekly`, or a rule in the calendar. An event more than six days ahead is refused, as it would run in the
-week ahead.
+change asks for it: `frequency: weekly`, or a rule in the calendar. An event more than six days ahead would run in the week ahead, so
+[Home Assistant starts it](#what-the-robot-cannot-keep-home-assistant-starts).
 
 **Not confirmed:** nobody has recorded an entry with `type` 1, nor whether the robot deletes one after it ran or switches it off. An entry
 that stays on would show again a week later.
@@ -112,7 +113,7 @@ form of the command.
 
 **Tried before:** reading `type` as the form of the command. A one-time cleaning showed in every week.
 
-**Code:** `is_one_time`, `one_time_start` in [`schedule_parser.py`](../../custom_components/roomba_plus/schedule_parser.py), `refuse_far` in [`schedule_actions.py`](../../custom_components/roomba_plus/schedule_actions.py).
+**Code:** `is_one_time`, `one_time_start` in [`schedule_parser.py`](../../custom_components/roomba_plus/schedule_parser.py), `robot_keeps_date` in [`schedule_actions.py`](../../custom_components/roomba_plus/schedule_actions.py).
 
 ## Writing
 
@@ -351,6 +352,29 @@ Whether a day is over is asked in Home Assistant's time zone, as its computer ma
 **Tried before:** keeping the date. A cleaning moved by two weeks came back to its old day, one moved a day ahead came a week late.
 
 **Code:** `async_change_event`, `_there` in [`schedule_actions.py`](../../custom_components/roomba_plus/schedule_actions.py).
+
+### What the robot cannot keep, Home Assistant starts
+
+**Applies to:** Classic.
+
+A 900 series or older knows one time for each weekday, an i, s or j series a weekday and no date. An event without a rule that does not fit in
+there is kept by Roomba+ in a file of its own, and nothing is sent to the robot. At its time Roomba+ calls `vacuum.start`, or `clean_room` with
+the names of its rooms, as anybody else would.
+
+| At the time | |
+|---|---|
+| the robot or Home Assistant was away | tried every minute, for 15 minutes; then left out, with a warning in the log |
+| the schedule is on hold | left out, as the robot leaves out its own |
+| the robot is cleaning | left out |
+
+An edit decides anew who keeps it: with a rule, or a day within the robot's reach, it goes to the robot, and one of the robot's own that is moved
+too far ahead comes here. "Next clean" counts it. The actions and the REST list do not know it: they show what the robot has stored.
+
+It is not in a backup, which could start the robot for a date that was given up since.
+
+**Tried before:** making it weekly. One event for the day before a visit cleaned on every such weekday from then on.
+
+**Code:** [`single_cleanings.py`](../../custom_components/roomba_plus/single_cleanings.py), `async_change_single` in [`schedule_actions.py`](../../custom_components/roomba_plus/schedule_actions.py).
 
 ### An event ends when the robot does
 

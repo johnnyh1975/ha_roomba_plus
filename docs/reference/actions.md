@@ -160,8 +160,8 @@ Target: a Roomba+ vacuum.
 | `name` |  | **Name.** A label of your choice; the iRobot app cannot rename schedules. Prime only. | `Kitchen, weekday mornings` |
 | `days` | Yes | **Days.** Weekdays the schedule runs on. |  |
 | `time` | Yes | **Time.** When the mission starts, in the robot's time zone. |  |
-| `frequency` |  | **Frequency.** Weekly, every two weeks, monthly or once: a one-off schedule is deleted by the cloud after it ran. A Classic robot with a Smart Map: weekly or once. Without one: weekly only. |  |
-| `rooms` |  | **Rooms.** Room names, or room IDs such as map1/12, in cleaning order. An empty list: the whole home; a Prime robot needs a whole-home schedule from the iRobot app for that. Only robots that keep a map of rooms. | `["Kitchen", "Hallway"]` |
+| `frequency` |  | **Frequency.** Weekly, every two weeks, monthly or once. A Classic robot with a Smart Map: weekly or once. Without one: weekly only; a single clean goes in its calendar. |  |
+| `rooms` |  | **Rooms.** Room names or IDs (map1/12), in cleaning order. Empty: the whole home; a Prime robot needs a whole-home schedule from the app for that. Only robots with a map. | `["Kitchen", "Hallway"]` |
 | `room_passes` |  | **Rooms with their own settings.** Settings for single rooms, by name: two_pass (two cleaning passes) and gentle (gentle mode, Classic robots only). The rooms must be in rooms too. | `[{"name": "Kitchen", "two_pass": true}, {"name": "Hallway"}]` |
 | `pad_wetness` |  | **Pad wetness.** 1 to 3, for every room of the schedule. Overrides the robot's own setting. Only robots that report a pad wetness. |  |
 | `enabled` |  | **Enabled.** Create it switched on, or off to switch it on later. |  |
@@ -476,7 +476,7 @@ Target: a Roomba+ switch or vacuum.
 | `days` |  | **Days.** Replaces the weekdays. |  |
 | `time` |  | **Time.** A new start time. |  |
 | `frequency` |  | **Frequency.** Weekly, every two weeks, monthly or once. A Classic robot with a Smart Map: weekly or once. Without one: weekly only. |  |
-| `rooms` |  | **Rooms.** Room names, or room IDs such as map1/12, in cleaning order. An empty list: the whole home; a Prime robot needs a whole-home schedule from the iRobot app for that. Only robots that keep a map of rooms. | `["Kitchen", "Hallway"]` |
+| `rooms` |  | **Rooms.** Room names or IDs (map1/12), in cleaning order. Empty: the whole home; a Prime robot needs a whole-home schedule from the app for that. Only robots with a map. | `["Kitchen", "Hallway"]` |
 | `room_passes` |  | **Rooms with their own settings.** Settings for single rooms, by name: two_pass (two cleaning passes) and gentle (gentle mode, Classic robots only). The rooms must be in rooms too. | `[{"name": "Kitchen", "two_pass": true}, {"name": "Hallway"}]` |
 | `pad_wetness` |  | **Pad wetness.** 1 to 3, for every room of the schedule. Overrides the robot's own setting. Only robots that report a pad wetness. |  |
 | `enabled` |  | **Enabled.** Switch the schedule on or off. |  |

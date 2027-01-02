@@ -146,6 +146,7 @@ from .maintenance_model import MaintenanceTracker
 from .maintenance_store import MaintenanceStore
 from .robot_profile_store import RobotProfileStore
 from .mission_timer_store import MissionTimerStore
+from .single_cleanings import SingleCleanings
 from .map_renderer import (
     MapRenderer,
     RendererConfig,
@@ -1132,7 +1133,12 @@ async def _phase_finalize(ctx: _SetupContext) -> None:
     _mission_cb = make_mission_callback(hass, config_entry)
     roomba.register_on_message_callback(_mission_cb)
     await last_mission.async_setup(hass, config_entry)
+    single_cleanings = SingleCleanings(hass, config_entry)
+    await single_cleanings.async_load()
+    config_entry.runtime_data.single_cleanings = single_cleanings
     await hass.config_entries.async_forward_entry_setups(config_entry, platforms)
+    single_cleanings.start()
+    config_entry.async_on_unload(single_cleanings.stop)
     _start_maintenance(config_entry)
 
     if _live_position is not None:
@@ -2294,6 +2300,7 @@ _STORAGE_KEYS_TO_REMOVE: Final[list[tuple[str, str]]] = [
     ("prime mission archive", "roomba_plus_prime_mission_archive_{entry_id}"),
     ("mission_store", "roomba_plus_missions_{entry_id}"),
     ("mission_timer_store", "roomba_plus_mission_timer_{entry_id}"),
+    ("single cleanings", "roomba_plus_single_cleanings_{entry_id}"),
     ("mission_trajectory_store", "roomba_plus_trajectories_{entry_id}"),
     ("outline_store", "roomba_plus_outline_{entry_id}"),
     ("robot_profile_store", "roomba_plus_robot_profile_{entry_id}"),

@@ -537,9 +537,9 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'AA97', 'a single cleaning is planned for a week the robot cannot keep',
         'schedule_actions.py',
-        'if "monthly" not in limits["frequency"] and ahead',
-        'if False and ahead',
-        ('tests/test_calendar.py',),
+        'or ahead <= timedelta(days=_NO_DATE_DAYS))',
+        'or True)',
+        ('tests/test_single_cleanings.py',),
     ),
     Mutation(
         "X19", "the 900-series rooms map works its layout out on the event loop again (review 4.8, C9)",
@@ -3876,7 +3876,7 @@ MUTATIONS: tuple[Mutation, ...] = (
         "commands.py",
         '"noAutoPasses": True if passes is not None else robot_no_auto_passes',
         '"noAutoPasses": robot_no_auto_passes',
-        ("tests/test_room_cleaning.py",),
+        ("tests/test_commands.py",),
     ),
     Mutation(
         "AA78", "the debug log prints a mission of the cloud (4.9.3)",
@@ -4059,6 +4059,20 @@ MUTATIONS: tuple[Mutation, ...] = (
         "        last_seen = getattr(self, \"last_seen_segments\", None)\n",
         "        last_seen = self.last_seen_segments\n",
         ("tests/test_vacuum.py",),
+    ),
+    Mutation(
+        "AC10", "a single event on a robot without dates cleans every week (5.0)",
+        "schedule_actions.py",
+        'often = event.frequency or "ONCE"',
+        'often = event.frequency or ("ONCE" if "once" in limits["frequency"] else "WEEKLY")',
+        ("tests/test_single_cleanings.py",),
+    ),
+    Mutation(
+        "AC11", "a single cleaning that failed to start is not tried again (5.0)",
+        "single_cleanings.py",
+        "            self._wait(not_before=now + RETRY)\n",
+        "            self.stop()\n",
+        ("tests/test_single_cleanings.py",),
     ),
     Mutation(
         "AC01", "a robot that has not named its cycle loses its error (#352)",

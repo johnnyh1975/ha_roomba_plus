@@ -15,7 +15,7 @@ from pytest_homeassistant_custom_component.common import (
 from custom_components.roomba_plus import pause_timeout as pt
 
 VACUUM = "vacuum.robbie"
-_REAL_LOOKUP = pt._vacuum_entity_id
+_REAL_LOOKUP = pt.vacuum_entity_id
 
 
 class _Entry:
@@ -34,7 +34,7 @@ class _Entry:
 
 @pytest.fixture(autouse=True)
 def _the_vacuum():
-    with patch.object(pt, "_vacuum_entity_id", return_value=VACUUM):
+    with patch.object(pt, "vacuum_entity_id", return_value=VACUUM):
         yield
 
 

@@ -32,6 +32,9 @@ ROBOT_REASONS: frozenset[CloudErrorReason] = frozenset({
     CloudErrorReason.ROOM_UNKNOWN,
     CloudErrorReason.FAVORITE_UNKNOWN,
     CloudErrorReason.SCHEDULE_UNKNOWN,
+    CloudErrorReason.SCHEDULE_DAY_TAKEN,
+    CloudErrorReason.SCHEDULE_TOO_CLOSE,
+    CloudErrorReason.SCHEDULES_FULL,
     CloudErrorReason.ROBOT_OFFLINE,
     CloudErrorReason.INVALID_ARGUMENT,
 })

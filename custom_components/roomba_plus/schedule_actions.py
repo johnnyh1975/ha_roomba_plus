@@ -10,7 +10,7 @@ import copy
 import logging
 from collections.abc import Awaitable, Iterable
 from dataclasses import dataclass, replace
-from datetime import date, time, timedelta
+from datetime import date, datetime, time, timedelta
 from typing import Any, TypeVar, cast
 
 import voluptuous as vol
@@ -45,6 +45,7 @@ from .schedules import (
     schedules_payload,
     weekday_names,
 )
+from .single_cleanings import SingleCleaning, SingleCleanings
 from .service_guard import ONE_ROBOT, register as register_guarded
 
 _LOGGER = logging.getLogger(__name__)
@@ -186,7 +187,8 @@ def _refuse_what_it_cannot_hold(call: dict[str, Any], limits: dict[str, Any]) ->
     if call.get("room_passes") and not call.get("rooms"):
         raise _without_rooms()
     if str(call.get("frequency") or "WEEKLY").lower() not in limits["frequency"]:
-        raise _error("schedule_only_weekly", "This robot's schedule only repeats weekly.")
+        raise _error("schedule_only_weekly", "This robot's schedule only repeats weekly. "
+                     "For a single clean, add an event without a repeat to its calendar.")
     if call.get("enabled") is False and not limits["enabled"]:
         raise _error(
             "schedule_cannot_be_off", "This robot's schedule cannot keep a cleaning that is off.")
@@ -467,8 +469,6 @@ class Event:
 
     def call(self, days: list[int] | None, limits: dict[str, Any], *, once: bool) -> dict[str, Any]:
         """The same as the actions take it."""
-        if once:
-            self.refuse_far(limits)
         return {
             "days": weekday_names(days) if days else None, "on": self.on if once else None,
             "time": self.start, "frequency": self.frequency, "rooms": self.rooms, "mode": self.mode,
@@ -477,14 +477,12 @@ class Event:
             "allow_same_day": True,
         }
 
-    def refuse_far(self, limits: dict[str, Any]) -> None:
-        """A robot that keeps no date would clean in the coming week."""
+    def robot_keeps_date(self, limits: dict[str, Any]) -> bool:
+        """Whether a single cleaning on this day can be stored on the robot. Without a date of
+        its own it would clean in the coming week."""
         ahead = self.on - dt_util.now().date()
-        if "monthly" not in limits["frequency"] and ahead > timedelta(days=_NO_DATE_DAYS):
-            raise _error(
-                "schedule_date_too_far",
-                "This robot keeps a weekday and no date, so a single cleaning can only be planned "
-                "for the next seven days.")
+        return "once" in limits["frequency"] and (
+            "monthly" in limits["frequency"] or ahead <= timedelta(days=_NO_DATE_DAYS))
 
 
 def event_uid(weekday: int, start: time, region_ids: list[str]) -> str:
@@ -499,14 +497,46 @@ def event_uid(weekday: int, start: time, region_ids: list[str]) -> str:
 async def async_create_event(hass: HomeAssistant, entry: RoombaConfigEntry, event: Event) -> bool:
     """A new cleaning beside those already there. True once it is known to be stored.
 
-    Without a rule it cleans once; a robot that has no such thing repeats it weekly.
+    Without a rule it cleans once, and Home Assistant starts what the robot cannot keep.
+    Why: docs/development/schedules.md#what-the-robot-cannot-keep-home-assistant-starts
     """
     limits = _limits_of(entry)
-    often = event.frequency or ("ONCE" if "once" in limits["frequency"] else "WEEKLY")
+    often = event.frequency or "ONCE"
+    if often == "ONCE" and not event.robot_keeps_date(limits):
+        await _single_cleanings(entry).async_add(_single(event, limits))
+        return True
     event = replace(
         event, frequency=often, rooms=event.rooms or [], mode=event.mode if event.rooms else None)
     call = event.call(event.days or [event.on.weekday()], limits, once=often == "ONCE")
     return bool((await async_create(hass, entry, call))["confirmed"])
+
+
+def _single_cleanings(entry: RoombaConfigEntry) -> SingleCleanings:
+    held = entry.runtime_data.single_cleanings
+    assert held is not None  # noqa: S101 - made with every Classic robot
+    return held
+
+
+def _single(event: Event, limits: dict[str, Any]) -> SingleCleaning:
+    """What Home Assistant starts at the event's time."""
+    _refuse_what_it_cannot_hold({"rooms": event.rooms}, limits)
+    at = datetime.combine(event.on, event.start, dt_util.get_default_time_zone())
+    if at <= dt_util.now():
+        raise _error("schedule_date_over", "This time is over. Choose a later one.")
+    return SingleCleaning(at=at, rooms=event.rooms or [], mode=event.mode if event.rooms else None)
+
+
+async def async_change_single(
+    hass: HomeAssistant, entry: RoombaConfigEntry, uid: str, event: Event
+) -> bool:
+    """One that Home Assistant starts. With a rule, or a day the robot can keep, it goes to the robot."""
+    held = _single_cleanings(entry)
+    if (old := held.get(uid)) is None:
+        raise _unknown_event()
+    stored = await async_create_event(hass, entry, replace(
+        event, rooms=old.rooms if event.rooms is None else event.rooms, mode=event.mode or old.mode))
+    await held.async_remove(uid)
+    return stored
 
 
 async def async_change_event(
@@ -545,6 +575,7 @@ async def async_move_day(
     _refuse_what_it_cannot_hold({"rooms": event.rooms, "frequency": event.frequency}, limits)
     async with household_lock(entry.runtime_data):
         moved: list[Schedule] = []
+        single: list[SingleCleaning] = []
 
         def edit(held: list[Schedule]) -> list[Schedule]:
             place, day = _day_of(held, uid)
@@ -552,8 +583,14 @@ async def async_move_day(
             left = replace(old, weekdays=[one for one in old.weekdays if one != day])
             kept = [*others, left] if left.weekdays else others
             _refuse_a_taken_day({"allow_same_day": True}, limits, kept, set(days))
-            if old.frequency == ScheduleFrequency.ONCE and not event.frequency:
-                event.refuse_far(limits)
+            if old.frequency == ScheduleFrequency.ONCE and not (
+                    event.frequency or event.robot_keeps_date(limits)):
+                name = classic_room_name(entry)
+                rooms = [name(rid) or rid for rid in region_ids_of_entry(
+                    old.stored if isinstance(old.stored, dict) else {})]
+                single[:] = [_single(
+                    replace(event, rooms=rooms) if event.rooms is None else event, limits)]
+                return [*held[:place], *([left] if left.weekdays else []), *held[place + 1:]]
             new = replace(old, weekdays=days, start=event.start)
             if event.frequency:
                 new = replace(new, frequency=ScheduleFrequency(event.frequency))
@@ -562,6 +599,9 @@ async def async_move_day(
             return [*held[:place], *([left] if left.weekdays else []), new, *held[place + 1:]]
 
         now, stored = await _sent(entry, robot.edit_schedules(edit))
+        if single:
+            await _single_cleanings(entry).async_add(single[0])
+            return stored
         new = next((one for one in now or [] if (one.weekdays, one.start) == (
             moved[0].weekdays, moved[0].start)), None)
         call = {"rooms": event.rooms, "mode": event.mode}
@@ -601,7 +641,11 @@ def _day_of(held: list[Schedule], uid: str) -> tuple[int, int]:
         for day in one.weekdays:
             if event_uid(day, one.start, rooms) == uid:
                 return place, day
-    raise _error("schedule_entry_unknown", "That schedule entry cannot be identified on the robot.")
+    raise _unknown_event()
+
+
+def _unknown_event() -> ServiceValidationError:
+    return _error("schedule_entry_unknown", "That schedule entry cannot be identified on the robot.")
 
 
 # -- the actions ----------------------------------------------------------------------------

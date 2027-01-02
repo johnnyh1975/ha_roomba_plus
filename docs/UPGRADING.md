@@ -47,8 +47,9 @@ What to look at:
 - **An automation that calls `create_schedule` on a Prime robot without `rooms`.** It now
   makes a schedule for the whole home, as on a Classic robot. Until 4.9.4 the new one took the rooms of
   another schedule. Name the rooms if you want those.
-- **A calendar event on an i-, s- or j-series robot without a repeat rule** cleans once.
-  Until 4.9.4 it repeated every week. Set it to repeat weekly for that.
+- **A calendar event on a Classic robot without a repeat rule** cleans once, on that date.
+  Until 4.9.4 it repeated every week. Set it to repeat weekly for that. What the robot cannot keep, such as any single
+  cleaning on a 900-series, [Home Assistant starts](guides/schedules.md#the-schedule-as-a-calendar) and has to be running then.
 - **Renaming a Prime event in the calendar** to an ordinary title, such as "Morning", leaves its rooms alone
   and becomes the name of the schedule. The bare title "Cleaning" makes it the whole home.
 

@@ -3203,6 +3203,15 @@
     "cloud_robot_offline": {
       "message": "La nube de iRobot no puede contactar con el robot. Comprueba si está encendido y dentro del alcance de la wifi, y vuelve a intentarlo."
     },
+    "cloud_schedule_day_taken": {
+      "message": "Otra programación ya limpia ese día."
+    },
+    "cloud_schedule_too_close": {
+      "message": "Dos limpiezas del mismo día están demasiado juntas."
+    },
+    "cloud_schedules_full": {
+      "message": "El robot no puede guardar más programaciones."
+    },
     "cloud_schedule_unknown": {
       "message": "Esta programación ya no existe. Quizá se cambió o se eliminó en la app de iRobot; vuelve a elegirla."
     },
@@ -3282,10 +3291,10 @@
       "message": "Indica la programación con schedule_id."
     },
     "schedule_only_weekly": {
-      "message": "La programación de este robot solo se repite cada semana."
+      "message": "La programación de este robot solo se repite cada semana. Para una sola limpieza, añade a su calendario un evento sin repetición."
     },
-    "schedule_date_too_far": {
-      "message": "Este robot guarda un día de la semana y ninguna fecha, así que solo puede limpiar una vez dentro de los próximos siete días. Elige un día anterior o haz que la limpieza se repita cada semana."
+    "schedule_date_over": {
+      "message": "Esta hora ya ha pasado. Elige una posterior."
     },
     "schedule_cannot_be_off": {
       "message": "En este robot un día está activo o no existe: deja ese día fuera o elimina la programación."

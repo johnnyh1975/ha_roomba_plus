@@ -180,6 +180,8 @@ _NOT_BACKED_UP: frozenset[str] = frozenset({
     # Would switch on schedules the user has switched off since.
     "roomba_plus_presence",
     "roomba_plus_mission_flow",
+    # Would start the robot for a date that was given up since.
+    "roomba_plus_single_cleanings",
     # For a report; the next mission replaces it.
     "roomba_plus_last_mission",
 })

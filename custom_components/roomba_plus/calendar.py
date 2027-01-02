@@ -36,6 +36,7 @@ from .entity import IRobotEntity
 from .todo import MaintenanceWording
 from .models import ConnectionType, RoombaConfigEntry, prime_names_by_map
 from .schedule_ownership import this_robots
+from .single_cleanings import SingleCleaning
 from .schedule_rooms import async_named_in
 from .schedules import MODE_KEYS, classic_room_name, command_map
 from .schedule_parser import (
@@ -58,6 +59,10 @@ _EVENT_SUMMARY = "Cleaning"
 #: `_weekdays_from_rrule`. Not the robot's numbering, which starts on Sunday.
 _RRULE_DAYS = ("MO", "TU", "WE", "TH", "FR", "SA", "SU")
 
+#: Of a cleaning that the robot cannot keep.
+_SINGLE_DESCRIPTION = (
+    "Home Assistant starts the robot at this time. The robot itself does not know about it."
+)
 _EVENT_DESCRIPTION = (
     "Estimated start time from the robot's cleaning schedule. Duration "
     "is a placeholder — actual cleaning time varies by mission."
@@ -225,7 +230,7 @@ class _ScheduleCalendar(IRobotEntity, CalendarEntity):
         """
         title = str(given.get("summary") or "").strip()
         rest = [str(given.get(key) or "") for key in ("description", "location")]
-        rest = ["" if text.strip() == _EVENT_DESCRIPTION else text for text in rest]
+        rest = ["" if text.strip() in (_EVENT_DESCRIPTION, _SINGLE_DESCRIPTION) else text for text in rest]
         now = "" if uid is None else await self._title_of(uid)
         if uid is not None and not any(rest) and title in ("", now):
             return event
@@ -304,7 +309,19 @@ class RoombaScheduleCalendar(_ScheduleCalendar):
         super().__init__(roomba, blid, config_entry)
         self._attr_unique_id = f"{self.robot_unique_id}_schedule"
 
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        if (single := self._config_entry.runtime_data.single_cleanings) is not None:
+            self.async_on_remove(single.async_add_listener(self.async_write_ha_state))
+
+    def _single(self, uid: str) -> SingleCleaning | None:
+        """The cleaning behind an event, when Home Assistant starts it and not the robot."""
+        held = self._config_entry.runtime_data.single_cleanings
+        return held.get(uid) if held is not None else None
+
     async def _title_of(self, uid: str) -> str:
+        if (single := self._single(uid)) is not None:
+            return _event_summary(single.rooms)
         rooms = uid.split("-", 3)[-1]
         return _event_summary(self._zone_labels([rid for rid in rooms.split(",") if rid]))
 
@@ -322,25 +339,10 @@ class RoombaScheduleCalendar(_ScheduleCalendar):
         Why: docs/development/schedules.md#an-event-ends-when-the-robot-does
         """
         now = dt_util.now()
-        occurrences = parse_schedule_occurrences_with_regions(
-            self.vacuum_state, now - DEFAULT_EVENT_DURATION,
-            now + _NEXT_EVENT_LOOKAHEAD, now,
-        )
-        ongoing = [o for o in occurrences if o[0] <= now < o[1]]
-        if ongoing:
-            start, end, region_ids, once = min(ongoing, key=lambda o: o[0])
-            return _to_calendar_event(
-                start, end, self._zone_labels(region_ids),
-                uid=_classic_uid(start, region_ids), once=once,
-            )
-        future = [o for o in occurrences if o[0] > now]
-        if not future:
-            return None
-        start, end, region_ids, once = min(future, key=lambda o: o[0])
-        return _to_calendar_event(
-            start, end, self._zone_labels(region_ids),
-            uid=_classic_uid(start, region_ids), once=once,
-        )
+        events = self._events(now - DEFAULT_EVENT_DURATION, now + _NEXT_EVENT_LOOKAHEAD)
+        ongoing = [one for one in events if one.start <= now < one.end]
+        future = [one for one in events if one.start > now]
+        return min(ongoing or future, key=lambda one: one.start, default=None)
 
     async def async_get_events(
         self,
@@ -349,17 +351,41 @@ class RoombaScheduleCalendar(_ScheduleCalendar):
         end_date: dt_stdlib.datetime,
     ) -> list[CalendarEvent]:
         """Return every scheduled occurrence within [start_date, end_date)."""
-        occurrences = parse_schedule_occurrences_with_regions(
-            self.vacuum_state, start_date, end_date, dt_util.now()
-        )
+        return self._events(start_date, end_date)
+
+    def _events(self, start: dt_stdlib.datetime, end: dt_stdlib.datetime) -> list[CalendarEvent]:
+        """What the robot keeps, and what Home Assistant starts."""
+        single = self._config_entry.runtime_data.single_cleanings or ()
         return [
-            _to_calendar_event(
-                s, e, self._zone_labels(region_ids),
-                uid=_classic_uid(s, region_ids), once=once,
-            )
-            for s, e, region_ids, once in occurrences
+            *(_to_calendar_event(
+                at, until, self._zone_labels(region_ids), uid=_classic_uid(at, region_ids), once=once)
+              for at, until, region_ids, once in parse_schedule_occurrences_with_regions(
+                  self.vacuum_state, start, end, dt_util.now())),
+            *(CalendarEvent(
+                start=one.at, end=one.end, summary=_event_summary(one.rooms),
+                description=_SINGLE_DESCRIPTION, uid=one.uid)
+              for one in single if one.at < end and one.end > start),
         ]
 
+    async def async_update_event(
+        self, uid: str, event: dict[str, Any], recurrence_id: str | None = None,
+        recurrence_range: str | None = None,
+    ) -> None:
+        if self._single(uid) is None:
+            await super().async_update_event(uid, event, recurrence_id, recurrence_range)
+            return
+        self._say_if_unconfirmed(await schedule_actions.async_change_single(
+            self.hass, self._config_entry, uid,
+            await self._cleaning_in(_event_of(event), event, uid)))
+
+    async def async_delete_event(
+        self, uid: str, recurrence_id: str | None = None, recurrence_range: str | None = None,
+    ) -> None:
+        held = self._config_entry.runtime_data.single_cleanings
+        if held is None or held.get(uid) is None:
+            await super().async_delete_event(uid, recurrence_id, recurrence_range)
+            return
+        await held.async_remove(uid)
 
     def new_state_filter(self, new_state: dict[str, Any]) -> bool:
         """Only messages about the schedule, as for "Next clean"."""

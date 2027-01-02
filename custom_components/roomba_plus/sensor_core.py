@@ -1506,6 +1506,10 @@ class RoombaSensor(IRobotEntity, RestoreSensor):
             kept = last.native_value if last is not None else None
             self._kept_value = kept if isinstance(kept, (int, float)) else None
 
+        single = self._config_entry.runtime_data.single_cleanings
+        if self.entity_description.key == "next_clean" and single is not None:
+            self.async_on_remove(single.async_add_listener(self.async_write_ha_state))
+
         # The event comes after the record is stored.
         # Why: docs/development/sensors.md#not-every-change-is-a-message-of-the-robot
         if self.entity_description.key in _MISSION_STORE_SENSORS:
@@ -1803,5 +1807,8 @@ class RoombaSensor(IRobotEntity, RestoreSensor):
         occurrences = parse_schedule_occurrences(
             self.vacuum_state, now, now + dt_stdlib.timedelta(weeks=2), now
         )
-        strictly_future = [start for start, _end in occurrences if start > now]
+        single = self._config_entry.runtime_data.single_cleanings
+        strictly_future = [
+            start for start in (*(start for start, _end in occurrences), *(one.at for one in single or ()))
+            if start > now]
         return min(strictly_future) if strictly_future else None

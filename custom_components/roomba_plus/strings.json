@@ -2776,11 +2776,11 @@
         },
         "frequency": {
           "name": "Frequency",
-          "description": "Weekly, every two weeks, monthly or once: a one-off schedule is deleted by the cloud after it ran. A Classic robot with a Smart Map: weekly or once. Without one: weekly only."
+          "description": "Weekly, every two weeks, monthly or once. A Classic robot with a Smart Map: weekly or once. Without one: weekly only; a single clean goes in its calendar."
         },
         "rooms": {
           "name": "Rooms",
-          "description": "Room names, or room IDs such as map1/12, in cleaning order. An empty list: the whole home; a Prime robot needs a whole-home schedule from the iRobot app for that. Only robots that keep a map of rooms."
+          "description": "Room names or IDs (map1/12), in cleaning order. Empty: the whole home; a Prime robot needs a whole-home schedule from the app for that. Only robots with a map."
         },
         "pad_wetness": {
           "name": "Pad wetness",
@@ -2830,7 +2830,7 @@
         },
         "rooms": {
           "name": "Rooms",
-          "description": "Room names, or room IDs such as map1/12, in cleaning order. An empty list: the whole home; a Prime robot needs a whole-home schedule from the iRobot app for that. Only robots that keep a map of rooms."
+          "description": "Room names or IDs (map1/12), in cleaning order. Empty: the whole home; a Prime robot needs a whole-home schedule from the app for that. Only robots with a map."
         },
         "pad_wetness": {
           "name": "Pad wetness",
@@ -3203,6 +3203,15 @@
     "cloud_robot_offline": {
       "message": "iRobot's cloud cannot reach the robot. Check whether it is switched on and within Wi-Fi range, then try again."
     },
+    "cloud_schedule_day_taken": {
+      "message": "Another schedule already cleans on that day."
+    },
+    "cloud_schedule_too_close": {
+      "message": "Two cleans on one day are too close together."
+    },
+    "cloud_schedules_full": {
+      "message": "The robot cannot hold any more schedules."
+    },
     "cloud_schedule_unknown": {
       "message": "This schedule no longer exists. It may have been changed or deleted in the iRobot app; choose it again."
     },
@@ -3282,10 +3291,10 @@
       "message": "Name the schedule with schedule_id."
     },
     "schedule_only_weekly": {
-      "message": "This robot's schedule only repeats weekly."
+      "message": "This robot's schedule only repeats weekly. For a single clean, add an event without a repeat to its calendar."
     },
-    "schedule_date_too_far": {
-      "message": "This robot keeps a weekday and no date, so it can clean once only within the next seven days. Choose an earlier day, or let the clean repeat weekly."
+    "schedule_date_over": {
+      "message": "This time is over. Choose a later one."
     },
     "schedule_cannot_be_off": {
       "message": "On this robot a day is either on or not there: leave the day out, or delete the schedule."

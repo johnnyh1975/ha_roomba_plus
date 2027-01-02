@@ -47,6 +47,7 @@ if TYPE_CHECKING:
     from .robot_profile_store import RobotProfileStore
     from .mission_flow import MissionFlow
     from .mission_timer_store import MissionTimerStore
+    from .single_cleanings import SingleCleanings
     from .prime_coordinator import (
         PrimeCoordinator,
         PrimePartsCoordinator,
@@ -236,6 +237,8 @@ class RoombaData:
     # When dirt started the robot, so that the mission says so.
     demand_triggered_ts: float | None = None
     mission_timer_store: "MissionTimerStore | None" = None
+    #: What the robot's own schedule cannot keep. Classic only.
+    single_cleanings: "SingleCleanings | None" = None
     #: Classic only.
     mission_flow: "MissionFlow | None" = None
     #: Records that wait for the robot's counters. Classic only.

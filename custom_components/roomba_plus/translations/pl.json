@@ -3203,6 +3203,15 @@
     "cloud_robot_offline": {
       "message": "Chmura iRobot nie może połączyć się z robotem. Sprawdź, czy jest włączony i w zasięgu Wi-Fi, a następnie spróbuj ponownie."
     },
+    "cloud_schedule_day_taken": {
+      "message": "W tym dniu sprząta już inny harmonogram."
+    },
+    "cloud_schedule_too_close": {
+      "message": "Dwa sprzątania jednego dnia są zbyt blisko siebie."
+    },
+    "cloud_schedules_full": {
+      "message": "Robot nie może zapisać więcej harmonogramów."
+    },
     "cloud_schedule_unknown": {
       "message": "Ten harmonogram już nie istnieje. Być może zmieniono go lub usunięto w aplikacji iRobot; wybierz go ponownie."
     },
@@ -3282,10 +3291,10 @@
       "message": "Wskaż harmonogram przez schedule_id."
     },
     "schedule_only_weekly": {
-      "message": "Harmonogram tego robota powtarza się tylko co tydzień."
+      "message": "Harmonogram tego robota powtarza się tylko co tydzień. Aby posprzątać tylko raz, dodaj do kalendarza wydarzenie bez powtarzania."
     },
-    "schedule_date_too_far": {
-      "message": "Ten robot zapamiętuje dzień tygodnia, a nie datę, więc jednorazowo może sprzątać tylko w ciągu najbliższych siedmiu dni. Wybierz wcześniejszy dzień albo ustaw powtarzanie co tydzień."
+    "schedule_date_over": {
+      "message": "Ten czas już minął. Wybierz późniejszy."
     },
     "schedule_cannot_be_off": {
       "message": "Na tym robocie dzień jest włączony albo go nie ma: pomiń ten dzień lub usuń harmonogram."

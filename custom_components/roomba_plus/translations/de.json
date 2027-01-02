@@ -3203,6 +3203,15 @@
     "cloud_robot_offline": {
       "message": "Die iRobot-Cloud erreicht den Roboter nicht. Prüfen Sie, ob er eingeschaltet und in Reichweite des WLANs ist, und versuchen Sie es dann erneut."
     },
+    "cloud_schedule_day_taken": {
+      "message": "An diesem Tag reinigt schon ein anderer Zeitplan."
+    },
+    "cloud_schedule_too_close": {
+      "message": "Zwei Reinigungen an einem Tag liegen zu nah beieinander."
+    },
+    "cloud_schedules_full": {
+      "message": "Der Roboter kann keine weiteren Zeitpläne speichern."
+    },
     "cloud_schedule_unknown": {
       "message": "Diesen Zeitplan gibt es nicht mehr. Vielleicht wurde er in der iRobot-App geändert oder gelöscht; wählen Sie ihn neu aus."
     },
@@ -3282,10 +3291,10 @@
       "message": "Gib den Zeitplan mit schedule_id an."
     },
     "schedule_only_weekly": {
-      "message": "Der Zeitplan dieses Roboters wiederholt sich nur wöchentlich."
+      "message": "Der Zeitplan dieses Roboters wiederholt sich nur wöchentlich. Für eine einmalige Reinigung lege im Kalender einen Termin ohne Wiederholung an."
     },
-    "schedule_date_too_far": {
-      "message": "Dieser Roboter merkt sich einen Wochentag und kein Datum. Einmalig reinigen kann er deshalb nur in den nächsten sieben Tagen. Wähle einen früheren Tag oder lass die Reinigung wöchentlich wiederholen."
+    "schedule_date_over": {
+      "message": "Diese Zeit ist schon vorbei. Wähle eine spätere."
     },
     "schedule_cannot_be_off": {
       "message": "Bei diesem Roboter ist ein Tag entweder an oder nicht da: Lass den Tag weg oder lösche den Zeitplan."

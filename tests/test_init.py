@@ -877,7 +877,7 @@ class TestStorageKeyRegistry:
         """The number of files removed with an entry. A new store without a line in
         the removal shows here; otherwise a file, perhaps with a picture of a home,
         stays behind. Raise the number only after adding the key to the removal."""
-        assert len(_STORAGE_KEYS_TO_REMOVE) == 26
+        assert len(_STORAGE_KEYS_TO_REMOVE) == 27
 
     def test_no_duplicate_keys(self):
         templates = [k for _, k in _STORAGE_KEYS_TO_REMOVE]
