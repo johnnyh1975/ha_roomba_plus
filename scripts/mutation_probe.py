@@ -677,7 +677,7 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X50', 'Prime templates include another robot beside its own (review 4.9.0b1, V3)',
         'schedules.py',
-        '    found = [o for o in found if owner(o) != SCHEDULE_OWNER_OTHER]\n',
+        '    found = [one for one in found if owner(one[1].options) != SCHEDULE_OWNER_OTHER]\n',
         '    pass\n',
         ('tests/test_schedules.py',),
     ),

@@ -397,14 +397,14 @@ class TestThePayload:
         schedule and made the new one the Braava's."""
         mine, other, shared = _prime("S1", robot_id="b"), _prime("S2", robot_id="X"), _prime("S3")
         found = sch.schedule_templates([("C1", [other, shared, mine])], "B")
-        assert [o.asset_id for o in found] == ["b", None]
+        assert [one.options.asset_id for _cid, one in found] == ["b", None]
         # One robot's id, not this one's: a household of one whose ids may
         # not compare; all stay.
-        assert [o.asset_id for o in sch.schedule_templates([("C1", [other])], "B")] == ["X"]
+        assert [one.options.asset_id for _cid, one in sch.schedule_templates([("C1", [other])], "B")] == ["X"]
         # Review R3: two robots, none of them this one: only the household's.
         third = _prime("S4", robot_id="Y")
         found = sch.schedule_templates([("C1", [other, third, shared])], "B")
-        assert [o.asset_id for o in found] == [None]
+        assert [one.options.asset_id for _cid, one in found] == [None]
 
     def test_every_schedule_says_whose_it_is(self, hass: Any, monkeypatch: pytest.MonkeyPatch) -> None:
         """Card I30: the card of robot A could change or delete robot B's

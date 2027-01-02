@@ -23,7 +23,7 @@ if TYPE_CHECKING:
     from roombapy_prime.models.p2map_info import P2MapData
     from .models import RoombaData
 
-__all__ = ["PrimeRest", "prime_rest"]
+__all__ = ["PrimeRest", "as_sent", "prime_rest"]
 
 #: Map versions whose document is kept (`PrimeRest.get_map_version`).
 _VERSIONS_KEPT = 16
@@ -35,6 +35,13 @@ _HOUSEHOLD_LOCKS: WeakValueDictionary[str | None, asyncio.Lock] = WeakValueDicti
 
 def _household_lock(schedule: Schedule) -> asyncio.Lock:
     return _HOUSEHOLD_LOCKS.setdefault(schedule.household_id, asyncio.Lock())
+
+
+def as_sent(schedule: Schedule) -> HouseholdSchedule:
+    """A schedule that the library sent, as an entry of its container."""
+    # A dict is how a Classic robot keeps one.
+    assert isinstance(schedule.stored, ScheduleOptions)
+    return HouseholdSchedule(schedule.schedule_id, schedule.stored)
 
 
 class PrimeRest:
@@ -93,8 +100,11 @@ class PrimeRest:
     async def get_schedules_raw(self, household_id: str) -> Any:
         return await self._client.get_schedules_raw(household_id)
 
-    async def create_schedules(self, household_id: str, schedules: list[Any]) -> Any:
-        return await self._client.create_schedules(household_id, schedules)
+    async def copy_schedule(
+        self, schedule: Schedule, edit: Callable[[ScheduleOptions], ScheduleOptions]
+    ) -> Schedule:
+        """Adds one made by `edit` from this one. Returns it with its ids."""
+        return await self._client.copy_schedule(schedule, edit)
 
     async def edit_schedule(
         self, schedule: Schedule, edit: Callable[[ScheduleOptions], ScheduleOptions]
@@ -102,10 +112,7 @@ class PrimeRest:
         """`edit` gets the schedule as it is now. Nothing is sent when it raises. Returns the
         schedule as it was sent."""
         async with _household_lock(schedule):
-            changed = await self._client.edit_schedule(schedule, edit)
-        # A dict is how a Classic robot keeps one.
-        assert isinstance(changed.stored, ScheduleOptions)
-        return HouseholdSchedule(changed.schedule_id, changed.stored)
+            return as_sent(await self._client.edit_schedule(schedule, edit))
 
     async def remove_schedule(self, schedule: Schedule) -> None:
         async with _household_lock(schedule):

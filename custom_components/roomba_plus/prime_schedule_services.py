@@ -33,7 +33,7 @@ from .prime_schedule_switch import (
     is_gone,
     schedule_to_change,
 )
-from .prime_rest import the_prime_rest
+from .prime_rest import as_sent, the_prime_rest
 from .schedule_ownership import of_another_robot
 from .schedules import (
     is_listed,
@@ -466,7 +466,7 @@ async def _read_containers_or_error(config_entry: Any) -> list[Any]:
 async def _async_create_from_template(
     config_entry: RoombaConfigEntry, call_data: dict[str, Any], default_name: str,
     *, refresh: bool = True, on_date: date | None = None,
-) -> Any:
+) -> Schedule:
     """Create a schedule made from an existing one, for the action and the calendar.
 
     Why: docs/development/schedules.md#a-new-prime-schedule-starts-from-an-existing-one
@@ -481,12 +481,19 @@ async def _async_create_from_template(
             "literals is refused by the server; deriving is the only "
             "field-proven path)", translation_domain=DOMAIN, translation_key="no_schedule_template"
         )
+
+    def made_from(options: ScheduleOptions) -> ScheduleOptions:
+        new: ScheduleOptions = _reshaped_options(
+            options, call_data, containers, config_entry, new=True)
+        if not call_data.get("name"):
+            new = replace(new, name=default_name)
+        return new if on_date is None else _on_date(new, on_date)
+
     # The first that can carry the rooms, or for `rooms: []` the whole home.
-    options = None
     refusal: ServiceValidationError | None = None
-    for template in templates:
+    for container_id, template in templates:
         try:
-            options = _reshaped_options(template, call_data, containers, config_entry, new=True)
+            made_from(template.options)
         except ServiceValidationError as err:
             if err.translation_key not in (
                 "schedule_rooms_whole_home", "schedule_rooms_other_map",
@@ -495,18 +502,14 @@ async def _async_create_from_template(
                 raise
             refusal = refusal or err
             continue
-        break
-    if options is None:
-        assert refusal is not None
-        raise refusal
-    if not call_data.get("name"):
-        options = replace(options, name=default_name)
-    if on_date is not None:
-        options = _on_date(options, on_date)
-    response = await the_prime_rest(data).create_schedules(data.prime_household_id or "", [options])
-    if refresh:
-        await _refresh(config_entry)
-    return response
+        with _gone_is_said(template.schedule_id):
+            created = await the_prime_rest(data).copy_schedule(
+                schedule_to_change(data, container_id, template.schedule_id), made_from)
+        if refresh:
+            await _refresh(config_entry)
+        return created
+    assert refusal is not None
+    raise refusal
 
 
 async def _read_back(config_entry: RoombaConfigEntry) -> list[Any] | None:
@@ -610,21 +613,14 @@ def _refuse_another_robots(containers: list[Any], schedule_id: str, blid: Any) -
 
 async def _async_create(hass: HomeAssistant, call: ServiceCall) -> dict[str, Any]:
     config_entry, _entry = _prime_entry_for(hass, call.data["entity_id"])
-    response = await _async_create_from_template(
+    made = await _async_create_from_template(
         config_entry, dict(call.data), f"HA {call.data['time'].strftime('%H:%M')}",
         refresh=False,
     )
-    created_id = (response or {}).get("household_schedule_id")
-    _LOGGER.info("roomba_plus: created schedule %s", created_id)
-    containers = await _read_back(config_entry)
-    created: list[Any] = next(
-        (items for cid, items in containers or [] if cid == created_id), []
-    )
-    if created:
-        result = _as_stored(hass, config_entry, created[0], confirmed=True)
-    else:
-        result = {"id": None, "confirmed": False, "ids": []}
-    return {**result, "household_schedule_id": created_id}
+    _LOGGER.info("roomba_plus: created schedule %s", made.schedule_id)
+    stored = _find(await _read_back(config_entry), made.schedule_id)
+    result = _as_stored(hass, config_entry, stored or as_sent(made), confirmed=stored is not None)
+    return {**result, "household_schedule_id": made.household_schedule_id}
 
 
 # From the table above, so that the two cannot differ.

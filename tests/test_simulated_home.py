@@ -170,6 +170,42 @@ async def test_a_prime_schedule_is_changed_switched_and_removed(hass, simulated,
     assert in_the_cloud() == {"at-11": (False, 11)}
 
 
+@pytest.mark.parametrize("simulated", ["max", "775"], indirect=True)
+async def test_a_prime_schedule_is_made_from_another(hass, simulated, vacuum):
+    """By the action, which cleans as the first does, and by the calendar, for a room."""
+    command = {"command": "start", "p2map_id": simulated.robots[0].map_id, "ordered": 1, "regions": [
+        {"type": "rid", "region_id": "3", "params": {"operatingMode": 2}}]}
+    first = {"schedule_id": "at-9", "options": {
+        "robot_id": simulated.robots[0].blid, "name": "First", "enabled": True,
+        "frequency": "WEEKLY", "start": {"day": [1], "hour": 9, "min": 0},
+        "commands": [{"command": command}], "created_time": "then"}}
+    simulated.cloud.schedules.append({"household_schedule_id": "app", "schedules": [first]})
+
+    made = await hass.services.async_call(
+        DOMAIN, "create_schedule",
+        {"entity_id": vacuum, "days": ["fri"], "time": "11:00:00", "frequency": "monthly"},
+        blocking=True, return_response=True)
+
+    calendar = hass.data["calendar"].get_entity(er.async_get(hass).async_get_entity_id(
+        "calendar", DOMAIN, f"roomba_plus_{simulated.robots[0].blid}_prime_schedule"))
+    start = (dt_util.now() + timedelta(days=2)).replace(hour=15, minute=0, second=0, microsecond=0)
+    await calendar.async_create_event(
+        summary="Kitchen", dtstart=start, dtend=start + timedelta(hours=1), rrule="FREQ=WEEKLY")
+
+    kept, by_action, by_calendar = [
+        one for group in simulated.cloud.schedules for one in group["schedules"]]
+    assert kept == first
+    assert made["confirmed"] and made["id"] == by_action["schedule_id"]
+    options = by_action["options"]
+    assert (options["frequency"], options["start"]) == (
+        "MONTHLY", {"day": [5], "hour": 11, "min": 0})
+    assert by_calendar["options"]["start"]["hour"] == 15
+    assert options["commands"] == [{"command": command}]
+    (kitchen,) = by_calendar["options"]["commands"]
+    assert kitchen["command"]["regions"] == [{"region_id": "2", "type": "rid"}]
+    assert all("created_time" not in one["options"] for one in (by_action, by_calendar))
+
+
 @pytest.mark.parametrize("simulated", ["980", "i7"], indirect=True)
 async def test_a_classic_schedule_is_made_moved_and_removed(hass, simulated, vacuum):
     """By the actions and the calendar. The 980 has one time a day, the i7 a list of entries."""

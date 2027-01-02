@@ -46,7 +46,7 @@ PACKAGE = ROOT / "custom_components" / "roomba_plus"
 #: Listed rather than inferred: `get_state` is a cloud call and
 #: `get_polygons` is not, and no naming convention separates them.
 _CLOUD_CALLS: frozenset[str] = frozenset({
-    "get_schedules", "update_schedules", "create_schedules", "delete_schedule",
+    "get_schedules", "edit_schedule", "copy_schedule", "remove_schedule",
     "get_map_metadata", "get_active_map_versions", "get_map_geojson_link",
     "download_map_bundle", "get_favorites", "create_favorite",
     "update_favorite", "delete_favorite", "order_favorite",

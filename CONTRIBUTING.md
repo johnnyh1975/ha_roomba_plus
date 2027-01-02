@@ -29,7 +29,7 @@ Everything new follows it. Existing texts and dialogs follow step by step. Names
 
 ### Easy to use
 
-9. **One main way.** The entries people need most come first. Where there is only one choice, it is not asked for.
+9. **One main way.** The entries people need most come first. Where there is only one choice, it is not asked for. **Every kind of robot has the same functions, under the same names**: Classic - ephemeral, Classic - Smart and Prime, unless the robot itself cannot. That nobody has built it yet is no reason. Where a robot cannot, the entity or option is left out, an action says so, and the docs name the reason.
 10. **Zero, unknown and missing stay apart.** What the robot does not report is unknown, never 0, and a text says so.
 11. **Home Assistant's own building blocks.** Menus, sections, repairs and selectors, no panel of our own, so that light and dark, phone and keyboard work. Colour is never the only sign: a word or an icon goes with it.
 12. **Show it before it is merged.** A pull request that changes texts shows them before and after. A new dialog or picture comes with a screenshot on a phone, in light and dark, with invented data only.

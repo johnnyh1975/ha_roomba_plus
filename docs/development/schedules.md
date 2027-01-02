@@ -178,8 +178,7 @@ end would be copied. A household without a schedule has to make its first in the
 
 `schedule_id`, `created_time` and `is_smart_clean_fav` are given by the cloud and left out, not sent as null.
 
-`add_schedule()` of roombapy-prime is not used for this: it makes weekly schedules only, and has no place for a command taken from
-another schedule.
+`copy_schedule()` of roombapy-prime does this: it reads the existing one again right before, and keeps what neither side knows.
 
 **Seen on:** Prime account of a tester: three rounds of create, change and delete.
 

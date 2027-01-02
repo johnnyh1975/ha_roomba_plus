@@ -432,21 +432,24 @@ def _all_schedules(containers: Iterable[tuple[str, list[HouseholdSchedule]]]) ->
     return [item for _cid, items in containers for item in items or []]
 
 
-def schedule_templates(containers: list[tuple[str, list[HouseholdSchedule]]], blid: str | None) -> list[ScheduleOptions]:
-    """The schedules a new one can be made from, the robot's own first, never another robot's.
+def schedule_templates(
+    containers: list[tuple[str, list[HouseholdSchedule]]], blid: str | None
+) -> list[tuple[str, HouseholdSchedule]]:
+    """The schedules a new one can be made from with their container ids, the robot's own
+    first, never another robot's.
 
     Why: docs/development/schedules.md#a-new-prime-schedule-starts-from-an-existing-one
     """
     found = [
-        schedule.options for _cid, schedules in containers for schedule in schedules
+        (cid, schedule) for cid, schedules in containers for schedule in schedules
         if is_template(schedule.options)
     ]
 
     # With schedules of two robots and none of this one's, the ids compare and this robot has
     # none. With one robot's id alone they may not compare, and all stay.
     owner = schedule_owner(_all_schedules(containers), blid)
-    found = [o for o in found if owner(o) != SCHEDULE_OWNER_OTHER]
-    return sorted(found, key=lambda o: owner(o) != SCHEDULE_OWNER_OWN)
+    found = [one for one in found if owner(one[1].options) != SCHEDULE_OWNER_OTHER]
+    return sorted(found, key=lambda one: owner(one[1].options) != SCHEDULE_OWNER_OWN)
 
 
 def has_prime_template(containers: list[tuple[str, list[HouseholdSchedule]]], blid: str | None = None) -> bool:

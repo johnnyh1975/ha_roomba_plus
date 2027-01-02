@@ -45,6 +45,9 @@ class PrimeHousehold:
         self.reads = 0
         #: (method, container id), in the order they came.
         self.writes: list[tuple[str, str]] = []
+        #: The options of each new schedule as they came, and what the cloud makes of the next.
+        self.created: list[dict[str, Any]] = []
+        self.cloud_changes: dict[str, Any] = {}
         #: Called with the number of each reading before it is answered: another app at work.
         self.meanwhile: Callable[[int], None] | None = None
         self.reading_fails = False
@@ -104,4 +107,12 @@ class PrimeHousehold:
         if method == "PUT":
             self.groups[container_id] = copy.deepcopy(body["schedules"])
             return {}
+        if method == "POST":
+            (new,) = copy.deepcopy(body["schedules"])
+            self.created.append(new["options"])
+            # As recorded in schedule_create_confirmed.json: the cloud adds these.
+            made = {"schedule_id": "NEW_1", "options": {
+                **new["options"], "created_time": "now", "is_smart_clean_fav": False, **self.cloud_changes}}
+            self.groups["NEW"] = [made]
+            return {"household_schedule_id": "NEW", "schedules": [copy.deepcopy(made)]}
         raise AssertionError(f"{method} {url}: nobody asked for this yet")

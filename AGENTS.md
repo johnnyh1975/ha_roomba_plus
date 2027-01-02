@@ -152,6 +152,12 @@ versions, the supported minimum (2025.5, Python 3.13) and a current one
    versions, dates or names of testers: they are in the commit and the
    release notes. This holds for tests too.
    `scripts/check_long_comments.py` refuses longer ones.
+16. **The same on every robot, unless the robot cannot.** A function comes for Classic - ephemeral,
+   Classic - Smart and Prime in one pull request
+   ([rule 9 of the UX standard](CONTRIBUTING.md#easy-to-use)). What one of them cannot do is named
+   with its reason: in `DELIBERATE` in `scripts/check_generation_parity.py`, and in the docs
+   beside the **Applies to** line. Where roombapy-prime lacks a call for one kind, it is added
+   there and not worked around here.
 
 ## Pull requests
 

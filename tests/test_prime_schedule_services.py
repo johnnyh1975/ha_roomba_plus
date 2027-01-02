@@ -50,12 +50,10 @@ def _options(schedule_id="S1", *, name="Regular Schedule", enabled=True,
 
 
 def _home(groups, *, household_id="h1", **given):
-    """An entry on a household with these groups. `home.robot` takes what the household does
-    not answer, such as a new schedule."""
+    """An entry on a household with these groups."""
     home = PrimeHousehold(groups)
     home.robot = prime_client()
-    home.robot.create_schedules = AsyncMock()
-    for name in ("get_schedules", "edit_schedule", "remove_schedule"):
+    for name in ("get_schedules", "edit_schedule", "copy_schedule", "remove_schedule"):
         setattr(home.robot, name, getattr(home.rest, name))
     entry = make_entry()
     entry.entry_id = "e1"
@@ -566,16 +564,16 @@ class TestCreateFromCalendar:
         await pss.async_create_schedule_from_calendar(
             hass, entry, name="Morning", weekday=1, hour=7, minute=30,
             frequency="WEEKLY", room_ids=["11"], note=None)
-        household, options = home.robot.create_schedules.await_args.args
-        assert household == "h1" and len(options) == 1
-        assert options[0].name == "Morning"
+        (options,) = home.created
+        assert options["name"] == "Morning"
+        assert home.enabled == {"S1": True, "NEW_1": True}
 
     @pytest.mark.asyncio
     async def test_without_a_name_it_gets_one_from_its_time(self, hass, monkeypatch):
         entry, home = _entry([("c1", [_options("S1")])])
         await pss.async_create_schedule_from_calendar(
             hass, entry, name=None, weekday=1, hour=7, minute=5, frequency="WEEKLY", room_ids=None, note=None)
-        assert home.robot.create_schedules.await_args.args[1][0].name == "HA 07:05"
+        assert home.created[0]["name"] == "HA 07:05"
 
     @pytest.mark.asyncio
     async def test_no_schedule_to_derive_from_is_a_clear_error(self, hass, monkeypatch):
@@ -583,7 +581,7 @@ class TestCreateFromCalendar:
         with pytest.raises(ServiceValidationError, match="no existing schedule"):
             await pss.async_create_schedule_from_calendar(
                 hass, entry, name="x", weekday=1, hour=7, minute=0, frequency="WEEKLY", room_ids=None, note=None)
-        home.robot.create_schedules.assert_not_awaited()
+        assert home.created == []
 
 
 @pytest.mark.usefixtures('_io')
@@ -639,25 +637,32 @@ class TestCreateService:
     async def test_it_answers_with_the_schedule_as_stored(self, hass, monkeypatch):
         """Card I29: the answer is the schedule read back, which here
         differs from the one sent -- the card shows what was stored."""
-        before = [("c1", [_options("S1")])]
-        entry, home = _wire(monkeypatch, [before, [*before, ("c9", [_options("S9", name="Stored")])]])
-        home.robot.create_schedules = AsyncMock(return_value={"household_schedule_id": "c9"})
+        entry, home = _wire(monkeypatch, [[("c1", [_options("S1")])]])
+        home.cloud_changes = {"name": "Stored"}
         result = await pss._async_create(hass, _call_m(days=["mon"], time=dt.time(8, 15)))
-        assert home.robot.create_schedules.await_args.args[1][0].name == "HA 08:15"
-        assert result["id"] == "S9"
+        assert home.created[0]["name"] == "HA 08:15"
+        assert result["id"] == "NEW_1"
         assert result["name"] == "Stored"
-        assert result["time"] == "09:00"
+        assert result["time"] == "08:15"
         assert result["confirmed"] is True
-        assert result["household_schedule_id"] == "c9"
+        assert result["household_schedule_id"] == "NEW"
         # Review W3: `ids` as on Classic.
         assert result["ids"] == [result["id"]]
 
     @pytest.mark.asyncio
     async def test_an_unreadable_result_is_unconfirmed(self, hass, monkeypatch):
-        entry, home = _wire(monkeypatch, [[("c1", [_options("S1")])]], unreadable=2)
-        home.robot.create_schedules = AsyncMock(return_value={"household_schedule_id": "c9"})
+        entry, home = _wire(monkeypatch, [[("c1", [_options("S1")])]], unreadable=3)
         result = await pss._async_create(hass, _call_m(days=["mon"], time=dt.time(8, 15)))
-        assert result == {"id": None, "confirmed": False, "ids": [], "household_schedule_id": "c9"}
+        assert (result["id"], result["name"], result["ids"]) == ("NEW_1", "HA 08:15", ["NEW_1"])
+        assert (result["confirmed"], result["household_schedule_id"]) == (False, "NEW")
+
+    @pytest.mark.asyncio
+    async def test_a_template_deleted_meanwhile_is_a_clear_error(self, hass, monkeypatch):
+        entry, home = _wire(monkeypatch, [[("c1", [_options("S1")])], []])
+        with pytest.raises(ServiceValidationError) as err:
+            await pss._async_create(hass, _call_m(days=["mon"], time=dt.time(8, 15)))
+        assert err.value.translation_key == "schedule_changed_meanwhile"
+        assert home.created == []
 
     @pytest.mark.asyncio
     async def test_no_template_is_a_clear_error(self, hass, monkeypatch):
@@ -882,9 +887,8 @@ class TestOneTemplatePath:
         """The action and the calendar shared their template logic as two
         copies, with different ideas of a missing name. One path now."""
         entry, home = _wire(monkeypatch, [[("c1", [_options("S1")])]])
-        home.robot.create_schedules = AsyncMock(return_value={"household_schedule_id": "c9"})
         await pss._async_create(hass, _call_m(days=["mon"], time=dt.time(9, 40), name=""))
-        assert home.robot.create_schedules.await_args.args[1][0].name == "HA 09:40"
+        assert home.created[0]["name"] == "HA 09:40"
 
 
 # ── What a schedule-create sends, pinned ── As it was accepted, read back and deleted
@@ -1120,12 +1124,11 @@ class TestRoomsReview49:
         upstairs.options.commands[0]["p2map_id"] = "map2"
         entry, home = _entry([])
         entry.runtime_data.blid = "BLID"
-        home.robot.create_schedules = AsyncMock(return_value={"household_schedule_id": "c9"})
         home.keeps([("c1", [ground, upstairs])])
         await pss._async_create_from_template(
             entry, {"days": ["mon"], "time": dt.time(8, 0), "rooms": ["map2/7"]}, "HA", refresh=False,
         )
-        written = home.robot.create_schedules.await_args.args[1][0]
+        written = ScheduleOptions.from_json(home.created[0])
         assert written.commands[0]["p2map_id"] == "map2"
         assert [r["region_id"] for r in written.commands[0]["regions"]] == ["7"]
 
@@ -1139,7 +1142,7 @@ class TestRoomsReview49:
                 entry, {"days": ["mon"], "time": dt.time(8, 0), "rooms": ["map9/7"]}, "HA", refresh=False,
             )
         assert err.value.translation_key == "schedule_rooms_other_map"
-        home.robot.create_schedules.assert_not_awaited()
+        assert home.created == []
 
 
 def _zone_schedule(schedule_id="Z", zone="3"):
@@ -1231,12 +1234,11 @@ class TestRoomsReview49Round2:
     async def test_create_without_rooms_takes_a_whole_home_template(self, monkeypatch):
         entry, home = _entry([])
         entry.runtime_data.blid = "BLID"
-        home.robot.create_schedules = AsyncMock(return_value={"household_schedule_id": "c9"})
         home.keeps([("c1", [_options("S1"), _whole_home()])])
         await pss._async_create_from_template(
             entry, {"days": ["mon"], "time": dt.time(8, 0), "rooms": []}, "HA", refresh=False,
         )
-        written = home.robot.create_schedules.await_args.args[1][0]
+        written = ScheduleOptions.from_json(home.created[0])
         assert "regions" not in written.commands[0]
 
 
@@ -1564,7 +1566,7 @@ class TestAOneTimeScheduleMovesWithItsDate:
         await pss.async_create_schedule_from_calendar(
             hass, entry, name="x", weekday=to.isoweekday() % 7, hour=9, minute=0,
             frequency="ONCE", room_ids=[], note="", on_date=to)
-        assert _runs(home.robot.create_schedules.await_args.args[1][0], to) == [to]
+        assert _runs(ScheduleOptions.from_json(home.created[0]), to) == [to]
 
 
 _DATES = st.dates(dt.date(2026, 1, 1), dt.date(2028, 1, 1))
