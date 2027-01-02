@@ -136,4 +136,37 @@ def test_the_list_has_gaps_and_no_changed_texts(night: ModuleType, tmp_path: Pat
     assert len(rows) == 1
     row = next(line for line in said.splitlines() if line.startswith("| 7 |"))
     assert "30" in row and "None" in row and len(row) < 330
-    assert "- b.py: the night was too short" in said
+    assert said.index("- b.py: the night was too short") < said.index("| 7 |")
+
+
+@pytest.mark.parametrize(("output", "changes", "why", "looked_at"), [
+    ("FAILED tests/test_a.py::test_x - boom", {"a": None}, "FAILED tests/test_a.py::test_x - boom",
+     False),
+    ("because we could not find any test case for any mutant. x", {"a": None},
+     "no test reaches the new lines", False),
+    ("because we could not find any test case for any mutant. x", {}, "", False),
+    ("it ended", {"a": 1, "b": None}, "it ended", True),
+])
+def test_a_module_that_was_not_measured_says_so(
+    night: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    output: str, changes: dict[str, int | None], why: str, looked_at: bool,
+) -> None:
+    """Its tests broke before the first change: "0 not noticed" looked like a good result.
+    New lines that are only comments are nothing missing."""
+    (tmp_path / "a.py").write_text("a = 1\n", encoding="utf-8")
+    (tmp_path / "pyproject.toml").write_text("[tool.mutmut]\n", encoding="utf-8")
+
+    def mutmut(*_args: object, **_kwargs: object) -> subprocess.CompletedProcess[str]:
+        (tmp_path / "mutants").mkdir()
+        (tmp_path / "mutants/a.py").write_text("", encoding="utf-8")
+        (tmp_path / "mutants/a.py.meta").write_text(
+            json.dumps({"exit_code_by_key": changes}), encoding="utf-8")
+        return subprocess.CompletedProcess([], 1, output, "")
+
+    monkeypatch.setattr(night, "ROOT", tmp_path)
+    monkeypatch.setattr(night, "tests_of", lambda _name: ["tests/test_a.py"])
+    monkeypatch.setattr(night, "changed_lines", lambda _name: {1})
+    monkeypatch.setattr(night.subprocess, "run", mutmut)
+    rows, counted, wrong = night.mutate("a.py", 60, "[tool.mutmut]\n")
+
+    assert (rows, wrong, night.looked_at(counted)) == ([], why, looked_at)

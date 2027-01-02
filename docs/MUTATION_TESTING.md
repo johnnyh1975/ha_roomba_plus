@@ -22,7 +22,9 @@ pull request:
 
 - **Every night:** the lines that changed since the last release
   (`.github/workflows/mutation.yml`). The list is in the summary of the
-  run, and a gap turns nothing red. Each module runs with its own test
+  run, and a gap turns nothing red. "Not measured" at its top names the
+  modules whose tests could not run, with the reason: "0 not noticed"
+  would say nothing there. Each module runs with its own test
   file only, so look whether another test notices it first.
 - **Before a release:** read the list of the last night.
 - **By hand, whole:** a module that was rewritten, as below.
@@ -111,9 +113,11 @@ particular to this repository:
   failure there is such a test. A file named in the round's test
   selection is collected even when `--ignore` names it: leave it out of
   the selection too.
-- A Hypothesis property written as a method of a test class fails
-  mutmut's double run with "differing executors"; properties are module
-  level functions.
+- mutmut runs the tests twice in one process. Set
+  `HYPOTHESIS_PROFILE=mutation`, or a Hypothesis property written as a
+  method of a test class fails the second time with "differing
+  executors". What a test leaves behind in a module, such as a lock of
+  its event loop, fails there too: the test replaces it.
 
 mutmut 3 picks the tests to run per mutant from its own statistics and
 has reported mutants as surviving that the full suite kills. Recheck
