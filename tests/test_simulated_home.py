@@ -168,3 +168,34 @@ async def test_a_prime_schedule_is_changed_switched_and_removed(hass, simulated,
 
     await act("delete_schedule")
     assert in_the_cloud() == {"at-11": (False, 11)}
+
+
+@pytest.mark.parametrize("simulated", ["980", "i7"], indirect=True)
+async def test_a_classic_schedule_is_made_moved_and_removed(hass, simulated, vacuum):
+    """By the actions and the calendar. The 980 has one time a day, the i7 a list of entries."""
+    async def act(name, **data):
+        return await hass.services.async_call(
+            DOMAIN, name, {"entity_id": vacuum, **data}, blocking=True, return_response=True)
+
+    def on_the_robot():
+        """{robot weekday: hour}, 0 is Sunday."""
+        state = simulated.robots[0].state
+        if "cleanSchedule2" in state:
+            return {day: one["start"]["hour"]
+                    for one in state["cleanSchedule2"] for day in one["start"]["day"]}
+        week = state["cleanSchedule"]
+        return {day: week["h"][day] for day, what in enumerate(week["cycle"]) if what == "start"}
+
+    made = await act("create_schedule", days=["tue", "thu"], time="08:00:00")
+    assert made["confirmed"] and on_the_robot() == {2: 8, 4: 8}
+
+    moved = await act("update_schedule", schedule_id=made["id"], time="10:30:00")
+    assert moved["confirmed"] and on_the_robot()[2] == 10
+
+    calendar = hass.data["calendar"].get_entity(er.async_get(hass).async_get_entity_id(
+        "calendar", DOMAIN, f"roomba_plus_{simulated.robots[0].blid}_schedule"))
+    now = dt_util.now().replace(hour=0, minute=0) + timedelta(days=1)
+    (event,) = [one for one in await calendar.async_get_events(hass, now, now + timedelta(days=7))
+                if one.start.weekday() == 1]
+    await calendar.async_delete_event(event.uid)
+    assert list(on_the_robot()) == [4]

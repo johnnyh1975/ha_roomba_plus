@@ -21,8 +21,8 @@ What a robot can store, whose a schedule is, and how the calendar, the switches,
 | To change … | Function | Tests |
 |---|---|---|
 | the list a dashboard reads | `schedules_payload` in [`schedules.py`](../../custom_components/roomba_plus/schedules.py) | `TestThePayload` in [`test_schedules.py`](../../tests/test_schedules.py) |
-| what a Classic robot is sent | `schedule2_entry`, `legacy_with_entry` in [`classic_schedule_write.py`](../../custom_components/roomba_plus/classic_schedule_write.py) | `TestWhatTheFirmwareRequires`, `TestSettingADay` in [`test_classic_schedule_write.py`](../../tests/test_classic_schedule_write.py) |
-| the actions on Classic | `_create`, `_update` in [`classic_schedule_actions.py`](../../custom_components/roomba_plus/classic_schedule_actions.py) | `TestCreate`, `TestUpdate`, `TestRoomSchedules` in [`test_classic_schedule_actions.py`](../../tests/test_classic_schedule_actions.py) |
+| what a Classic robot is sent | `async_edit` in [`classic_schedule_actions.py`](../../custom_components/roomba_plus/classic_schedule_actions.py); the message itself is made by [roombapy-prime](https://github.com/johnnyh1975/roombapy-prime/blob/main/docs/protocol/settings.md#several-schedules-of-a-classic-robot-at-once) | `TestOneWriteAtATime`, `TestTheAnswerIsWhatTheRobotStored` in [`test_classic_schedule_actions.py`](../../tests/test_classic_schedule_actions.py) |
+| the actions on Classic | `async_create`, `async_update` in [`classic_schedule_actions.py`](../../custom_components/roomba_plus/classic_schedule_actions.py) | `TestCreate`, `TestUpdate`, `TestRoomSchedules` in [`test_classic_schedule_actions.py`](../../tests/test_classic_schedule_actions.py) |
 | the actions on Prime | `_reshaped_options`, `_resolve_rooms` in [`prime_schedule_services.py`](../../custom_components/roomba_plus/prime_schedule_services.py) | `TestReshapedOptions`, `TestResolveRooms` in [`test_prime_schedule_services.py`](../../tests/test_prime_schedule_services.py) |
 | the switches | `build_prime_schedule_switches`, `_schedule_label` in [`prime_schedule_switch.py`](../../custom_components/roomba_plus/prime_schedule_switch.py) | `TestTogglingASchedule`, `TestSwitchLabelsTellSchedulesApart` in [`test_prime_schedule_switch.py`](../../tests/test_prime_schedule_switch.py) |
 | when a cleaning is shown | `parse_schedule_occurrences`, `parse_prime_schedule_occurrences` in [`schedule_parser.py`](../../custom_components/roomba_plus/schedule_parser.py) | [`test_schedule_parser.py`](../../tests/test_schedule_parser.py) |
@@ -54,7 +54,7 @@ in type: `cleanSchedule` is an object, `cleanSchedule2` a list. A robot refuses 
 
 **Tried before:** everything not an object was read as empty. Every i, s and j robot could not be written to, without an error.
 
-**Code:** `schedule_key` in [`classic_schedule_write.py`](../../custom_components/roomba_plus/classic_schedule_write.py), `schedule_format` in [`schedules.py`](../../custom_components/roomba_plus/schedules.py).
+**Code:** `schedule_key` in [`schedule_parser.py`](../../custom_components/roomba_plus/schedule_parser.py), `schedule_format` in [`schedules.py`](../../custom_components/roomba_plus/schedules.py).
 
 ### What a robot cannot store is refused
 
@@ -84,7 +84,7 @@ everybody has to ask it.
 
 **Seen on:** the error texts in the firmware (lewis, ruby); `cmdStr` on an S9+ (#296).
 
-**Code:** `schedule2_entry`, `SCHEDULE2_MAX_ENTRIES` in [`classic_schedule_write.py`](../../custom_components/roomba_plus/classic_schedule_write.py), `schedule2_command` in [`schedule_parser.py`](../../custom_components/roomba_plus/schedule_parser.py).
+**Code:** `SCHEDULE2_MAX_ENTRIES` in [`classic_schedule_actions.py`](../../custom_components/roomba_plus/classic_schedule_actions.py), `schedule2_command` in [`schedule_parser.py`](../../custom_components/roomba_plus/schedule_parser.py).
 
 ### `type` says weekly or once
 
@@ -107,7 +107,7 @@ form of the command.
 
 **Tried before:** reading `type` as the form of the command. A one-time cleaning showed in every week.
 
-**Code:** `is_one_time`, `one_time_start` in [`schedule_parser.py`](../../custom_components/roomba_plus/schedule_parser.py), `make_weekly` in [`classic_schedule_actions.py`](../../custom_components/roomba_plus/classic_schedule_actions.py).
+**Code:** `is_one_time`, `one_time_start` in [`schedule_parser.py`](../../custom_components/roomba_plus/schedule_parser.py), `async_update` in [`classic_schedule_actions.py`](../../custom_components/roomba_plus/classic_schedule_actions.py).
 
 ## Writing
 
@@ -117,8 +117,8 @@ Neither a robot nor the cloud changes a part. A Classic write replaces the whole
 left out is deleted. So every write reads, changes one thing and sends all of it. Four things follow:
 
 1. **Under a lock, from reading to writing.** Otherwise two writers read the same state, and the second undoes the first.
-   Turning off a group of switches is enough. The Classic lock belongs to the robot. The Prime lock belongs to the household, because two
-   robots of it write the same containers, each perhaps with a login of its own.
+   Turning off a group of switches is enough. The Classic lock belongs to the robot, and roombapy-prime holds it. The Prime lock belongs to
+   the household, because two robots of it write the same containers, each perhaps with a login of its own.
 2. **Never from a failed read.** On Prime, the library reads, changes and writes in one call, and its error reaches the user.
    `async_read_schedule_containers`, for showing, returns None when it failed and an empty list when there is nothing.
 3. **What Roomba+ does not understand is passed on unchanged.** An entry without days stays where it is.
@@ -127,9 +127,15 @@ left out is deleted. So every write reads, changes one thing and sends all of it
 A Prime schedule is therefore changed only with `edit_schedule` and `remove_schedule` of `PrimeRest`. They take its ids and
 give the change the schedule as the cloud has it at that moment. `schedule_to_change` makes the one from the ids.
 
+A Classic schedule is changed only with `async_edit`. It hands a function all schedules of the robot, in its order, and sends what the
+function returns. Rules are checked in that function, because only there the schedules are the ones that the write replaces. What needs
+time, such as looking up rooms, comes before. Both formats take the same way: on `cleanSchedule` each day is a schedule of its own.
+
+The days of a `Schedule` of roombapy-prime count from Monday, which is 0. Everywhere else here they count from Sunday.
+
 **Seen on:** two switches turned off at once, of which one came back on.
 
-**Code:** `schedule_lock`, `schedule2_without_day` in [`classic_schedule_write.py`](../../custom_components/roomba_plus/classic_schedule_write.py), `_household_lock`, `edit_schedule`, `remove_schedule` in [`prime_rest.py`](../../custom_components/roomba_plus/prime_rest.py), `schedule_to_change` in [`prime_schedule_switch.py`](../../custom_components/roomba_plus/prime_schedule_switch.py).
+**Code:** `async_edit`, `without_days` in [`classic_schedule_actions.py`](../../custom_components/roomba_plus/classic_schedule_actions.py), `_household_lock`, `edit_schedule`, `remove_schedule` in [`prime_rest.py`](../../custom_components/roomba_plus/prime_rest.py), `schedule_to_change` in [`prime_schedule_switch.py`](../../custom_components/roomba_plus/prime_schedule_switch.py).
 
 ### The answer is what the robot stored
 
@@ -137,7 +143,7 @@ A Classic robot has ten seconds to report the schedule, a Prime one is read agai
 order differs. If nothing comes, the answer is what was sent, with `confirmed: false`. The fresh state goes to the coordinator, so that
 switches, calendar and "Next clean" show it at once and not up to 15 minutes later.
 
-**Code:** `write_schedule`, `_answer` in [`classic_schedule_actions.py`](../../custom_components/roomba_plus/classic_schedule_actions.py), `_read_back` in [`prime_schedule_services.py`](../../custom_components/roomba_plus/prime_schedule_services.py).
+**Code:** `async_edit`, `_answer` in [`classic_schedule_actions.py`](../../custom_components/roomba_plus/classic_schedule_actions.py), `_read_back` in [`prime_schedule_services.py`](../../custom_components/roomba_plus/prime_schedule_services.py).
 
 ### No day is taken silently
 
@@ -162,7 +168,7 @@ that rooms and settings stay, and other entries of the day too.
 
 **Code:** `async_move`, `async_remove` in [`classic_calendar_events.py`](../../custom_components/roomba_plus/classic_calendar_events.py).
 
-**Code:** `_too_close`, `_update` in [`classic_schedule_actions.py`](../../custom_components/roomba_plus/classic_schedule_actions.py), `legacy_with_entry` in [`classic_schedule_write.py`](../../custom_components/roomba_plus/classic_schedule_write.py).
+**Code:** `refuse_too_close`, `async_update` in [`classic_schedule_actions.py`](../../custom_components/roomba_plus/classic_schedule_actions.py).
 
 ### A new Prime schedule starts from an existing one
 
@@ -192,7 +198,7 @@ says about passes and gentle mode is laid over them. Rooms are compared by type 
 On Prime a new room takes the settings of the schedule's first room, and a zone those of its first zone. A kitchen added to a
 mopping schedule is mopped.
 
-**Code:** `_stored_regions`, `_carry_stored_params` in [`classic_schedule_actions.py`](../../custom_components/roomba_plus/classic_schedule_actions.py), `_resolve_rooms`, `_check_room_commands` in [`prime_schedule_services.py`](../../custom_components/roomba_plus/prime_schedule_services.py).
+**Code:** `Rooms` in [`classic_schedule_actions.py`](../../custom_components/roomba_plus/classic_schedule_actions.py), `_resolve_rooms`, `_check_room_commands` in [`prime_schedule_services.py`](../../custom_components/roomba_plus/prime_schedule_services.py).
 
 ### What a room in a schedule can be called
 

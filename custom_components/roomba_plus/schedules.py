@@ -15,9 +15,14 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 
-from roombapy_prime.models.schedules_dnd import HouseholdSchedule, ScheduleOptions, ScheduleTime
+from roombapy_prime.models import Schedule
+from roombapy_prime.models.schedules_dnd import (
+    HouseholdSchedule,
+    ScheduleFrequency,
+    ScheduleOptions,
+    ScheduleTime,
+)
 
-from .classic_schedule_write import LEGACY_KEY, MODERN_KEY, schedule_key
 from .commands import GENTLE_PARAM_KEY
 from .const import (
     CONF_BLID,
@@ -35,12 +40,15 @@ from .robot_command import RobotCommand
 from .robot_settings import RobotSettings
 from .room_cleaning import region_names_across_maps
 from .schedule_parser import (
+    LEGACY_KEY,
+    MODERN_KEY,
     _weekly_occurrences,
     is_one_time,
     is_quiet_hours,
     one_time_start,
     parse_prime_schedule_occurrences,
     schedule2_command,
+    schedule_key,
 )
 from .zone_naming import resolve_zone_name
 
@@ -233,11 +241,6 @@ def _schedule2_ids(entries: Any) -> list[tuple[int, str, list[int], str]]:
     return found
 
 
-def schedule2_index(entries: Any, schedule_id: str) -> int | None:
-    """Where the entry with this id sits in `cleanSchedule2`."""
-    return next((i for i, sid, _d, _c in _schedule2_ids(entries) if sid == schedule_id), None)
-
-
 def schedule2_schedules(entries: Any, room_name: Any = None) -> list[dict[str, Any]]:
     """`cleanSchedule2` as schedules, one per entry, in stored order."""
     result: list[dict[str, Any]] = []
@@ -249,6 +252,31 @@ def schedule2_schedules(entries: Any, room_name: Any = None) -> list[dict[str, A
             _classic_rooms(entry, room_name), hour, minute, once=is_one_time(entry),
         ))
     return result
+
+
+def weekday_names(weekdays: Iterable[int]) -> list[str]:
+    """`mon`…`sun`, Monday first, from the days of a roombapy-prime `Schedule`, where 0 is Monday."""
+    return day_keys([(day + 1) % 7 for day in weekdays])
+
+
+def schedule_ids(schedules: Iterable[Schedule]) -> list[str]:
+    """The ids of a Classic robot's schedules, in the order the robot has them."""
+    ids: list[str] = []
+    for one in schedules:
+        ids.append(_unique(ids, "-".join(weekday_names(one.weekdays))))
+    return ids
+
+
+def classic_schedules(schedules: list[Schedule], room_name: Any = None) -> list[dict[str, Any]]:
+    """Schedules on their way to a Classic robot, as the list shows those it has."""
+    return [
+        _classic_entry(
+            schedule_id, [(day + 1) % 7 for day in one.weekdays], f"{one.start:%H:%M}",
+            bool(one.enabled), _classic_rooms(_dict(one.stored), room_name),
+            one.start.hour, one.start.minute, once=one.frequency == ScheduleFrequency.ONCE,
+        )
+        for schedule_id, one in zip(schedule_ids(schedules), schedules) if one.start is not None
+    ]
 
 
 def _region_options(region: Any) -> tuple[bool | None, bool | None]:

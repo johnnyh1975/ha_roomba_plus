@@ -14,6 +14,7 @@ What the messages of a Classic robot mean, and which of its fields cannot be tak
 | know what a number means: readiness, room event, cleaning mode | [Numbers](#numbers) |
 | know what a robot can do | [What a robot can do](#what-a-robot-can-do) |
 | know whose words an error is shown in | [Error texts](#error-texts) |
+| use the robot object of roombapy-prime | [One connection, two objects](#one-connection-two-objects) |
 
 The names and numbers here come from three places: recorded messages, the iRobot apps, and the firmware of i7, i8 and
 j9. Where they disagree, a recording wins.
@@ -27,6 +28,7 @@ j9. Where they disagree, a recording wins.
 | whose error text is shown | `get_localized_error_entry` in [`const.py`](../../custom_components/roomba_plus/const.py) | `TestTheRobotsOwnAppSpeaks`, `TestOurTextWhereTheAppPointsToAGuide` in [`test_const.py`](../../tests/test_const.py) |
 | who has a Clean Base | `has_clean_base` in [`const.py`](../../custom_components/roomba_plus/const.py) | `TestHasCleanBase` in [`test_const.py`](../../tests/test_const.py) |
 | who has carpet boost | `has_carpet_boost` in [`const.py`](../../custom_components/roomba_plus/const.py) | `TestTheCapabilityBlockDecidesCarpetBoost` in [`test_const.py`](../../tests/test_const.py) |
+| the robot object of roombapy-prime | `async_add_robot` in [`classic_home.py`](../../custom_components/roomba_plus/classic_home.py) | [`test_classic_home.py`](../../tests/test_classic_home.py) |
 | when a robot in its dock is disconnected | `DockSleep` in [`dock_sleep.py`](../../custom_components/roomba_plus/dock_sleep.py) | [`test_dock_sleep.py`](../../tests/test_dock_sleep.py) |
 | battery and part figures of a series | `ROBOT_PROFILES` in [`const.py`](../../custom_components/roomba_plus/const.py) | `TestGetRobotProfile`, `TestAnRSkuIsTheSeriesAfterTheR` in [`test_const.py`](../../tests/test_const.py) |
 
@@ -317,3 +319,19 @@ is still possible; which bit means what is not known.
 ---
 
 [Development](README.md) · [Missions](missions.md) · [Maintenance](maintenance.md) · [Documentation home](../README.md)
+
+## One connection, two objects
+
+A Classic robot takes only one local connection. Roomba+ makes it with roombapy and keeps the client in `roomba` of its runtime data.
+Over the same client works the robot object of roombapy-prime, `classic_robot`, out of a `Home` without an account. It never connects or
+disconnects itself.
+
+| What | Through |
+|---|---|
+| the robot's own schedules | `classic_robot` |
+| state, commands, settings | `roomba` |
+
+**Applies to:** every robot on the local network. The object is there from the end of the setup to the unload. A robot that sleeps in its
+dock has no connection, so whoever uses the object wakes it first, as `async_edit` does.
+
+**Code:** `async_add_robot` in [`classic_home.py`](../../custom_components/roomba_plus/classic_home.py), `async_edit` in [`classic_schedule_actions.py`](../../custom_components/roomba_plus/classic_schedule_actions.py).

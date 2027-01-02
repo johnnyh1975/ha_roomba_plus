@@ -32,7 +32,6 @@ from .const import (
 )
 from .structural_failures import record_failure, record_success
 from . import classic_calendar_events
-from .classic_schedule_write import schedule_key
 from .entity import IRobotEntity
 from .todo import MaintenanceWording
 from .models import ConnectionType, RoombaConfigEntry, prime_names_by_map
@@ -42,6 +41,7 @@ from .schedule_parser import (
     DEFAULT_EVENT_DURATION,
     parse_schedule_occurrences_with_regions,
     parse_prime_schedule_occurrences,
+    schedule_key,
 )
 
 _LOGGER = logging.getLogger(__name__)

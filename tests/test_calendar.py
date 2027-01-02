@@ -14,6 +14,7 @@ import datetime as dt
 from types import SimpleNamespace
 from homeassistant.exceptions import ServiceValidationError
 from custom_components.roomba_plus import calendar as cal
+from tests.classic_schedules import SchedulingRobot, data_of, quick_robot  # noqa: F401
 from tests.clients import classic_client, prime_client
 from tests.runtime_data import runtime_data
 from tests.robot_maps import rooms_of
@@ -1373,18 +1374,18 @@ class TestEventsCarryARecurrenceRule:
 # ── The schedule calendar writes to the robot ── A refusal says why and writes nothing;
 # an accepted change writes the robot's own format under the key it reports.
 
-def _classic(reported=None, roomba="default"):
+async def _classic(robot):
+    """The calendar of a set-up Classic robot; None: not connected."""
+    data = await data_of(robot)
     c = built(cal.RoombaScheduleCalendar)
-    c.vacuum_state = reported if reported is not None else {"cleanSchedule2": []}
+    c.vacuum_state = data.roomba.reported if data.roomba else {"cleanSchedule2": []}
     c.hass = hass_mock()
-    c._config_entry = make_entry()
-    if roomba == "default":
-        # A robot that reports what it was sent, as a real one does.
-        roomba = classic_client(master_state={"state": {"reported": c.vacuum_state}})
-        roomba.set_preference = AsyncMock(side_effect=lambda key, value: roomba.master_state.update(
-            state={"reported": {key: value}}))
-    c._config_entry.runtime_data.roomba = roomba
+    c._config_entry = make_entry(runtime_data=data)
     return c
+
+
+def _empty(**kwargs):
+    return SchedulingRobot(schedule={"cleanSchedule2": []}, **kwargs)
 
 
 def _at(day: int, hour: int = 9) -> dt.datetime:
@@ -1412,6 +1413,7 @@ class TestFrequencyWord:
         assert cal._frequency_word("RRULE:FREQ=weekly;BYDAY=MO") == "WEEKLY"
 
 
+@pytest.mark.usefixtures("quick_robot")
 class TestClassicCalendarRefusals:
 
     @pytest.mark.parametrize("reported", [{}, {"cleanSchedule2": "not a list"}])
@@ -1419,59 +1421,57 @@ class TestClassicCalendarRefusals:
     async def test_a_robot_without_a_readable_schedule_is_refused(self, reported):
         """A malformed schedule counts as none: refusing beats overwriting
         something the robot holds in a form we do not understand."""
-        c = _classic(reported)
+        robot = SchedulingRobot(schedule=reported)
+        c = await _classic(robot)
         with pytest.raises(ServiceValidationError):
             await c.async_create_event(dtstart=_at(0), summary="x")
-        c._config_entry.runtime_data.roomba.set_preference.assert_not_awaited()
+        assert robot.sent == []
 
     @pytest.mark.asyncio
     async def test_a_missing_start_is_refused(self):
         with pytest.raises(ServiceValidationError, match="start time"):
-            await _classic().async_create_event(summary="x")
+            await (await _classic(_empty())).async_create_event(summary="x")
 
     @pytest.mark.asyncio
     async def test_an_all_day_event_is_refused(self):
         with pytest.raises(ServiceValidationError, match="All-day"):
-            await _classic().async_create_event(dtstart=dt.date(2026, 9, 21), summary="x")
+            await (await _classic(_empty())).async_create_event(dtstart=dt.date(2026, 9, 21), summary="x")
 
     @pytest.mark.asyncio
     async def test_without_a_connection_nothing_is_written(self):
         with pytest.raises(ServiceValidationError):
-            await _classic(roomba=None).async_create_event(dtstart=_at(0), summary="x")
+            await (await _classic(None)).async_create_event(dtstart=_at(0), summary="x")
 
     @pytest.mark.asyncio
     async def test_a_single_occurrence_cannot_be_changed(self):
         with pytest.raises(ServiceValidationError):
-            await _classic().async_update_event("weekday-1", {"dtstart": _at(0)},
+            await (await _classic(_empty())).async_update_event("weekday-1", {"dtstart": _at(0)},
                                                 recurrence_range="THISEVENT")
 
     @pytest.mark.asyncio
     async def test_an_unknown_entry_cannot_be_deleted(self):
         with pytest.raises(ServiceValidationError, match="cannot be identified"):
-            await _classic().async_delete_event("something-else")
+            await (await _classic(_empty())).async_delete_event("something-else")
 
 
+@pytest.mark.usefixtures("quick_robot")
 class TestClassicCalendarWrites:
 
     @pytest.mark.asyncio
     async def test_a_new_entry_is_written_under_the_modern_key(self):
-        c = _classic({"cleanSchedule2": []})
-        await c.async_create_event(dtstart=_at(0), summary="Morning")
-        key, value = c._config_entry.runtime_data.roomba.set_preference.await_args.args
+        robot = _empty()
+        await (await _classic(robot)).async_create_event(dtstart=_at(0), summary="Morning")
+        ((key, value),) = robot.sent
         assert key == "cleanSchedule2"
         assert isinstance(value, list) and len(value) == 1
 
     @pytest.mark.asyncio
-    async def test_a_robot_that_does_not_report_the_schedule_is_no_error(self, monkeypatch, caplog):
+    async def test_a_robot_that_does_not_report_the_schedule_is_no_error(self, caplog):
         """Sent, but not confirmed: the log says why the calendar lags."""
-        from custom_components.roomba_plus import classic_schedule_actions
-
-        monkeypatch.setattr(classic_schedule_actions, "CONFIRM_S", 0)
         caplog.set_level("INFO")
-        c = _classic({"cleanSchedule2": []})
-        c._config_entry.runtime_data.roomba.set_preference = AsyncMock()
-        await c.async_create_event(dtstart=_at(0), summary="Morning")
-        c._config_entry.runtime_data.roomba.set_preference.assert_awaited_once()
+        robot = _empty(answers=False)
+        await (await _classic(robot)).async_create_event(dtstart=_at(0), summary="Morning")
+        assert len(robot.sent) == 1
         assert "has not reported the schedule the calendar sent" in caplog.text
 
 class TestPrimeCalendarCreate:
@@ -1698,47 +1698,28 @@ class TestTheMaintenanceCalendar:
         load.assert_awaited_once()
 
 
+@pytest.mark.usefixtures("quick_robot")
 class TestTheCalendarWritesInTurnWithTheActions:
     """Review 4.9.0b1, K2 and V4: the calendar and the schedule actions
     share one lock per robot. Without it a calendar edit and an action at
     the same time read the same schedule, and the later write lost the
     earlier one."""
 
-    @staticmethod
-    def _robot(reported):
-        import asyncio
-        import copy
-
-        class _Robot:
-            def __init__(self):
-                self.master_state = {"state": {"reported": reported}}
-
-            async def set_preference(self, key, value):
-                stored = copy.deepcopy(value)
-                asyncio.get_running_loop().call_later(
-                    0.02, lambda: reported.__setitem__(key, stored))
-
-        return _Robot()
-
     @pytest.mark.parametrize("edit", ["create", "delete"])
     @pytest.mark.asyncio
-    async def test_a_calendar_change_and_an_action_both_stay(self, hass, monkeypatch, edit):
+    async def test_a_calendar_change_and_an_action_both_stay(self, hass, edit):
         import asyncio
 
         from custom_components.roomba_plus import classic_schedule_actions as csa
 
-        monkeypatch.setattr(csa, "CONFIRM_S", 0.5)
-        monkeypatch.setattr(csa, "_POLL_S", 0.005)
-        reported = {"cleanSchedule2": [
+        robot = SchedulingRobot(schedule={"cleanSchedule2": [
             {"enabled": True, "type": 0, "start": {"day": [6], "hour": 10, "min": 0},
              "cmd": {"command": "start"}},
-        ]}
-        robot = self._robot(reported)
-        entry = make_entry(entry_id="e1", options={}, title="Robbie",
-                                runtime_data=runtime_data(roomba=robot, prime_robot=None))
+        ]}, delay=0.02)
+        data = await data_of(robot)
+        entry = make_entry(options={}, title="Robbie", runtime_data=data)
         # Through its constructor (review R5): it reads the robot's state.
-        c = cal.RoombaScheduleCalendar(robot, "BLID", entry)
-        assert c.vacuum_state is reported
+        c = cal.RoombaScheduleCalendar(data.roomba, "BLID", entry)
         change = (
             c.async_create_event(dtstart=_at(1), summary="x") if edit == "create"
             else c.async_delete_event("weekday-6-1000-")
@@ -1746,7 +1727,7 @@ class TestTheCalendarWritesInTurnWithTheActions:
         await asyncio.gather(
             change, csa.async_create(hass, entry, {"days": ["thu"], "time": dt.time(9, 0)}),
         )
-        days = [e["start"]["day"] for e in reported["cleanSchedule2"] if e.get("enabled")]
+        days = [e["start"]["day"] for e in robot.stored()]
         assert sorted(days) == ([[2], [4], [6]] if edit == "create" else [[4]])
 
 

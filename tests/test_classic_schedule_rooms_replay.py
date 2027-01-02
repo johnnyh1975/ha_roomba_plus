@@ -3,18 +3,20 @@
 room list is read and the command built as in use."""
 from __future__ import annotations
 
-import asyncio
 import datetime as dt
-import json
 
 import pytest
+from roombapy_prime.models import Schedule
 
 from custom_components.roomba_plus import classic_schedule_actions as csa
 from custom_components.roomba_plus.room_cleaning import (
     async_get_room_cleaning_backend,
 )
+from tests.classic_schedules import SchedulingRobot, quick_robot  # noqa: F401
 from tests.fake_classic_robot import FakeClassicRobot
 from tests.replay import Replay, smart_map
+
+pytestmark = pytest.mark.usefixtures("quick_robot")
 
 BLID = "0123456789ABCDEF"
 
@@ -45,6 +47,13 @@ async def _smart_classic(hass, monkeypatch):
     return replay, entry
 
 
+async def _command(hass, entry, call, stored=None):
+    """The command that the call puts into a schedule that held `stored`."""
+    rooms = await csa.async_rooms(hass, entry, call)
+    old = Schedule(stored={"cmd": stored} if stored else {})
+    return rooms.put_into(old).stored["cmd"]
+
+
 @pytest.mark.asyncio
 async def test_the_schedule_command_comes_from_the_real_room_list(
     hass, monkeypatch, caplog, enable_custom_integrations
@@ -61,16 +70,11 @@ async def test_the_schedule_command_comes_from_the_real_room_list(
 
         caplog.clear()
         with caplog.at_level("INFO"):
-            cmd = await csa._room_cmd(
-                hass,
-                entry,
-                {
-                    "rooms": ["Foyer", "Primary Bedroom"],
-                    "room_passes": [{"name": "Foyer", "gentle": True}],
-                },
-            )
+            cmd = await _command(hass, entry, {
+                "rooms": ["Foyer", "Primary Bedroom"],
+                "room_passes": [{"name": "Foyer", "gentle": True}],
+            })
         assert "clean_room:" not in caplog.text, "nothing starts, so nothing says so"
-        assert cmd is not None
         ids = [r["region_id"] for r in cmd["regions"]]
         assert ids == ["3", "2"], f"rooms keep the order given; got {ids}"
         foyer, bedroom = cmd["regions"]
@@ -92,7 +96,7 @@ async def test_an_option_naming_a_real_but_unscheduled_room_is_refused(
     replay, entry = await _smart_classic(hass, monkeypatch)
     try:
         with pytest.raises(ServiceValidationError) as err:
-            await csa._room_cmd(
+            await csa.async_rooms(
                 hass,
                 entry,
                 {
@@ -117,26 +121,15 @@ async def test_a_staying_room_carries_its_whole_stored_params(
     try:
         # The command as first built, to read the map and the Foyer's id as
         # the real backend stores it.
-        base = await csa._room_cmd(hass, entry, {"rooms": ["Foyer", "Primary Bedroom"]})
-        assert base is not None
-        pmap = base["pmap_id"]
-        foyer_region = base["regions"][0]
-        stored = {
-            (foyer_region["type"], foyer_region["region_id"]): {
-                "noAutoPasses": True, "twoPass": False, "operatingMode": 2,
-            }
-        }
-        cmd = await csa._room_cmd(
-            hass,
-            entry,
-            {
-                "rooms": ["Foyer", "Primary Bedroom"],
-                "room_passes": [{"name": "Foyer", "two_pass": True}],
-            },
-            stored,
-            pmap,
-        )
-        assert cmd is not None
+        built = await _command(hass, entry, {"rooms": ["Foyer", "Primary Bedroom"]})
+        stored = {"command": "start", "pmap_id": built["pmap_id"], "regions": [{
+            **built["regions"][0],
+            "params": {"noAutoPasses": True, "twoPass": False, "operatingMode": 2},
+        }]}
+        cmd = await _command(hass, entry, {
+            "rooms": ["Foyer", "Primary Bedroom"],
+            "room_passes": [{"name": "Foyer", "two_pass": True}],
+        }, stored)
         foyer, bedroom = cmd["regions"]
         assert foyer["params"]["operatingMode"] == 2, "the app setting is kept"
         assert foyer["params"]["twoPass"] is True, "the newly named passes win"
@@ -144,33 +137,14 @@ async def test_a_staying_room_carries_its_whole_stored_params(
         # Beside automatic passes the number would not count.
         assert foyer["params"]["noAutoPasses"] is True
         assert bedroom["params"]["noAutoPasses"] is False, "nothing named: the robot's own"
-        one = await csa._room_cmd(
-            hass, entry,
-            {"rooms": ["Foyer"], "room_passes": [{"name": "Foyer", "two_pass": False}]},
-            stored, pmap,
-        )
-        assert one is not None
+        one = await _command(hass, entry, {
+            "rooms": ["Foyer"], "room_passes": [{"name": "Foyer", "two_pass": False}],
+        }, stored)
         assert one["regions"][0]["params"] == {
             "noAutoPasses": True, "twoPass": False, "operatingMode": 2,
         }, "one pass is not automatic"
     finally:
         await replay.unload()
-
-
-class _KeepsItsSchedule(FakeClassicRobot):
-    """Reports a written schedule back as it was sent. What a robot stores
-    of it no recording shows, so this belongs to the test."""
-
-    def __init__(self, blid: str) -> None:
-        super().__init__(blid)
-        self.written: list[dict] = []
-
-    async def publish(self, topic: str, payload: str) -> None:
-        await super().publish(topic, payload)
-        if topic == "delta":
-            state = json.loads(payload)["state"]
-            self.written.append(state)
-            asyncio.get_running_loop().call_soon(self.report, state)
 
 
 @pytest.mark.asyncio
@@ -180,7 +154,7 @@ async def test_rooms_changed_in_a_schedule_reach_the_robot(
     """Create and update from the action to the message the robot gets: the
     room that stays keeps what the iRobot app set, with the new passes and
     gentle mode over it, and a zone keeps its own settings."""
-    robot = _KeepsItsSchedule(BLID)
+    robot = SchedulingRobot(BLID)
     replay = Replay(hass, monkeypatch, blid=BLID)
     entry = await replay.setup(
         {**REPORTED, "cleanSchedule2": []}, robot=robot,
@@ -191,7 +165,7 @@ async def test_rooms_changed_in_a_schedule_reach_the_robot(
             "days": ["mon"], "time": dt.time(9, 0), "rooms": ["Foyer"],
         })
         assert made["confirmed"] is True
-        [stored] = robot.written[-1]["cleanSchedule2"]
+        [stored] = robot.sent[-1][1]
         assert [r["region_id"] for r in stored["cmd"]["regions"]] == ["3"]
 
         app = {"noAutoPasses": True, "twoPass": True, "operatingMode": 2, "gentleMode": 0}
@@ -204,7 +178,7 @@ async def test_rooms_changed_in_a_schedule_reach_the_robot(
             "schedule_id": "mon", "rooms": ["Primary Bedroom", "Foyer"],
             "room_passes": [{"name": "Foyer", "two_pass": False, "gentle": True}],
         })
-        [stored] = robot.written[-1]["cleanSchedule2"]
+        [stored] = robot.sent[-1][1]
         bedroom, foyer = stored["cmd"]["regions"]
         assert (foyer["region_id"], foyer["params"]) == (
             "3", {"noAutoPasses": True, "twoPass": False, "operatingMode": 2, "gentleMode": 1},

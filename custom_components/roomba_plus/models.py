@@ -21,7 +21,7 @@ if TYPE_CHECKING:
     from .mission_archive import MissionArchive
     from .prime_mission_archive import PrimeMissionArchive
     from roombapy import RoombaClient
-    from roombapy_prime import PrimeRobot
+    from roombapy_prime import ClassicRobot, Home, PrimeRobot
     from roombapy_prime.models import RobotSerialInfo
     from .blocking_manager import BlockingManager
     from .battery_wait import BatteryWait
@@ -88,6 +88,9 @@ class RoombaData:
     blid: str
     # None on Prime.
     roomba: RoombaClient | None = None
+    #: The robot object of roombapy-prime, over the connection of `roomba`, and the home it is in.
+    classic_robot: "ClassicRobot | None" = None
+    home: "Home | None" = None
     connection_type: ConnectionType = ConnectionType.LOCAL_PUSH
     # Prime only.
     prime_robot: "PrimeRobot | None" = None

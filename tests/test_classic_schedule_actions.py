@@ -11,51 +11,24 @@ from typing import Any
 
 import pytest
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
-from roombapy import RoombaConnectionError
+
+from roombapy_prime.models import Schedule
 
 from custom_components.roomba_plus import classic_schedule_actions as csa
-from tests.runtime_data import runtime_data
+from custom_components.roomba_plus.dock_sleep import DockSleep
+from tests.clients import stand_in
+from tests.classic_schedules import SchedulingRobot, data_of, quick_robot  # noqa: F401
 
 
-class _Robot:
-    """A Classic robot that stores what it is sent and reports it back,
-    as `store` makes of it, after `delay` seconds."""
-
-    def __init__(
-        self, reported: dict[str, Any], store: Any = None, *,
-        answers: bool = True, delay: float = 0.0,
-    ) -> None:
-        self.master_state = {"state": {"reported": reported}}
-        self.sent: list[tuple[str, Any]] = []
-        self.store = store
-        self.answers = answers
-        self.delay = delay
-
-    async def set_preference(self, key: str, value: Any) -> None:
-        self.sent.append((key, copy.deepcopy(value)))
-        if not self.answers:
-            return
-        stored = self.store(value) if self.store else value
-
-        def _report() -> None:
-            self.master_state["state"]["reported"][key] = copy.deepcopy(stored)
-
-        if self.delay:
-            asyncio.get_running_loop().call_later(self.delay, _report)
-        else:
-            _report()
+pytestmark = pytest.mark.usefixtures("quick_robot")
 
 
-def _entry(robot: Any, entry_id: str = "e1") -> Any:
-    return make_entry(
-        entry_id=entry_id, runtime_data=runtime_data(roomba=robot, prime_robot=None),
-    )
+def _Robot(schedule: dict[str, Any], **kwargs: Any) -> SchedulingRobot:
+    return SchedulingRobot(schedule=schedule, **kwargs)
 
 
-@pytest.fixture(autouse=True)
-def _fast(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(csa, "CONFIRM_S", 0.1)
-    monkeypatch.setattr(csa, "_POLL_S", 0.005)
+async def _entry(robot: Any, entry_id: str = "e1") -> Any:
+    return make_entry(entry_id=entry_id, runtime_data=await data_of(robot))
 
 
 LEGACY = {
@@ -65,11 +38,11 @@ LEGACY = {
 }
 
 
-def _legacy_robot(**kwargs: Any) -> _Robot:
+def _legacy_robot(**kwargs: Any) -> SchedulingRobot:
     return _Robot({"cleanSchedule": copy.deepcopy(LEGACY)}, **kwargs)
 
 
-def _rooms_robot(**kwargs: Any) -> _Robot:
+def _rooms_robot(**kwargs: Any) -> SchedulingRobot:
     return _Robot({"cleanSchedule2": [
         {"enabled": True, "type": 0, "start": {"day": [1, 3], "hour": 9, "min": 30},
          "cmd": {"command": "start", "pmap_id": "map1", "regions": [{"region_id": "12", "type": "rid"}]}},
@@ -84,7 +57,7 @@ class TestCreate:
     async def test_legacy_sets_each_day_and_names_them(self, hass: Any) -> None:
         """One schedule per weekday on `cleanSchedule` (review K7)."""
         robot = _legacy_robot()
-        result = await csa.async_create(hass, _entry(robot), {
+        result = await csa.async_create(hass, await _entry(robot), {
             "days": ["fri", "sat"], "time": dt.time(7, 0),
         })
         key, sent = robot.sent[0]
@@ -97,7 +70,7 @@ class TestCreate:
     async def test_legacy_keeps_another_day_at_the_same_time_apart(self, hass: Any) -> None:
         """Reviews K7, U3: Friday at Monday's time stays Friday."""
         robot = _legacy_robot()
-        result = await csa.async_create(hass, _entry(robot), {"days": ["fri"], "time": dt.time(9, 30)})
+        result = await csa.async_create(hass, await _entry(robot), {"days": ["fri"], "time": dt.time(9, 30)})
         assert (result["id"], result["ids"]) == ("fri", ["fri"])
 
     @pytest.mark.parametrize("make", [_legacy_robot, _rooms_robot])
@@ -107,7 +80,7 @@ class TestCreate:
         formats (review K10, A1)."""
         robot = make()
         with pytest.raises(ServiceValidationError) as err:
-            await csa.async_create(hass, _entry(robot), {"days": ["mon", "wed"], "time": dt.time(7, 0)})
+            await csa.async_create(hass, await _entry(robot), {"days": ["mon", "wed"], "time": dt.time(7, 0)})
         assert err.value.translation_key == "schedule_day_taken"
         assert err.value.translation_placeholders == {"days": "mon, wed"}
         assert robot.sent == []
@@ -120,13 +93,13 @@ class TestCreate:
             "h": [9, 9, 0, 0, 0, 0, 0], "m": [0, 0, 0, 0, 0, 0, 0],
         }})
         with pytest.raises(ServiceValidationError) as err:
-            await csa.async_create(hass, _entry(robot), {"days": ["sun", "mon"], "time": dt.time(7, 0)})
+            await csa.async_create(hass, await _entry(robot), {"days": ["sun", "mon"], "time": dt.time(7, 0)})
         assert err.value.translation_placeholders == {"days": "mon, sun"}
 
     @pytest.mark.asyncio
     async def test_replace_day_takes_it_over(self, hass: Any) -> None:
         robot = _legacy_robot()
-        result = await csa.async_create(hass, _entry(robot), {
+        result = await csa.async_create(hass, await _entry(robot), {
             "days": ["mon"], "time": dt.time(7, 0), "replace_day": True,
         })
         _key, sent = robot.sent[0]
@@ -136,7 +109,7 @@ class TestCreate:
     @pytest.mark.asyncio
     async def test_a_new_entry_holds_every_day(self, hass: Any) -> None:
         robot = _rooms_robot()
-        result = await csa.async_create(hass, _entry(robot), {
+        result = await csa.async_create(hass, await _entry(robot), {
             "days": ["tue", "thu"], "time": dt.time(8, 0), "enabled": False,
         })
         _key, sent = robot.sent[0]
@@ -150,7 +123,7 @@ class TestCreate:
     @pytest.mark.asyncio
     async def test_replace_day_takes_the_day_out_of_the_other_entry(self, hass: Any) -> None:
         robot = _rooms_robot()
-        result = await csa.async_create(hass, _entry(robot), {
+        result = await csa.async_create(hass, await _entry(robot), {
             "days": ["wed"], "time": dt.time(8, 0), "replace_day": True,
         })
         _key, sent = robot.sent[0]
@@ -163,7 +136,7 @@ class TestCreate:
         """A second clean on a taken day stays beside the first when it is
         at least the minimum gap away (the firmware spaces them out)."""
         robot = _rooms_robot()
-        result = await csa.async_create(hass, _entry(robot), {
+        result = await csa.async_create(hass, await _entry(robot), {
             "days": ["mon"], "time": dt.time(13, 0), "allow_same_day": True,
         })
         _key, sent = robot.sent[0]
@@ -178,7 +151,7 @@ class TestCreate:
         with nothing sent."""
         robot = _rooms_robot()
         with pytest.raises(ServiceValidationError) as err:
-            await csa.async_create(hass, _entry(robot), {
+            await csa.async_create(hass, await _entry(robot), {
                 "days": ["mon"], "time": dt.time(11, 0), "allow_same_day": True,
             })
         assert err.value.translation_key == "schedule_too_close"
@@ -193,7 +166,7 @@ class TestCreate:
             {"enabled": True, "type": 0, "start": {"day": [1], "hour": 9}, "cmd": {"command": "start"}},
         ]})
         with pytest.raises(ServiceValidationError) as err:
-            await csa.async_create(hass, _entry(robot), {
+            await csa.async_create(hass, await _entry(robot), {
                 "days": ["mon"], "time": dt.time(10, 0), "allow_same_day": True,
             })
         assert err.value.translation_key == "schedule_too_close"
@@ -204,12 +177,12 @@ class TestCreate:
         """Monday has 9:30: 12:15 is 2 h 45 min away, 12:30 just three hours."""
         robot = _rooms_robot()
         with pytest.raises(ServiceValidationError) as err:
-            await csa.async_create(hass, _entry(robot), {
+            await csa.async_create(hass, await _entry(robot), {
                 "days": ["mon"], "time": dt.time(12, 15), "allow_same_day": True,
             })
         assert err.value.translation_placeholders == {"days": "mon", "hours": "3"}
         assert robot.sent == []
-        await csa.async_create(hass, _entry(robot), {
+        await csa.async_create(hass, await _entry(robot), {
             "days": ["mon"], "time": dt.time(12, 30), "allow_same_day": True,
         })
         assert len(robot.sent) == 1
@@ -218,7 +191,7 @@ class TestCreate:
     async def test_a_free_day_ignores_allow_same_day(self, hass: Any) -> None:
         """The flag changes nothing when the day is free."""
         robot = _rooms_robot()
-        result = await csa.async_create(hass, _entry(robot), {
+        result = await csa.async_create(hass, await _entry(robot), {
             "days": ["tue"], "time": dt.time(8, 0), "allow_same_day": True,
         })
         _key, sent = robot.sent[0]
@@ -230,10 +203,35 @@ class TestCreate:
         full = [{"enabled": True, "start": {"day": [1], "hour": h, "min": 0}} for h in range(21)]
         robot = _Robot({"cleanSchedule2": full})
         with pytest.raises(ServiceValidationError) as err:
-            await csa.async_create(hass, _entry(robot), {"days": ["sun"], "time": dt.time(23, 0)})
+            await csa.async_create(hass, await _entry(robot), {"days": ["sun"], "time": dt.time(23, 0)})
         # Its own text (review W10), not an English reason in every language.
         assert err.value.translation_key == "schedule_too_many"
         assert err.value.translation_placeholders == {"max": "21"}
+
+    @pytest.mark.asyncio
+    async def test_an_entry_nobody_sees_counts_among_the_21(self, hass: Any) -> None:
+        """The robot refuses the whole list, whoever cannot read one of it."""
+        full = [{"enabled": True, "start": {"day": [1], "hour": h, "min": 0}} for h in range(20)]
+        robot = _Robot({"cleanSchedule2": [*full, {"start": {"day": [], "hour": 9, "min": 0}}]})
+        with pytest.raises(ServiceValidationError) as err:
+            await csa.async_create(hass, await _entry(robot), {"days": ["sun"], "time": dt.time(23, 0)})
+        assert err.value.translation_key == "schedule_too_many"
+        assert robot.sent == []
+
+    @pytest.mark.asyncio
+    async def test_a_sleeping_robot_is_woken_first(self, hass: Any) -> None:
+        """Roomba+ has no connection to a robot that it lets sleep in its dock."""
+        robot = _rooms_robot()
+        entry = await _entry(robot)
+        client = entry.runtime_data.roomba
+        client._connected = False
+
+        async def wake() -> None:
+            robot.attach(client)
+
+        entry.runtime_data.dock_sleep = stand_in(DockSleep, async_know_state=wake)
+        result = await csa.async_create(hass, entry, {"days": ["tue"], "time": dt.time(8, 0)})
+        assert result["confirmed"]
 
     @pytest.mark.parametrize(("field", "value"), [
         ("name", "Morning"), ("pad_wetness", 2),
@@ -242,7 +240,7 @@ class TestCreate:
     async def test_a_field_the_format_has_not_is_refused(self, hass: Any, field: str, value: Any) -> None:
         robot = _rooms_robot()
         with pytest.raises(ServiceValidationError) as err:
-            await csa.async_create(hass, _entry(robot), {
+            await csa.async_create(hass, await _entry(robot), {
                 "days": ["tue"], "time": dt.time(8, 0), field: value,
             })
         assert err.value.translation_key == "schedule_field_unsupported"
@@ -254,7 +252,7 @@ class TestCreate:
         """The legacy `cleanSchedule` has no room field; the modern one does."""
         robot = _legacy_robot()
         with pytest.raises(ServiceValidationError) as err:
-            await csa.async_create(hass, _entry(robot), {
+            await csa.async_create(hass, await _entry(robot), {
                 "days": ["tue"], "time": dt.time(8, 0), "rooms": ["Kitchen"],
             })
         assert err.value.translation_key == "schedule_field_unsupported"
@@ -266,7 +264,7 @@ class TestCreate:
         """Review U5: "cannot store frequency" was untrue -- weekly it does."""
         robot = _rooms_robot()
         with pytest.raises(ServiceValidationError) as err:
-            await csa.async_create(hass, _entry(robot), {
+            await csa.async_create(hass, await _entry(robot), {
                 "days": ["tue"], "time": dt.time(8, 0), "frequency": "MONTHLY",
             })
         assert err.value.translation_key == "schedule_only_weekly"
@@ -275,7 +273,7 @@ class TestCreate:
     async def test_a_legacy_day_cannot_be_off(self, hass: Any) -> None:
         robot = _legacy_robot()
         with pytest.raises(ServiceValidationError) as err:
-            await csa.async_create(hass, _entry(robot), {
+            await csa.async_create(hass, await _entry(robot), {
                 "days": ["tue"], "time": dt.time(8, 0), "enabled": False,
             })
         assert err.value.translation_key == "schedule_cannot_be_off"
@@ -283,22 +281,17 @@ class TestCreate:
     @pytest.mark.asyncio
     async def test_no_schedule_no_robot(self, hass: Any) -> None:
         with pytest.raises(ServiceValidationError) as err:
-            await csa.async_create(hass, _entry(_Robot({})), {"days": ["tue"], "time": dt.time(8, 0)})
+            await csa.async_create(hass, await _entry(_Robot({})), {"days": ["tue"], "time": dt.time(8, 0)})
         assert err.value.translation_key == "no_robot_schedule"
         with pytest.raises(ServiceValidationError):
-            await csa.async_create(hass, _entry(None), {"days": ["tue"], "time": dt.time(8, 0)})
+            await csa.async_create(hass, await _entry(None), {"days": ["tue"], "time": dt.time(8, 0)})
 
     @pytest.mark.asyncio
     async def test_an_offline_robot_is_said_so_without_its_address(self, hass: Any) -> None:
         """Review K6: the library's message carries the robot's address."""
-        robot = _legacy_robot()
-
-        async def _offline(_key: str, _value: Any) -> None:
-            raise RoombaConnectionError("Not connected to Roomba at 192.0.2.10")
-
-        robot.set_preference = _offline  # type: ignore[method-assign]
+        robot = _legacy_robot(online=False)
         with pytest.raises(HomeAssistantError) as err:
-            await csa.async_create(hass, _entry(robot), {"days": ["tue"], "time": dt.time(8, 0)})
+            await csa.async_create(hass, await _entry(robot), {"days": ["tue"], "time": dt.time(8, 0)})
         assert err.value.translation_key == "robot_not_connected"
         assert "192.0.2" not in str(err.value)
 
@@ -310,12 +303,12 @@ class TestOneWriteAtATime:
     @pytest.mark.asyncio
     async def test_two_creates_at_once_both_stay(self, hass: Any) -> None:
         robot = _rooms_robot(delay=0.02)
-        entry = _entry(robot)
+        entry = await _entry(robot)
         first, second = await asyncio.gather(
             csa.async_create(hass, entry, {"days": ["tue"], "time": dt.time(8, 0)}),
             csa.async_create(hass, entry, {"days": ["thu"], "time": dt.time(9, 0)}),
         )
-        stored = robot.master_state["state"]["reported"]["cleanSchedule2"]
+        stored = robot.stored()
         assert [e["start"]["day"] for e in stored] == [[1, 3], [6], [2], [4]]
         assert first["confirmed"] and second["confirmed"]
 
@@ -327,13 +320,13 @@ class TestOneWriteAtATime:
     async def test_an_update_or_delete_beside_a_create(self, hass: Any, change: dict[str, Any]) -> None:
         """Review V4: the lock held for update and delete too."""
         robot = _rooms_robot(delay=0.02)
-        entry = _entry(robot)
+        entry = await _entry(robot)
         write = csa.async_update if "time" in change else csa.async_delete
         await asyncio.gather(
             csa.async_create(hass, entry, {"days": ["thu"], "time": dt.time(9, 0)}),
             write(hass, entry, change),
         )
-        stored = robot.master_state["state"]["reported"]["cleanSchedule2"]
+        stored = robot.stored()
         assert [4] in [e["start"]["day"] for e in stored], "the create stays"
 
 class TestTheAnswerIsWhatTheRobotStored:
@@ -347,7 +340,7 @@ class TestTheAnswerIsWhatTheRobotStored:
             return stored
 
         robot = _rooms_robot(store=later)
-        result = await csa.async_create(hass, _entry(robot), {"days": ["tue"], "time": dt.time(8, 0)})
+        result = await csa.async_create(hass, await _entry(robot), {"days": ["tue"], "time": dt.time(8, 0)})
         assert (result["id"], result["time"], result["confirmed"]) == ("tue", "08:05", True), (
             "the time the robot stored, for the card to compare"
         )
@@ -361,21 +354,21 @@ class TestTheAnswerIsWhatTheRobotStored:
             return stored
 
         robot = _rooms_robot(store=other)
-        result = await csa.async_create(hass, _entry(robot), {"days": ["tue"], "time": dt.time(8, 0)})
+        result = await csa.async_create(hass, await _entry(robot), {"days": ["tue"], "time": dt.time(8, 0)})
         assert (result["id"], result["time"], result["confirmed"]) == ("tue", "08:00", False)
 
     @pytest.mark.asyncio
     async def test_a_robot_that_does_not_report_back(self, hass: Any) -> None:
         """Review K10, A2: no report is no confirmation."""
         robot = _rooms_robot(answers=False)
-        assert await csa.write_schedule(_entry(robot), "cleanSchedule2", []) is False
-        result = await csa.async_create(hass, _entry(robot), {"days": ["tue"], "time": dt.time(8, 0)})
+        result = await csa.async_create(hass, await _entry(robot), {"days": ["tue"], "time": dt.time(8, 0)})
         assert (result["id"], result["confirmed"]) == ("tue", False)
 
     @pytest.mark.asyncio
     async def test_a_robot_that_reports_back_later(self, hass: Any) -> None:
         robot = _rooms_robot(delay=0.02)
-        assert await csa.write_schedule(_entry(robot), "cleanSchedule2", []) is True
+        result = await csa.async_create(hass, await _entry(robot), {"days": ["tue"], "time": dt.time(8, 0)})
+        assert (result["id"], result["confirmed"]) == ("tue", True)
 
 
 class TestReview49Round2:
@@ -387,7 +380,7 @@ class TestReview49Round2:
         rewritten by replace_day, though every write leaves it alone."""
         hidden = {"enabled": True, "start": {"day": [1, 2], "hour": 99, "min": 0}}
         robot = _Robot({"cleanSchedule2": [copy.deepcopy(hidden)]})
-        await csa.async_create(hass, _entry(robot), {"days": ["mon"], "time": dt.time(7, 0)})
+        await csa.async_create(hass, await _entry(robot), {"days": ["mon"], "time": dt.time(7, 0)})
         _key, sent = robot.sent[0]
         assert sent[0] == hidden
 
@@ -398,7 +391,7 @@ class TestReview49Round2:
             {"enabled": True, "start": {"day": [1], "hour": 9, "min": 0}},
             {"enabled": True, "start": {"day": [1], "hour": 18, "min": 0}},
         ]})
-        result = await csa.async_update(hass, _entry(robot), {"schedule_id": "mon~2", "enabled": False})
+        result = await csa.async_update(hass, await _entry(robot), {"schedule_id": "mon~2", "enabled": False})
         _key, sent = robot.sent[0]
         assert [(e["start"]["day"], e["enabled"]) for e in sent] == [([1], True), ([1], False)]
         assert result["confirmed"]
@@ -407,7 +400,7 @@ class TestReview49Round2:
     async def test_days_over_two_schedules_answer_with_monday(self, hass: Any) -> None:
         """S15: Sunday and Monday answered with Sunday."""
         robot = _legacy_robot()
-        result = await csa.async_create(hass, _entry(robot), {
+        result = await csa.async_create(hass, await _entry(robot), {
             "days": ["sun", "tue"], "time": dt.time(6, 0),
         })
         assert result["id"] == "tue"
@@ -425,14 +418,14 @@ class TestUpdate:
              "cmd": {"command": "start"}},
         ]})
         call = {"schedule_id": "mon", "time": dt.time(10, 0)}
-        await csa.async_update(hass, _entry(robot), call | ({"frequency": frequency} if frequency else {}))
+        await csa.async_update(hass, await _entry(robot), call | ({"frequency": frequency} if frequency else {}))
         ((_key, (entry,)),) = robot.sent
         assert (entry["type"], entry["start"]["hour"]) == (stored, 10)
 
     @pytest.mark.asyncio
     async def test_the_answer_names_its_rooms_as_get_does(self, hass: Any) -> None:
         """Review W9: the answer had `name: None` where GET has the name."""
-        entry = _entry(_rooms_robot())
+        entry = await _entry(_rooms_robot())
         entry.options = {"smart_zone_data": {"12": {"name": "Kitchen"}}}
         result = await csa.async_update(hass, entry, {"schedule_id": "mon-wed", "time": dt.time(11, 15)})
         assert [room["name"] for room in result["rooms"]] == ["Kitchen"]
@@ -440,7 +433,7 @@ class TestUpdate:
     @pytest.mark.asyncio
     async def test_time_and_off_keep_its_rooms(self, hass: Any) -> None:
         robot = _rooms_robot()
-        result = await csa.async_update(hass, _entry(robot), {
+        result = await csa.async_update(hass, await _entry(robot), {
             "schedule_id": "mon-wed", "time": dt.time(11, 15), "enabled": False,
         })
         _key, sent = robot.sent[0]
@@ -454,9 +447,9 @@ class TestUpdate:
     async def test_new_days_that_another_entry_holds(self, hass: Any) -> None:
         robot = _rooms_robot()
         with pytest.raises(ServiceValidationError) as err:
-            await csa.async_update(hass, _entry(robot), {"schedule_id": "mon-wed", "days": ["sat"]})
+            await csa.async_update(hass, await _entry(robot), {"schedule_id": "mon-wed", "days": ["sat"]})
         assert err.value.translation_key == "schedule_day_taken"
-        await csa.async_update(hass, _entry(robot), {
+        await csa.async_update(hass, await _entry(robot), {
             "schedule_id": "mon-wed", "days": ["sat"], "replace_day": True,
         })
         _key, sent = robot.sent[0]
@@ -467,7 +460,7 @@ class TestUpdate:
         """4.9.2: the flag takes over the days gained; a new time beside
         the clean already there was written without a word."""
         robot = _rooms_robot()
-        entry = _entry(robot)
+        entry = await _entry(robot)
         await csa.async_update(hass, entry, {
             "schedule_id": "sat", "days": ["sat", "mon"], "time": dt.time(14, 0),
             "allow_same_day": True,
@@ -489,7 +482,7 @@ class TestUpdate:
     async def test_replace_day_takes_a_day_over_at_any_time(self, hass: Any) -> None:
         """The clean it is too close to is the one it replaces."""
         robot = _rooms_robot()
-        await csa.async_update(hass, _entry(robot), {
+        await csa.async_update(hass, await _entry(robot), {
             "schedule_id": "sat", "days": ["sat", "mon"], "time": dt.time(8, 0),
             "replace_day": True})
         assert [e["start"]["day"] for e in robot.sent[-1][1]] == [[3], [1, 6]]
@@ -498,9 +491,8 @@ class TestUpdate:
     async def test_replace_day_without_a_new_time_asks_for_no_gap(self, hass: Any) -> None:
         """Two cleans an hour apart, made elsewhere: one can be switched off."""
         robot = _rooms_robot()
-        entries = robot.master_state["state"]["reported"]["cleanSchedule2"]
-        entries[1]["start"] = {"day": [1, 6], "hour": 10, "min": 0}
-        await csa.async_update(hass, _entry(robot), {
+        robot.schedule["cleanSchedule2"][1]["start"] = {"day": [1, 6], "hour": 10, "min": 0}
+        await csa.async_update(hass, await _entry(robot), {
             "schedule_id": "mon-sat", "enabled": False, "replace_day": True})
         assert robot.sent[-1][1][1]["enabled"] is False
 
@@ -509,7 +501,7 @@ class TestUpdate:
         """With the flag, a schedule can gain a day another holds, when
         its time is far enough from that day's other clean."""
         robot = _rooms_robot()
-        result = await csa.async_update(hass, _entry(robot), {
+        result = await csa.async_update(hass, await _entry(robot), {
             "schedule_id": "sat", "days": ["sat", "mon"], "time": dt.time(14, 0),
             "allow_same_day": True,
         })
@@ -523,7 +515,7 @@ class TestUpdate:
         """The flag still refuses a time under the minimum gap."""
         robot = _rooms_robot()
         with pytest.raises(ServiceValidationError) as err:
-            await csa.async_update(hass, _entry(robot), {
+            await csa.async_update(hass, await _entry(robot), {
                 "schedule_id": "sat", "days": ["sat", "mon"], "time": dt.time(11, 0),
                 "allow_same_day": True,
             })
@@ -540,7 +532,7 @@ class TestUpdate:
             {"enabled": True, "type": 0, "start": {"day": [1], "hour": 18, "min": 0}},
         ]})
         with pytest.raises(ServiceValidationError) as err:
-            await csa.async_update(hass, _entry(robot), {
+            await csa.async_update(hass, await _entry(robot), {
                 "schedule_id": "mon~2", "time": dt.time(10, 0), "allow_same_day": True,
             })
         assert err.value.translation_key == "schedule_too_close"
@@ -560,7 +552,7 @@ class TestUpdate:
             {"enabled": True, "type": 0, "start": {"day": [1, 2], "hour": 9, "min": 0}},
             {"enabled": True, "type": 0, "start": {"day": [1, 2], "hour": 10, "min": 0}},
         ]})
-        await csa.async_update(hass, _entry(robot), {"schedule_id": "mon-tue~2", **change})
+        await csa.async_update(hass, await _entry(robot), {"schedule_id": "mon-tue~2", **change})
         _key, sent = robot.sent[0]
         assert [e["start"]["day"] for e in sent] == [[1, 2], days]
 
@@ -572,7 +564,7 @@ class TestUpdate:
             {"enabled": True, "type": 0, "start": {"day": [1], "hour": 9, "min": 0}},
             {"enabled": True, "type": 0, "start": {"day": [1], "hour": 18, "min": 0}},
         ]})
-        result = await csa.async_update(hass, _entry(robot), {
+        result = await csa.async_update(hass, await _entry(robot), {
             "schedule_id": "mon~2", "time": dt.time(13, 0), "allow_same_day": True,
         })
         _key, sent = robot.sent[0]
@@ -582,7 +574,7 @@ class TestUpdate:
     @pytest.mark.asyncio
     async def test_legacy_moves_a_day(self, hass: Any) -> None:
         robot = _legacy_robot()
-        result = await csa.async_update(hass, _entry(robot), {
+        result = await csa.async_update(hass, await _entry(robot), {
             "schedule_id": "mon", "days": ["tue"], "time": dt.time(8, 0),
         })
         _key, sent = robot.sent[0]
@@ -597,25 +589,25 @@ class TestUpdate:
         schedule = copy.deepcopy(LEGACY)
         schedule["cycle"][5], schedule["h"][5] = "start", 7
         robot = _Robot({"cleanSchedule": schedule})
-        result = await csa.async_update(hass, _entry(robot), {"schedule_id": "fri", "time": dt.time(9, 30)})
+        result = await csa.async_update(hass, await _entry(robot), {"schedule_id": "fri", "time": dt.time(9, 30)})
         assert (result["id"], result["time"]) == ("fri", "09:30")
-        assert await csa.async_delete(hass, _entry(robot), {"schedule_id": "mon"}) == {"deleted": "mon"}
+        assert await csa.async_delete(hass, await _entry(robot), {"schedule_id": "mon"}) == {"deleted": "mon"}
 
     @pytest.mark.asyncio
     async def test_legacy_refuses_a_day_another_holds(self, hass: Any) -> None:
         robot = _legacy_robot()
         with pytest.raises(ServiceValidationError) as err:
-            await csa.async_update(hass, _entry(robot), {"schedule_id": "mon", "days": ["wed"]})
+            await csa.async_update(hass, await _entry(robot), {"schedule_id": "mon", "days": ["wed"]})
         assert err.value.translation_placeholders == {"days": "wed"}
 
     @pytest.mark.asyncio
     async def test_an_unknown_or_missing_id(self, hass: Any) -> None:
         robot = _rooms_robot()
         with pytest.raises(ServiceValidationError) as err:
-            await csa.async_update(hass, _entry(robot), {"schedule_id": "sun"})
+            await csa.async_update(hass, await _entry(robot), {"schedule_id": "sun"})
         assert err.value.translation_key == "schedule_id_gone"
         with pytest.raises(ServiceValidationError) as err:
-            await csa.async_update(hass, _entry(robot), {})
+            await csa.async_update(hass, await _entry(robot), {})
         assert err.value.translation_key == "schedule_id_required"
 
 
@@ -624,14 +616,14 @@ class TestDelete:
     @pytest.mark.asyncio
     async def test_the_entry_goes(self, hass: Any) -> None:
         robot = _rooms_robot()
-        assert await csa.async_delete(hass, _entry(robot), {"schedule_id": "sat"}) == {"deleted": "sat"}
+        assert await csa.async_delete(hass, await _entry(robot), {"schedule_id": "sat"}) == {"deleted": "sat"}
         _key, sent = robot.sent[0]
         assert [e["start"]["day"] for e in sent] == [[1, 3]]
 
     @pytest.mark.asyncio
     async def test_a_legacy_day_holds_no_cleaning_any_more(self, hass: Any) -> None:
         robot = _legacy_robot()
-        await csa.async_delete(hass, _entry(robot), {"schedule_id": "wed"})
+        await csa.async_delete(hass, await _entry(robot), {"schedule_id": "wed"})
         _key, sent = robot.sent[0]
         assert sent["cycle"] == ["none", "start", "none", "none", "none", "none", "none"]
         assert sent["h"][3] == 9, "the time is kept for later"
@@ -746,41 +738,44 @@ class TestRoomSchedules:
         assert err.value.translation_key == "schedule_room_passes_unknown_room"
         assert err.value.translation_placeholders == {"room": "Hall"}
 
-    def test_carry_keeps_whole_params_and_overlays_named_options(self) -> None:
+    @staticmethod
+    def _after(rooms: csa.Rooms, pmap: str, *regions: dict[str, Any]) -> list[Any]:
+        """The `params` of each region once `rooms` go into a schedule with these regions."""
+        old = Schedule(stored={"cmd": {"command": "start", "pmap_id": pmap, "regions": list(regions)}})
+        return [region["params"] for region in rooms.put_into(old).stored["cmd"]["regions"]]
+
+    def test_a_room_keeps_its_settings_under_the_named_options(self) -> None:
         # Kitchen (rid 12) stays: its passes take the new build, its stored
         # operatingMode and gentle mode are kept. Hall (rid 7) is new and keeps what was
         # just built.
-        cmd = {"pmap_id": "map1", "regions": [
+        rooms = csa.Rooms({"pmap_id": "map1", "regions": [
             {"region_id": "12", "type": "rid",
              "params": {"noAutoPasses": True, "twoPass": True}},
             {"region_id": "7", "type": "rid",
              "params": {"noAutoPasses": False, "twoPass": False}},
-        ]}
-        inherit = {("rid", "12"): {
+        ]}, ["map1/12", "map1/7"], {"map1/12": {"name": "Kitchen", "two_pass": True}})
+        kitchen, hall = self._after(rooms, "map1", {"region_id": "12", "type": "rid", "params": {
             "noAutoPasses": True, "twoPass": False, "operatingMode": 2, "gentleMode": 1,
-        }}
-        by_id = {"map1/12": {"name": "Kitchen", "two_pass": True}}
-        csa._carry_stored_params(cmd, ["map1/12", "map1/7"], by_id, inherit, "map1")
-        kitchen = cmd["regions"][0]["params"]
-        assert kitchen["operatingMode"] == 2 and kitchen["gentleMode"] == 1  # kept
-        assert kitchen["noAutoPasses"] is True and kitchen["twoPass"] is True  # new passes
-        assert cmd["regions"][1]["params"] == {"noAutoPasses": False, "twoPass": False}
+        }})
+        assert kitchen == {
+            "noAutoPasses": True, "twoPass": True, "operatingMode": 2, "gentleMode": 1}
+        assert hall == {"noAutoPasses": False, "twoPass": False}
 
-    def test_carry_skips_when_the_map_changed(self) -> None:
+    def test_another_map_brings_no_settings(self) -> None:
         # Review U2.2: stored settings belong to the old map, not this room.
-        cmd = {"pmap_id": "map2", "regions": [
-            {"region_id": "12", "type": "rid", "params": {"twoPass": True}}]}
-        inherit = {("rid", "12"): {"twoPass": False, "operatingMode": 2}}
-        csa._carry_stored_params(cmd, ["map2/12"], {}, inherit, "map1")
-        assert cmd["regions"][0]["params"] == {"twoPass": True}
+        rooms = csa.Rooms({"pmap_id": "map2", "regions": [
+            {"region_id": "12", "type": "rid", "params": {"twoPass": True}}]}, ["map2/12"])
+        assert self._after(rooms, "map1", {
+            "region_id": "12", "type": "rid", "params": {"twoPass": False, "operatingMode": 2},
+        }) == [{"twoPass": True}]
 
-    def test_carry_matches_type_and_id_not_the_bare_number(self) -> None:
+    def test_settings_go_by_type_and_id_not_the_bare_number(self) -> None:
         # Review U2.2: a zone 2 must not pass its settings to room 2.
-        cmd = {"pmap_id": "map1", "regions": [
-            {"region_id": "2", "type": "rid", "params": {"twoPass": False}}]}
-        inherit = {("zid", "2"): {"twoPass": True, "operatingMode": 9}}
-        csa._carry_stored_params(cmd, ["map1/2"], {}, inherit, "map1")
-        assert cmd["regions"][0]["params"] == {"twoPass": False}
+        rooms = csa.Rooms({"pmap_id": "map1", "regions": [
+            {"region_id": "2", "type": "rid", "params": {"twoPass": False}}]}, ["map1/2"])
+        assert self._after(rooms, "map1", {
+            "region_id": "2", "type": "zid", "params": {"twoPass": True, "operatingMode": 9},
+        }) == [{"twoPass": False}]
 
     @pytest.mark.asyncio
     async def test_create_with_rooms_stores_the_region_command(
@@ -789,7 +784,7 @@ class TestRoomSchedules:
         backend = _FakeBackend({"Kitchen": "map1/12"})
         _use_backend(monkeypatch, backend)
         robot = _rooms_robot()
-        await csa.async_create(hass, _entry(robot), {
+        await csa.async_create(hass, await _entry(robot), {
             "days": ["fri"], "time": dt.time(7, 0), "rooms": ["Kitchen"],
         })
         _key, sent = robot.sent[0]
@@ -805,7 +800,7 @@ class TestRoomSchedules:
         backend = _FakeBackend({"Kitchen": "map1/12", "Hall": "map1/7"})
         _use_backend(monkeypatch, backend)
         robot = _rooms_robot()
-        await csa.async_create(hass, _entry(robot), {
+        await csa.async_create(hass, await _entry(robot), {
             "days": ["fri"], "time": dt.time(7, 0),
             "rooms": ["Kitchen", "Hall"],
             "room_passes": [{"name": "Kitchen", "two_pass": True}],
@@ -817,7 +812,7 @@ class TestRoomSchedules:
     async def test_room_passes_without_rooms_is_refused(self, hass: Any) -> None:
         robot = _rooms_robot()
         with pytest.raises(ServiceValidationError) as err:
-            await csa.async_create(hass, _entry(robot), {
+            await csa.async_create(hass, await _entry(robot), {
                 "days": ["fri"], "time": dt.time(7, 0),
                 "room_passes": [{"name": "Kitchen", "two_pass": True}],
             })
@@ -831,7 +826,7 @@ class TestRoomSchedules:
         backend = _FakeBackend({"Kitchen": "map1/12"})
         _use_backend(monkeypatch, backend)
         robot = _rooms_robot()
-        await csa.async_create(hass, _entry(robot), {
+        await csa.async_create(hass, await _entry(robot), {
             "days": ["fri"], "time": dt.time(7, 0), "rooms": ["Kitchen"],
             "room_passes": [{"name": "Kitchen", "gentle": True}],
         })
@@ -844,7 +839,7 @@ class TestRoomSchedules:
         """A name no room has is looked up among the zones, its options too."""
         backend = _FakeBackend({"Kitchen": "map1/12"}, zones={"Sofa": "map1/zid_3"})
         _use_backend(monkeypatch, backend)
-        await csa.async_create(hass, _entry(_rooms_robot()), {
+        await csa.async_create(hass, await _entry(_rooms_robot()), {
             "days": ["fri"], "time": dt.time(7, 0), "rooms": ["Kitchen", "Sofa"],
             "room_passes": [{"name": "Sofa", "gentle": True}],
         })
@@ -859,7 +854,7 @@ class TestRoomSchedules:
         _use_backend(monkeypatch, backend)
         robot = _rooms_robot()
         with pytest.raises(ServiceValidationError) as err:
-            await csa.async_create(hass, _entry(robot), {
+            await csa.async_create(hass, await _entry(robot), {
                 "days": ["fri"], "time": dt.time(7, 0), "rooms": ["Nope"],
             })
         assert err.value.translation_key == "schedule_unknown_rooms"
@@ -872,7 +867,7 @@ class TestRoomSchedules:
         backend = _FakeBackend({"Kitchen": "map1/12"})
         _use_backend(monkeypatch, backend)
         robot = _rooms_robot()
-        await csa.async_update(hass, _entry(robot), {
+        await csa.async_update(hass, await _entry(robot), {
             "schedule_id": "mon-wed", "rooms": ["Kitchen"],
         })
         _key, sent = robot.sent[0]
@@ -885,7 +880,7 @@ class TestRoomSchedules:
         backend = _FakeBackend({"Kitchen": "map1/12"})
         _use_backend(monkeypatch, backend)
         robot = _rooms_robot()
-        await csa.async_update(hass, _entry(robot), {
+        await csa.async_update(hass, await _entry(robot), {
             "schedule_id": "mon-wed", "time": dt.time(11, 0),
         })
         _key, sent = robot.sent[0]
@@ -905,7 +900,7 @@ class TestRoomSchedules:
         )
         _use_backend(monkeypatch, backend)
         robot = _rooms_robot()
-        await csa.async_create(hass, _entry(robot), {
+        await csa.async_create(hass, await _entry(robot), {
             "days": ["fri"], "time": dt.time(7, 0),
             "rooms": ["Kitchen", "kitchen", "Hall", "Bath"],
             "room_passes": [{"name": "Hall", "two_pass": True}],
@@ -923,7 +918,7 @@ class TestRoomSchedules:
         _use_backend(monkeypatch, backend)
         robot = _rooms_robot()
         with pytest.raises(ServiceValidationError) as err:
-            await csa.async_create(hass, _entry(robot), {
+            await csa.async_create(hass, await _entry(robot), {
                 "days": ["fri"], "time": dt.time(7, 0), "rooms": ["Kitchen"],
                 "room_passes": [{"name": "Hall", "two_pass": True}],
             })
@@ -948,7 +943,7 @@ class TestRoomSchedules:
                              "operatingMode": 2, "gentleMode": 1}},
              ]}},
         ]})
-        await csa.async_update(hass, _entry(robot), {
+        await csa.async_update(hass, await _entry(robot), {
             "schedule_id": "mon-wed", "rooms": ["Kitchen", "Hall"],
         })
         _key, sent = robot.sent[0]
@@ -977,7 +972,7 @@ class TestRoomSchedules:
                              "operatingMode": 2, "gentleMode": 1}},
              ]}},
         ]})
-        await csa.async_update(hass, _entry(robot), {
+        await csa.async_update(hass, await _entry(robot), {
             "schedule_id": "mon-wed", "rooms": ["Kitchen"],
             "room_passes": [{"name": "Kitchen", "two_pass": False}],
         })
@@ -998,7 +993,7 @@ class TestRoomSchedules:
         backend = _FakeBackend({"Kitchen": "map1/12"})
         _use_backend(monkeypatch, backend)
         robot = _rooms_robot()
-        await csa.async_update(hass, _entry(robot), {
+        await csa.async_update(hass, await _entry(robot), {
             "schedule_id": "mon-wed", "rooms": [],
         })
         _key, sent = robot.sent[0]
@@ -1023,7 +1018,7 @@ class TestRoomSchedules:
             {"enabled": True, "type": 0,
              "start": {"day": [1, 3], "hour": 9, "min": 30}, "cmdStr": cmd_text},
         ]})
-        await csa.async_update(hass, _entry(robot), {
+        await csa.async_update(hass, await _entry(robot), {
             "schedule_id": "mon-wed", "rooms": ["Kitchen", "Hall"],
         })
         _key, sent = robot.sent[0]
@@ -1051,7 +1046,7 @@ class TestRoomSchedules:
             {"enabled": True, "type": 0,
              "start": {"day": [1, 3], "hour": 9, "min": 30}, "cmdStr": cmd_text},
         ]})
-        await csa.async_update(hass, _entry(robot), {
+        await csa.async_update(hass, await _entry(robot), {
             "schedule_id": "mon-wed", "rooms": [],
         })
         _key, sent = robot.sent[0]

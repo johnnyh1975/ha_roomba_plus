@@ -11,6 +11,7 @@ from unittest.mock import MagicMock
 
 import pytest
 from homeassistant.helpers import entity_registry as er
+from roombapy_prime.models import Schedule
 
 from custom_components.roomba_plus import schedules as sch
 from custom_components.roomba_plus.cloud_coordinator import IrobotCloudCoordinator
@@ -158,9 +159,15 @@ class TestTheRoomsFormat:
             (True, True), (False, False), (None, None),
         ]
 
-    def test_an_id_points_at_its_entry(self) -> None:
-        assert sch.schedule2_index(self.ENTRIES, "sat~2") == 2
-        assert sch.schedule2_index(self.ENTRIES, "sun") is None
+    def test_what_is_sent_looks_like_what_is_stored(self) -> None:
+        """The answer of an action shows one or the other."""
+        entries = [self.ENTRIES[0], self.ENTRIES[1], {**self.ENTRIES[2], "type": 1}]
+        sent = [
+            Schedule(weekdays=[0, 2, 4], start=dt.time(7, 5), enabled=True, stored=entries[0]),
+            Schedule(weekdays=[5], start=dt.time(10), enabled=False, stored=entries[1]),
+            Schedule(weekdays=[5], start=dt.time(18), enabled=True, stored=entries[2], frequency="ONCE"),
+        ]
+        assert sch.classic_schedules(sent) == sch.schedule2_schedules(entries)
 
 
 class TestPrime:

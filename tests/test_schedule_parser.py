@@ -14,6 +14,7 @@ from custom_components.roomba_plus.schedule_parser import (
     occurrences_from_schedule_v1,
     parse_prime_schedule_occurrences,
     parse_schedule_occurrences,
+    schedule_key,
 )
 
 
@@ -553,3 +554,15 @@ def test_a_one_time_entry_is_the_first_of_its_weekly_twin(days, hour, minute, no
     once = occurrences_from_schedule2([{**entry, "type": 1}], since, until, now)
 
     assert once == [min(weekly)]
+
+
+@pytest.mark.parametrize(("reported", "key"), [
+    ({"cleanSchedule": {"cycle": []}}, "cleanSchedule"),
+    ({"cleanSchedule2": []}, "cleanSchedule2"),
+    # The one its app maintains.
+    ({"cleanSchedule": {"cycle": []}, "cleanSchedule2": []}, "cleanSchedule2"),
+    ({"batPct": 50}, None),
+])
+def test_the_key_comes_from_the_robot(reported, key):
+    """Under the other key a robot would hold two schedules that compete."""
+    assert schedule_key(reported) == key

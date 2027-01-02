@@ -143,6 +143,9 @@ DELIBERATE: dict[str, dict[str, str]] = {
             "closes the local MQTT connection. Prime disconnects its own "
             "PrimeRobot in its branch; there is no local socket to close"
         ),
+        "close": (
+            "ends the robot object of roombapy-prime. A Prime entry has no Home yet"
+        ),
         "cancel": "cancels Classic-only background tasks",
         "append": "builds the Classic platform list",
         "_remove_switched_off_optional_entities": (

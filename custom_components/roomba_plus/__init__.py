@@ -49,6 +49,7 @@ from homeassistant.util import dt as dt_util
 
 from .expected_errors import CLOUD_ERRORS, RESTORE_ERRORS, STORE_ERRORS, log_unexpected
 from .mission_status import tells_mission
+from .classic_home import async_add_robot
 from .cloud_catch_up import make_mission_complete_callback
 from .cloud_refresh import (
     async_align,
@@ -1396,6 +1397,7 @@ async def async_setup_entry(hass: HomeAssistant, config_entry: RoombaConfigEntry
     await _phase_cloud(ctx)
 
     config_entry.runtime_data = _build_runtime_data(ctx)
+    await async_add_robot(config_entry.runtime_data, ctx.roomba, config_entry.title)
     if ctx.robot_profile_store is not None:
         config_entry.runtime_data.battery_clock.restore(
             ctx.robot_profile_store.battery_clock
@@ -2108,6 +2110,8 @@ async def async_unload_entry(
 
         if config_entry.runtime_data.dock_sleep is not None:
             config_entry.runtime_data.dock_sleep.stop()
+        if config_entry.runtime_data.home is not None:
+            await config_entry.runtime_data.home.close()
         _roomba = config_entry.runtime_data.roomba
         if _roomba is not None:
             await async_disconnect_or_timeout(hass, roomba=_roomba)

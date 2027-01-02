@@ -9,12 +9,27 @@ import json
 from typing import Any
 
 from roombapy_prime.models.schedules_dnd import ScheduleDateEntry, ScheduleFrequency, ScheduleOptions
-from .classic_schedule_write import SCHEDULE2_ONCE
 from .robot_command import RobotCommand
 
 # A schedule has a start and no length.
 # Why: docs/development/schedules.md#an-event-ends-when-the-robot-does
 DEFAULT_EVENT_DURATION = datetime.timedelta(minutes=60)
+
+#: Where a Classic robot keeps its schedule: an object under the first, a list under the second.
+LEGACY_KEY = "cleanSchedule"
+MODERN_KEY = "cleanSchedule2"
+
+#: `type` of an entry of the list.
+#: Why: docs/development/schedules.md#type-says-weekly-or-once
+SCHEDULE2_ONCE = 1
+
+
+def schedule_key(reported: dict[str, Any]) -> str | None:
+    """The key this robot keeps its schedule under, or None. With both, the modern one."""
+    for key in (MODERN_KEY, LEGACY_KEY):
+        if isinstance(reported.get(key), (dict, list)):
+            return key
+    return None
 
 
 def is_quiet_hours(options: ScheduleOptions) -> bool:

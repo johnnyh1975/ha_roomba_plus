@@ -83,9 +83,9 @@ jobs:
         run: |
           uv pip install --system "roombapy==2.0.2" "roombapy-prime[map]==1.3.0b3"
 
-      # Until the next release of it: edit_schedule() and remove_schedule() (#219).
+      # Until the next release of it: edit_schedules() of a Classic robot (#220).
       - name: Install the commit of roombapy-prime that Roomba+ needs
-        run: uv pip install --system --no-deps "roombapy-prime @ git+https://github.com/johnnyh1975/roombapy-prime@d096a64eae7a5d0db02e9649c4be2183b8237839"
+        run: uv pip install --system --no-deps "roombapy-prime @ git+https://github.com/johnnyh1975/roombapy-prime@dbf81e7e5652cced64a105774c958234a2df16d4"
 
       # mypy.ini runs --strict with no disabled error codes. The two
       # per-module exemptions are for Home Assistant itself and are
