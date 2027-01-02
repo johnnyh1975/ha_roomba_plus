@@ -542,9 +542,10 @@ class PrimeCleaningModeSelect(IRobotEntity, RestoreEntity, SelectEntity):
     _choice_base: Any = None
     _has_choice_base: bool = False
 
-    def __init__(self, blid: str, config_entry: RoombaConfigEntry) -> None:
+    def __init__(self, blid: str, config_entry: RoombaConfigEntry, roomba: Any = None) -> None:
+        # A Classic robot says in its own state what it can do.
         IRobotEntity.__init__(
-            self, roomba=None, blid=blid, config_entry=config_entry
+            self, roomba=roomba, blid=blid, config_entry=config_entry
         )
         self._config_entry = config_entry
         # room_cleaning finds the entity by this id.
@@ -562,13 +563,8 @@ class PrimeCleaningModeSelect(IRobotEntity, RestoreEntity, SelectEntity):
 
     @property
     def options(self) -> list[str]:
-        # Asked each time: the abilities can arrive after the entity is made.
-        available = cleaning_modes_available(
-            self._is_classic_tier, self._robot_o_mode()
-        )
-
         # And the mode of its last start: what it has done, it can do.
-        options = list(available)
+        options = list(self._available_modes())
         current = self.current_option
         if current is not None and current not in options:
             options.append(current)
@@ -580,6 +576,16 @@ class PrimeCleaningModeSelect(IRobotEntity, RestoreEntity, SelectEntity):
             self._config_entry.runtime_data.connection_type
             is ConnectionType.CLOUD_ONLY
         )
+
+    def _available_modes(self) -> dict[str, int]:
+        """Asked each time: the abilities can arrive after the entity is made."""
+        return cleaning_modes_available(self._is_classic_tier, self._robot_o_mode())
+
+    def _pick(self) -> str | None:
+        """The pick, unless the robot cannot do it: older versions offered every mode."""
+        if self._restored in self.MODES and self._restored not in self._available_modes():
+            return None
+        return self._restored
 
     def _robot_o_mode(self) -> int | None:
         """`cap.oMode`, from the state on Classic and from a shadow on Prime."""
@@ -609,13 +615,14 @@ class PrimeCleaningModeSelect(IRobotEntity, RestoreEntity, SelectEntity):
 
         Why: docs/development/controls.md#what-a-start-takes-along-is-not-a-setting
         """
+        pick = self._pick()
         if (
-            self._restored is not None
+            pick is not None
             and self._has_choice_base
             and self._choice_base == self._start_marker()
         ):
-            return self._restored
-        return self._mode_from_last_start() or self._restored
+            return pick
+        return self._mode_from_last_start() or pick
 
     async def async_select_option(self, option: str) -> None:
         if option not in self.MODES:

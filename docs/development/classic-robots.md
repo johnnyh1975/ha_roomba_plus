@@ -208,7 +208,8 @@ robot sends an event for the drive instead.
 "Both" differs: 6 was recorded from the app on a Classic robot, 32 is what a Prime robot accepts. The number decides
 whether water goes on the floor, so each generation gets the one seen on it.
 
-`cap.oMode` has the same bits and says what the robot can do. A robot that does not report it is offered every mode.
+`cap.oMode` has the same bits and says what the robot can do. A robot that does not report it is offered every mode, and so
+is a Combo Essential, which reports 32 alone. A Braava jet m6 reports 4 and is offered *mop* only.
 
 **Seen on:** s9+, i3, i7 and j9.
 

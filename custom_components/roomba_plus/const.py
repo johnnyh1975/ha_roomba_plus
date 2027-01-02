@@ -506,8 +506,8 @@ _MODE_REQUIRES: Final[dict[str, int]] = {
 def cleaning_modes_available(
     is_prime: bool, o_mode: object
 ) -> dict[str, int]:
-    """The modes this robot can do, by `cap.oMode`; all of them when it does not say. A
-    robot told to mop that cannot simply vacuums.
+    """The modes this robot can do, by `cap.oMode`; all of them when it does not say, or
+    names none of them. A robot told to mop that cannot simply vacuums.
 
     Why: docs/development/classic-robots.md#the-cleaning-mode-is-a-bit-mask
     """
@@ -518,7 +518,7 @@ def cleaning_modes_available(
         name: value
         for name, value in modes.items()
         if not (_MODE_REQUIRES.get(name, 0) & ~o_mode)
-    }
+    } or modes
 
 
 ATTR_CLEANING_MODE: Final = "cleaning_mode"
