@@ -178,6 +178,9 @@ end would be copied. A household without a schedule has to make its first in the
 
 `schedule_id`, `created_time` and `is_smart_clean_fav` are given by the cloud and left out, not sent as null.
 
+`add_schedule()` of roombapy-prime is not used for this: it makes weekly schedules only, and has no place for a command taken from
+another schedule.
+
 **Seen on:** Prime account of a tester: three rounds of create, change and delete.
 
 **Code:** `schedule_templates` in [`schedules.py`](../../custom_components/roomba_plus/schedules.py), `_async_create_from_template` in [`prime_schedule_services.py`](../../custom_components/roomba_plus/prime_schedule_services.py).
