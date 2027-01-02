@@ -78,6 +78,8 @@ What you may notice:
 - **The first setup dialog and the messages of a busy dock** are in your
   language. A dialog that adds a robot has a list to tap instead of a
   drop-down.
+- **Cleaning mode of a Braava jet** offers *Mop* only, and no longer modes the robot
+  does not have. An automation that picks another one gets an error.
 - **Add integration opens at once.** The network is searched only when you choose
   "Find a robot on my network"; before, everybody waited half a minute for it.
 - **`vacuum.send_command` with a room name in `regions`** is refused with a message.

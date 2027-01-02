@@ -138,7 +138,8 @@ Cleaning mode, suction level and pad wetness go with a start, as in iRobot's app
 - Without a pick the select shows what the last `start` had. Other commands, such as drying the pad, carry a mode too and do not
   count.
 - The state of the robot is no source: it reports 6 for vacuuming and mopping, and for a wash of the pad as well.
-- The modes offered are those in `cap.oMode`, and the one the robot has just used. An action with another one is refused.
+- The modes offered are those in `cap.oMode`, and the one the robot has just used. An action with another one is refused,
+  and a stored pick the robot cannot do is not shown and not sent.
 
 **Tried before:** writing the level to the robot's settings. It came back one step higher. And letting the last start
 win over the pick: the pick jumped back at once.

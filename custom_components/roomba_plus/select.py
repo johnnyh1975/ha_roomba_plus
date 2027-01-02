@@ -211,7 +211,7 @@ async def async_setup_entry(
         entities.append(ReusablePadWetnessSelect(roomba, blid))
 
         # A robot that reports `padWetness` mops.
-        entities.append(PrimeCleaningModeSelect(blid, config_entry))
+        entities.append(PrimeCleaningModeSelect(blid, config_entry, roomba))
 
     if "odoaMode" in state:
         entities.append(ObstacleDetectionSelect(roomba, blid))
