@@ -3029,9 +3029,6 @@
     "schedule_unknown_rooms": {
       "message": "Stanze sconosciute: {rooms}. Stanze note: {known}."
     },
-    "schedule_container_gone": {
-      "message": "Il gruppo di programmazione di {schedule_id} non esiste più."
-    },
     "no_schedule_template": {
       "message": "Questa casa non ha programmazioni esistenti da cui partire. Creane prima una nell'app iRobot: il cloud rifiuta programmazioni create da zero."
     },

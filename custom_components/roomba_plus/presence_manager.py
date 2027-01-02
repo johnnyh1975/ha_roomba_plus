@@ -6,7 +6,6 @@ Why: docs/development/schedules.md#presence
 from __future__ import annotations
 
 import asyncio
-import contextlib
 import logging
 from collections import defaultdict
 from collections.abc import Callable
@@ -25,10 +24,7 @@ try:
 except ImportError:  # pragma: no cover - environment
     RoombaConnectionError = Exception  # type: ignore[assignment,misc]
 
-try:
-    from roombapy_prime import CloudError
-except ImportError:  # pragma: no cover - environment
-    CloudError = Exception  # type: ignore[assignment,misc]
+from roombapy_prime import CloudError, InvalidArgumentError
 
 from .mission_status import MissionStatus
 from .const import (
@@ -53,7 +49,10 @@ from .schedule_parser import is_quiet_hours
 from .robot_settings import SCHEDULE_HOLD_KEY, RobotSettings
 
 if TYPE_CHECKING:
+    from roombapy_prime.models.schedules_dnd import HouseholdSchedule, ScheduleOptions
+
     from .models import RoombaConfigEntry, RoombaData
+    from .prime_schedule_switch import Containers
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -66,6 +65,10 @@ _ACTIVE_CLEANING_PHASES = CLEANING_PHASES
 #: Seconds between attempts at a robot that does not answer; the last one repeats.
 #: Why: docs/development/schedules.md#an-unreachable-robot-is-tried-again
 RETRY_DELAYS_S: Final = (60, 300, 900, 1800)
+
+
+class _AlreadyOff(Exception):
+    """This schedule needs no pause."""
 
 
 class SchedulesUnavailable(Exception):
@@ -471,103 +474,81 @@ class PresenceManager:
             return
 
         # At module level this would be a cycle.
-        from .prime_schedule_switch import (  # noqa: PLC0415
-            _container_lock,
-            async_read_schedule_containers,
-        )
+        from .prime_schedule_switch import async_read_schedule_containers  # noqa: PLC0415
 
         containers = await async_read_schedule_containers(self._entry)
         if containers is None:
             # Raised, so that it is tried again.
             raise SchedulesUnavailable("the schedules could not be read")
-        if not containers:
-            self._robot_reached()
-            return
-
-        # In sorted order, so that no two writers wait for each other.
-        # Why: docs/development/schedules.md#a-write-replaces-everything
-        locked = sorted({cid for cid, _ in containers})
-        async with contextlib.AsyncExitStack() as locks:
-            for container_id in locked:
-                await locks.enter_async_context(
-                    _container_lock(self._entry.entry_id, container_id)
-                )
-            containers = await async_read_schedule_containers(self._entry)
-            if containers is None:
-                raise SchedulesUnavailable("the schedules could not be read")
-            if not {cid for cid, _ in containers} <= set(locked):
-                # A new container, whose lock is not held. The next attempt takes it.
-                raise SchedulesUnavailable("the schedules changed while being read")
-            # Why: docs/development/schedules.md#whose-a-schedule-is
-            owner = _ownership.schedule_owner(
-                [s for _cid, items in containers for s in items or []],
-                data.blid,
-            )
-            # Shown at once, also when a later container fails.
-            stored = dict(containers)
-            try:
-                for container_id, schedules in containers:
-                    written = await self._pause_container(
-                        data, container_id, schedules or [], paused, owner
-                    )
-                    if written is not None:
-                        stored[container_id] = written
-            finally:
-                coordinator = data.prime_schedule_coordinator
-                if coordinator is not None and stored != dict(containers):
-                    coordinator.async_set_updated_data(list(stored.items()))
-            if not paused:
-                # Deleted during the pause: forget it.
-                present = {
-                    s.schedule_id for _cid, items in containers for s in items or []
-                    if s.options.deleted is not True
-                }
-                if self._paused_schedule_ids - present:
-                    self._paused_schedule_ids &= present
-                    await self._async_save()
+        for container_id, schedule in self._to_switch(containers, paused):
+            await self._switch_schedule(data, container_id, schedule.schedule_id, paused)
+        if containers and not paused:
+            # Deleted during the pause: forget it.
+            present = {
+                s.schedule_id for _cid, items in containers for s in items
+                if s.options.deleted is not True
+            }
+            if self._paused_schedule_ids - present:
+                self._paused_schedule_ids &= present
+                await self._async_save()
         self._robot_reached()
 
-    async def _pause_container(
-        self, data: RoombaData, container_id: str, schedules: list[Any], paused: bool,
-        owner: Callable[[Any], str | None] | None = None,
-    ) -> list[Any] | None:
-        """Switch one container's schedules off, or those we paused back on. Returns what was
-        written, or None. The library's schedules are frozen, so new ones are made.
+    def _to_switch(
+        self, containers: Containers, paused: bool
+    ) -> list[tuple[str, HouseholdSchedule]]:
+        """The cleanings to switch off, or those we paused, to switch back on.
 
         Why: docs/development/schedules.md#only-what-roomba-changed-is-changed-back
         """
-        written: list[Any] = []
-        stopped: set[str] = set()
-        resumed: set[str] = set()
-        for schedule in schedules:
-            options, sid = schedule.options, schedule.schedule_id
-            if (
-                options.deleted
-                # Why: docs/development/schedules.md#quiet-hours-arrive-among-the-schedules
-                or is_quiet_hours(options)
-                # Why: docs/development/schedules.md#whose-a-schedule-is
-                or (owner is not None and owner(schedule) == SCHEDULE_OWNER_OTHER)
-            ):
-                written.append(schedule)
-            elif paused and options.enabled is True:
-                written.append(replace(schedule, options=replace(options, enabled=False)))
-                if sid is not None:
-                    stopped.add(sid)
-            elif not paused and sid in self._paused_schedule_ids:
-                written.append(replace(schedule, options=replace(options, enabled=True)))
-                resumed.add(sid)
-            else:
-                written.append(schedule)
-        if not (stopped or resumed):
-            return None
-        await the_prime_rest(data).update_schedules(
-            data.prime_household_id or "", container_id, written
+        # Why: docs/development/schedules.md#whose-a-schedule-is
+        owner = _ownership.schedule_owner(
+            [s for _cid, items in containers for s in items],
+            self._entry.runtime_data.blid,
         )
-        # Only now: after a failed resume they are still needed.
-        self._paused_schedule_ids |= stopped
-        self._paused_schedule_ids -= resumed
+        return [
+            (container_id, one) for container_id, items in containers for one in items
+            if not one.options.deleted
+            # Why: docs/development/schedules.md#quiet-hours-arrive-among-the-schedules
+            and not is_quiet_hours(one.options)
+            and owner(one) != SCHEDULE_OWNER_OTHER
+            and (one.options.enabled is True if paused
+                 else one.schedule_id in self._paused_schedule_ids)
+        ]
+
+    async def _switch_schedule(
+        self, data: RoombaData, container_id: str, schedule_id: str, paused: bool
+    ) -> None:
+        """One schedule off or back on, noted and shown at once: a later one may fail."""
+        from .prime_schedule_switch import (  # noqa: PLC0415
+            is_gone, schedule_to_change, with_changed,
+        )
+
+        def edit(now: ScheduleOptions) -> ScheduleOptions:
+            if paused and now.enabled is not True:
+                # Switched off since we read it, and not by us: it stays off after the pause.
+                raise _AlreadyOff
+            return replace(now, enabled=not paused)
+
+        try:
+            changed = await the_prime_rest(data).edit_schedule(
+                schedule_to_change(data, container_id, schedule_id), edit)
+        except _AlreadyOff:
+            return
+        except InvalidArgumentError as err:
+            if not is_gone(err):
+                raise
+            # Deleted since we read it. A paused one is forgotten with the next reading.
+            return
+        # Only now: after a failed resume it is still needed.
+        if paused:
+            self._paused_schedule_ids.add(schedule_id)
+        else:
+            self._paused_schedule_ids.discard(schedule_id)
         await self._async_save()
-        return written
+        coordinator = data.prime_schedule_coordinator
+        if coordinator is not None and coordinator.data is not None:
+            coordinator.async_set_updated_data(
+                with_changed(coordinator.data, container_id, changed))
 
     async def _set_sched_hold(self, value: bool) -> None:
         """Write `schedHold` to a Classic robot that has it. In an executor, since it blocks."""

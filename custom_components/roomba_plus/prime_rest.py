@@ -4,15 +4,20 @@ From `RoombaData.prime_rest`.
 """
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+import asyncio
+from collections.abc import Callable, Mapping, Sequence
 from typing import TYPE_CHECKING, Any
+from weakref import WeakValueDictionary
 
 from roombapy_prime.models import parse_map_version_region_ids, parse_map_version_regions
+from roombapy_prime.models.schedules_dnd import HouseholdSchedule, ScheduleOptions
 
 if TYPE_CHECKING:
     from roombapy_prime.models.favorites import FavoriteV1
     from roombapy_prime.models.parts import RobotPartsInfo, RobotSerialInfo
-    from roombapy_prime.models.schedules_dnd import DNDStatusResponse, SchedulesResponse
+    from roombapy_prime.models.schedules_dnd import (
+        DNDStatusResponse, Schedule, SchedulesResponse,
+    )
     from roombapy_prime.rest.prime import PrimeRestClient
 
     from roombapy_prime.models.p2map_info import P2MapData
@@ -22,6 +27,14 @@ __all__ = ["PrimeRest", "prime_rest"]
 
 #: Map versions whose document is kept (`PrimeRest.get_map_version`).
 _VERSIONS_KEPT = 16
+
+#: The library lets the changes through one login wait for each other. Two robots of a household
+#: can have two logins, for a moment after a new password or for good with two accounts.
+_HOUSEHOLD_LOCKS: WeakValueDictionary[str | None, asyncio.Lock] = WeakValueDictionary()
+
+
+def _household_lock(schedule: Schedule) -> asyncio.Lock:
+    return _HOUSEHOLD_LOCKS.setdefault(schedule.household_id, asyncio.Lock())
 
 
 class PrimeRest:
@@ -83,15 +96,20 @@ class PrimeRest:
     async def create_schedules(self, household_id: str, schedules: list[Any]) -> Any:
         return await self._client.create_schedules(household_id, schedules)
 
-    async def update_schedules(
-        self, household_id: str, household_schedule_id: str, schedules: list[Any]
-    ) -> Any:
-        return await self._client.update_schedules(
-            household_id, household_schedule_id, schedules
-        )
+    async def edit_schedule(
+        self, schedule: Schedule, edit: Callable[[ScheduleOptions], ScheduleOptions]
+    ) -> HouseholdSchedule:
+        """`edit` gets the schedule as it is now. Nothing is sent when it raises. Returns the
+        schedule as it was sent."""
+        async with _household_lock(schedule):
+            changed = await self._client.edit_schedule(schedule, edit)
+        # A dict is how a Classic robot keeps one.
+        assert isinstance(changed.stored, ScheduleOptions)
+        return HouseholdSchedule(changed.schedule_id, changed.stored)
 
-    async def delete_schedule(self, household_id: str, household_schedule_id: str) -> Any:
-        return await self._client.delete_schedule(household_id, household_schedule_id)
+    async def remove_schedule(self, schedule: Schedule) -> None:
+        async with _household_lock(schedule):
+            await self._client.remove_schedule(schedule)
 
     async def get_dnd_settings(self, household_id: str) -> DNDStatusResponse:
         return await self._client.get_dnd_settings(household_id)

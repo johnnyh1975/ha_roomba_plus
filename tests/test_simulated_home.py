@@ -136,3 +136,35 @@ async def test_a_whole_mission_gets_its_result(hass, simulated, vacuum):
     # Recorded: the Essential went home with an empty battery and gave up.
     result = "cancelled" if robot.profile.model == "essential" else "completed"
     await _becomes(hass, f"{sensor}_last_mission_result", result)
+
+
+@pytest.mark.parametrize("simulated", ["max", "775"], indirect=True)
+async def test_a_prime_schedule_is_changed_switched_and_removed(hass, simulated, vacuum):
+    """Two in one group, as the app makes them: a write sends both, and the other stays."""
+    def weekly(hour):
+        return {"schedule_id": f"at-{hour}", "options": {
+            "enabled": True, "frequency": "WEEKLY", "start": {"day": [1], "hour": hour, "min": 0}}}
+
+    async def act(name, **data):
+        return await hass.services.async_call(
+            DOMAIN, name, {"entity_id": vacuum, "schedule_id": "at-9", **data},
+            blocking=True, return_response=True)
+
+    def in_the_cloud():
+        return {one["schedule_id"]: (one["options"]["enabled"], one["options"]["start"]["hour"])
+                for group in simulated.cloud.schedules for one in group["schedules"]}
+
+    simulated.cloud.schedules.append(
+        {"household_schedule_id": "app", "schedules": [weekly(9), weekly(11)]})
+
+    answer = await act("update_schedule", time="10:00:00")
+    assert in_the_cloud() == {"at-9": (True, 10), "at-11": (True, 11)}
+
+    await hass.async_block_till_done()
+    both = [answer["switch"], answer["switch"].replace("at_9", "at_11")]
+    await hass.services.async_call("switch", "turn_off", {"entity_id": both}, blocking=True)
+    assert in_the_cloud() == {"at-9": (False, 10), "at-11": (False, 11)}
+    assert [hass.states.get(one).state for one in both] == ["off", "off"]
+
+    await act("delete_schedule")
+    assert in_the_cloud() == {"at-11": (False, 11)}

@@ -3029,9 +3029,6 @@
     "schedule_unknown_rooms": {
       "message": "Nieznane pomieszczenia: {rooms}. Znane pomieszczenia: {known}."
     },
-    "schedule_container_gone": {
-      "message": "Grupa harmonogramów dla {schedule_id} już nie istnieje."
-    },
     "no_schedule_template": {
       "message": "To gospodarstwo nie ma harmonogramu, na którym można się oprzeć. Najpierw utwórz go w aplikacji iRobot — chmura odrzuca harmonogramy tworzone od zera."
     },

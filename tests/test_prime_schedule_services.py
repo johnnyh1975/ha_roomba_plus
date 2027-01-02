@@ -1,4 +1,4 @@
-"""The three actions that write schedules. `update_schedules()` replaces the whole
+"""The three actions that write schedules. A write replaces the whole
 container, so a list from an old or partial read deletes schedules. Tested most: the
 lock, whether a schedule is the only one in its container, and that nothing is written
 after a read that failed."""
@@ -11,6 +11,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from homeassistant.exceptions import ServiceValidationError
+from roombapy_prime import CloudError
+from roombapy_prime.models.schedules_dnd import ScheduleOptions, ScheduleTime
 from custom_components.roomba_plus import prime_schedule_services as pss
 import datetime as dt
 import copy
@@ -18,6 +20,7 @@ from dataclasses import replace
 import json
 import pathlib
 from tests.clients import prime_client
+from tests.prime_household import PrimeHousehold
 from tests.runtime_data import runtime_data
 
 
@@ -46,44 +49,32 @@ def _options(schedule_id="S1", *, name="Regular Schedule", enabled=True,
     })
 
 
-class _Harness:
-    """Wires a config entry, an entity registry entry and a robot."""
-
-    def __init__(self, containers, *, read_fails=False):
-        self.robot = prime_client()
-        self.containers = containers
-        self.read_fails = read_fails
-        self.reads = 0
-
-        data = runtime_data(
-            blid="BLID", prime_robot=self.robot, prime_rest=self.robot,
-            prime_household_id="HH", prime_schedule_coordinator=MagicMock(),
-        )
-        data.prime_schedule_coordinator.async_request_refresh = AsyncMock()
-        self.entry = make_entry()
-        self.entry.entry_id = "E1"
-        self.entry.runtime_data = data
-
-    async def _read(self, _entry):
-        self.reads += 1
-        return None if self.read_fails else self.containers
-
-    def patches(self, module, schedule_id="S1"):
-        registry_entry = SimpleNamespace(
-            entity_id="switch.x", unique_id=f"BLID_schedule_{schedule_id}"
-        )
-        return (
-            patch.object(module, "_prime_entry_for",
-                         return_value=(self.entry, registry_entry)),
-            patch.object(module, "async_read_schedule_containers",
-                         side_effect=self._read),
-        )
+def _home(groups, *, household_id="h1", **given):
+    """An entry on a household with these groups. `home.robot` takes what the household does
+    not answer, such as a new schedule."""
+    home = PrimeHousehold(groups)
+    home.robot = prime_client()
+    home.robot.create_schedules = AsyncMock()
+    for name in ("get_schedules", "edit_schedule", "remove_schedule"):
+        setattr(home.robot, name, getattr(home.rest, name))
+    entry = make_entry()
+    entry.entry_id = "e1"
+    entry.runtime_data = runtime_data(
+        prime_robot=home.robot, prime_rest=home.robot, prime_household_id=household_id,
+        **{"prime_room_names": {"11": "Kitchen", "13": "Hall"}, "prime_schedule_coordinator": None,
+           **given})
+    return entry, home
 
 
-async def _call(handler, harness, module, data, schedule_id="S1"):
-    a, b = harness.patches(module, schedule_id)
-    with a, b:
+async def _call(handler, entry, module, data, schedule_id="S1"):
+    registry_entry = SimpleNamespace(
+        entity_id="switch.x", unique_id=f"BLID_schedule_{schedule_id}")
+    with patch.object(module, "_prime_entry_for", return_value=(entry, registry_entry)):
         return await handler(MagicMock(), SimpleNamespace(data=data))
+
+
+def _of_this_robot(groups):
+    return _home(groups, blid="BLID")
 
 
 class TestDeleteChoosesTheRightPath:
@@ -94,82 +85,66 @@ class TestDeleteChoosesTheRightPath:
 
     @pytest.mark.asyncio
     async def test_a_sole_occupant_deletes_the_container(self):
-        from custom_components.roomba_plus import prime_schedule_services as m
+        entry, home = _of_this_robot([("C1", [_options("S1")])])
 
-        h = _Harness([("C1", [_options("S1")])])
+        await _call(pss._async_delete, entry, pss, {"entity_id": "switch.x"})
 
-        await _call(m._async_delete, h, m, {"entity_id": "switch.x"})
-
-        h.robot.delete_schedule.assert_awaited_once_with("HH", "C1")
-        h.robot.update_schedules.assert_not_awaited()
+        assert home.writes == [("DELETE", "C1")]
+        assert home.groups == {}
 
     @pytest.mark.asyncio
     async def test_a_shared_container_is_rewritten_without_it(self):
         """Never seen in the field -- every container observed holds one
         schedule. Built so the first multi-schedule container is not also
         the first bug."""
-        from custom_components.roomba_plus import prime_schedule_services as m
+        entry, home = _of_this_robot([("C1", [_options("S1"), _options("S2")])])
 
-        h = _Harness([("C1", [_options("S1"), _options("S2")])])
+        await _call(pss._async_delete, entry, pss, {"entity_id": "switch.x"})
 
-        await _call(m._async_delete, h, m, {"entity_id": "switch.x"})
-
-        h.robot.delete_schedule.assert_not_awaited()
-        _hh, _cid, remaining = h.robot.update_schedules.await_args.args
-        assert [s.schedule_id for s in remaining] == ["S2"]
+        assert home.writes == [("PUT", "C1")]
+        assert home.enabled == {"S2": True}
 
     @pytest.mark.asyncio
-    async def test_the_decision_is_made_from_a_read_inside_the_lock(self):
-        """Whether the whole container goes is decided by a read inside the lock, or a
-        schedule added meanwhile would be deleted too. So there are three reads: to
-        find the container, to decide, and to read back the result."""
-        from custom_components.roomba_plus import prime_schedule_services as m
+    async def test_a_schedule_added_meanwhile_keeps_the_container(self):
+        """Whether the whole container goes is decided by the reading right before the write."""
+        entry, home = _of_this_robot([("C1", [_options("S1")])])
+        home.meanwhile = lambda read: read == 2 and home.keeps(
+            [("C1", [_options("S1"), _options("NEW")])])
 
-        h = _Harness([("C1", [_options("S1")])])
+        await _call(pss._async_delete, entry, pss, {"entity_id": "switch.x"})
 
-        await _call(m._async_delete, h, m, {"entity_id": "switch.x"})
-
-        assert h.reads == 3
+        assert home.enabled == {"NEW": True}
 
     @pytest.mark.asyncio
     async def test_a_schedule_that_vanished_is_not_written_around(self):
-        from homeassistant.exceptions import ServiceValidationError
-
-        from custom_components.roomba_plus import prime_schedule_services as m
-
-        h = _Harness([("C1", [_options("OTHER")])])
+        entry, home = _of_this_robot([("C1", [_options("OTHER")])])
 
         with pytest.raises(ServiceValidationError):
-            await _call(m._async_delete, h, m, {"entity_id": "switch.x"})
-        h.robot.delete_schedule.assert_not_awaited()
+            await _call(pss._async_delete, entry, pss, {"entity_id": "switch.x"})
+        assert home.writes == []
 
 
 class TestNothingIsWrittenFromAFailedRead:
-    """`update_schedules()` replaces the whole container. A list built
+    """A write replaces the whole container. A list built
     from a read that failed is not a smaller list -- it is a deletion.
     """
 
+    @pytest.mark.parametrize("failing", [1, 2], ids=["ours", "the one before the write"])
+    @pytest.mark.parametrize(("handler", "data"), [
+        ("_async_delete", {}), ("_async_update", {"enabled": False}),
+    ])
     @pytest.mark.asyncio
-    async def test_delete_refuses(self):
-        from custom_components.roomba_plus import prime_schedule_services as m
+    async def test_it_refuses(self, handler, data, failing):
+        entry, home = _of_this_robot([("C1", [_options("S1")])])
 
-        h = _Harness([], read_fails=True)
+        def offline(read):
+            home.reading_fails = read == failing
 
-        with pytest.raises(Exception):  # noqa: B017, PT011
-            await _call(m._async_delete, h, m, {"entity_id": "switch.x"})
-        h.robot.delete_schedule.assert_not_awaited()
-        h.robot.update_schedules.assert_not_awaited()
+        home.meanwhile = offline
 
-    @pytest.mark.asyncio
-    async def test_update_refuses(self):
-        from custom_components.roomba_plus import prime_schedule_services as m
-
-        h = _Harness([], read_fails=True)
-
-        with pytest.raises(Exception):  # noqa: B017, PT011
-            await _call(m._async_update, h, m,
-                        {"entity_id": "switch.x", "enabled": False})
-        h.robot.update_schedules.assert_not_awaited()
+        with pytest.raises((ServiceValidationError, CloudError)):
+            await _call(getattr(pss, handler), entry, pss, {"entity_id": "switch.x", **data})
+        assert home.writes == []
 
 
 class TestTheEntityMustBeAScheduleSwitch:
@@ -242,52 +217,6 @@ class TestFourSilentSignatureBugs:
     """Helpers below build a real update call, so these test what the
     code DOES rather than how it is spelled."""
 
-    def _run_update(self, room_ids=None, lock=None):
-        import asyncio
-        from unittest.mock import AsyncMock, MagicMock, patch
-
-        from roombapy_prime.models.schedules_dnd import HouseholdSchedule
-
-        from custom_components.roomba_plus import prime_schedule_services as m
-
-        parsed = HouseholdSchedule.from_json({
-            "schedule_id": "S1",
-            "options": {
-                "name": "x", "enabled": True, "frequency": "WEEKLY",
-                "start": {"day": [1], "hour": 9, "min": 0},
-                "commands": [{"command": {"command": "start", "regions": [
-                    {"type": "rid", "region_id": "11", "params": {}}]}}],
-            },
-        })
-        entry = make_entry()
-        entry.entry_id = "E1"
-        robot = prime_client()
-        entry.runtime_data = runtime_data(
-            prime_robot=robot, prime_rest=robot, prime_household_id="HH",
-            prime_schedule_coordinator=MagicMock(),
-        )
-        entry.runtime_data.prime_schedule_coordinator.async_request_refresh = (
-            AsyncMock()
-        )
-        patches = [
-            patch.object(m, "async_read_schedule_containers",
-                         AsyncMock(return_value=[("C1", [parsed])])),
-        ]
-        if lock is not None:
-            patches.append(patch.object(m, "_container_lock", lock))
-        for p_ in patches:
-            p_.start()
-        try:
-            asyncio.run(m.async_update_schedule_from_calendar(
-                MagicMock(), entry, "S1",
-                name="x", weekday=1, hour=10, minute=0,
-                frequency="WEEKLY", room_ids=room_ids or [], note="",
-            ))
-        finally:
-            for p_ in patches:
-                p_.stop()
-        return robot
-
     """All four found by @utkjmitch from overnight debug logs, and all
     four the same species: a call signature or an attribute changed in
     one layer and not the other, invisible because the failure output
@@ -336,50 +265,18 @@ class TestFourSilentSignatureBugs:
 
         assert coordinator._trail_mission_id is None
 
-    def test_the_calendar_update_locks_a_container(self):
-        """`_container_lock()` takes an entry AND a container id. The
-        calendar glue passed only the entry, so every edit raised
-        TypeError -- the handler existed, was reachable once events
-        carried a uid, and could not complete."""
-
-
-        # The lock's ARGUMENTS, observed. Asserting the source text
-        # would pass on a call that never runs.
-        seen = {}
-
-        def _lock(entry_id, container_id):
-            import contextlib
-
-            seen["entry"], seen["container"] = entry_id, container_id
-            return contextlib.nullcontext()
-
-        self._run_update(lock=_lock)
-
-        assert seen["container"] == "C1"
-        # The entry's id, as every other writer passes: with the entry itself the
-        # calendar would have a lock of its own.
-        assert seen["entry"] == "E1"
-
-    def test_an_edit_without_rooms_does_not_ask_to_resolve_none(self):
+    @pytest.mark.asyncio
+    async def test_an_edit_without_rooms_does_not_ask_to_resolve_none(self, hass):
         """The key's presence is what triggers the room rewrite, so
-        setting it to None asked the resolver to iterate nothing. The
-        create path already only set it when non-empty."""
-
-        from custom_components.roomba_plus import prime_schedule_services
-
-        # Observed: an edit with no rooms must not ask the resolver to
-        # iterate None. Checking the source for `if room_ids:` would
-        # pass on a rewrite that reintroduced the bug differently.
-        from unittest.mock import patch
-
-        from custom_components.roomba_plus import prime_schedule_services
-
-        with patch.object(
-            prime_schedule_services, "_resolve_rooms"
-        ) as resolve:
-            self._run_update(room_ids=[])
+        setting it to None asked the resolver to iterate nothing."""
+        entry, home = _home([("C1", [_options("S1")])], blid="BLID")
+        with patch.object(pss, "_refresh", AsyncMock()), patch.object(pss, "_resolve_rooms") as resolve:
+            await pss.async_update_schedule_from_calendar(
+                hass, entry, "S1", name="x", weekday=1, hour=10, minute=0,
+                frequency="WEEKLY", room_ids=[], note="")
 
         resolve.assert_not_called()
+        assert home.options("S1")["start"] == {"day": [1], "hour": 10, "min": 0}
 
 
 class TestAnEditKeepsTheWholeSeriesDays:
@@ -631,17 +528,8 @@ class TestResolveRooms:
 # needs full options; with none there is a clear message. Deleting the last one of a
 # container deletes the container.
 
-def _entry(containers):
-    robot = prime_client()
-    robot.create_schedules = AsyncMock()
-    robot.update_schedules = AsyncMock()
-    robot.delete_schedule = AsyncMock()
-    entry = make_entry()
-    entry.entry_id = "e1"
-    entry.runtime_data = runtime_data(prime_robot=robot, prime_rest=robot, prime_household_id="h1",
-                                         prime_room_names={"11": "Kitchen", "13": "Hall"},
-                                         prime_schedule_coordinator=None)
-    return entry, robot
+def _entry(groups):
+    return _home(groups)
 
 
 @pytest.fixture(autouse=False)
@@ -649,22 +537,24 @@ def _io(monkeypatch):
     monkeypatch.setattr(pss, "_refresh", AsyncMock())
 
 
-def _containers(monkeypatch, containers):
-    monkeypatch.setattr(pss, "_read_containers_or_error", AsyncMock(return_value=containers))
-
-
 def _call_m(**data):
     return SimpleNamespace(data={"entity_id": "switch.robbie_schedule", **data})
 
 
-def _wire(monkeypatch, containers_seq):
-    entry, robot = _entry(None)
-    entry.runtime_data.blid = "BLID"
+def _wire(monkeypatch, readings, *, unreadable=None):
+    """An action on S1. `readings`: what the cloud has at each reading, the last one stays;
+    `unreadable`: the reading that fails."""
+    entry, home = _home(readings[0], blid="BLID")
     monkeypatch.setattr(pss, "_prime_entry_for", lambda _h, _e: (entry, SimpleNamespace()))
     monkeypatch.setattr(pss, "_schedule_id_from", lambda _e, _b: "S1")
-    reads = iter(containers_seq)
-    monkeypatch.setattr(pss, "_read_containers_or_error", AsyncMock(side_effect=lambda _e: next(reads)))
-    return entry, robot
+
+    def other_app(read):
+        home.reading_fails = read == unreadable
+        if 1 < read <= len(readings):
+            home.keeps(readings[read - 1])
+
+    home.meanwhile = other_app
+    return entry, home
 
 
 @pytest.mark.usefixtures('_io')
@@ -672,31 +562,28 @@ class TestCreateFromCalendar:
 
     @pytest.mark.asyncio
     async def test_a_new_schedule_is_derived_from_an_existing_one(self, hass, monkeypatch):
-        _containers(monkeypatch, [("c1", [_options("S1")])])
-        entry, robot = _entry(None)
+        entry, home = _entry([("c1", [_options("S1")])])
         await pss.async_create_schedule_from_calendar(
             hass, entry, name="Morning", weekday=1, hour=7, minute=30,
             frequency="WEEKLY", room_ids=["11"], note=None)
-        household, options = robot.create_schedules.await_args.args
+        household, options = home.robot.create_schedules.await_args.args
         assert household == "h1" and len(options) == 1
         assert options[0].name == "Morning"
 
     @pytest.mark.asyncio
     async def test_without_a_name_it_gets_one_from_its_time(self, hass, monkeypatch):
-        _containers(monkeypatch, [("c1", [_options("S1")])])
-        entry, robot = _entry(None)
+        entry, home = _entry([("c1", [_options("S1")])])
         await pss.async_create_schedule_from_calendar(
             hass, entry, name=None, weekday=1, hour=7, minute=5, frequency="WEEKLY", room_ids=None, note=None)
-        assert robot.create_schedules.await_args.args[1][0].name == "HA 07:05"
+        assert home.robot.create_schedules.await_args.args[1][0].name == "HA 07:05"
 
     @pytest.mark.asyncio
     async def test_no_schedule_to_derive_from_is_a_clear_error(self, hass, monkeypatch):
-        _containers(monkeypatch, [])
-        entry, robot = _entry(None)
+        entry, home = _entry([])
         with pytest.raises(ServiceValidationError, match="no existing schedule"):
             await pss.async_create_schedule_from_calendar(
                 hass, entry, name="x", weekday=1, hour=7, minute=0, frequency="WEEKLY", room_ids=None, note=None)
-        robot.create_schedules.assert_not_awaited()
+        home.robot.create_schedules.assert_not_awaited()
 
 
 @pytest.mark.usefixtures('_io')
@@ -704,27 +591,22 @@ class TestDeleteById:
 
     @pytest.mark.asyncio
     async def test_the_last_schedule_of_a_container_deletes_the_container(self, hass, monkeypatch):
-        _containers(monkeypatch, [("c1", [_options("S1")])])
-        entry, robot = _entry(None)
+        entry, home = _entry([("c1", [_options("S1")])])
         await pss.async_delete_schedule_by_id(hass, entry, "S1")
-        robot.delete_schedule.assert_awaited_once_with("h1", "c1")
-        robot.update_schedules.assert_not_awaited()
+        assert home.writes == [("DELETE", "c1")]
 
     @pytest.mark.asyncio
     async def test_other_schedules_in_the_container_are_kept(self, hass, monkeypatch):
-        _containers(monkeypatch, [("c1", [_options("S1"), _options("S2")])])
-        entry, robot = _entry(None)
+        entry, home = _entry([("c1", [_options("S1"), _options("S2")])])
         await pss.async_delete_schedule_by_id(hass, entry, "S1")
-        _h, cid, remaining = robot.update_schedules.await_args.args
-        assert cid == "c1" and [s.schedule_id for s in remaining] == ["S2"]
+        assert home.writes == [("PUT", "c1")] and home.enabled == {"S2": True}
 
     @pytest.mark.asyncio
     async def test_a_schedule_already_gone_is_a_clear_error(self, hass, monkeypatch):
-        _containers(monkeypatch, [("c1", [_options("S1")])])
-        entry, robot = _entry(None)
+        entry, home = _entry([("c1", [_options("S1")])])
         with pytest.raises(ServiceValidationError, match="no longer exists"):
             await pss.async_delete_schedule_by_id(hass, entry, "S9")
-        robot.delete_schedule.assert_not_awaited()
+        assert home.writes == []
 
 
 @pytest.mark.usefixtures('_io')
@@ -757,14 +639,11 @@ class TestCreateService:
     async def test_it_answers_with_the_schedule_as_stored(self, hass, monkeypatch):
         """Card I29: the answer is the schedule read back, which here
         differs from the one sent -- the card shows what was stored."""
-        entry, robot = _wire(monkeypatch, [[("c1", [_options("S1")])]])
-        robot.create_schedules = AsyncMock(return_value={"household_schedule_id": "c9"})
-        stored = _options("S9", name="Stored")
-        monkeypatch.setattr(pss, "async_read_schedule_containers", AsyncMock(
-            return_value=[("c1", [_options("S1")]), ("c9", [stored])]
-        ))
+        before = [("c1", [_options("S1")])]
+        entry, home = _wire(monkeypatch, [before, [*before, ("c9", [_options("S9", name="Stored")])]])
+        home.robot.create_schedules = AsyncMock(return_value={"household_schedule_id": "c9"})
         result = await pss._async_create(hass, _call_m(days=["mon"], time=dt.time(8, 15)))
-        assert robot.create_schedules.await_args.args[1][0].name == "HA 08:15"
+        assert home.robot.create_schedules.await_args.args[1][0].name == "HA 08:15"
         assert result["id"] == "S9"
         assert result["name"] == "Stored"
         assert result["time"] == "09:00"
@@ -775,9 +654,8 @@ class TestCreateService:
 
     @pytest.mark.asyncio
     async def test_an_unreadable_result_is_unconfirmed(self, hass, monkeypatch):
-        entry, robot = _wire(monkeypatch, [[("c1", [_options("S1")])]])
-        robot.create_schedules = AsyncMock(return_value={"household_schedule_id": "c9"})
-        monkeypatch.setattr(pss, "async_read_schedule_containers", AsyncMock(return_value=None))
+        entry, home = _wire(monkeypatch, [[("c1", [_options("S1")])]], unreadable=2)
+        home.robot.create_schedules = AsyncMock(return_value={"household_schedule_id": "c9"})
         result = await pss._async_create(hass, _call_m(days=["mon"], time=dt.time(8, 15)))
         assert result == {"id": None, "confirmed": False, "ids": [], "household_schedule_id": "c9"}
 
@@ -794,23 +672,19 @@ class TestUpdateService:
     @pytest.mark.asyncio
     async def test_only_the_target_schedule_changes(self, hass, monkeypatch):
         both = [("c1", [_options("S1"), _options("S2", name="Evening")])]
-        entry, robot = _wire(monkeypatch, [both, both])
-        monkeypatch.setattr(pss, "async_read_schedule_containers", AsyncMock(return_value=None))
+        entry, home = _wire(monkeypatch, [both], unreadable=3)
         result = await pss._async_update(hass, _call_m(name="Renamed"))
         assert result["updated"] == "S1"
-        _h, cid, written = robot.update_schedules.await_args.args
-        names = {s.schedule_id: s.options.name for s in written}
-        assert names == {"S1": "Renamed", "S2": "Evening"}
+        assert home.writes == [("PUT", "c1")]
+        assert (home.options("S1")["name"], home.options("S2")["name"]) == ("Renamed", "Evening")
         # Not read back: the schedule as sent, unconfirmed.
         assert (result["id"], result["name"], result["confirmed"]) == ("S1", "Renamed", False)
 
     @pytest.mark.asyncio
     async def test_it_answers_with_the_schedule_as_stored(self, hass, monkeypatch):
         both = [("c1", [_options("S1"), _options("S2", name="Evening")])]
-        entry, robot = _wire(monkeypatch, [both, both])
-        monkeypatch.setattr(pss, "async_read_schedule_containers", AsyncMock(
-            return_value=[("c1", [_options("S1", name="Stored"), _options("S2")])]
-        ))
+        stored = [("c1", [_options("S1", name="Stored"), _options("S2")])]
+        entry, home = _wire(monkeypatch, [both, both, stored])
         result = await pss._async_update(hass, _call_m(name="Renamed"))
         assert (result["id"], result["name"], result["confirmed"]) == ("S1", "Stored", True)
         assert result["rooms"] == [
@@ -820,16 +694,24 @@ class TestUpdateService:
         assert (result["mode"], result["pad_wetness"]) == ("vacuum", 1)
 
     @pytest.mark.asyncio
+    async def test_what_another_app_changed_meanwhile_stays(self, hass, monkeypatch):
+        """Between our reading and the write it was renamed, and has a field nobody here knows."""
+        renamed = _options("S1", name="Renamed in the app").to_json()
+        renamed["options"]["brand_new"] = {"x": 0}
+        entry, home = _wire(monkeypatch, [[("c1", [_options("S1")])], [("c1", [renamed])]])
+        await pss._async_update(hass, _call_m(time=dt.time(6, 45)))
+        stored = home.options("S1")
+        assert (stored["name"], stored["brand_new"]) == ("Renamed in the app", {"x": 0})
+        assert stored["start"] == {"day": [1], "hour": 6, "min": 45}
+
+    @pytest.mark.asyncio
     async def test_a_schedule_id_names_the_schedule(self, hass, monkeypatch):
         """Card I28: the robot as the target, with the schedule's id."""
-        both = [("c1", [_options("S1"), _options("S2", name="Evening")])]
-        entry, robot = _wire(monkeypatch, [both, both])
+        entry, home = _wire(monkeypatch, [[("c1", [_options("S1"), _options("S2", name="Evening")])]])
         monkeypatch.setattr(pss, "_schedule_id_from", MagicMock(side_effect=AssertionError))
-        monkeypatch.setattr(pss, "async_read_schedule_containers", AsyncMock(return_value=None))
         result = await pss._async_update(hass, _call_m(schedule_id="S2", name="Late"))
         assert result["updated"] == "S2"
-        _h, _cid, written = robot.update_schedules.await_args.args
-        assert {s.schedule_id: s.options.name for s in written}["S2"] == "Late"
+        assert home.options("S2")["name"] == "Late"
 
     @pytest.mark.asyncio
     async def test_a_schedule_gone_before_the_first_read(self, hass, monkeypatch):
@@ -837,21 +719,21 @@ class TestUpdateService:
         with pytest.raises(ServiceValidationError, match="no longer exists"):
             await pss._async_update(hass, _call_m(name="x"))
 
+    @pytest.mark.parametrize("then", [
+        [("c1", [_options("S2")])], [("c2", [_options("S1")])],
+    ], ids=["schedule", "container"])
+    @pytest.mark.parametrize("handler", ["_async_update", "_async_delete"])
     @pytest.mark.asyncio
-    async def test_a_schedule_that_vanished_between_reads_is_not_overwritten(self, hass, monkeypatch):
+    async def test_a_schedule_that_vanished_between_reads_is_not_overwritten(
+        self, hass, monkeypatch, handler, then,
+    ):
         """Another client deleted it while we held the old list: writing
         that list back would resurrect or clobber schedules."""
-        entry, robot = _wire(monkeypatch, [[("c1", [_options("S1")])], [("c1", [_options("S2")])]])
-        with pytest.raises(ServiceValidationError, match="vanished"):
-            await pss._async_update(hass, _call_m(name="x"))
-        robot.update_schedules.assert_not_awaited()
-
-    @pytest.mark.asyncio
-    async def test_a_container_gone_between_reads(self, hass, monkeypatch):
-        entry, robot = _wire(monkeypatch, [[("c1", [_options("S1")])], [("c2", [_options("S1")])]])
-        with pytest.raises(ServiceValidationError, match="not found"):
-            await pss._async_update(hass, _call_m(name="x"))
-        robot.update_schedules.assert_not_awaited()
+        entry, home = _wire(monkeypatch, [[("c1", [_options("S1")])], then])
+        with pytest.raises(ServiceValidationError) as err:
+            await getattr(pss, handler)(hass, _call_m(name="x"))
+        assert err.value.translation_key == "schedule_changed_meanwhile"
+        assert home.writes == []
 
 
 def _of(schedule, robot):
@@ -873,27 +755,25 @@ class TestAnotherRobotsScheduleIsRefused:
     @pytest.mark.asyncio
     async def test_update(self, hass, monkeypatch):
         listed = self._household(_of(_options("S1"), "OTHER"))
-        entry, robot = _wire(monkeypatch, [listed, listed])
+        entry, home = _wire(monkeypatch, [listed, listed])
         with pytest.raises(ServiceValidationError) as err:
             await pss._async_update(hass, _call_m(name="x"))
         assert err.value.translation_key == "schedule_other_robot"
         assert err.value.translation_placeholders == {"schedule_id": "S1"}
-        robot.update_schedules.assert_not_awaited()
+        assert home.writes == []
 
     @pytest.mark.asyncio
     async def test_delete(self, hass, monkeypatch):
         listed = self._household(_of(_options("S1"), "OTHER"))
-        entry, robot = _wire(monkeypatch, [listed, listed])
+        entry, home = _wire(monkeypatch, [listed, listed])
         with pytest.raises(ServiceValidationError, match="another robot"):
             await pss._async_delete(hass, _call_m())
-        robot.update_schedules.assert_not_awaited()
-        robot.delete_schedule.assert_not_awaited()
+        assert home.writes == []
 
     @pytest.mark.asyncio
     async def test_the_calendar_too(self, hass, monkeypatch):
         listed = self._household(_of(_options("S1"), "OTHER"))
-        _containers(monkeypatch, listed)
-        entry, robot = _entry(None)
+        entry, home = _entry(listed)
         entry.runtime_data.blid = "BLID"
         with pytest.raises(ServiceValidationError, match="another robot"):
             await pss.async_delete_schedule_by_id(hass, entry, "S1")
@@ -901,8 +781,7 @@ class TestAnotherRobotsScheduleIsRefused:
             await pss.async_update_schedule_from_calendar(
                 hass, entry, "S1", name="x", weekday=1, hour=7, minute=0,
                 frequency="WEEKLY", room_ids=[], note="")
-        robot.update_schedules.assert_not_awaited()
-        robot.delete_schedule.assert_not_awaited()
+        assert home.writes == []
 
     @pytest.mark.asyncio
     async def test_two_robots_ids_without_this_one_s_refuse_nothing(self, hass, monkeypatch):
@@ -912,9 +791,9 @@ class TestAnotherRobotsScheduleIsRefused:
         and what they show is what it may change."""
         listed = [("c1", [_of(_options("S0"), "ABCDEF1234567890"),
                           _of(_options("S1"), "FEDCBA9876543210")])]
-        entry, robot = _wire(monkeypatch, [listed, listed])
+        entry, home = _wire(monkeypatch, [listed, listed])
         await pss._async_update(hass, _call_m(name="x"))
-        robot.update_schedules.assert_awaited()
+        assert home.options("S1")["name"] == "x"
 
     @pytest.mark.parametrize("robot_id", [None, "OTHER"])
     @pytest.mark.asyncio
@@ -923,8 +802,7 @@ class TestAnotherRobotsScheduleIsRefused:
         robot's beside it: the ids may not compare (Card I31)."""
         target = _of(_options("S1"), robot_id)
         listed = [("c1", [target])] if robot_id else self._household(target)
-        entry, robot = _wire(monkeypatch, [listed, listed])
-        monkeypatch.setattr(pss, "async_read_schedule_containers", AsyncMock(return_value=None))
+        entry, home = _wire(monkeypatch, [listed])
         assert (await pss._async_update(hass, _call_m(name="x")))["updated"] == "S1"
 
 
@@ -1003,10 +881,10 @@ class TestOneTemplatePath:
     async def test_an_empty_name_gets_the_default_like_a_missing_one(self, hass, monkeypatch):
         """The action and the calendar shared their template logic as two
         copies, with different ideas of a missing name. One path now."""
-        entry, robot = _wire(monkeypatch, [[("c1", [_options("S1")])]])
-        robot.create_schedules = AsyncMock(return_value={"household_schedule_id": "c9"})
+        entry, home = _wire(monkeypatch, [[("c1", [_options("S1")])]])
+        home.robot.create_schedules = AsyncMock(return_value={"household_schedule_id": "c9"})
         await pss._async_create(hass, _call_m(days=["mon"], time=dt.time(9, 40), name=""))
-        assert robot.create_schedules.await_args.args[1][0].name == "HA 09:40"
+        assert home.robot.create_schedules.await_args.args[1][0].name == "HA 09:40"
 
 
 # ── What a schedule-create sends, pinned ── As it was accepted, read back and deleted
@@ -1240,28 +1118,28 @@ class TestRoomsReview49:
         ground = _options("S1")
         upstairs = copy.deepcopy(_options("S2"))
         upstairs.options.commands[0]["p2map_id"] = "map2"
-        entry, robot = _entry(None)
+        entry, home = _entry([])
         entry.runtime_data.blid = "BLID"
-        robot.create_schedules = AsyncMock(return_value={"household_schedule_id": "c9"})
-        monkeypatch.setattr(pss, "_read_containers_or_error", AsyncMock(return_value=[("c1", [ground, upstairs])]))
+        home.robot.create_schedules = AsyncMock(return_value={"household_schedule_id": "c9"})
+        home.keeps([("c1", [ground, upstairs])])
         await pss._async_create_from_template(
             entry, {"days": ["mon"], "time": dt.time(8, 0), "rooms": ["map2/7"]}, "HA", refresh=False,
         )
-        written = robot.create_schedules.await_args.args[1][0]
+        written = home.robot.create_schedules.await_args.args[1][0]
         assert written.commands[0]["p2map_id"] == "map2"
         assert [r["region_id"] for r in written.commands[0]["regions"]] == ["7"]
 
     @pytest.mark.asyncio
     async def test_create_on_a_map_no_template_has_is_refused(self, monkeypatch):
-        entry, robot = _entry(None)
+        entry, home = _entry([])
         entry.runtime_data.blid = "BLID"
-        monkeypatch.setattr(pss, "_read_containers_or_error", AsyncMock(return_value=[("c1", [_options("S1")])]))
+        home.keeps([("c1", [_options("S1")])])
         with pytest.raises(ServiceValidationError) as err:
             await pss._async_create_from_template(
                 entry, {"days": ["mon"], "time": dt.time(8, 0), "rooms": ["map9/7"]}, "HA", refresh=False,
             )
         assert err.value.translation_key == "schedule_rooms_other_map"
-        robot.create_schedules.assert_not_awaited()
+        home.robot.create_schedules.assert_not_awaited()
 
 
 def _zone_schedule(schedule_id="Z", zone="3"):
@@ -1351,15 +1229,14 @@ class TestRoomsReview49Round2:
 
     @pytest.mark.asyncio
     async def test_create_without_rooms_takes_a_whole_home_template(self, monkeypatch):
-        entry, robot = _entry(None)
+        entry, home = _entry([])
         entry.runtime_data.blid = "BLID"
-        robot.create_schedules = AsyncMock(return_value={"household_schedule_id": "c9"})
-        monkeypatch.setattr(pss, "_read_containers_or_error", AsyncMock(
-            return_value=[("c1", [_options("S1"), _whole_home()])]))
+        home.robot.create_schedules = AsyncMock(return_value={"household_schedule_id": "c9"})
+        home.keeps([("c1", [_options("S1"), _whole_home()])])
         await pss._async_create_from_template(
             entry, {"days": ["mon"], "time": dt.time(8, 0), "rooms": []}, "HA", refresh=False,
         )
-        written = robot.create_schedules.await_args.args[1][0]
+        written = home.robot.create_schedules.await_args.args[1][0]
         assert "regions" not in written.commands[0]
 
 
@@ -1415,29 +1292,28 @@ class TestRoomsReview49Round2Code:
         from dataclasses import replace
 
         base = _options("Q")
-        quiet = replace(base, options=replace(base.options, end=SimpleNamespace(day=[1], hour=7, min=0)))
-        entry, robot = _wire(monkeypatch, [[("cq", [quiet])]])
+        quiet = replace(base, options=replace(base.options, end=ScheduleTime(day=[1], hour=7, min=0)))
+        entry, home = _wire(monkeypatch, [[("cq", [quiet])]])
         with pytest.raises(ServiceValidationError) as err:
             await getattr(pss, handler)(hass, _call_m(schedule_id="Q", name="x"))
         assert err.value.translation_key == "schedule_id_gone"
-        robot.update_schedules.assert_not_awaited()
-        robot.delete_schedule.assert_not_awaited()
+        assert home.writes == []
 
     @pytest.mark.asyncio
     async def test_a_calendar_edit_of_a_whole_home_schedule_keeps_it(self, hass, monkeypatch):
         """S5: the calendar finds rooms in the title too, and a schedule
         called "Kitchen first" could no longer be moved."""
         whole = _whole_home("W")
-        entry, robot = _entry(None)
-        monkeypatch.setattr(pss, "_read_containers_or_error", AsyncMock(return_value=[("c1", [whole])]))
+        entry, home = _entry([])
+        home.keeps([("c1", [whole])])
         monkeypatch.setattr(pss, "_refresh", AsyncMock())
         await pss.async_update_schedule_from_calendar(
             hass, entry, "W", name="Kitchen first", weekday=1, hour=10, minute=0,
             frequency="WEEKLY", room_ids=["11"], note="",
         )
-        written = robot.update_schedules.await_args.args[2][0]
-        assert written.options.start.hour == 10
-        assert "regions" not in written.options.commands[0]
+        written = home.options("W")
+        assert written["start"]["hour"] == 10
+        assert "regions" not in written["commands"][0]["command"]
 
     @pytest.mark.parametrize(("title", "name"), [(None, "Weekdays"), ("Mornings", "Mornings")])
     @pytest.mark.asyncio
@@ -1446,27 +1322,27 @@ class TestRoomsReview49Round2Code:
 
         schedule = _options("S")
         schedule = replace(schedule, options=replace(schedule.options, name="Weekdays"))
-        entry, robot = _entry(None)
-        monkeypatch.setattr(pss, "_read_containers_or_error", AsyncMock(return_value=[("c1", [schedule])]))
+        entry, home = _entry([])
+        home.keeps([("c1", [schedule])])
         monkeypatch.setattr(pss, "_refresh", AsyncMock())
         await pss.async_update_schedule_from_calendar(
             hass, entry, "S", name=title, weekday=1, hour=10, minute=0,
             frequency="WEEKLY", room_ids=[], note="",
         )
-        assert robot.update_schedules.await_args.args[2][0].options.name == name
+        assert home.options("S")["name"] == name
 
     @pytest.mark.asyncio
     async def test_a_calendar_edit_without_a_frequency_keeps_the_schedule_s(self, hass, monkeypatch):
         schedule = _options("S")
-        entry, robot = _entry(None)
-        monkeypatch.setattr(pss, "_read_containers_or_error", AsyncMock(return_value=[("c1", [schedule])]))
+        entry, home = _entry([])
+        home.keeps([("c1", [schedule])])
         monkeypatch.setattr(pss, "_refresh", AsyncMock())
         await pss.async_update_schedule_from_calendar(
             hass, entry, "S", name="x", weekday=1, hour=10, minute=0,
             frequency="", room_ids=[], note="",
         )
-        written = robot.update_schedules.await_args.args[2][0].options
-        assert written.frequency == schedule.options.frequency
+        assert home.options("S")["frequency"] == schedule.options.frequency == "WEEKLY"
+        assert home.options("S")["start"]["hour"] == 10
 
 
 @pytest.mark.parametrize("schema", [pss._CREATE_SCHEMA, pss._UPDATE_SCHEMA])
@@ -1484,7 +1360,7 @@ class TestTheRobotAsTarget:
     @pytest.mark.asyncio
     async def test_without_a_schedule_id_it_asks_for_one(self, hass, monkeypatch):
         """Review K15, U9: "target the schedule's switch" no longer told all."""
-        entry, _robot = _wire(monkeypatch, [[("c1", [_options("S1")])]])
+        entry, _home_ = _wire(monkeypatch, [[("c1", [_options("S1")])]])
         monkeypatch.setattr(pss, "_schedule_id_from", MagicMock(side_effect=AssertionError))
         with pytest.raises(ServiceValidationError) as err:
             await pss._async_update(hass, SimpleNamespace(data={"entity_id": "vacuum.robbie", "name": "x"}))
@@ -1493,16 +1369,13 @@ class TestTheRobotAsTarget:
     @pytest.mark.asyncio
     async def test_delete_by_schedule_id(self, hass, monkeypatch):
         """Review K10, A25."""
-        both = [("c1", [_options("S1"), _options("S2")])]
-        entry, robot = _wire(monkeypatch, [both, both])
+        entry, home = _wire(monkeypatch, [[("c1", [_options("S1"), _options("S2")])]])
         monkeypatch.setattr(pss, "_schedule_id_from", MagicMock(side_effect=AssertionError))
-        monkeypatch.setattr(pss, "async_read_schedule_containers", AsyncMock(return_value=None))
         result = await pss._async_delete(
             hass, SimpleNamespace(data={"entity_id": "vacuum.robbie", "schedule_id": "S2"}),
         )
         assert result == {"deleted": "S2"}
-        _h, _cid, remaining = robot.update_schedules.await_args.args
-        assert [s.schedule_id for s in remaining] == ["S1"]
+        assert home.enabled == {"S1": True}
 
     @pytest.mark.asyncio
     async def test_the_read_back_goes_to_the_coordinator(self, monkeypatch):
@@ -1674,25 +1547,24 @@ class TestAOneTimeScheduleMovesWithItsDate:
     @pytest.mark.parametrize("days", [-1, 0, 2, 14])
     @pytest.mark.asyncio
     async def test_an_edit(self, hass, monkeypatch, days):
-        entry, robot = _wire(monkeypatch, [[("c1", [_once(self.STORED)])]] * 2)
+        entry, home = _wire(monkeypatch, [[("c1", [_once(self.STORED)])]] * 2)
         to = self.STORED + dt.timedelta(days=days)
         await pss.async_update_schedule_from_calendar(
             hass, entry, "S1", name="x", weekday=to.isoweekday() % 7, hour=9, minute=0,
             frequency="ONCE", room_ids=[], note="", on_date=to)
-        (sent,) = robot.update_schedules.await_args.args[2]
-        assert _runs(sent.options, to) == [to]
+        sent = ScheduleOptions.from_json(home.options("S1"))
+        assert _runs(sent, to) == [to]
         kept = days in range(7)
-        assert (sent.options.after.hour, sent.options.after.min) == ((15, 30) if kept else (0, 0))
+        assert (sent.after.hour, sent.after.min) == ((15, 30) if kept else (0, 0))
 
     @pytest.mark.asyncio
     async def test_a_new_one_made_from_it(self, hass, monkeypatch):
-        _containers(monkeypatch, [("c1", [_once(self.STORED)])])
-        entry, robot = _entry(None)
+        entry, home = _entry([("c1", [_once(self.STORED)])])
         to = self.STORED + dt.timedelta(days=20)
         await pss.async_create_schedule_from_calendar(
             hass, entry, name="x", weekday=to.isoweekday() % 7, hour=9, minute=0,
             frequency="ONCE", room_ids=[], note="", on_date=to)
-        assert _runs(robot.create_schedules.await_args.args[1][0], to) == [to]
+        assert _runs(home.robot.create_schedules.await_args.args[1][0], to) == [to]
 
 
 _DATES = st.dates(dt.date(2026, 1, 1), dt.date(2028, 1, 1))

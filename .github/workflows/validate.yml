@@ -139,6 +139,10 @@ jobs:
       - name: Install roombapy-prime (--no-deps, for parity with the pinned job)
         run: uv pip install --system --no-deps "roombapy-prime==1.3.0b3"
 
+      # Until the next release of it: edit_schedule() and remove_schedule() (#219).
+      - name: Install the commit of roombapy-prime that Roomba+ needs
+        run: uv pip install --system --no-deps "roombapy-prime @ git+https://github.com/johnnyh1975/roombapy-prime@d096a64eae7a5d0db02e9649c4be2183b8237839"
+
       # COVERAGE LIVES HERE since 4.3.0b2, not in the minimum-version
       # job: see the note at the top of `jobs`. Every module is at 95 %
       # on both HA versions, so the gate below means the same thing it
@@ -247,6 +251,10 @@ jobs:
         run: |
           uv pip install --system "roombapy==2.0.2" "roombapy-prime[map]==1.3.0b3"
 
+      # Until the next release of it: edit_schedule() and remove_schedule() (#219).
+      - name: Install the commit of roombapy-prime that Roomba+ needs
+        run: uv pip install --system --no-deps "roombapy-prime @ git+https://github.com/johnnyh1975/roombapy-prime@d096a64eae7a5d0db02e9649c4be2183b8237839"
+
       # THESE THREE NEED THE LIBRARIES. They ran in the markdown job, which
       # installs nothing: one failed on `import yaml`, and the other two
       # skipped and passed without checking anything. Here the manifest's
@@ -317,6 +325,10 @@ jobs:
         run: |
           uv pip install --system "roombapy-prime[map]==1.3.0b3" \
                       "roombapy-prime-tools==1.3.0b3"
+
+      # Until the next release of it: edit_schedule() and remove_schedule() (#219).
+      - name: Install the commit of roombapy-prime that Roomba+ needs
+        run: uv pip install --system --no-deps "roombapy-prime @ git+https://github.com/johnnyh1975/roombapy-prime@d096a64eae7a5d0db02e9649c4be2183b8237839"
 
       # Without the package the tests are skipped, and a skip is green.
       - name: The simulated robots are installed

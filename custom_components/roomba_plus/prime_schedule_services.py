@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import logging
 import re
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import replace
 from datetime import date
 from typing import Any
@@ -18,14 +20,18 @@ from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import config_validation as cv, entity_registry as er
 
-from roombapy_prime.models.schedules_dnd import ScheduleFrequency, ScheduleOptions, ScheduleTime
+from roombapy_prime import InvalidArgumentError
+from roombapy_prime.models.schedules_dnd import (
+    Schedule, ScheduleFrequency, ScheduleOptions, ScheduleTime,
+)
 
 from .service_guard import ONE_ROBOT, register as register_guarded
 from .const import DOMAIN
 from .models import ConnectionType, RoombaConfigEntry
 from .prime_schedule_switch import (
-    _container_lock,
     async_read_schedule_containers,
+    is_gone,
+    schedule_to_change,
 )
 from .prime_rest import the_prime_rest
 from .schedule_ownership import of_another_robot
@@ -541,6 +547,49 @@ def _find(containers: list[Any] | None, schedule_id: str) -> Any:
     return None
 
 
+def _own_target(
+    config_entry: RoombaConfigEntry, containers: list[Any], schedule_id: str, *,
+    calendar: bool = False,
+) -> Schedule:
+    """The schedule to change or delete. Raises when it is gone or another robot's. The actions
+    take only what the list shows.
+
+    Why: docs/development/schedules.md#quiet-hours-arrive-among-the-schedules
+    """
+    data = config_entry.runtime_data
+    for container_id, schedules in containers:
+        for one in schedules:
+            if one.schedule_id == schedule_id and (calendar or is_listed(one)):
+                _refuse_another_robots(containers, schedule_id, data.blid)
+                return schedule_to_change(data, container_id, schedule_id)
+    if calendar:
+        raise ServiceValidationError(
+            "That schedule no longer exists on the robot -- it may have been "
+            "deleted in the iRobot app. Reload the integration to catch up.",
+            translation_domain=DOMAIN, translation_key="schedule_gone",
+        )
+    raise ServiceValidationError(
+        f"Schedule {schedule_id} no longer exists on the robot",
+        translation_domain=DOMAIN, translation_key="schedule_id_gone",
+        translation_placeholders={"schedule_id": str(schedule_id)},
+    )
+
+
+@contextmanager
+def _gone_is_said(schedule_id: str) -> Iterator[None]:
+    """Somebody deleted it between our reading and the write; nothing was sent."""
+    try:
+        yield
+    except InvalidArgumentError as err:
+        if not is_gone(err):
+            raise
+        raise ServiceValidationError(
+            f"Schedule {schedule_id} vanished between read and write",
+            translation_domain=DOMAIN, translation_key="schedule_changed_meanwhile",
+            translation_placeholders={"schedule_id": str(schedule_id)},
+        ) from err
+
+
 def _refuse_another_robots(containers: list[Any], schedule_id: str, blid: Any) -> None:
     """Another robot's schedule is changed through that robot.
 
@@ -688,72 +737,27 @@ async def async_update_schedule_from_calendar(
     if name:
         call_data["name"] = name
 
-    # Find the container first, to know its lock.
     containers = await _read_containers_or_error(config_entry)
-    target = None
-    container_id = None
-    for _cid, _schedules in containers:
-        for _schedule in _schedules:
-            if _schedule.schedule_id == schedule_id:
-                container_id = _cid
-                break
-        if container_id is not None:
-            break
-    if container_id is None:
-        raise ServiceValidationError(
-            "That schedule no longer exists on the robot -- it may have been "
-            "deleted in the iRobot app. Reload the integration to catch up.", translation_domain=DOMAIN, translation_key="schedule_gone"
-        )
-    _refuse_another_robots(containers, schedule_id, config_entry.runtime_data.blid)
+    target = _own_target(config_entry, containers, schedule_id, calendar=True)
 
-    async with _container_lock(config_entry.entry_id, container_id):
-        # Again, inside the lock.
-        # Why: docs/development/schedules.md#a-write-replaces-everything
-        containers = await _read_containers_or_error(config_entry)
-        target = None
-        for cid, schedules in containers:
-            for schedule in schedules:
-                if schedule.schedule_id == schedule_id:
-                    target, container_id = schedule, cid
-                    break
-            if target is not None:
-                break
-        if target is None:
-            raise ServiceValidationError(
-                "That schedule no longer exists on the robot -- it may have been "
-                "deleted in the iRobot app. Reload the integration to catch up.", translation_domain=DOMAIN, translation_key="schedule_gone"
-            )
-
+    def edit(now: ScheduleOptions) -> ScheduleOptions:
         # Why: docs/development/schedules.md#an-edit-is-about-the-whole-schedule
         call_data["days"] = _days_for_update(
-            target.options.start.day if target.options.start else None,
-            weekday,
-            explicit_days,
+            now.start.day if now.start else None, weekday, explicit_days
         )
         # The title may contain the name of a room. A calendar edit drops the rooms then; refusing
         # them would mean the event cannot be moved.
-        if "rooms" in call_data and not _with_rooms(
-            list(target.options.commands)
-        ):
+        if "rooms" in call_data and not _with_rooms(list(now.commands)):
             del call_data["rooms"]
             _LOGGER.info(
                 "roomba_plus: schedule %s cleans the whole home; the rooms "
                 "named in its calendar event are not added", schedule_id,
             )
-        options = _reshaped_options(
-            target.options, call_data, containers, config_entry
-        )
-        if on_date is not None:
-            options = _on_date(options, on_date)
-        rest = [
-            s for s in dict(containers)[container_id]
-            if s.schedule_id != schedule_id
-        ]
-        await the_prime_rest(data).update_schedules(
-            data.prime_household_id or "",
-            container_id,
-            [*rest, replace(target, options=options)],
-        )
+        options = _reshaped_options(now, call_data, containers, config_entry)
+        return options if on_date is None else _on_date(options, on_date)
+
+    with _gone_is_said(schedule_id):
+        await the_prime_rest(data).edit_schedule(target, edit)
     await _refresh(config_entry)
     _LOGGER.info("roomba_plus: updated schedule from calendar -- %s", note)
 
@@ -761,41 +765,14 @@ async def async_update_schedule_from_calendar(
 async def async_delete_schedule_by_id(
     hass: HomeAssistant, config_entry: RoombaConfigEntry, schedule_id: str
 ) -> None:
-    """Delete a schedule by its id, for the calendar. Decided inside the lock, as in the
-    action.
+    """Delete a schedule by its id, for the calendar.
 
     Why: docs/development/schedules.md#a-write-replaces-everything
     """
-    data = config_entry.runtime_data
     containers = await _read_containers_or_error(config_entry)
-    container_id = next(
-        (
-            cid for cid, schedules in containers
-            if any(s.schedule_id == schedule_id for s in schedules)
-        ),
-        None,
-    )
-    if container_id is None:
-        raise ServiceValidationError(
-            f"Schedule {schedule_id} no longer exists on the robot", translation_domain=DOMAIN, translation_key="schedule_id_gone", translation_placeholders={"schedule_id": str(schedule_id)}
-        )
-    _refuse_another_robots(containers, schedule_id, data.blid)
-
-    async with _container_lock(config_entry.entry_id, container_id):
-        containers = await _read_containers_or_error(config_entry)
-        remaining = [
-            s
-            for cid, schedules in containers if cid == container_id
-            for s in schedules if s.schedule_id != schedule_id
-        ]
-        if remaining:
-            await the_prime_rest(data).update_schedules(
-                data.prime_household_id or "", container_id, remaining
-            )
-        else:
-            await the_prime_rest(data).delete_schedule(
-                data.prime_household_id or "", container_id
-            )
+    target = _own_target(config_entry, containers, schedule_id, calendar=True)
+    with _gone_is_said(schedule_id):
+        await the_prime_rest(config_entry.runtime_data).remove_schedule(target)
     await _refresh(config_entry)
 
 
@@ -819,52 +796,16 @@ async def _async_update(hass: HomeAssistant, call: ServiceCall) -> dict[str, Any
     data = config_entry.runtime_data
     schedule_id = _target_schedule_id(call, entry, data.blid)
 
-    # Why: docs/development/schedules.md#a-write-replaces-everything
     containers = await _read_containers_or_error(config_entry)
-    # Why: docs/development/schedules.md#quiet-hours-arrive-among-the-schedules
-    container_id = next(
-        (
-            cid for cid, schedules in containers
-            if any(s.schedule_id == schedule_id and is_listed(s) for s in schedules)
-        ),
-        None,
+    target = _own_target(config_entry, containers, schedule_id)
+    with _gone_is_said(schedule_id):
+        sent = await the_prime_rest(data).edit_schedule(target, lambda now: _reshaped_options(
+            now, dict(call.data), containers, config_entry))
+    stored = _find(await _read_back(config_entry), schedule_id)
+    result = _as_stored(
+        hass, config_entry, stored or sent, confirmed=stored is not None
     )
-    if container_id is None:
-        raise ServiceValidationError(
-            f"Schedule {schedule_id} no longer exists on the robot", translation_domain=DOMAIN, translation_key="schedule_id_gone", translation_placeholders={"schedule_id": str(schedule_id)}
-        )
-    _refuse_another_robots(containers, schedule_id, data.blid)
-
-    async with _container_lock(config_entry.entry_id, container_id):
-        containers = await _read_containers_or_error(config_entry)
-        for cid, schedules in containers:
-            if cid != container_id:
-                continue
-            updated: list[Any] = []
-            found = False
-            for schedule in schedules:
-                if schedule.schedule_id == schedule_id:
-                    options = _reshaped_options(
-                        schedule.options, dict(call.data), containers, config_entry
-                    )
-                    updated.append(replace(schedule, options=options))
-                    found = True
-                else:
-                    updated.append(schedule)
-            if not found:
-                raise ServiceValidationError(
-                    f"Schedule {schedule_id} vanished between read and write", translation_domain=DOMAIN, translation_key="schedule_changed_meanwhile", translation_placeholders={"schedule_id": str(schedule_id)}
-                )
-            await the_prime_rest(data).update_schedules(
-                data.prime_household_id or "", container_id, updated
-            )
-            stored = _find(await _read_back(config_entry), schedule_id)
-            sent = _find([(container_id, updated)], schedule_id)
-            result = _as_stored(
-                hass, config_entry, stored or sent, confirmed=stored is not None
-            )
-            return {**result, "updated": schedule_id}
-    raise ServiceValidationError(f"Container for {schedule_id} not found", translation_domain=DOMAIN, translation_key="schedule_container_gone", translation_placeholders={"schedule_id": str(schedule_id)})
+    return {**result, "updated": schedule_id}
 
 
 async def _async_delete(hass: HomeAssistant, call: ServiceCall) -> dict[str, Any]:
@@ -873,44 +814,9 @@ async def _async_delete(hass: HomeAssistant, call: ServiceCall) -> dict[str, Any
     schedule_id = _target_schedule_id(call, entry, data.blid)
 
     containers = await _read_containers_or_error(config_entry)
-    target = next(
-        (
-            (cid, schedules) for cid, schedules in containers
-            if any(s.schedule_id == schedule_id and is_listed(s) for s in schedules)
-        ),
-        None,
-    )
-    if target is None:
-        raise ServiceValidationError(
-            f"Schedule {schedule_id} no longer exists on the robot", translation_domain=DOMAIN, translation_key="schedule_id_gone", translation_placeholders={"schedule_id": str(schedule_id)}
-        )
-    container_id, _schedules = target
-    _refuse_another_robots(containers, schedule_id, data.blid)
-
-    async with _container_lock(config_entry.entry_id, container_id):
-        # Whether it is alone in its container is decided inside the lock.
-        fresh = await _read_containers_or_error(config_entry)
-        current = [
-            s
-            for cid, sched in fresh
-            if cid == container_id
-            for s in sched
-        ]
-        if not any(s.schedule_id == schedule_id for s in current):
-            raise ServiceValidationError(
-                f"Schedule {schedule_id} vanished between read and write", translation_domain=DOMAIN, translation_key="schedule_changed_meanwhile", translation_placeholders={"schedule_id": str(schedule_id)}
-            )
-        if len(current) == 1:
-            # Alone in it: delete the container.
-            await the_prime_rest(data).delete_schedule(
-                data.prime_household_id or "", container_id
-            )
-        else:
-            # Not alone: write the container without it. Not seen yet.
-            remaining = [s for s in current if s.schedule_id != schedule_id]
-            await the_prime_rest(data).update_schedules(
-                data.prime_household_id or "", container_id, remaining
-            )
+    target = _own_target(config_entry, containers, schedule_id)
+    with _gone_is_said(schedule_id):
+        await the_prime_rest(data).remove_schedule(target)
     await _read_back(config_entry)
     _LOGGER.info("roomba_plus: deleted schedule %s", schedule_id)
     return {"deleted": schedule_id}

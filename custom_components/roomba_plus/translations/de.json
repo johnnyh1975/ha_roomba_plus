@@ -3029,9 +3029,6 @@
     "schedule_unknown_rooms": {
       "message": "Unbekannte Räume: {rooms}. Bekannte Räume: {known}."
     },
-    "schedule_container_gone": {
-      "message": "Die Zeitplangruppe für {schedule_id} existiert nicht mehr."
-    },
     "no_schedule_template": {
       "message": "Dieser Haushalt hat keinen vorhandenen Zeitplan als Vorlage. Lege zuerst einen in der iRobot-App an — die Cloud lehnt von Grund auf erstellte Zeitpläne ab."
     },

@@ -11,8 +11,12 @@ from tests.conftest import hass_mock
 from tests.entities import built
 from unittest.mock import AsyncMock, MagicMock
 
+import asyncio
+import copy
+
 import pytest
 
+from homeassistant.exceptions import HomeAssistantError
 from roombapy_prime.models.schedules_dnd import (
     HouseholdSchedule,
     ScheduleOptions,
@@ -21,6 +25,7 @@ from roombapy_prime.models.schedules_dnd import (
 )
 from types import SimpleNamespace
 from tests.clients import prime_client
+from tests.prime_household import PrimeHousehold
 from tests.runtime_data import prime_data, runtime_data
 
 
@@ -56,8 +61,17 @@ def _entry(containers=None, raises=False):
         robot.get_schedules = AsyncMock(
             return_value=_response(containers or [])
         )
-    robot.update_schedules = AsyncMock()
     return entry
+
+
+def _household(groups):
+    """An entry on a household that keeps what is written."""
+    home = PrimeHousehold(groups)
+    entry = make_entry(runtime_data=prime_data(prime_rest=home.rest))
+    entry.runtime_data.blid = "BLID"
+    entry.runtime_data.prime_household_id = "HH"
+    entry.runtime_data.prime_schedule_coordinator = None
+    return entry, home
 
 
 class TestReadingScheduleContainers:
@@ -104,12 +118,8 @@ class TestReadingScheduleContainers:
 
 
 class TestTogglingASchedule:
-    """update_schedules() takes the COMPLETE list for a container, so
-    this is a forced read-modify-write.
-
-    Sending only the changed schedule would delete every other one --
-    the same shape as set_virtual_wall, where a partial list silently
-    removes the zones it omits."""
+    """The cloud takes only the COMPLETE list of a container. Sending only the changed
+    schedule would delete every other one."""
 
     def _switch(self, entry, container="c1", schedule="s1"):
         from custom_components.roomba_plus.prime_schedule_switch import (
@@ -120,61 +130,50 @@ class TestTogglingASchedule:
         switch.async_write_ha_state = MagicMock()
         return switch
 
+    @pytest.mark.parametrize("on", [True, False])
     @pytest.mark.asyncio
-    async def test_turning_off_writes_the_whole_list(self):
-        """Two schedules in, two schedules out -- the untouched one must
-        survive."""
-        entry = _entry([("c1", [
-            _schedule_json("s1", enabled=True),
-            _schedule_json("s2", name="Saturday", enabled=True),
-        ])])
+    async def test_only_the_flag_of_this_one_changes(self, on):
+        """Two schedules in, two schedules out, and what nobody here knows stays."""
+        ours = _schedule_json("s1", enabled=not on)
+        ours["options"]["brand_new"] = {"x": 0}
+        entry, home = _household([
+            ("c0", [_schedule_json("s0")]),
+            ("c1", [ours, _schedule_json("s2", name="Saturday")]),
+        ])
+        wanted = copy.deepcopy(home.groups)
+        wanted["c1"][0]["options"]["enabled"] = on
 
-        await self._switch(entry).async_turn_off()
+        switch = self._switch(entry)
+        await (switch.async_turn_on() if on else switch.async_turn_off())
 
-        sent = entry.runtime_data.prime_rest.update_schedules.await_args.args[2]
-        assert len(sent) == 2
-        assert {s.schedule_id: s.options.enabled for s in sent} == {
-            "s1": False, "s2": True,
-        }
+        assert home.groups == wanted
+        assert home.writes == [("PUT", "c1")]
+        assert switch.is_on is on
 
+    @pytest.mark.parametrize("left", [[("c1", [_schedule_json("s2")])], []], ids=["schedule", "container"])
     @pytest.mark.asyncio
-    async def test_turning_on_sets_the_flag(self):
-        entry = _entry([("c1", [_schedule_json("s1", enabled=False)])])
+    async def test_a_schedule_deleted_meanwhile_writes_nothing(self, caplog, left):
+        """Writing the list back would bring it to life again, or fail."""
+        entry, home = _household(left)
 
-        await self._switch(entry).async_turn_on()
+        switch = self._switch(entry)
+        await switch.async_turn_off()
 
-        sent = entry.runtime_data.prime_rest.update_schedules.await_args.args[2]
-        assert sent[0].options.enabled is True
-
-    @pytest.mark.asyncio
-    async def test_the_container_id_is_passed_not_guessed(self):
-        entry = _entry([("c-real", [_schedule_json("s1")])])
-
-        await self._switch(entry, container="c-real").async_turn_off()
-
-        assert entry.runtime_data.prime_rest.update_schedules.await_args.args[1] == (
-            "c-real"
-        )
+        assert home.writes == []
+        assert switch.is_on is None
+        assert "no longer exists" in caplog.text
 
     @pytest.mark.asyncio
-    async def test_a_schedule_deleted_since_setup_is_not_written(self):
-        """Writing the list without it would delete it a second time,
-        and writing it back unchanged is pointless."""
-        entry = _entry([("c1", [_schedule_json("s2")])])
+    async def test_a_failed_reading_writes_nothing_and_says_so(self):
+        """A list built from a failed read deletes schedules."""
+        entry, home = _household([("c1", [_schedule_json("s1")])])
+        home.reading_fails = True
 
-        await self._switch(entry, schedule="s1").async_turn_off()
+        with pytest.raises(HomeAssistantError) as err:
+            await self._switch(entry).async_turn_off()
 
-        entry.runtime_data.prime_rest.update_schedules.assert_not_awaited()
-
-    @pytest.mark.asyncio
-    async def test_a_schedule_whose_state_was_never_sent_is_left_alone(self):
-        """Inventing an options object would write defaults for every
-        other field of that schedule -- its name, days and commands."""
-        entry = _entry([("c1", [_schedule_json("s1", with_options=False)])])
-
-        await self._switch(entry).async_turn_off()
-
-        entry.runtime_data.prime_rest.update_schedules.assert_not_awaited()
+        assert err.value.translation_key == "cloud_connection_failed"
+        assert home.writes == []
 
 
 class TestSwitchState:
@@ -337,31 +336,6 @@ class TestTheSchedulesAreParsedNotReadOffDicts:
         names = [type(e).__name__ for e in created]
         assert names.count("PrimeScheduleSwitch") == 2
 
-    @pytest.mark.asyncio
-    async def test_writing_back_produces_objects_update_schedules_can_serialise(self):
-        """update_schedules() calls .to_json() on every element. Dicts
-        raise there -- after the request has already been decided on, so
-        the failure would land mid-write rather than at read time."""
-        entry = _entry([("c1", [
-            _schedule_json("s1"), _schedule_json("s2", name="Saturday"),
-        ])])
-
-        await self._turn_off(entry)
-
-        sent = entry.runtime_data.prime_rest.update_schedules.await_args.args[2]
-        assert [s.to_json()["schedule_id"] for s in sent] == ["s1", "s2"]
-        assert sent[0].to_json()["options"]["enabled"] is False
-        assert sent[1].to_json()["options"]["enabled"] is True
-
-    async def _turn_off(self, entry):
-        from custom_components.roomba_plus.prime_schedule_switch import (
-            PrimeScheduleSwitch,
-        )
-
-        switch = PrimeScheduleSwitch(entry, "c1", "s1", "Weekdays")
-        switch.async_write_ha_state = MagicMock()
-        await switch.async_turn_off()
-
 
 class TestAFailedReadIsNotAnEmptyOne:
     """A read that failed is not a list with nothing in it. Taken for one, a deleted
@@ -417,16 +391,6 @@ class TestAFailedReadIsNotAnEmptyOne:
         assert switch._attr_is_on is True
         assert switch.available is True
 
-    @pytest.mark.asyncio
-    async def test_nothing_is_written_when_the_read_before_it_failed(self):
-        """update_schedules() replaces the whole list, so writing one
-        built from a failed read deletes schedules."""
-        entry = _entry(raises=True)
-
-        await self._switch(entry).async_turn_off()
-
-        entry.runtime_data.prime_rest.update_schedules.assert_not_awaited()
-
 
 class TestTheSwitchBelongsToTheRobotDevice:
     """The switch belongs to the robot's device. Without device_info the schedules of
@@ -457,72 +421,27 @@ class TestTheSwitchBelongsToTheRobotDevice:
         }
 
 
-class TestConcurrentTogglesDoNotOverwriteEachOther:
-    """Two switches of one container at once keep both changes. A write replaces the
-    whole list, so each must read what the other wrote. A group that is switched off
-    does exactly this."""
+@pytest.mark.parametrize("logins", ["one", "two"])
+@pytest.mark.asyncio
+async def test_two_changes_at_once_both_last(logins):
+    """Two switches of one container, as in a group that is switched off. Each has to read what
+    the other wrote, also when two robots of the household logged in separately."""
+    from custom_components.roomba_plus.prime_schedule_switch import PrimeScheduleSwitch
 
-    def _setup(self):
-        from unittest.mock import AsyncMock
-
-        from roombapy_prime.models.schedules_dnd import SchedulesResponse
-
-        state = {"s1": True, "s2": True}
-        writes: list[dict] = []
-
-        async def slow_read(_household_id):
-            import asyncio
-
-            await asyncio.sleep(0.01)  # cloud latency is what opens the window
-            return SchedulesResponse.from_json({"household_schedules": [{
-                "household_schedule_id": "c1",
-                "schedules": [
-                    {"schedule_id": key, "options": {"enabled": value, "name": key}}
-                    for key, value in state.items()
-                ],
-            }]})
-
-        async def record(_household_id, _container_id, schedules):
-            for schedule in schedules:
-                state[schedule.schedule_id] = schedule.options.enabled
-            writes.append(dict(state))
-
-        entry = make_entry()
-        entry.entry_id = "E1"
-        entry.runtime_data.blid = "BLID"
-        entry.runtime_data.prime_household_id = "HH"
-        entry.runtime_data.prime_rest = prime_client()
-        entry.runtime_data.prime_rest.get_schedules = AsyncMock(side_effect=slow_read)
-        entry.runtime_data.prime_rest.update_schedules = AsyncMock(side_effect=record)
-        return entry, state, writes
-
-    def _switch(self, entry, schedule_id):
-        from custom_components.roomba_plus.prime_schedule_switch import (
-            PrimeScheduleSwitch,
-        )
-
-        switch = PrimeScheduleSwitch(entry, "c1", schedule_id, schedule_id)
+    entry, home = _household([("c1", [_schedule_json("s1"), _schedule_json("s2")])])
+    home.latency = 0.01
+    other = make_entry(runtime_data=prime_data(
+        prime_rest=home.second_login() if logins == "two" else home.rest))
+    other.runtime_data.blid = "OTHER"
+    other.runtime_data.prime_household_id = "HH"
+    other.runtime_data.prime_schedule_coordinator = None
+    switches = [PrimeScheduleSwitch(entry, "c1", "s1", "a"), PrimeScheduleSwitch(other, "c1", "s2", "b")]
+    for switch in switches:
         switch.async_write_ha_state = MagicMock()
-        return switch
 
-    @pytest.mark.asyncio
-    async def test_both_changes_survive(self, monkeypatch):
-        import asyncio
+    await asyncio.gather(*(switch.async_turn_off() for switch in switches))
 
-        # A lock that was waited for belongs to its event loop, and each test has its own.
-        monkeypatch.setattr(
-            "custom_components.roomba_plus.prime_schedule_switch._CONTAINER_LOCKS", {})
-        entry, state, writes = self._setup()
-
-        await asyncio.gather(
-            self._switch(entry, "s1").async_turn_off(),
-            self._switch(entry, "s2").async_turn_off(),
-        )
-
-        assert state == {"s1": False, "s2": False}
-        # The second write must have been built on the first one's result,
-        # not on the state both read at the start.
-        assert writes[-1] == {"s1": False, "s2": False}
+    assert home.enabled == {"s1": False, "s2": False}
 
 
 class TestTheEntityListFollowsTheScheduleList:
@@ -1252,15 +1171,6 @@ class TestMinutesToClock:
         assert _minutes_to_clock(value) == clock
 
 
-def test_two_robots_share_their_households_container_lock():
-    """4.8.3, review P3: keyed by entry, robot A's presence pause and
-    robot B's switch wrote one container at the same time."""
-    from custom_components.roomba_plus.prime_schedule_switch import _container_lock
-
-    assert _container_lock("entry_a", "C1") is _container_lock("entry_b", "C1")
-    assert _container_lock("entry_a", "C1") is not _container_lock("entry_a", "C2")
-
-
 class TestAChangeReachesHomeAssistant:
     """@tmendo's Roomba Mini, 4.9.0: a schedule switched off in Home
     Assistant stayed in the next clean and in GET /schedules, and a
@@ -1283,12 +1193,11 @@ class TestAChangeReachesHomeAssistant:
             async_read_schedule_containers,
         )
 
-        rest = prime_client()
-        rest.get_schedules = AsyncMock(return_value=_response([
+        home = PrimeHousehold([
             ("c1", [_schedule_json("s1"), _schedule_json("s2")]),
             ("c2", [_schedule_json("s3")]),
-        ]))
-        rest.update_schedules = AsyncMock()
+        ])
+        rest = home.rest
         entry = MockConfigEntry(domain=DOMAIN, title="Mini", data={"blid": "B"})
         entry.add_to_hass(hass)
         coordinator = PrimeScheduleCoordinator(hass, rest, "B", entry)
@@ -1310,14 +1219,14 @@ class TestAChangeReachesHomeAssistant:
         )
         assert await platform.async_setup_entry(entry)
         await hass.async_block_till_done()
-        return switch, coordinator, rest, entry
+        return switch, coordinator, home, entry
 
     @pytest.mark.asyncio
     async def test_switching_off_reaches_the_coordinator(
         self, hass, monkeypatch, enable_custom_integrations,
     ):
-        switch, coordinator, rest, _entry_ = await self._setup(hass, monkeypatch)
-        reads = rest.get_schedules.await_count
+        switch, coordinator, home, _entry_ = await self._setup(hass, monkeypatch)
+        reads = home.reads
 
         await switch.async_turn_off()
 
@@ -1325,7 +1234,7 @@ class TestAChangeReachesHomeAssistant:
             (cid, s.schedule_id): s.options.enabled
             for cid, items in coordinator.data for s in items
         } == {("c1", "s1"): False, ("c1", "s2"): True, ("c2", "s3"): True}
-        assert rest.get_schedules.await_count == reads + 1, "the read before the write only"
+        assert home.reads == reads + 1, "the read before the write only"
         await coordinator.async_shutdown()
 
     @pytest.mark.asyncio
@@ -1336,12 +1245,12 @@ class TestAChangeReachesHomeAssistant:
             async_read_schedule_containers,
         )
 
-        switch, coordinator, rest, entry = await self._setup(hass, monkeypatch)
+        switch, coordinator, home, entry = await self._setup(hass, monkeypatch)
         assert "Mon 09:00" in hass.states.get(switch.entity_id).attributes["friendly_name"]
 
         moved = _schedule_json("s1")
         moved["options"]["start"] = {"day": [1], "hour": 13, "min": 0}
-        rest.get_schedules.return_value = _response([("c1", [moved])])
+        home.keeps([("c1", [moved])])
         coordinator.async_set_updated_data(await async_read_schedule_containers(entry))
         await hass.async_block_till_done()
 

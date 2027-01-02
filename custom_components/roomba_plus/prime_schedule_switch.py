@@ -5,37 +5,62 @@ Why: docs/development/schedules.md#one-switch-for-each-schedule
 
 from __future__ import annotations
 
-import asyncio
 import logging
+from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.core import callback
 from homeassistant.components.switch import SwitchEntity
+from homeassistant.exceptions import HomeAssistantError
 
+from . import cloud_errors
+from .const import DOMAIN
 from .entity import IRobotEntity
 from .expected_errors import CLOUD_ERRORS
 from .structural_failures import record_failure, record_success
 from .robot_log import robot_logger
 from .prime_rest import prime_rest
-from roombapy_prime.models.schedules_dnd import HouseholdSchedule, ScheduleOptions, ScheduleTime
+from roombapy_prime import CloudError, ErrorReason
+from roombapy_prime.models.schedules_dnd import (
+    HouseholdSchedule, Schedule, ScheduleOptions, ScheduleTime,
+)
 
 from .schedule_parser import is_quiet_hours
 from .schedule_ownership import of_another_robot
 
 if TYPE_CHECKING:
-    from .models import RoombaConfigEntry
+    from .models import RoombaConfigEntry, RoombaData
 
 _LOGGER = logging.getLogger(__name__)
 
-#: One lock for each container, not for each robot: robots of a household write the same
-#: ones.
-#: Why: docs/development/schedules.md#a-write-replaces-everything
-_CONTAINER_LOCKS: dict[str, asyncio.Lock] = {}
+#: The schedules of a household as they are read: (container id, its schedules).
+Containers = list[tuple[str, list[HouseholdSchedule]]]
 
 
-def _container_lock(entry_id: str, container_id: str) -> asyncio.Lock:
-    del entry_id  # the container is the household's, see above
-    return _CONTAINER_LOCKS.setdefault(container_id, asyncio.Lock())
+def schedule_to_change(
+    data: RoombaData, container_id: str, schedule_id: str
+) -> Schedule:
+    """A schedule by its ids, for `edit_schedule()` and `remove_schedule()`, which read the rest."""
+    return Schedule(
+        schedule_id=schedule_id, household_schedule_id=container_id,
+        household_id=data.prime_household_id,
+    )
+
+
+def is_gone(err: CloudError) -> bool:
+    """Deleted meanwhile, in the app or by another robot."""
+    return err.reason is ErrorReason.SCHEDULE_UNKNOWN
+
+
+def with_changed(containers: Containers, container_id: str, changed: HouseholdSchedule) -> Containers:
+    """The containers with this schedule as it was sent."""
+    return [
+        (cid, [
+            changed if cid == container_id and one.schedule_id == changed.schedule_id else one
+            for one in items
+        ])
+        for cid, items in containers
+    ]
 
 
 async def async_read_schedule_containers(
@@ -301,72 +326,38 @@ class PrimeScheduleSwitch(IRobotEntity, SwitchEntity):
         await self._async_set_enabled(False)
 
     async def _async_set_enabled(self, enabled: bool) -> None:
-        """Read, change one flag, write the whole container back.
+        """Change one flag; the rest stays as the cloud has it.
 
         Why: docs/development/schedules.md#a-write-replaces-everything
         """
-        from dataclasses import replace  # noqa: PLC0415
-
         data = self._config_entry.runtime_data
         rest = prime_rest(data)
-        household_id = data.prime_household_id
-        if rest is None or not household_id:
+        if rest is None or not data.prime_household_id:
             return
-
-        async with _container_lock(
-            self._config_entry.entry_id, self._container_id
-        ):
-            await self._async_set_enabled_locked(rest, household_id, enabled, replace)
-
-    async def _async_set_enabled_locked(
-        self, rest: Any, household_id: str, enabled: bool, replace: Any
-    ) -> None:
-        containers = await async_read_schedule_containers(self._config_entry)
-        if containers is None:
-            # Nothing is written from a failed read.
+        try:
+            changed = await rest.edit_schedule(
+                schedule_to_change(data, self._container_id, self._schedule_id),
+                lambda now: replace(now, enabled=enabled),
+            )
+        except CloudError as err:
+            if not is_gone(err):
+                raise HomeAssistantError(
+                    str(err), translation_domain=DOMAIN,
+                    translation_key=cloud_errors.translation_key(err),
+                    translation_placeholders=cloud_errors.translation_placeholders(err),
+                ) from err
             robot_logger(_LOGGER, self._config_entry).warning(
-                "roomba_plus: could not read schedules before writing -- "
-                "schedule %s not changed", self._schedule_id,
+                "roomba_plus: schedule %s no longer exists on the robot",
+                self._schedule_id,
             )
             return
-        for container_id, schedules in containers:
-            if container_id != self._container_id:
-                continue
-
-            found = False
-            updated: list[Any] = []
-            for schedule in schedules:
-                if schedule.schedule_id == self._schedule_id:
-                    options = schedule.options
-                    if options.enabled is None:
-                        # Invented options would overwrite the real ones.
-                        return
-                    updated.append(replace(schedule, options=replace(
-                        options, enabled=enabled
-                    )))
-                    found = True
-                else:
-                    updated.append(schedule)
-
-            if not found:
-                # Deleted in the app meanwhile.
-                robot_logger(_LOGGER, self._config_entry).warning(
-                    "roomba_plus: schedule %s no longer exists on the robot",
-                    self._schedule_id,
-                )
-                return
-
-            await rest.update_schedules(household_id, container_id, updated)
-            self._attr_is_on = enabled
-            self.async_write_ha_state()
-            # Why: docs/development/schedules.md#the-answer-is-what-the-robot-stored
-            coordinator = self._config_entry.runtime_data.prime_schedule_coordinator
-            if coordinator is not None:
-                coordinator.async_set_updated_data([
-                    (cid, updated if cid == container_id else items)
-                    for cid, items in containers
-                ])
-            return
+        self._attr_is_on = enabled
+        self.async_write_ha_state()
+        # Why: docs/development/schedules.md#the-answer-is-what-the-robot-stored
+        coordinator = data.prime_schedule_coordinator
+        if coordinator is not None and coordinator.data is not None:
+            coordinator.async_set_updated_data(
+                with_changed(coordinator.data, self._container_id, changed))
 
 
 def quiet_hours_windows(

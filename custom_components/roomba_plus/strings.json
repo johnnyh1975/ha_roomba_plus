@@ -3029,9 +3029,6 @@
     "schedule_unknown_rooms": {
       "message": "Unknown room(s): {rooms}. Known rooms: {known}."
     },
-    "schedule_container_gone": {
-      "message": "The schedule group for {schedule_id} no longer exists."
-    },
     "no_schedule_template": {
       "message": "This household has no existing schedule to derive from. Create one in the iRobot app first — the cloud refuses schedules built from scratch."
     },

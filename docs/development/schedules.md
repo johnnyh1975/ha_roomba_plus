@@ -117,15 +117,19 @@ Neither a robot nor the cloud changes a part. A Classic write replaces the whole
 left out is deleted. So every write reads, changes one thing and sends all of it. Four things follow:
 
 1. **Under a lock, from reading to writing.** Otherwise two writers read the same state, and the second undoes the first.
-   Turning off a group of switches is enough. The Classic lock belongs to the robot. The Prime lock belongs to the container, because two robots
-   of a household write the same ones. Whoever needs several takes them in sorted order.
-2. **Never from a failed read.** `async_read_schedule_containers` returns None when it failed and an empty list when there is nothing.
+   Turning off a group of switches is enough. The Classic lock belongs to the robot. The Prime lock belongs to the household, because two
+   robots of it write the same containers, each perhaps with a login of its own.
+2. **Never from a failed read.** On Prime, the library reads, changes and writes in one call, and its error reaches the user.
+   `async_read_schedule_containers`, for showing, returns None when it failed and an empty list when there is nothing.
 3. **What Roomba+ does not understand is passed on unchanged.** An entry without days stays where it is.
 4. **An entry for several days loses only the day in question.**
 
+A Prime schedule is therefore changed only with `edit_schedule` and `remove_schedule` of `PrimeRest`. They take its ids and
+give the change the schedule as the cloud has it at that moment. `schedule_to_change` makes the one from the ids.
+
 **Seen on:** two switches turned off at once, of which one came back on.
 
-**Code:** `schedule_lock`, `schedule2_without_day` in [`classic_schedule_write.py`](../../custom_components/roomba_plus/classic_schedule_write.py), `_container_lock` in [`prime_schedule_switch.py`](../../custom_components/roomba_plus/prime_schedule_switch.py).
+**Code:** `schedule_lock`, `schedule2_without_day` in [`classic_schedule_write.py`](../../custom_components/roomba_plus/classic_schedule_write.py), `_household_lock`, `edit_schedule`, `remove_schedule` in [`prime_rest.py`](../../custom_components/roomba_plus/prime_rest.py), `schedule_to_change` in [`prime_schedule_switch.py`](../../custom_components/roomba_plus/prime_schedule_switch.py).
 
 ### The answer is what the robot stored
 
@@ -369,7 +373,10 @@ A schedule the user has switched off, or a hold they set, is not touched. What R
 restart during the pause would leave the schedules off for good. The note is deleted only once the write has gone through. A resume
 that has begun is not broken off by somebody coming home; they are paused again after it.
 
-**Code:** `_pause_container`, `_resume`, `async_load` in [`presence_manager.py`](../../custom_components/roomba_plus/presence_manager.py).
+On Prime, each schedule is switched by a write of its own, and noted and shown right after it. So a write that fails leaves the
+earlier ones noted. One that somebody switched off between the reading and the write is not noted as paused, and stays off.
+
+**Code:** `_switch_schedule`, `_resume`, `async_load` in [`presence_manager.py`](../../custom_components/roomba_plus/presence_manager.py).
 
 ### Classic is held, Prime is switched off
 

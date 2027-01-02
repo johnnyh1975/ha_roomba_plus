@@ -2,23 +2,28 @@
 client (4.8-12)."""
 from __future__ import annotations
 
+import asyncio
+from dataclasses import replace
 from unittest.mock import AsyncMock
 
 import pytest
 
+from roombapy_prime import Schedule
+
 from custom_components.roomba_plus.prime_rest import PrimeRest, prime_rest
 from tests.clients import rest_client
+from tests.prime_household import PrimeHousehold
 from tests.runtime_data import runtime_data
 
 BLID = "0123456789ABCDEF"
 
-#: The PrimeRobot methods roombapy-prime 1.0 deprecated for the REST client.
+#: The PrimeRobot methods roombapy-prime 1.0 deprecated for the REST client, as far as used.
 DEPRECATED = frozenset({
     "get_active_map_versions", "get_map_metadata", "get_map_region_names",
     "get_map_geojson_link", "download_map_bundle", "get_favorites",
     "get_favorites_raw", "get_mission_history", "get_schedules",
     "get_clean_score_raw", "get_schedules_raw", "create_schedules",
-    "update_schedules", "delete_schedule", "get_dnd_settings",
+    "get_dnd_settings",
     "set_dnd_settings", "get_robot_parts", "reset_robot_parts",
     "get_serial_number_data", "get_time_estimates",
 })
@@ -37,7 +42,6 @@ DEPRECATED = frozenset({
         ("get_mission_history", ("OTHER",), ("OTHER",)),
         ("get_map_metadata", ("MAP-1",), ("MAP-1",)),
         ("get_schedules", ("h1",), ("h1",)),
-        ("update_schedules", ("h1", "s1", []), ("h1", "s1", [])),
         ("set_dnd_settings", ("h1", {"on": 1}), ("h1", {"on": 1})),
         ("get_map_geojson_link", ("MAP-1", "V1"), ("MAP-1", "V1")),
         ("download_map_bundle", ("https://example.invalid/b",), ("https://example.invalid/b",)),
@@ -45,7 +49,6 @@ DEPRECATED = frozenset({
         ("get_favorites_raw", (), ()),
         ("get_schedules_raw", ("h1",), ("h1",)),
         ("create_schedules", ("h1", []), ("h1", [])),
-        ("delete_schedule", ("h1", "s1"), ("h1", "s1")),
         ("get_dnd_settings", ("h1",), ("h1",)),
         ("get_clean_score_raw", ("MAP-1",), ("MAP-1",)),
     ],
@@ -120,3 +123,30 @@ def test_the_librarys_deprecation_is_an_error_here():
 
     with pytest.raises(DeprecationWarning):
         warn_deprecated("PrimeRobot.x()", "use y", stacklevel=1)
+
+
+def _weekly(schedule_id):
+    return {"schedule_id": schedule_id, "options": {
+        "enabled": True, "frequency": "WEEKLY", "start": {"day": [1], "hour": 9, "min": 0}}}
+
+
+@pytest.mark.parametrize("logins", ["one", "two"])
+@pytest.mark.asyncio
+async def test_writes_to_one_household_wait_for_each_other(logins):
+    """A write replaces the whole container, so each has to read what the other wrote, also when
+    two robots of the household logged in separately."""
+    home = PrimeHousehold([("C1", [_weekly("S1"), _weekly("S2"), _weekly("S3")])])
+    home.latency = 0.01
+    other = home.second_login() if logins == "two" else home.rest
+
+    def of(schedule_id):
+        return Schedule(
+            schedule_id=schedule_id, household_schedule_id="C1", household_id="HH")
+
+    _, changed = await asyncio.gather(
+        home.rest.remove_schedule(of("S1")),
+        other.edit_schedule(of("S2"), lambda now: replace(now, enabled=False)),
+    )
+
+    assert home.enabled == {"S2": False, "S3": True}
+    assert (changed.schedule_id, changed.options.enabled) == ("S2", False)
