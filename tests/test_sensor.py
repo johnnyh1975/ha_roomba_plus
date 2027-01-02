@@ -64,6 +64,7 @@ from custom_components.roomba_plus.sensor import _channel_to_band
 import json
 from pathlib import Path
 from custom_components.roomba_plus.sensor import _parse_netinfo_addr
+from tests.mission_records import archive_of, archived, cloud_missions, record_of
 
 
 ROOT = os.path.join(os.path.dirname(__file__), "..")
@@ -89,7 +90,7 @@ def _make_unique_id(days_ago):
 def _make_record(days_ago=0, result="completed", area_sqft=200.0, bbrun_hr=100):
     started = _iso(days_ago, hour=8)
     ended   = _iso(days_ago, hour=9)
-    return {
+    return record_of({
         "id": _make_unique_id(days_ago),
         "started_at": started,
         "ended_at": ended,
@@ -100,13 +101,13 @@ def _make_record(days_ago=0, result="completed", area_sqft=200.0, bbrun_hr=100):
         "zones": [],
         "error_code": None,
         "bbrun_hr": bbrun_hr,
-    }
+    })
 
 
 def _store_with(*records) -> MissionStore:
     store = MissionStore()
     for r in records:
-        store._records.append(r)
+        store._records.append(record_of(r))
     return store
 
 
@@ -224,7 +225,7 @@ def _boost_entity(carpet_boost=None, vac_high=None):
 
 def _make_coordinator(records=None, data=None):
     cc = MagicMock()
-    cc.raw_records = records or []
+    cc.missions = cc.cloud_missions = cloud_missions(records or [])
     cc.data = data or {}
     cc.last_update_success = True
     return cc
@@ -260,14 +261,7 @@ def _make_archive(
     records: list[dict],
     initial_load_done: bool = True,
 ) -> MissionArchive:
-    arc = MissionArchive()
-    for rec in records:
-        arc._derived.insert(0, rec)
-        n = rec.get("nMssn")
-        if n:
-            arc._archived_nmssns.add(int(n))
-    arc._initial_load_done = initial_load_done
-    return arc
+    return archive_of(records, loaded=initial_load_done)
 
 
 def _derived(
@@ -705,7 +699,7 @@ class TestTotalCleanedAreaArchiveSource:
 
     def test_survives_fifo_eviction_unlike_a_live_resum(self):
         """The whole point of using cumulative_sqft instead of summing
-        all_derived_oldest_first() live: a robot with more than
+        the stored missions live: a robot with more than
         MAX_RECORDS lifetime missions must NOT see this number decrease
         just because old missions aged out of the FIFO-capped list.
         cumulative_sqft is a running total incremented before any trim —
@@ -719,9 +713,7 @@ class TestTotalCleanedAreaArchiveSource:
         # far less than what cumulative_sqft reflects, simulating a robot
         # well past MAX_RECORDS where old missions have been evicted.
         archive = self._make_archive(cumulative_sqft=50_000.0, record_count=5)
-        archive.all_derived_oldest_first.return_value = [
-            {"sqft": 100}, {"sqft": 100},
-        ]  # if this were summed live, result would be tiny — must NOT be used
+        archive.records = [archived(r) for r in [{"sqft": 100}, {"sqft": 100},]]  # if this were summed live, result would be tiny — must NOT be used
         entity = self._make_entity(archive)
 
         result = desc.value_fn(entity)
@@ -953,7 +945,7 @@ class TestCompletionRateStuckAndResumed:
 
         class _FakeStore:
             def query(self, days):
-                return [{"result": r, "duration_min": 30} for r in results]
+                return [record_of({"result": r, "duration_min": 30}) for r in results]
 
         return _completion_rate_30d(_FakeStore())
 
@@ -999,6 +991,10 @@ class TestEventCounts30dSensor:
         assert attrs.get("recharges") == 3
         assert attrs.get("evacuations") == 1
         assert attrs.get("dirt_events") == 13
+
+    def test_what_no_mission_says_is_left_out_not_shown_as_0(self):
+        s = _make_sensor_v270_consolidated_sensors(RoombaEventCounts30dSensor, records=[{"evacs": 0}, {}])
+        assert s.extra_state_attributes == {"evacuations": 0}
 
 
 class TestJobInitiatorStates:
@@ -1342,7 +1338,7 @@ class TestConsecutiveMissionAnomalies:
         from custom_components.roomba_plus.sensor import SENSORS
         desc = next(d for d in SENSORS if d.key == "consecutive_mission_anomalies")
         ms = MagicMock()
-        ms.latest.return_value = {"id": "m_123"}
+        ms.latest.return_value = record_of({"id": "m_123"})
         entry = _make_config_entry()
         entry.runtime_data.mission_store = ms
         e = _entity({})
@@ -1639,8 +1635,8 @@ def _make_history_coordinator(history: dict):
     """Return a fake coordinator whose data contains mission_history."""
     coordinator = MagicMock()
     coordinator.last_update_success = True
-    coordinator.data = {"mission_history": history, "pmaps": [], "mission_history_raw": []}
-    coordinator.raw_records = []
+    coordinator.data = {"mission_history": history, "pmaps": [], "missions": []}
+    coordinator.missions = coordinator.cloud_missions = cloud_missions([])
     return coordinator
 
 
@@ -2305,11 +2301,11 @@ class TestDayScopedSensorsRollOver:
         today = dt_util.now()
         store = MagicMock()
         store.query.return_value = [
-            {"area_sqft": 100.0, "started_at": today.isoformat()},
-            {
+            record_of({"area_sqft": 100.0, "started_at": today.isoformat()}),
+            record_of({
                 "area_sqft": 999.0,
                 "started_at": (today - datetime.timedelta(days=1)).isoformat(),
-            },
+            }),
         ]
 
         # Yesterday's 999 must not appear in today's figure.
@@ -2534,7 +2530,7 @@ class TestLastMissionArea:
         )
 
         store = MagicMock()
-        store.latest.return_value = record
+        store.latest.return_value = record_of(record)
         entity = MagicMock()
         entity._config_entry.runtime_data = SimpleNamespace(
             mission_store=store

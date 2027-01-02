@@ -20,11 +20,13 @@ from unittest.mock import patch
 import pytest
 
 from tests.conftest import robot_mock
+from tests.mission_records import archive_of, archived, cloud_missions, iso
 from custom_components.roomba_plus.mission_archive import MissionArchive
 import asyncio
 from unittest.mock import AsyncMock
 from custom_components.roomba_plus.mission_archive import _safe_float
 from custom_components.roomba_plus.mission_archive import _safe_int
+from custom_components.roomba_plus.mission_archive import mission_from_history
 from custom_components.roomba_plus.callbacks import make_mission_callback
 from custom_components.roomba_plus.callbacks import make_mission_complete_callback
 from custom_components.roomba_plus.mission_timer_store import MissionTimerStore
@@ -33,6 +35,7 @@ from custom_components.roomba_plus.sensor import _compute_room_time_estimates
 from custom_components.roomba_plus.repairs import _safe_int_repairs
 from custom_components.roomba_plus.repairs import async_check_dock_health
 from custom_components.roomba_plus.sensor import _parse_netinfo_addr
+from custom_components.roomba_plus.mission_record import MissionRecord
 from custom_components.roomba_plus.mission_store import MissionStore
 from custom_components.roomba_plus.robot_profile_store import RobotProfileStore
 from custom_components.roomba_plus.services import async_handle_advance_room
@@ -208,7 +211,7 @@ class TestNMssn0Dedup:
         with patch("custom_components.roomba_plus.mission_archive.Store",
                    return_value=store_mock):
             result = asyncio.get_event_loop().run_until_complete(
-                arc.async_delta_update({"nMssn": 0, "done": "done"}, hass, "e")
+                arc.async_delta_update(cloud_missions([{"nMssn": 0, "done": "done"}]), hass, "e")
             )
         assert result is False
         assert arc.record_count == 0
@@ -242,52 +245,9 @@ class TestNMssn0Dedup:
         with patch("custom_components.roomba_plus.mission_archive.Store",
                    return_value=store_mock):
             result = asyncio.get_event_loop().run_until_complete(
-                arc.async_delta_update({"nMssn": -1, "done": "done"}, hass, "e")
+                arc.async_delta_update(cloud_missions([{"nMssn": -1, "done": "done"}]), hass, "e")
             )
         assert result is False
-
-
-class TestL5ArcAreaNone:
-    def test_area_none_does_not_crash(self):
-        """rooms_completed with area=None must not crash the seeding function."""
-        arc = MissionArchive()
-        arc._initial_load_done = True
-        arc._derived = [
-            {"nMssn": 1, "rooms_completed": {"19": {"passes": 2, "area": None}}}
-        ]
-
-        from custom_components.roomba_plus.robot_profile_store import RobotProfileStore
-        from custom_components.roomba_plus.const import SQFT_TO_M2
-        rps = RobotProfileStore()
-
-        # Reproduce the seeding logic (area=None guard)
-        for record in arc.all_derived_oldest_first():
-            for rid, data in (record.get("rooms_completed") or {}).items():
-                area_sqft = float(data.get("area") or 0)   # fixed version
-                area_m2 = area_sqft * SQFT_TO_M2
-                if area_m2 > 0:
-                    rps.update_room_dirt_index(rid, data.get("passes", 0), area_m2)
-
-        # area=None → area_m2=0 → update_room_dirt_index skipped
-        assert rps.room_dirt_index == {}
-
-    def test_area_zero_skipped(self):
-        """area=0 must not be passed to update_room_dirt_index (guard > 0)."""
-        arc = MissionArchive()
-        arc._initial_load_done = True
-        arc._derived = [
-            {"nMssn": 1, "rooms_completed": {"19": {"passes": 2, "area": 0.0}}}
-        ]
-        from custom_components.roomba_plus.robot_profile_store import RobotProfileStore
-        from custom_components.roomba_plus.const import SQFT_TO_M2
-        rps = RobotProfileStore()
-        for record in arc.all_derived_oldest_first():
-            for rid, data in (record.get("rooms_completed") or {}).items():
-                area_sqft = float(data.get("area") or 0)
-                area_m2 = area_sqft * SQFT_TO_M2
-                if area_m2 > 0:
-                    rps.update_room_dirt_index(rid, data.get("passes", 0), area_m2)
-        assert "19" not in rps.room_dirt_index
 
 
 class TestFilterFnNoneValues:
@@ -357,9 +317,6 @@ class TestNetinfoFmtBugFixes:
 
 
 class TestRidNoneInFinEvents:
-    def _arc(self):
-        return MissionArchive()
-
     def test_room_rid_none_not_inserted_as_none_string(self):
         raw = {
             "nMssn": 1, "done": "done",
@@ -369,20 +326,9 @@ class TestRidNoneInFinEvents:
                 }},
             ]}
         }
-        d = self._arc()._parse_derived(raw)
-        assert "None" not in d["rooms_completed"]
-        assert d["rooms_completed"] == {}
-
-    def test_traversal_srcrid_none_ignored(self):
-        raw = {
-            "nMssn": 1, "done": "done",
-            "timeline": {"finEvents": [
-                {"type": "traversal", "traversal": {"srcRid": None, "dstRid": "21"}},
-            ]}
-        }
-        d = self._arc()._parse_derived(raw)
-        assert "None" not in d["traversal_rids"]
-        assert "21" in d["traversal_rids"]
+        d = mission_from_history(raw)
+        assert "None" not in d.rooms_completed
+        assert d.rooms_completed == {}
 
     def test_valid_rid_still_works(self):
         raw = {
@@ -393,22 +339,8 @@ class TestRidNoneInFinEvents:
                 }},
             ]}
         }
-        d = self._arc()._parse_derived(raw)
-        assert "19" in d["rooms_completed"]
-
-    def test_timeline_rid_none_not_inserted(self):
-        raw = {
-            "nMssn": 1, "done": "done",
-            "timeline": {"finEvents": [
-                {"type": "room", "room": {
-                    "rid": None, "status": 0, "passCount": 2, "totalArea": 300
-                }},
-            ]}
-        }
-        tl = self._arc()._parse_timeline(raw)
-        for entry in tl:
-            if entry[0] == "room_done":
-                assert entry[1].get("rid") != "None"
+        d = mission_from_history(raw)
+        assert "19" in d.rooms_completed
 
 
 class TestEntityStatsNoneGuard:
@@ -445,79 +377,6 @@ class TestEntityStatsNoneGuard:
         assert e.dock_stats == {"nChatters": 42}
 
 
-class TestPassesNoneL5Arc:
-    def test_passes_none_does_not_crash(self):
-        """passes=None in rooms_completed must not raise TypeError."""
-        arc = MissionArchive()
-        arc._initial_load_done = True
-        arc._derived = [
-            {"nMssn": 1, "rooms_completed": {"19": {"passes": None, "area": 200.0}}}
-        ]
-        from custom_components.roomba_plus.const import SQFT_TO_M2
-        from custom_components.roomba_plus.robot_profile_store import RobotProfileStore
-        rps = RobotProfileStore()
-        for record in arc.all_derived_oldest_first():
-            for rid, data in (record.get("rooms_completed") or {}).items():
-                passes = int(data.get("passes") or 0)
-                area_sqft = float(data.get("area") or 0)
-                area_m2 = area_sqft * SQFT_TO_M2
-                if rid and passes > 0 and area_m2 > 0:
-                    rps.update_room_dirt_index(rid, passes, area_m2)
-        assert rps.room_dirt_index == {}  # passes=0 → not indexed
-
-    def test_passes_zero_skipped(self):
-        """passes=0 must also not create an entry."""
-        arc = MissionArchive()
-        arc._initial_load_done = True
-        arc._derived = [
-            {"nMssn": 1, "rooms_completed": {"19": {"passes": 0, "area": 200.0}}}
-        ]
-        from custom_components.roomba_plus.const import SQFT_TO_M2
-        from custom_components.roomba_plus.robot_profile_store import RobotProfileStore
-        rps = RobotProfileStore()
-        for record in arc.all_derived_oldest_first():
-            for rid, data in (record.get("rooms_completed") or {}).items():
-                passes = int(data.get("passes") or 0)
-                area_sqft = float(data.get("area") or 0)
-                area_m2 = area_sqft * SQFT_TO_M2
-                if rid and passes > 0 and area_m2 > 0:
-                    rps.update_room_dirt_index(rid, passes, area_m2)
-        assert "19" not in rps.room_dirt_index
-
-
-class TestRechargeCountNone:
-    def test_none_treated_as_zero(self):
-        recent = [
-            {"recharge_count": None},
-            {"recharge_count": 1},
-            {"recharge_count": 0},
-        ]
-        total = sum(int(r.get("recharge_count") or 0) for r in recent)
-        assert total == 1
-
-    def test_missions_per_charge_no_crash(self):
-        """Integration: missions_per_charge native_value must not crash."""
-        from custom_components.roomba_plus.mission_archive import MissionArchive
-        from datetime import datetime, UTC, timedelta
-        arc = MissionArchive()
-        arc._initial_load_done = True
-        now = datetime.now(UTC)
-        arc._derived = [
-            {
-                "nMssn": i,
-                "recharge_count": None,
-                "start_ts": (now - timedelta(days=i)).isoformat(),
-                "result": "completed",
-            }
-            for i in range(1, 6)
-        ]
-
-        recent = arc.recent_derived(30)
-        total_recharges = sum(int(r.get("recharge_count") or 0) for r in recent)
-        result = round(len(recent) / max(1, 1 + total_recharges), 2)
-        assert result == 5.0  # 5 missions / (1 + 0) = 5.0
-
-
 class TestSafeInt:
     def test_int_passthrough(self):     assert _safe_int(42) == 42
     def test_str_numeric(self):         assert _safe_int("45") == 45
@@ -538,56 +397,54 @@ class TestSafeFloat:
 
 
 class TestParseDerivedTypeSafety:
-    def _parse(self, **kwargs) -> dict:
-        arc = MissionArchive()
-        return arc._parse_derived({"nMssn": 99, "done": "done", **kwargs})
+    def _parse(self, **kwargs) -> MissionRecord:
+        return mission_from_history({"nMssn": 99, "done": "done", **kwargs})
 
     def test_wifi_channel_str_returns_none(self):
         """BUG-9: wifiChannel='channel_6' must not raise ValueError."""
         d = self._parse(wifiChannel="channel_6")
-        assert d["wifi_channel"] is None
+        assert d.wifi_channel is None
 
-    def test_wifi_channel_str_int_works(self):
-        """'6' as string still parses correctly."""
-        d = self._parse(wifiChannel="6")
-        assert d["wifi_channel"] == 6
+    def test_a_channel_as_text_is_not_known(self):
+        """The cloud sends a number; roombapy-prime takes nothing else."""
+        assert self._parse(wifiChannel="6").wifi_channel is None
 
     def test_wifi_channel_int_works(self):
         d = self._parse(wifiChannel=36)
-        assert d["wifi_channel"] == 36
+        assert d.wifi_channel == 36
 
     def test_duration_min_str_with_unit_returns_none(self):
         """BUG-10: durationM='45m' must not raise ValueError."""
         d = self._parse(durationM="45m")
-        assert d["duration_min"] is None
+        assert d.duration_min is None
 
     def test_duration_min_str_int_works(self):
         d = self._parse(durationM="45")
-        assert d["duration_min"] == 45
+        assert d.duration_min == 45
 
     def test_run_min_str_with_unit_returns_none(self):
         """BUG-11: runM='30min' must not raise ValueError."""
         d = self._parse(runM="30min")
-        assert d["run_min"] is None
+        assert d.run_min is None
 
     def test_sqft_non_numeric_returns_none(self):
         """BUG-12: sqft='abc' must not raise ValueError."""
         d = self._parse(sqft="abc")
-        assert d["sqft"] is None
+        assert d.sqft is None
 
     def test_sqft_numeric_str_works(self):
         d = self._parse(sqft="350.5")
-        assert d["sqft"] == pytest.approx(350.5)
+        assert d.sqft == pytest.approx(350.5)
 
     def test_dirt_non_numeric_returns_none(self):
         """BUG-13: dirt='high' must not raise ValueError."""
         d = self._parse(dirt="high")
-        assert d["dirt"] is None
+        assert d.dirt is None
 
-    def test_nmssn_non_numeric_gives_zero(self):
+    def test_nmssn_non_numeric_gives_no_number(self):
         """BUG-14: nMssn='abc' must not raise ValueError."""
         d = self._parse(nMssn="abc")
-        assert d["nMssn"] == 0
+        assert d.number is None
 
     def test_normal_record_unchanged(self):
         """Regression: valid numeric fields still parse correctly."""
@@ -595,16 +452,15 @@ class TestParseDerivedTypeSafety:
             nMssn=42, wifiChannel=6, durationM=45, runM=38,
             sqft=350.0, dirt=7,
         )
-        assert d["nMssn"] == 42
-        assert d["wifi_channel"] == 6
-        assert d["duration_min"] == 45
-        assert d["run_min"] == 38
-        assert d["sqft"] == pytest.approx(350.0)
-        assert d["dirt"] == 7
+        assert d.number == 42
+        assert d.wifi_channel == 6
+        assert d.duration_min == 45
+        assert d.run_min == 38
+        assert d.sqft == pytest.approx(350.0)
+        assert d.dirt == 7
 
     def test_passcount_non_numeric_in_room_event(self):
         """passCount='abc' in room finEvent must not crash."""
-        arc = MissionArchive()
         raw = {
             "nMssn": 1, "done": "done",
             "timeline": {"finEvents": [
@@ -615,20 +471,8 @@ class TestParseDerivedTypeSafety:
                 }},
             ]},
         }
-        d = arc._parse_derived(raw)
-        assert d["rooms_completed"]["19"]["passes"] == 0
-
-    def test_error_code_non_numeric_in_error_event(self):
-        """error.code='E17' must not crash."""
-        arc = MissionArchive()
-        raw = {
-            "nMssn": 1, "done": "done",
-            "timeline": {"finEvents": [
-                {"type": "error", "error": {"code": "E17"}},
-            ]},
-        }
-        d = arc._parse_derived(raw)
-        assert d["error_in_mission"] == []
+        d = mission_from_history(raw)
+        assert d.rooms_completed["19"]["passes"] == 0
 
 
 class TestDeltaUpdateNMssnTypeSafety:
@@ -650,7 +494,7 @@ class TestDeltaUpdateNMssnTypeSafety:
             return_value=store_mock,
         ):
             result = await arc.async_delta_update(
-                {"nMssn": "abc", "done": "done"}, hass, "entry"
+                cloud_missions([{"nMssn": "abc", "done": "done"}]), hass, "entry"
             )
         assert result is False
         assert arc.record_count == 0
@@ -673,7 +517,7 @@ class TestDeltaUpdateNMssnTypeSafety:
             return_value=store_mock,
         ):
             result = await arc.async_delta_update(
-                {"nMssn": "42", "done": "done"}, hass, "entry"
+                cloud_missions([{"nMssn": "42", "done": "done"}]), hass, "entry"
             )
         assert result is True
         assert arc.record_count == 1
@@ -1244,90 +1088,31 @@ class TestComputeRoomTimeEstimatesNoneGuards:
 
 
 class TestL5ArcSeedingTypeSafety:
+    """What a damaged or odd file holds for a room costs that room, not
+    the setup, which awaits this."""
+
     @pytest.mark.asyncio
-    async def test_non_dict_room_entry_does_not_crash(self):
+    @pytest.mark.parametrize(("stored", "seeded"), [
+        ([{"19": "bad"}, {"21": {"passes": 2, "area": 248}}], {"21"}),
+        ([{"19": "bad", "21": ["also", "bad"]}, {"22": 12345}], set()),
+        ([{"19": {"passes": 2, "area": 248}, "21": {"passes": 1, "area": 130}}], {"19", "21"}),
+        ([{"19": {"passes": 2, "area": None}}], set()),
+        ([{"19": {"passes": 2, "area": 0.0}}], set()),
+        ([{"19": {"passes": None, "area": 200.0}}], set()),
+        ([{"19": {"passes": 0, "area": 200.0}}], set()),
+    ])
+    async def test_only_rooms_with_passes_and_a_size_are_seeded(self, stored, seeded):
         from custom_components.roomba_plus import _async_seed_l5_from_archive
 
-        mission_archive = MagicMock()
-        mission_archive.initial_load_done = True
-        mission_archive.record_count = 2
-        mission_archive.all_derived_oldest_first.return_value = [
-            {"rooms_completed": {"19": "corrupted_not_a_dict"}},
-            {"rooms_completed": {"21": {"passes": 2, "area": 248}}},
-        ]
-        robot_profile_store = RobotProfileStore()
-        hass = MagicMock()
-        def _close_coro(*args, **kwargs):
-            import asyncio as _asyncio
-            for a in args:
-                if _asyncio.iscoroutine(a):
-                    a.close()
-        hass.async_create_task = _close_coro
-
+        store = RobotProfileStore()
         with patch.object(RobotProfileStore, "async_save", new=AsyncMock()):
             await _async_seed_l5_from_archive(
-                hass, "entry1", mission_archive, robot_profile_store
+                MagicMock(), "entry1",
+                archive_of([{"nMssn": n, "end_ts": iso(n * 86400), "rooms_completed": rooms}
+                            for n, rooms in enumerate(stored, 1)]),
+                store, None,
             )
-
-        assert "21" in robot_profile_store.room_dirt_index
-        assert "19" not in robot_profile_store.room_dirt_index
-
-    @pytest.mark.asyncio
-    async def test_all_entries_corrupted_does_not_crash(self):
-        from custom_components.roomba_plus import _async_seed_l5_from_archive
-
-        mission_archive = MagicMock()
-        mission_archive.initial_load_done = True
-        mission_archive.record_count = 2
-        mission_archive.all_derived_oldest_first.return_value = [
-            {"rooms_completed": {"19": "bad", "21": ["also", "bad"]}},
-            {"rooms_completed": {"22": 12345}},
-        ]
-        robot_profile_store = RobotProfileStore()
-        hass = MagicMock()
-        def _close_coro(*args, **kwargs):
-            import asyncio as _asyncio
-            for a in args:
-                if _asyncio.iscoroutine(a):
-                    a.close()
-        hass.async_create_task = _close_coro
-
-        await _async_seed_l5_from_archive(
-            hass, "entry1", mission_archive, robot_profile_store
-        )  # must not raise
-
-        assert robot_profile_store.room_dirt_index == {}
-
-    @pytest.mark.asyncio
-    async def test_valid_data_unaffected(self):
-        """Regression: normal valid archive data still seeds correctly."""
-        from custom_components.roomba_plus import _async_seed_l5_from_archive
-
-        mission_archive = MagicMock()
-        mission_archive.initial_load_done = True
-        mission_archive.record_count = 1
-        mission_archive.all_derived_oldest_first.return_value = [
-            {"rooms_completed": {
-                "19": {"passes": 2, "area": 248},
-                "21": {"passes": 1, "area": 130},
-            }},
-        ]
-        robot_profile_store = RobotProfileStore()
-        hass = MagicMock()
-        def _close_coro(*args, **kwargs):
-            import asyncio as _asyncio
-            for a in args:
-                if _asyncio.iscoroutine(a):
-                    a.close()
-        hass.async_create_task = _close_coro
-
-        with patch.object(RobotProfileStore, "async_save", new=AsyncMock()):
-            await _async_seed_l5_from_archive(
-                hass, "entry1", mission_archive, robot_profile_store
-            )
-
-        assert "19" in robot_profile_store.room_dirt_index
-        assert "21" in robot_profile_store.room_dirt_index
+        assert set(store.room_dirt.to_dict().get("", {})) == seeded
 
 
 class TestArchiveSeedingDefenseInDepth:
@@ -1357,10 +1142,10 @@ class TestArchiveSeedingDefenseInDepth:
 
 
 class TestComputeArchiveStatsTypeSafety:
-    def _records(self, n: int, **overrides) -> list[dict]:
+    def _records(self, n: int, **overrides) -> list[MissionRecord]:
         base = {"result": "completed", "duration_min": 30, "sqft": 400, "dirt": 5}
         base.update(overrides)
-        return [dict(base) for _ in range(n)]
+        return [archived(base) for _ in range(n)]
 
     def test_corrupted_sqft_excluded_not_crashed(self):
         records = self._records(20, sqft="corrupted")
@@ -1799,11 +1584,9 @@ class TestArc1CloudCoordinatorWiring:
 
         await coord._async_update_data()
 
-        assert mission_archive.async_delta_update.call_count == 3
-        # Processed reversed (oldest nMssn first) per the code comment.
+        mission_archive.async_delta_update.assert_awaited_once()
         seen_nmssns = [
-            call.args[0]["nMssn"]
-            for call in mission_archive.async_delta_update.call_args_list
+            r.number for r in mission_archive.async_delta_update.await_args.args[0]
         ]
         assert seen_nmssns == [42, 43, 44]
 

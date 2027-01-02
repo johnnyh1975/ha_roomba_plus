@@ -127,6 +127,45 @@ def _install_clock(monkeypatch: pytest.MonkeyPatch, clock: ReplayClock) -> None:
                 monkeypatch.setattr(module, attr, clock.time)
 
 
+def _in_a_fixed_order(hass: HomeAssistant) -> None:
+    """Sort Home Assistant's timers, those due at the same moment by name.
+
+    The 30 s recheck of a held mission end counts the recharge on, and the
+    progress sensors read it on a 30 s timer of their own. Which of the
+    two ran first changed from run to run, and now and then showed
+    `estimated_end_time` a minute later."""
+    def key(handle: Any) -> tuple[float, str]:
+        job = handle._args[0] if handle._args else handle._callback
+        return handle.when(), str(getattr(job, "name", job)).split(" at 0x")[0]
+
+    # Sorted by time it is still the heap the loop keeps it as.
+    hass.loop._scheduled.sort(key=key)  # type: ignore[attr-defined]
+
+
+def _only_platforms(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, platforms: tuple[str, ...],
+    *, before: Any = None,
+) -> None:
+    """Set up only `platforms` of what the integration forwards; `before`
+    is called each time, just before they are set up."""
+    forward = hass.config_entries.async_forward_entry_setups
+    unload = hass.config_entries.async_unload_platforms
+
+    async def _forward(config_entry: Any, wanted: Any) -> None:
+        if before is not None:
+            before()
+        chosen = [p for p in wanted if str(p) in platforms]
+        if chosen:
+            await forward(config_entry, chosen)
+
+    async def _unload(config_entry: Any, wanted: Any) -> bool:
+        chosen = [p for p in wanted if str(p) in platforms]
+        return await unload(config_entry, chosen) if chosen else True
+
+    monkeypatch.setattr(hass.config_entries, "async_forward_entry_setups", _forward)
+    monkeypatch.setattr(hass.config_entries, "async_unload_platforms", _unload)
+
+
 Seconds = int | dict[str, int | None] | None
 
 
@@ -177,7 +216,7 @@ def _cloud_answering(pmaps: list[dict[str, Any]]) -> type[IrobotCloudCoordinator
             self.last_update_success = True
 
         async def _async_update_data(self) -> dict[str, Any]:
-            return {"pmaps": pmaps, "mission_history_raw": [], "parts": {}, "umf": {}}
+            return {"pmaps": pmaps, "missions": [], "parts": {}, "umf": {}}
 
     return _Cloud
 
@@ -285,23 +324,10 @@ class Replay:
             data=data, options=options or {},
         )
         entry.add_to_hass(self.hass)
-        forward = self.hass.config_entries.async_forward_entry_setups
-
-        async def _forward(config_entry: Any, wanted: Any) -> None:
-            if before_platforms is not None:
-                self.send(before_platforms)
-            chosen = [p for p in wanted if str(p) in platforms]
-            if chosen:
-                await forward(config_entry, chosen)
-
-        mp.setattr(self.hass.config_entries, "async_forward_entry_setups", _forward)
-        unload = self.hass.config_entries.async_unload_platforms
-
-        async def _unload(config_entry: Any, wanted: Any) -> bool:
-            chosen = [p for p in wanted if str(p) in platforms]
-            return await unload(config_entry, chosen) if chosen else True
-
-        mp.setattr(self.hass.config_entries, "async_unload_platforms", _unload)
+        _only_platforms(
+            self.hass, mp, platforms,
+            before=None if before_platforms is None else lambda: self.send(before_platforms),
+        )
         mp.setattr(self.hass, "http", MagicMock())
         assert await self.hass.config_entries.async_setup(entry.entry_id) is loads
         await self.hass.async_block_till_done()
@@ -323,7 +349,9 @@ class Replay:
         self.send(reported)
         await self.hass.async_block_till_done()
 
-    async def setup_from(self, recording: dict[str, Any]) -> MockConfigEntry:
+    async def setup_from(
+        self, recording: dict[str, Any], *, platforms: tuple[str, ...] = (),
+    ) -> MockConfigEntry:
         """Set the robot up as it was when the recording started.
 
         Its first state is the recording's `initial`. Its rooms, if the
@@ -345,7 +373,7 @@ class Replay:
                 str(rooms[0].get("pmap_id") or "map-1"),
                 [(r["id"], f"Room {r['id']}", r.get("time_estimates")) for r in rooms],
             )
-        return await self.setup(recording["initial"], cloud_pmaps=pmaps)
+        return await self.setup(recording["initial"], cloud_pmaps=pmaps, platforms=platforms)
 
     async def play(self, recording: dict[str, Any], *, freezer: Any = None) -> None:
         """A recording from `mission_recording_get`, message by message.
@@ -377,6 +405,7 @@ class Replay:
             self.clock.move_to(self._start + step)
             moment = self._timer_start + timedelta(seconds=step)
             freezer.move_to(moment)
+            _in_a_fixed_order(self.hass)
             async_fire_time_changed(self.hass, moment)
             await self.hass.async_block_till_done()
 
@@ -638,8 +667,10 @@ class PrimeReplay:
 
     async def setup(
         self, shadows: dict[str, dict[str, Any]], *, sku: str = "G185020",
-        title: str = "Prime", history: Any = None,
+        title: str = "Prime", history: Any = None, platforms: tuple[str, ...] = (),
     ) -> MockConfigEntry:
+        """`platforms`: entity platforms to set up for real, as in
+        `Replay.setup`; the others stay off."""
         mp = self._monkeypatch
         _install_clock(mp, self.clock)
         for fetch in ("async_fetch_help", "async_fetch_catalogue"):
@@ -664,10 +695,7 @@ class PrimeReplay:
             },
         )
         entry.add_to_hass(self.hass)
-        mp.setattr(self.hass.config_entries, "async_forward_entry_setups", AsyncMock())
-        mp.setattr(
-            self.hass.config_entries, "async_unload_platforms", AsyncMock(return_value=True),
-        )
+        _only_platforms(self.hass, mp, platforms)
         mp.setattr(self.hass, "http", MagicMock())
         assert await self.hass.config_entries.async_setup(entry.entry_id)
         await self._settle()
@@ -677,7 +705,9 @@ class PrimeReplay:
         self.entry = entry
         return entry
 
-    async def setup_from(self, recording: dict[str, Any], *, sku: str) -> MockConfigEntry:
+    async def setup_from(
+        self, recording: dict[str, Any], *, sku: str, platforms: tuple[str, ...] = (),
+    ) -> MockConfigEntry:
         """Set the robot up as it was when the recording started: its
         shadows, and the wall clock at the recording's start. A recording
         names only the first letter of the SKU; the test gives the rest."""
@@ -691,7 +721,8 @@ class PrimeReplay:
         # yesterday's missions as new ones.
         reads = [m for m in recording["messages"] if m["source"] == "history"]
         history = _resolved(recording, reads[0]) if reads else None
-        return await self.setup(recording["initial"]["shadows"], sku=sku, history=history)
+        return await self.setup(
+            recording["initial"]["shadows"], sku=sku, history=history, platforms=platforms)
 
     async def _settle(self) -> None:
         assert self.robot is not None
@@ -719,9 +750,12 @@ class PrimeReplay:
         self.robot.timeline.queue.put_nowait(SimpleNamespace(payload=payload))
         await self._settle()
 
-    async def play(self, recording: dict[str, Any], *, freezer: Any = None) -> None:
-        """A Prime recording, message by message. Each history read is
-        what the robot answers when the integration next asks.
+    async def play(
+        self, recording: dict[str, Any], *, freezer: Any = None, start: int = 0,
+    ) -> None:
+        """A Prime recording, message by message, from message `start` on.
+        Each history read is what the robot answers when the integration
+        next asks.
 
         With `freezer` (pytest-freezer), Home Assistant's timers run on
         the recording's time too, in steps of at most TIMER_STEP_SEC: the
@@ -737,7 +771,7 @@ class PrimeReplay:
             (float(m["t"]), _resolved(recording, m)) for m in messages if m["source"] == "history"
         ]
         self.robot.now = lambda: self.elapsed
-        for message in recording["messages"]:
+        for message in messages[start:]:
             t = float(message["t"])
             if freezer is not None:
                 await self.run_timers_until(t, freezer)
@@ -765,6 +799,7 @@ class PrimeReplay:
             self.clock.move_to(self._start + step)
             moment = self._timer_start + timedelta(seconds=step)
             freezer.move_to(moment)
+            _in_a_fixed_order(self.hass)
             async_fire_time_changed(self.hass, moment)
             await self._settle()
 

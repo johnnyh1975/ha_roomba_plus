@@ -14,6 +14,7 @@ from roombapy_prime.models import MissionImageReview
 
 from custom_components.roomba_plus import obstacle_review as orv
 from custom_components.roomba_plus.const import EVENT_MISSION_COMPLETED
+from tests.mission_records import record_of
 
 #: The shape of @Jamd-PT's answer for a j9+ mission (30 Nov 2026),
 #: placeholders only: one image, a phone holding its key, two file types
@@ -93,7 +94,7 @@ def _entry(hass: Any, *, api: Any, n_mssn: Any = 685, entry_id: str = "e1") -> M
     entry.options = {"obstacle_review": True}
     entry.runtime_data.blid = "0123456789ABCDEF"
     entry.runtime_data.mission_store.find_by_id.side_effect = (
-        lambda mission_id: {"id": mission_id, "nMssn": n_mssn} if mission_id == "m1" else None
+        lambda mission_id: record_of({"id": mission_id, "nMssn": n_mssn}) if mission_id == "m1" else None
     )
     entry.runtime_data.cloud_coordinator.api = api
     entry.async_create_task.side_effect = lambda h, coro, name=None: h.async_create_task(coro)

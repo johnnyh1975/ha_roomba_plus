@@ -33,11 +33,12 @@ from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.storage import Store
 from homeassistant.loader import async_get_integration
 
+from .mission_record import MissionRecord
 from .robot_profile_store import RobotProfileStore
 from .command_record import record_command
 from .favorites import async_run_classic_favorite, async_run_favorite
-from .prime_commands import raise_if_not_delivered
-from .service_guard import ONE_ROBOT, register as register_guarded
+from .prime_commands import raise_if_not_delivered, start_verb
+from .service_guard import ONE_ROBOT, for_admins, register as register_guarded
 from .dirt_threshold_manager import async_read_prime_clean_scores, qualified_room_id
 from .prime_dirt import dirty_rooms
 from .battery_wait import AFTER_START, BatteryWait, Room, needed_battery
@@ -80,6 +81,7 @@ from .const import (
     ATTR_CLEANING_MODE,
     ATTR_RUN_PAD_WETNESS,
     ATTR_RUN_SUCTION_LEVEL,
+    ATTR_GENTLE,
     ATTR_SMART_SCRUB,
     ATTR_TWO_PASS,
     DOMAIN,
@@ -383,6 +385,7 @@ async def _async_warn_if_swallowed(
     grace = _PRIME_SWALLOWED_COMMAND_GRACE_SEC if prime else _SWALLOWED_COMMAND_GRACE_SEC
 
     waited = 0.0
+    halts, last_command = getattr(data, "halts", 0), command_watch.last_command(entry)
     status: dict[str, Any] | None = None
     log = getattr(data, "command_watches", None)
 
@@ -418,6 +421,10 @@ async def _async_warn_if_swallowed(
                     "was watched; not sending it again. Whether it arrived is "
                     "unknown; the entry reloads.", what,
                 )
+            return
+        if getattr(data, "halts", 0) != halts or command_watch.halted_since(entry, last_command):
+            # Stopped or sent home since: sending the start again would undo that.
+            _record("halted")
             return
         if command_watch.cycle_is_open(status) or waited >= grace:
             break
@@ -767,7 +774,7 @@ def _battery_needed(
         sec = values[0] if values else None
         return sec / 60 if isinstance(sec, (int, float)) and sec else None
 
-    store = getattr(config_entry.runtime_data, "mission_store", None)
+    store: MissionStore | None = getattr(config_entry.runtime_data, "mission_store", None)
     needed = needed_battery(list(store.records) if store is not None else [], rooms, _minutes)
     if needed is None:
         raise ServiceValidationError(
@@ -1045,6 +1052,7 @@ async def _async_clean_rooms_via_backend(
             operating_mode=_modes,
             smart_scrub=_scrubs,
             pad_wetness=_wetnesses,
+            gentle=_per_room_or_global(ATTR_GENTLE, None),
             suction_level=[_suction] * len(room_ids) if _suction is not None else None,
         )
 
@@ -1315,8 +1323,8 @@ async def async_handle_clean_zone(call: ServiceCall) -> None:
         # positional, and a one-element list reached the first zone only
         # -- the same fault @tar-gezed found in vacuum.start, here for
         # two zones or more.
-        def _each(value: Any) -> list[Any] | None:
-            return [value] * len(prefixed) if value is not None else None
+        def _each(value: Any, count: int = len(prefixed)) -> list[Any] | None:
+            return [value] * count if value is not None else None
 
         # THIS ROBOT'S COMMAND, BOUND NOW (review of I34, B1). A closure
         # over the loop's names sent the zones of the last robot of the
@@ -1350,7 +1358,7 @@ async def async_handle_clean_zone(call: ServiceCall) -> None:
 
 
 async def _async_send_zones_watched(
-    hass: HomeAssistant, config_entry: Any, send: Callable[[], Awaitable[None]],
+    hass: HomeAssistant, config_entry: Any, send: Callable[[], Awaitable[Any]],
 ) -> None:
     """clean_zone's start: the command, then the watch for a swallowed
     one (4.5.2). The snapshot is taken here, when the start goes: one
@@ -1397,7 +1405,7 @@ async def async_handle_clean_room(call: ServiceCall) -> None:
         per_room_two_pass: list[bool | None] = [
             r.get(ATTR_TWO_PASS) for r in raw_room_passes
         ]
-        # ALL FOUR SETTINGS PER ROOM, not just the pass count.
+        # EVERY SETTING PER ROOM, not just the pass count.
         #
         # `clean_rooms()` has always taken four parallel lists -- passes,
         # cleaning mode, smart scrub, pad wetness -- and three of them
@@ -1408,6 +1416,7 @@ async def async_handle_clean_room(call: ServiceCall) -> None:
             key: [r.get(key) for r in raw_room_passes]
             for key in (
                 ATTR_CLEANING_MODE, ATTR_SMART_SCRUB, ATTR_RUN_PAD_WETNESS,
+                ATTR_GENTLE,
             )
         }
     else:
@@ -1462,6 +1471,16 @@ async def async_handle_clean_room(call: ServiceCall) -> None:
                 "the map is saved in the iRobot app.",
                 translation_domain=DOMAIN,
                 translation_key="not_smart_map",
+            )
+
+        # Before the start, so that one that waits for the battery is
+        # refused now and not when it goes.
+        if isinstance(backend, PrimeRoomCleaning) and any(
+            value is not None for value in per_room_extras.get(ATTR_GENTLE, [])
+        ):
+            raise ServiceValidationError(
+                "Only Classic robots take gentle mode per room",
+                translation_domain=DOMAIN, translation_key="gentle_classic_only",
             )
 
         # ONE PATH FOR BOTH GENERATIONS (this session).
@@ -1598,6 +1617,11 @@ async def _async_smart_start_now(
     there are some, else straight to the robot."""
     data: RoombaData = config_entry.runtime_data
     if data.blocking_manager is not None:
+        if rooms and not override and data.blocking_manager.blocking_entities:
+            # Checked now: a start that waits must not fail on a name later.
+            await _matched_rooms(
+                async_get_room_cleaning_backend(config_entry), eid, rooms,
+            )
         await data.blocking_manager.check_and_start(rooms, override)
     elif rooms:
         await hass.services.async_call(
@@ -1613,16 +1637,16 @@ async def _async_smart_start_now(
         # which is None for every Prime entry -- an AttributeError on
         # any Prime user calling roomba_plus.smart_start with no
         # blocking sensors configured, regardless of rooms/override.
-        # send_simple_command("start") is the same confirmed-working
-        # path the vacuum entity's own start action already uses.
+        # A paused mission is carried on, as the vacuum entity does (#379).
         assert data.prime_robot is not None  # noqa: S101
         _prime = data.prime_robot
+        verb = start_verb(config_entry)
         _ok = await async_send_watched(
             hass, config_entry, "smart_start",
-            lambda: _prime.send_simple_command("start"),
+            lambda: _prime.send_simple_command(verb),
         )
-        record_command(config_entry, "start", {"command": "start"}, ok=bool(_ok))
-        raise_if_not_delivered(_ok, "start")
+        record_command(config_entry, verb, {"command": verb}, ok=bool(_ok))
+        raise_if_not_delivered(_ok, verb)
     elif data.roomba is not None:
         _roomba = data.roomba
         await async_send_watched(
@@ -1790,6 +1814,10 @@ def _route_optimize_order(
 _SMART_ORDER_MIN_MISSIONS = 10  # v3.3.0 SMART-ORDER — index trust gate
 
 
+async def _send_simple(robot: Any, verb: str) -> Any:
+    return await robot.send_simple_command(verb)
+
+
 async def async_handle_auto_clean_dirty_rooms(call: ServiceCall) -> None:
     """v3.3.0 SMART-ORDER — roomba_plus.auto_clean_dirty_rooms.
 
@@ -1798,7 +1826,7 @@ async def async_handle_auto_clean_dirty_rooms(call: ServiceCall) -> None:
     when:
     - it has >= _SMART_ORDER_MIN_MISSIONS recorded cleanings (the EMA is
       not trustworthy on thin data), AND
-    - its relative dirt (room_dirt_relative) is >= 1.0 — at or above
+    - its relative dirt (RoomDirt.relative) is >= 1.0 — at or above
       the household average. Below-average rooms are not "dirty rooms".
 
     No qualifying room -> WHOLE-HOUSE clean as the fallback (per spec):
@@ -1867,10 +1895,9 @@ async def async_handle_auto_clean_dirty_rooms(call: ServiceCall) -> None:
                     "auto_clean_dirty_rooms: starting rooms %s for %s "
                     "(the robot's own scores)", room_ids, eid,
                 )
-                _backend, _ids = backend, room_ids
                 await async_send_watched(
                     hass, config_entry, "auto_clean_dirty_rooms",
-                    lambda: _backend.clean_rooms(_ids),
+                    functools.partial(backend.clean_rooms, room_ids),
                 )
                 continue
 
@@ -1899,8 +1926,8 @@ async def async_handle_auto_clean_dirty_rooms(call: ServiceCall) -> None:
             visit_counts = ms.room_visit_counts(
                 region_map, None, regions_by_pmap_for(data)
             )
-            relative = rps.room_dirt_relative()          # rid-keyed
-            index = dict(rps.room_dirt_index)            # rid-keyed
+            cloud = data.cloud_coordinator
+            relative = rps.room_dirt.relative(cloud.active_pmap_id if cloud else None)
             qualifying = []
             for rid, rel in relative.items():
                 name = region_map.get(rid, rid)
@@ -1908,7 +1935,7 @@ async def async_handle_auto_clean_dirty_rooms(call: ServiceCall) -> None:
                     continue
                 if visit_counts.get(name, 0) < _SMART_ORDER_MIN_MISSIONS:
                     continue
-                qualifying.append((index.get(rid, 0.0), name))
+                qualifying.append((rel, name))
             qualifying.sort(reverse=True)                # dirtiest first
             candidates = [name for _, name in qualifying]
 
@@ -1926,18 +1953,17 @@ async def async_handle_auto_clean_dirty_rooms(call: ServiceCall) -> None:
             # AttributeError instead of falling back to a whole-house
             # clean -- the one case this branch exists for.
             if data.prime_robot is not None:
-                _prime = data.prime_robot
+                verb = start_verb(config_entry)
                 _ok = await async_send_watched(
                     hass, config_entry, "auto_clean_dirty_rooms",
-                    lambda: _prime.send_simple_command("start"),
+                    functools.partial(_send_simple, data.prime_robot, verb),
                 )
-                record_command(config_entry, "start", {"command": "start"}, ok=bool(_ok))
-                raise_if_not_delivered(_ok, "start")
+                record_command(config_entry, verb, {"command": verb}, ok=bool(_ok))
+                raise_if_not_delivered(_ok, verb)
             elif data.roomba is not None:
-                _roomba = data.roomba
                 await async_send_watched(
                     hass, config_entry, "auto_clean_dirty_rooms",
-                    lambda: _roomba.send_command("start"),
+                    functools.partial(data.roomba.send_command, "start"),
                 )
             continue
 
@@ -2280,7 +2306,7 @@ async def async_handle_mission_recording_get(call: ServiceCall) -> dict[str, Any
 
 
 def _on_the_missions_map(
-    config_entry: Any, entity_id: str, record: dict[str, Any], rooms: list[str],
+    config_entry: Any, entity_id: str, record: MissionRecord, rooms: list[str],
 ) -> list[str]:
     """The rooms as `clean_room` takes them, on the map of their mission.
 
@@ -2291,14 +2317,14 @@ def _on_the_missions_map(
     and its rooms do not tell which one it was (Classic: 4.9.2).
     """
     data = config_entry.runtime_data
-    on_map = record.get("requested_map_id") or MissionStore.record_pmap_id(record)
+    on_map = record.requested_map_id or MissionStore.record_pmap_id(record)
     if data.connection_type is ConnectionType.CLOUD_ONLY:
         # Its records hold the ids themselves.
         ids = rooms_to_retry(record)
         by_map = prime_names_by_map(data)
         if not on_map:
             # A whole-home record names no map; its rooms often do.
-            seen = {*ids, *map(str, record.get("rooms_cleaned") or [])}
+            seen = {*ids, *map(str, record.rooms_cleaned or [])}
             homes = [mid for mid, names in by_map.items() if seen <= set(names)]
             if len(homes) == 1:
                 on_map = homes[0]
@@ -2306,14 +2332,14 @@ def _on_the_missions_map(
                 raise _retry_not_here(entity_id, rooms)
             else:
                 return rooms
-        zones = set(record.get("requested_zone_ids") or [])
+        zones = set(record.requested_zone_ids or [])
         named = list(prime_names_on_map(data, on_map).values())
         # By name only where the name says which: one map, no twin.
         by_id = len(by_map) > 1 or any(named.count(room) > 1 for room in rooms)
         return [
             f"{on_map}/{'zid_' if rid in zones else ''}{rid}" for rid in ids
         ] if by_id else rooms
-    seen = {*rooms, *(record.get("zones") or []), *(record.get("last_cleaned_rooms") or [])}
+    seen = {*rooms, *(record.zones or []), *(record.last_cleaned_rooms or [])}
     return _classic_rooms_on_map(data.cloud_coordinator, entity_id, on_map, rooms, seen)
 
 
@@ -2381,7 +2407,7 @@ async def async_handle_retry_missed_rooms(call: ServiceCall) -> None:
             translation_placeholders={"entity_id": str(entity_id)},
         )
     config_entry = call.hass.config_entries.async_get_entry(entry_reg.config_entry_id or "")
-    store = getattr(getattr(config_entry, "runtime_data", None), "mission_store", None)
+    store: MissionStore | None = getattr(getattr(config_entry, "runtime_data", None), "mission_store", None)
     if store is None:
         raise ServiceValidationError(
             f"retry_missed_rooms: no mission history for {entity_id}",
@@ -2443,9 +2469,9 @@ async def async_handle_exclude_mission_from_learning(call: ServiceCall) -> dict[
     profile = getattr(data, "robot_profile_store", None)
     cache = getattr(profile, "room_estimate_cache", None)
     runs = getattr(profile, "room_runs", None)
-    store = getattr(data, "mission_store", None)
+    store: MissionStore | None = getattr(data, "mission_store", None)
     record = store.find_by_id(mission_id) if store is not None else None
-    keys = mission_keys(record) if isinstance(record, dict) else set()
+    keys = mission_keys(record) if record is not None else set()
     keys.add(f"id:{mission_id}")
     rooms = (
         set_excluded(cache, runs, keys, excluded)
@@ -2493,7 +2519,7 @@ async def async_handle_explain_mission(call: ServiceCall) -> dict[str, Any]:
         )
 
     data: RoombaData = config_entry.runtime_data
-    mission_store = getattr(data, "mission_store", None)
+    mission_store: MissionStore | None = getattr(data, "mission_store", None)
     if mission_store is None:
         raise ServiceValidationError(f"explain_mission: no mission history for {entity_id}", translation_domain=DOMAIN, translation_key="no_mission_history", translation_placeholders={"entity_id": str(entity_id)})
 
@@ -2506,8 +2532,8 @@ async def async_handle_explain_mission(call: ServiceCall) -> dict[str, Any]:
     # this module's existing cross-import style (_resolve_pmapv_id etc.).
     record_override = None
     if mission_id is not None and mission_id.startswith("c_"):
-        from .api_views import _resolve_cloud_explain_record
-        record_override = _resolve_cloud_explain_record(data, mission_id)
+        from .api_views import _cloud_mission
+        record_override = _cloud_mission(data, mission_id)
         if record_override is None:
             raise ServiceValidationError(
                 f"explain_mission: mission not found for {entity_id} (id={mission_id})", translation_domain=DOMAIN, translation_key="mission_not_found", translation_placeholders={"entity_id": str(entity_id), "mission_id": str(mission_id)}
@@ -2614,6 +2640,10 @@ def _sequence_ends(entry: Any) -> set[Callable[[], None]]:
 
         entry.async_on_unload(_on_unload)
     return ends
+
+
+#: States of a vacuum that is not, or not yet, on a mission.
+_NOT_ON_A_MISSION = frozenset({"docked", "idle", "unavailable", "unknown"})
 
 
 async def async_handle_clean_sequence(
@@ -2723,12 +2753,20 @@ async def async_handle_clean_sequence(
         else:
             hass.async_create_task(coro, name=name)
 
+    # A robot still at its dock has not finished anything yet: first it has to leave.
+    current = hass.states.get(trigger_entity)
+    left = current is not None and current.state not in _NOT_ON_A_MISSION
+
     @callback
     def _on_trigger_state_change(event: Any) -> None:
+        nonlocal left
         new_state = event.data.get("new_state")
         if new_state is None:
             return
         state_str = new_state.state
+        if not left:
+            left = state_str not in _NOT_ON_A_MISSION
+            return
         should_fire = (
             state_str == "docked"
             or (state_str in ("idle", "error") and not require_completed)
@@ -2968,6 +3006,8 @@ def async_register_services(hass: HomeAssistant) -> None:
                         vol.Optional(ATTR_CLEANING_MODE): cv.string,
                         vol.Optional(ATTR_SMART_SCRUB): cv.boolean,
                         vol.Optional(ATTR_RUN_PAD_WETNESS): vol.Coerce(int),
+                        # Per room only: the whole robot has its switch.
+                        vol.Optional(ATTR_GENTLE): cv.boolean,
                     })
                 ]),
             }),
@@ -3298,7 +3338,7 @@ def async_register_services(hass: HomeAssistant) -> None:
         register_guarded(hass, 
             DOMAIN,
             SERVICE_CREATE_BACKUP,
-            async_handle_create_backup,
+            for_admins(async_handle_create_backup),
             schema=vol.Schema({vol.Required("entity_id"): ONE_ROBOT}),
             supports_response=SupportsResponse.ONLY,
         )
@@ -3308,7 +3348,7 @@ def async_register_services(hass: HomeAssistant) -> None:
         register_guarded(hass, 
             DOMAIN,
             SERVICE_RESTORE_BACKUP,
-            async_handle_restore_backup,
+            for_admins(async_handle_restore_backup),
             schema=vol.Schema({
                 vol.Required("entity_id"): ONE_ROBOT,
                 vol.Required("path"): cv.string,
@@ -3662,7 +3702,9 @@ def _read_backup_zip(zip_path: str) -> tuple[dict[str, Any], dict[str, dict[str,
                 member = f"{prefix}.json"
                 if member in names:
                     payloads[prefix] = json.loads(zf.read(member))
-    except zipfile.BadZipFile as exc:
+        if not all(isinstance(part, dict) for part in (manifest, *payloads.values())):
+            raise ValueError("a part is not an object")
+    except (zipfile.BadZipFile, ValueError) as exc:
         raise HomeAssistantError(
             f"Backup file is corrupt or not a ZIP: {zip_path}", translation_domain=DOMAIN, translation_key="backup_corrupt", translation_placeholders={"path": str(zip_path)}
         ) from exc
@@ -3834,6 +3876,13 @@ async def async_handle_restore_backup(
     entry_id = config_entry.entry_id
 
     manifest, payloads = await hass.async_add_executor_job(_read_backup_zip, path)
+    made_from = (manifest.get("robot") or {}).get("blid")
+    if made_from and made_from != getattr(data, "blid", None):
+        raise ServiceValidationError(
+            "This backup is from another robot",
+            translation_domain=DOMAIN, translation_key="backup_other_robot",
+            translation_placeholders={"path": path},
+        )
 
     restored: list[str] = []
     for attr, prefix in _BACKUP_STORES:

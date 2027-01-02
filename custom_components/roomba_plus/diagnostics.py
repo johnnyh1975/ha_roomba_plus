@@ -12,7 +12,8 @@ import math
 import time as _time_mod
 
 import dataclasses
-from typing import Any, Final
+from datetime import date, datetime
+from typing import TYPE_CHECKING, Any, Final
 
 from homeassistant.components.diagnostics import async_redact_data
 from homeassistant.core import HomeAssistant
@@ -42,8 +43,8 @@ from .schedule_parser import schedule2_command
 from .room_layout import layout_diagnostics, polygon_walls
 from .withheld_features import withheld_features
 from . import capabilities, log_ring
-from .const import DIAG_REDACT_KEYS, DOMAIN, error_label, ROOM_EVENT_DONE_STATUSES
-from .mission_rules import fin_events_in_order, room_event_was_cleaned
+from .const import DIAG_REDACT_KEYS, DOMAIN, error_label
+from .mission_timeline import ROOM, reports
 from .models import ConnectionType, RoombaConfigEntry, prime_names_by_map
 from .binary_sensor import _prime_reports_tank
 from .cloud_account import async_diagnostics as cloud_account_diagnostics
@@ -58,6 +59,9 @@ from .cloud_coordinator import (
 from .room_cleaning import resolve_user_pmapv_id
 from .reported_state import roomba_reported_state
 from .prime_rest import prime_rest
+
+if TYPE_CHECKING:
+    from .mission_store import MissionStore
 
 _CLOUD_REDACT = DIAG_REDACT_KEYS | {"irobot_username", "irobot_password"}
 
@@ -201,7 +205,11 @@ def _cloud_diag(data: Any) -> dict[str, Any]:
         result["pmap_ownership"] = [
             {
                 "pmap_id": pm.get("pmap_id"),
-                "robot_ids": pm.get("robot_ids"),
+                # Whose, without the ids of the household's other robots.
+                "robots": [
+                    "this one" if rid == getattr(data, "blid", None) else "another"
+                    for rid in pm.get("robot_ids") or []
+                ],
                 "shared": pm.get("shared"),
                 "merged_pmap_ids": pm.get("merged_pmap_ids"),
             }
@@ -437,10 +445,13 @@ def _redact_values(value: Any, blid: str | None) -> Any:
             value = value.replace(blid, "**REDACTED_BLID**")
         return _MAC_PATTERN.sub("**REDACTED_MAC**", value)
     if isinstance(value, dict):
-        return {k: _redact_values(v, blid) for k, v in value.items()}
-    if isinstance(value, list):
+        return {_redact_values(k, blid): _redact_values(v, blid) for k, v in value.items()}
+    if isinstance(value, (list, tuple, set, frozenset)):
         return [_redact_values(v, blid) for v in value]
-    return value
+    if value is None or isinstance(value, (bool, int, float, date, datetime)):
+        return value
+    # Home Assistant writes any other object as its text.
+    return _redact_values(str(value), blid)
 
 
 def _prime_room_last_settings(
@@ -862,19 +873,12 @@ def _missions_with_traversals(data: Any) -> int | str:
     when the robot publishes no pose of its own. Two are needed. A
     download showed neither the count nor whether any existed.
     """
-    store = getattr(data, "mission_store", None)
-    records = getattr(store, "records", None)
-    if not isinstance(records, list):
+    store: MissionStore | None = getattr(data, "mission_store", None)
+    if store is None:
         return "no mission store"
     count = 0
-    for record in records:
-        if not isinstance(record, dict):
-            continue
-        events = (record.get("timeline") or {}).get("finEvents") or []
-        if any(
-            isinstance(e, dict) and e.get("type") == "traversal"
-            for e in events
-        ):
+    for record in store.records:
+        if any(ev.kind == "traversal" for ev in record.events):
             count += 1
     return count
 
@@ -1148,27 +1152,26 @@ def _last_mission_room_events(data: Any) -> dict[str, Any]:
     Area figures and region ids only; room names appear in
     `last_cleaned_rooms`, which the tracking section already shows.
     """
-    store = getattr(data, "mission_store", None)
+    store: MissionStore | None = getattr(data, "mission_store", None)
     try:
         rec = store.latest() if store is not None else None
     except Exception:  # noqa: BLE001
         rec = None
-    if not isinstance(rec, dict):
+    if rec is None:
         return {"available": False, "reason": "no mission record"}
 
     base = {
-        "record_id": rec.get("id"),
-        "ended_at": rec.get("ended_at"),
-        "result": rec.get("result"),
-        "last_cleaned_rooms": rec.get("last_cleaned_rooms"),
-        "zones": rec.get("zones"),
+        "record_id": rec.id,
+        "ended_at": rec.ended_at,
+        "result": rec.result,
+        "last_cleaned_rooms": rec.last_cleaned_rooms,
+        "zones": rec.zones,
         # 4.2.15: "awaiting_cloud" while the tracked rooms are a guess
         # held back for the cloud's room events, "cloud" once answered.
-        "rooms_source": rec.get("rooms_source"),
-        "tracked_rooms": rec.get("tracked_rooms"),
+        "rooms_source": rec.rooms_source,
+        "tracked_rooms": rec.tracked_rooms,
     }
-    timeline = rec.get("timeline")
-    if not isinstance(timeline, dict):
+    if rec.timeline is None:
         return {
             "available": False,
             **base,
@@ -1178,27 +1181,10 @@ def _last_mission_room_events(data: Any) -> dict[str, Any]:
             ),
         }
 
-    events: list[dict[str, Any]] = []
-    rooms: list[dict[str, Any]] = []
-    for ev in fin_events_in_order(timeline):   # the cloud sends newest first
-        if ev.get("type") == "room":
-            room = ev.get("room") or {}
-            rooms.append(room)
-            events.append({
-                k: room.get(k)
-                for k in ("rid", "status", "reason", "passCount",
-                          "area", "passArea", "totalArea")
-            })
-
-    def _rids(pred: Any) -> set[str]:
-        return {
-            str(r.get("rid")) for r in rooms
-            if r.get("rid") not in (None, "") and pred(r)
-        }
-
-    seen = _rids(lambda _r: True)
-    cleaned = _rids(room_event_was_cleaned)
-    finished = _rids(lambda r: r.get("status") in ROOM_EVENT_DONE_STATUSES)
+    rooms = reports(rec.events, ROOM)
+    seen = {room.region_id for room in rooms}
+    cleaned = {room.region_id for room in rooms if room.cleaned}
+    finished = {room.region_id for room in rooms if room.finished}
     # BOTH ANSWERS, because they differ on purpose: room history counts a
     # room the robot cleaned floor in; the end gate and learned figures
     # count only a finished pass. A region in `cleaned` but not
@@ -1209,7 +1195,13 @@ def _last_mission_room_events(data: Any) -> dict[str, Any]:
         "rids_counted_as_cleaned": sorted(cleaned),
         "rids_finished": sorted(finished),
         "rids_seen_but_not_counted": sorted(seen - cleaned),
-        "room_events": events,
+        "room_events": [
+            {
+                "rid": room.region_id, "status": room.status, "passCount": room.passes,
+                "area": room.size, "passArea": room.pass_area, "totalArea": room.total_area,
+            }
+            for room in rooms
+        ],
     }
 
 
@@ -1335,7 +1327,7 @@ def _prime_store_summary(data: Any) -> dict[str, Any]:
     """
     summary: dict[str, Any] = {}
 
-    store = getattr(data, "mission_store", None)
+    store: MissionStore | None = getattr(data, "mission_store", None)
     if store is None:
         summary["mission_store"] = "not created"
     else:
@@ -1362,7 +1354,7 @@ def _prime_store_summary(data: Any) -> dict[str, Any]:
             # elsewhere in this file already.
             latest = records[-1] if records else None
             with_area = next(
-                (r for r in reversed(records) if r.get("area_sqft") is not None),
+                (r for r in reversed(records) if r.area_sqft is not None),
                 None,
             )
             summary["mission_store"] = {
@@ -1373,13 +1365,13 @@ def _prime_store_summary(data: Any) -> dict[str, Any]:
                 # next sync re-reads, carry `rooms_cleaned`; the rest are
                 # older than the cloud's history window.
                 "records_with_room_data": sum(
-                    1 for r in records if isinstance(r.get("rooms_cleaned"), list)
+                    1 for r in records if isinstance(r.rooms_cleaned, list)
                 ),
                 "records_without_room_data": sum(
-                    1 for r in records if not isinstance(r.get("rooms_cleaned"), list)
+                    1 for r in records if not isinstance(r.rooms_cleaned, list)
                 ),
-                "latest_id": latest.get("id") if latest else None,
-                "latest_record": latest,
+                "latest_id": latest.id if latest else None,
+                "latest_record": latest.to_dict() if latest else None,
                 # THE LAST TEN, in summary. One full record shows what a
                 # record looks like; it cannot show whether two of them
                 # describe the same run.
@@ -1395,12 +1387,12 @@ def _prime_store_summary(data: Any) -> dict[str, Any]:
                 # payload and ten of those would swamp the file.
                 "recent": [
                     {
-                        "id": r.get("id"),
-                        "started_at": r.get("started_at"),
-                        "ended_at": r.get("ended_at"),
-                        "result": r.get("result"),
-                        "duration_min": r.get("duration_min"),
-                        "area_sqft": r.get("area_sqft"),
+                        "id": r.id,
+                        "started_at": r.started_at,
+                        "ended_at": r.ended_at,
+                        "result": r.result,
+                        "duration_min": r.duration_min,
+                        "area_sqft": r.area_sqft,
                         # WHETHER THE CLOUD MERGE LANDED. `cleaned_rooms`
                         # is derived from `timeline.finEvents`, so a null
                         # room list means the timeline never arrived --
@@ -1411,22 +1403,22 @@ def _prime_store_summary(data: Any) -> dict[str, Any]:
                         # other robot's, same model and same day. Without
                         # this flag the two cases are indistinguishable
                         # from outside.
-                        "has_timeline": isinstance(r.get("timeline"), dict),
+                        "has_timeline": isinstance(r.timeline, dict),
                         "room_event_count": len(
-                            (r.get("timeline") or {}).get("finEvents") or []
-                        ) if isinstance(r.get("timeline"), dict) else 0,
+                            (r.timeline or {}).get("finEvents") or []
+                        ) if isinstance(r.timeline, dict) else 0,
                     }
                     for r in records[-10:]
                 ],
                 "records_with_area": sum(
-                    1 for r in records if r.get("area_sqft") is not None
+                    1 for r in records if r.area_sqft is not None
                 ),
                 "records_with_result": sum(
-                    1 for r in records if r.get("result") not in (None, "unknown")
+                    1 for r in records if r.result not in (None, "unknown")
                 ),
-                "latest_record_with_area": with_area,
+                "latest_record_with_area": with_area.to_dict() if with_area else None,
                 "result_values": sorted(
-                    {str(r.get("result")) for r in records}
+                    {str(r.result) for r in records}
                 )[:12],
             }
         except Exception:  # noqa: BLE001
@@ -1526,9 +1518,21 @@ def _shape_of(value: Any, depth: int = 0) -> Any:
     detail that decides whether a mapping works first time. Strings are
     cut to eight characters, which leaves an id recognisable as an id
     and unusable as an id.
+
+    An object of the library gives the fields that are set and their
+    types, no value at all: an event can hold the corners of an area on the map.
     """
     if depth > 4:
         return "…"
+    if dataclasses.is_dataclass(value) and not isinstance(value, type):
+        return {
+            f.name: _shape_of(content, depth + 1)
+            if dataclasses.is_dataclass(content)
+            or (isinstance(content, list) and all(map(dataclasses.is_dataclass, content)))
+            else type(content).__name__
+            for f in dataclasses.fields(value)
+            if (content := getattr(value, f.name)) is not None
+        }
     if isinstance(value, dict):
         return {str(k): _shape_of(v, depth + 1) for k, v in list(value.items())[:40]}
     if isinstance(value, list):
@@ -1892,12 +1896,14 @@ async def async_get_config_entry_diagnostics(
 
 def _redact_secrets_everywhere(value: Any) -> Any:
     """Removes secret-shaped keys at every depth of the payload."""
+    if dataclasses.is_dataclass(value) and not isinstance(value, type):
+        value = dataclasses.asdict(value)
     if isinstance(value, dict):
         return {
             k: ("**REDACTED**" if _is_secret_key(k) else _redact_secrets_everywhere(v))
             for k, v in value.items()
         }
-    if isinstance(value, list):
+    if isinstance(value, (list, tuple, set, frozenset)):
         return [_redact_secrets_everywhere(v) for v in value]
     return value
 
@@ -2286,7 +2292,7 @@ async def _build_diagnostics(
             # included because a marker drawn far outside the map's own
             # bounds would be invisible for a third reason again.
             "trail_points": len(data.prime_positions),
-            "trail_last_point": (
+            "trail_last_point": _withheld_unless_debug(
                 data.prime_positions[-1] if data.prime_positions else None
             ),
             "capabilities": _prime_capability_report(config_entry),

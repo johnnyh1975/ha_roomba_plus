@@ -10,7 +10,8 @@ this is a straight move, not a rewrite.
 from __future__ import annotations
 
 from collections import Counter
-from typing import Any, cast
+from collections.abc import Callable
+from typing import TYPE_CHECKING, Any, cast
 import datetime
 import time as _time_mod
 
@@ -18,7 +19,7 @@ from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.typing import StateType
 from homeassistant.util import dt as dt_util
 
-from . import capabilities
+from . import capabilities, mission_statistics
 from .const import (
     lifetime_hours,
     CARPET_BOOST_LABELS,
@@ -37,9 +38,13 @@ from .const import (
     error_label,
     not_ready_entry,
 )
+from .mission_record import FINISHED_RESULTS, MissionRecord
 from .mission_rules import error_is_stale
-from .entity import IRobotEntity, mission_in_progress
+from .entity import IRobotEntity, mission_in_progress, mission_started_ts
 from .parts_catalog import help_url_for, not_ready_help_url_for
+
+if TYPE_CHECKING:
+    from .mission_store import MissionStore
 
 
 def _carpet_boost_mode(entity: IRobotEntity) -> str:
@@ -314,8 +319,8 @@ def _mission_elapsed_value(entity: "IRobotEntity") -> float | None:
     status = entity.clean_mission_status
     if not mission_in_progress(status):
         return None
-    ts = status.get("mssnStrtTm")
-    if not ts:
+    ts = mission_started_ts(status)
+    if ts is None:
         return None
     try:
         elapsed = dt_util.now(datetime.timezone.utc) - datetime.datetime.fromtimestamp(ts, datetime.timezone.utc)
@@ -456,7 +461,7 @@ def _mission_store_last_started_at(entity: "IRobotEntity") -> "datetime.datetime
     latest = store.latest()
     if latest is None:
         return None
-    started_str = latest.get("started_at")
+    started_str = latest.started_at
     if not started_str:
         return None
     try:
@@ -482,11 +487,11 @@ def _last_mission_area_m2(entity: "IRobotEntity") -> StateType:
     `sqft`, and a 0 there means "no data" rather than a mission that
     covered nothing, which is why the record stores None for it.
     """
-    def _area(store: Any) -> float | None:
+    def _area(store: MissionStore) -> float | None:
         record = store.latest()
         if not record:
             return None
-        sqft = record.get("area_sqft")
+        sqft = record.area_sqft
         if not sqft:
             return None
         return round(float(sqft) * SQFT_TO_M2, 1)
@@ -494,7 +499,9 @@ def _last_mission_area_m2(entity: "IRobotEntity") -> StateType:
     return _mission_store_value(entity, _area)
 
 
-def _mission_store_value(entity: "IRobotEntity", fn: Any) -> StateType:
+def _mission_store_value(
+    entity: "IRobotEntity", fn: Callable[[MissionStore], Any],
+) -> StateType:
     """Safely access MissionStore — returns None if unavailable."""
     store = entity._config_entry.runtime_data.mission_store
     if store is None:
@@ -505,19 +512,11 @@ def _mission_store_value(entity: "IRobotEntity", fn: Any) -> StateType:
         return None
 
 
-def _completion_rate_30d(store: Any) -> StateType:
-    records = store.query(30)
-    if not records:
-        return None
-    # Per MISSIONSTORE_FIELD_REGISTRY: completed = "completed" OR "stuck_and_resumed"
-    completed = sum(
-        1 for r in records
-        if r["result"] in ("completed", "stuck_and_resumed")
-    )
-    return round(completed / len(records) * 100, 1)
+def _completion_rate_30d(store: MissionStore) -> StateType:
+    return mission_statistics.completion_rate(store.query(30))
 
 
-def _last_mission_team_id(store: Any) -> StateType:
+def _last_mission_team_id(store: MissionStore) -> StateType:
     """v3.2.0 TEAM-INDICATOR — team_id of the most recent mission, if any.
 
     None for the vast majority of missions (ordinary single-robot runs).
@@ -527,10 +526,10 @@ def _last_mission_team_id(store: Any) -> StateType:
     latest = store.latest()
     if latest is None:
         return None
-    return cast('str | int | float | None', latest.get("team_id"))
+    return cast('str | int | float | None', latest.team_id)
 
 
-def _area_cleaned_today(store: Any) -> StateType:
+def _area_cleaned_today(store: MissionStore) -> StateType:
     today = dt_util.now().date()
     # EVERY RUN THAT REPORTS AN AREA, however it ended. Counting completed
     # runs only left the day at 0.0 after a run that stopped short of its
@@ -539,11 +538,11 @@ def _area_cleaned_today(store: Any) -> StateType:
     records = store.query(1)
     areas = []
     for r in records:
-        if r.get("area_sqft") is None:
+        if r.area_sqft is None:
             continue
-        dt = dt_util.parse_datetime(r["started_at"])
+        dt = dt_util.parse_datetime(r.started_at or "")
         if dt is not None and dt_util.as_local(dt).date() == today:
-            areas.append(r["area_sqft"])
+            areas.append(r.area_sqft)
     # Convert sqft -> m² (consistent with all other area sensors)
     return round(sum(areas) * SQFT_TO_M2, 1) if areas else 0.0
 
@@ -594,8 +593,8 @@ def _problem_zone_value(entity: "IRobotEntity") -> StateType:
         return None
     zone_counts: Counter[str] = Counter()
     for r in stuck_records:
-        zones = [z for z in (r.get("zones") or []) if z]
-        if len(zones) != 1 or r.get("error_code") in _DOCK_ERROR_CODES:
+        zones = [z for z in (r.zones or []) if z]
+        if len(zones) != 1 or r.error_code in _DOCK_ERROR_CODES:
             continue
         zone_counts[zones[0]] += 1
     ranked = zone_counts.most_common(2)
@@ -606,6 +605,16 @@ def _problem_zone_value(entity: "IRobotEntity") -> StateType:
     return ranked[0][0]
 
 
+def _clean_minutes(store: MissionStore) -> float:
+    """How long a clean takes, from the finished ones of the last 30 days
+    whose duration is known."""
+    minutes = [
+        r.duration_min for r in store.query(30, result=FINISHED_RESULTS)
+        if r.duration_min is not None
+    ]
+    return sum(minutes) / len(minutes) if minutes else 45
+
+
 def _presence_opportunities(entity: "IRobotEntity", days: int) -> int | None:
     store = entity._config_entry.runtime_data.mission_store
     if store is None:
@@ -613,12 +622,8 @@ def _presence_opportunities(entity: "IRobotEntity", days: int) -> int | None:
     windows = store.presence_windows(days)
     if not windows:
         return None
-    recent = store.query(30, result="completed")
-    avg_duration = (
-        sum(r["duration_min"] for r in recent) / len(recent)
-        if recent else 45
-    )
-    return sum(1 for w in windows if w.duration_min >= avg_duration)
+    needed = _clean_minutes(store)
+    return sum(1 for w in windows if w.duration_min >= needed)
 
 
 def _presence_utilisation(entity: "IRobotEntity", days: int) -> StateType:
@@ -631,14 +636,10 @@ def _presence_utilisation(entity: "IRobotEntity", days: int) -> StateType:
     opportunities = _presence_opportunities(entity, days) or 0
     if opportunities == 0:
         return 0.0
-    recent = store.query(30, result="completed")
-    avg_duration = (
-        sum(r["duration_min"] for r in recent) / len(recent)
-        if recent else 45
-    )
+    needed = _clean_minutes(store)
     used = sum(
         1 for w in windows
-        if w.duration_min >= avg_duration and w.resulted_in_clean
+        if w.duration_min >= needed and w.resulted_in_clean
     )
     return round(min(used / opportunities * 100, 100.0), 1)
 
@@ -715,7 +716,7 @@ def _wl_bars_of(index: int) -> int:
     return WL_BARS_MAX - index
 
 
-def _raw_wifi_floor(records: list[dict[str, Any]]) -> StateType:
+def _raw_wifi_floor(records: list[MissionRecord]) -> StateType:
     """Return the fewest Wi-Fi bars (0-4) seen in the most recent mission.
 
     F1 -- wlBars is a 5-element histogram, NOT a time-series, ordered
@@ -736,14 +737,14 @@ def _raw_wifi_floor(records: list[dict[str, Any]]) -> StateType:
     quality-percentage metric.
     """
     for r in records:
-        bars = r.get("wlBars")
+        bars = r.wifi_bars
         if isinstance(bars, list) and len(bars) == 5 and any(bars):
             weakest = max(i for i, count in enumerate(bars) if count > 0)
             return _wl_bars_of(weakest)     # 0 = no bars, 4 = full
     return None
 
 
-def _raw_wifi_quality_pct(records: list[dict[str, Any]]) -> StateType:
+def _raw_wifi_quality_pct(records: list[MissionRecord]) -> StateType:
     """Return average WiFi signal quality (%) across the API window.
 
     v2.9.0 — replaces _raw_wifi_floor as RoombaWifiHealthSensor's primary
@@ -762,7 +763,7 @@ def _raw_wifi_quality_pct(records: list[dict[str, Any]]) -> StateType:
     """
     means: list[float] = []
     for r in records:
-        bars = r.get("wlBars")
+        bars = r.wifi_bars
         if not isinstance(bars, list) or len(bars) != 5:
             continue
         total = sum(bars)
@@ -800,7 +801,7 @@ def _parse_end(value: Any) -> datetime.datetime | None:
 
 
 def _first_unreported_end(
-    store: Any, newest_archived_end: datetime.datetime | None
+    store: MissionStore | None, newest_archived_end: datetime.datetime | None
 ) -> datetime.datetime | None:
     """The end of the first mission the robot ran after the newest one the
     archive holds, allowing INTEGRATION_HEALTH_REPORT_GRACE_SEC; None when
@@ -813,9 +814,9 @@ def _first_unreported_end(
         return None
     first: datetime.datetime | None = None
     for record in store.records:
-        if record.get("source") == "cloud":
+        if record.source == "cloud":
             continue
-        end = _parse_end(record.get("ended_at"))
+        end = _parse_end(record.ended_at)
         if end is None:
             continue
         if newest_archived_end is not None and end <= newest_archived_end + (
@@ -900,11 +901,8 @@ def _compute_integration_health(hass: Any, entry: Any) -> tuple[int, dict[str, A
     arc1_age_hours: float | None = None
     unreported_hours: float | None = None
     if archive is not None and cloud is not None:
-        newest_end = None
-        if archive.record_count > 0:
-            newest_end = _parse_end(
-                archive.all_derived_oldest_first()[-1].get("end_ts")
-            )
+        newest = archive.latest
+        newest_end = _parse_end(newest.ended_at) if newest is not None else None
         if newest_end is not None:
             arc1_age_hours = (
                 dt_util.utcnow() - newest_end
@@ -1178,7 +1176,7 @@ def _robot_health_plain_status(
     return text, rec
 
 
-def _raw_wifi_stability(records: list[dict[str, Any]]) -> StateType:
+def _raw_wifi_stability(records: list[MissionRecord]) -> StateType:
     """Return mean weighted standard deviation of WiFi signal across the API window.
 
     F1 -- wlBars is a 5-element histogram (index = signal bucket, value = count).
@@ -1194,7 +1192,7 @@ def _raw_wifi_stability(records: list[dict[str, Any]]) -> StateType:
     """
     stdevs = []
     for r in records:
-        bars = r.get("wlBars")
+        bars = r.wifi_bars
         if not isinstance(bars, list) or len(bars) != 5:
             continue
         total = sum(bars)

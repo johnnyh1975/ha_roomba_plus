@@ -86,7 +86,7 @@ from .models import (
     prime_names_on_map,
     prime_reported_map,
 )
-from .cloud_coordinator import committed_pmapv_id
+from .cloud_coordinator import committed_pmapv_id, user_made_pmapv_id
 from .robot_log import robot_logger
 from .prime_rest import prime_rest
 from .prime_start_choice import prime_suction_pick_level, prime_wetness_pick_level
@@ -473,7 +473,14 @@ class RoomCleaningBackend(ABC):
         #: parameters here already follow.
         smart_scrub: list[bool | None] | None = None,
         pad_wetness: list[int | None] | None = None,
-    ) -> None:
+        #: Gentle mode per room (Classic `gentleMode`); the Prime
+        #: backend accepts and ignores it, like the mop settings above.
+        gentle: list[bool | None] | None = None,
+        #: Build the command and return it instead of sending it, for the
+        #: schedule writer. Only the Classic backend builds; others return
+        #: None (and send nothing) when asked.
+        build_only: bool = False,
+    ) -> dict[str, Any] | None:
         """Sends the robot to clean these rooms, in the order given.
 
         Order is preserved deliberately: clean_overdue_rooms and
@@ -1609,7 +1616,16 @@ class PrimeRoomCleaning(RoomCleaningBackend):
         # only for a region that may mop (APK_WISCHNAESSE_RECHERCHE).
         # Taken and dropped until then, as the Prime shape was unknown.
         pad_wetness: list[int | None] | None = None,
-    ) -> None:
+        # Accepted and ignored (same contract as the mop settings): the
+        # Prime schedule writer lives in prime_schedule_services.
+        gentle: list[bool | None] | None = None,
+        build_only: bool = False,
+    ) -> dict[str, Any] | None:
+        if build_only:
+            # Building a command to store (room schedules) is the Classic
+            # backend's job; a Prime schedule is built in
+            # prime_schedule_services, so here it is a no-op, never a send.
+            return None
 
         # SAME READINESS CHECK CLASSIC HAS. A robot rebuilding its map
         # has region ids in flux, so a command sent now can target a
@@ -1686,7 +1702,7 @@ class PrimeRoomCleaning(RoomCleaningBackend):
                 operating_mode=operating_mode, smart_scrub=smart_scrub,
                 pad_wetness=pad_wetness,
             )
-            return
+            return None
 
         p2map_id = await self._current_map_id()
 
@@ -1777,6 +1793,7 @@ class PrimeRoomCleaning(RoomCleaningBackend):
             operating_mode=operating_mode, smart_scrub=smart_scrub,
             pad_wetness=pad_wetness,
         )
+        return None
 
     def _checked_pad_wetness(
         self, modes: list[int | None], pad_wetness: list[int | None] | None
@@ -2449,8 +2466,18 @@ class ClassicRoomCleaning(RoomCleaningBackend):
         operating_mode: list[int | None] | None = None,
         smart_scrub: list[bool | None] | None = None,
         pad_wetness: list[int | None] | None = None,
-    ) -> None:
+        gentle: list[bool | None] | None = None,
+        build_only: bool = False,
+    ) -> dict[str, Any] | None:
         """The Classic path, moved here verbatim from services.py.
+
+        `gentle` is gentle mode per room (commands.GENTLE_PARAM_KEY).
+        `build_only` builds the region command and RETURNS it instead of
+        sending -- the room-targeted schedule writer stores that command in
+        a `cleanSchedule2` entry, so a scheduled clean reaches the same
+        rooms a `clean_room` start does, resolved through this one tested
+        path. It sends, records and logs nothing; the normal call still
+        returns None.
 
         MOVED, NOT REWRITTEN. An earlier draft copied it and lost four
         things in the process -- the cross-map conflict rules, the
@@ -2584,7 +2611,8 @@ class ClassicRoomCleaning(RoomCleaningBackend):
         # would have.
         with contextlib.suppress(Exception):
             _on_map, _is_live = await self.where_the_robot_is()
-            if _on_map and pmap_id and _on_map != pmap_id:
+            # A schedule only stores the command: nothing starts now.
+            if not build_only and _on_map and pmap_id and _on_map != pmap_id:
                 _LOGGER.warning(
                     "roomba_plus: cleaning map %s, but %s was last sent to "
                     "map %s and should be standing there. Sending anyway -- "
@@ -2648,7 +2676,13 @@ class ClassicRoomCleaning(RoomCleaningBackend):
             two_pass=two_pass,
             smart_scrub=smart_scrub,
             pad_wetness=pad_wetness,
+            gentle=gentle,
         )
+        if build_only:
+            # Built for the schedule writer: hand the command back rather
+            # than send or record it (room-targeted schedule). The caller
+            # drops it, with "command": "start" in front, into the entry.
+            return params
         user_pmapv_id = params.get("user_pmapv_id", "")
         _LOGGER.info(
             "clean_room: %s → regions=%s pmap=%s pmapv=%s",
@@ -2670,6 +2704,7 @@ class ClassicRoomCleaning(RoomCleaningBackend):
             self._config_entry, "start (regions)",
             params,
         )
+        return None
 
 
 
@@ -3185,6 +3220,11 @@ def resolve_user_pmapv_id(
        @cburrell16's favourites (#183), @FJSoninC's j7+ and
        @ScenicSystemsLLC's two S9+ -- and the app keeps it current,
        since its own favourites run on it.
+       A SCHEDULE GIVES WAY TO A NEWER MAP (4.9.3). Roomba+ writes
+       schedules with rooms too (#336), and nobody renews their version
+       after a map edit. So where a schedule holds the newest stored
+       version, a newer one of the cloud goes first, if the user made it
+       (user_made_pmapv_id); the robot's own is always newer and fails.
     2. The cloud's committed version of THIS map (committed_pmapv_id;
        which field, and why never the robot's own: pmap_committed_version).
     3. Without cloud data, what the robot and the app have used for this
@@ -3206,8 +3246,13 @@ def resolve_user_pmapv_id(
         return None
     favorites = cloud_data.get("favorites") if isinstance(cloud_data, dict) else None
     failed = _version_that_failed(state, pmap_id)
+    stored = _app_stored_pmapv_id(state, pmap_id, favorites)
+    edited = user_made_pmapv_id(cloud_data, pmap_id)
+    from_schedule = stored != _app_stored_pmapv_id({}, pmap_id, favorites)
     candidates = (
-        ("app favourite/schedule", _app_stored_pmapv_id(state, pmap_id, favorites)),
+        ("cloud map, newer than the schedule",
+         edited if edited and stored and from_schedule and edited > stored else None),
+        ("app favourite/schedule", stored),
         ("cloud map", committed_pmapv_id(cloud_data, pmap_id)),
         ("robot state", _resolve_pmapv_id(state, pmap_id, favorites=favorites)),
     )

@@ -9,10 +9,12 @@ from __future__ import annotations
 
 
 
+from dataclasses import replace
 import json
 from pathlib import Path
 
 import pytest
+from tests.mission_records import cloud_missions, record_of
 
 
 @pytest.fixture(autouse=True)
@@ -355,6 +357,25 @@ class TestHandleSmartStartConnectionTypeBranching:
             await async_handle_smart_start(self._make_call(hass))
 
         entry.runtime_data.prime_robot.send_simple_command.assert_awaited_once_with("start")
+
+    @pytest.mark.asyncio
+    async def test_a_paused_prime_mission_is_resumed(self):
+        """#379: a `start` would end it and begin a new one."""
+        from custom_components.roomba_plus.services import async_handle_smart_start
+        from custom_components.roomba_plus.models import ConnectionType
+
+        hass = hass_mock()
+        entry = _make_config_entry(entry_id="entry1")
+        data = entry.runtime_data
+        data.connection_type, data.roomba = ConnectionType.CLOUD_ONLY, None
+        data.blocking_manager, data.sent_commands = None, []
+        data.prime_robot = AsyncMock()
+        data.prime_status_coordinator.data = {"ro-currentstate": {"cleanMissionStatus": {"phase": "stop", "cycle": "clean"}}}
+        hass.config_entries.async_get_entry.return_value = entry
+        with self._patch_entity_registry("entry1"):
+            await async_handle_smart_start(self._make_call(hass))
+        data.prime_robot.send_simple_command.assert_awaited_once_with("resume")
+        assert [c["verb"] for c in data.sent_commands] == ["resume"]
 
     @pytest.mark.asyncio
     async def test_a_prime_start_the_broker_did_not_take_is_an_error(self):
@@ -857,13 +878,13 @@ def _mission_record(
     npicks_delta=0, error_code=None,
 ):
     from datetime import datetime, timezone
-    return {
+    return record_of({
         "id": id, "duration_min": duration_min, "area_sqft": area_sqft,
         "recharge_min": recharge_min, "dirt": dirt,
         "npicks_delta": npicks_delta, "error_code": error_code,
         "started_at": datetime.now(timezone.utc).isoformat(),
         "result": "completed",
-    }
+    })
 
 
 def _make_mission_store(records):
@@ -951,10 +972,10 @@ class TestExplainMission:
         store = _make_mission_store([])  # no local records
         entry = _make_config_entry(entry_id="e1")
         entry.runtime_data.mission_store = store
-        entry.runtime_data.cloud_coordinator.raw_records = [
+        entry.runtime_data.cloud_coordinator.missions = entry.runtime_data.cloud_coordinator.cloud_missions = cloud_missions([
             {"startTime": 1700000000, "timestamp": 1700003600,
              "durationM": 42, "sqft": 300.0, "dirt": 5},
-        ]
+        ])
         call = self._make_call(mission_id="c_1700000000")
         call.hass.config_entries.async_get_entry.return_value = entry
         ent_reg = MagicMock()
@@ -973,7 +994,7 @@ class TestExplainMission:
         store = _make_mission_store([])
         entry = _make_config_entry(entry_id="e1")
         entry.runtime_data.mission_store = store
-        entry.runtime_data.cloud_coordinator.raw_records = []
+        entry.runtime_data.cloud_coordinator.missions = entry.runtime_data.cloud_coordinator.cloud_missions = cloud_missions([])
         call = self._make_call(mission_id="c_9999999999")
         call.hass.config_entries.async_get_entry.return_value = entry
         ent_reg = MagicMock()
@@ -1028,7 +1049,7 @@ class TestExplainMission:
         """Older records recorded before ANOMALY-EXPLAIN shipped won't have
         this field at all — must default safely to False, not crash."""
         record = _mission_record()
-        del record["npicks_delta"]
+        record.npicks_delta = None
         store = _make_mission_store([record])
         result = await self._run(store)
         assert result["robot_lifted"] is False
@@ -1105,10 +1126,10 @@ class TestCleanOverdueRooms:
 
     @staticmethod
     def _rec(i, ended, rids):
-        return {"id": f"m_{i}", "ended_at": ended,
+        return record_of({"id": f"m_{i}", "ended_at": ended,
                 "timeline": {"finEvents": [
                     {"type": "room", "room": {"rid": r, "status": 0}}
-                    for r in rids]}}
+                    for r in rids]}})
 
     @pytest.mark.asyncio
     async def test_ephemeral_raises_clear_error(self):
@@ -1186,8 +1207,8 @@ class TestCleanOverdueRooms:
         from custom_components.roomba_plus.services import async_handle_clean_overdue_rooms
 
         entry = self._entry(MapCapability.NONE, records=[
-            {"id": f"p_{i}", "ended_at": f"2026-06-{day}T10:00:00+00:00",
-             "timeline": {"finEvents": [{"type": "room", "room": {"rid": r, "status": 0}} for r in ("10", "19")]}}
+            record_of({"id": f"p_{i}", "ended_at": f"2026-06-{day}T10:00:00+00:00",
+             "timeline": {"finEvents": [{"type": "room", "room": {"rid": r, "status": 0}} for r in ("10", "19")]}})
             for i, day in enumerate((10, 12, 14, 16))
         ])
         data = entry.runtime_data
@@ -1253,6 +1274,7 @@ class TestAutoCleanDirtyRooms:
         from custom_components.roomba_plus.robot_profile_store import (
             RobotProfileStore,
         )
+        from custom_components.roomba_plus.room_dirt import RoomDirt
         entry = MagicMock()
         entry.options = {}
         data = entry.runtime_data
@@ -1272,7 +1294,11 @@ class TestAutoCleanDirtyRooms:
         ms = MissionStore(); ms._records = records
         data.mission_store = ms
         rps = RobotProfileStore()
-        rps.room_dirt_index = dirt_index or {}
+        rps.room_dirt = RoomDirt.from_dict({"up": {
+            rid: {"index": index, "counted_until": 1.0}
+            for rid, index in (dirt_index or {}).items()
+        }})
+        data.cloud_coordinator.active_pmap_id = "up"
         data.robot_profile_store = rps
         data.has_cloud = True
         data.cloud_coordinator.regions = [
@@ -1285,9 +1311,9 @@ class TestAutoCleanDirtyRooms:
 
     @staticmethod
     def _recs(rid, n):
-        return [{"id": f"m_{rid}_{i}", "ended_at": f"2026-06-{10+i:02d}T10:00:00+00:00",
+        return [record_of({"id": f"m_{rid}_{i}", "ended_at": f"2026-06-{10+i:02d}T10:00:00+00:00",
                  "timeline": {"finEvents": [
-                     {"type": "room", "room": {"rid": rid, "status": 0}}]}}
+                     {"type": "room", "room": {"rid": rid, "status": 0}}]}})
                 for i in range(n)]
 
     def _call(self, hass, entry, **extra):
@@ -1386,7 +1412,7 @@ class TestAutoCleanDirtyRooms:
             await async_handle_auto_clean_dirty_rooms(call)
         assert hass.services.async_call.call_args[0][2]["room_name"] == ["Kitchen"]
 
-    async def _prime(self, scores, where=None, **extra):
+    async def _prime(self, scores, where=None, shadows=None, **extra):
         """4.5.0: on Prime the Classic dirt index never qualified a room,
         so every call cleaned the whole house."""
         from custom_components.roomba_plus import services as svc_mod
@@ -1397,6 +1423,11 @@ class TestAutoCleanDirtyRooms:
         robot.send_simple_command = AsyncMock(return_value=True)
         entry.runtime_data.prime_robot = robot
         entry.runtime_data.prime_rest = entry.runtime_data.prime_robot
+        if shadows is not None:
+            from custom_components.roomba_plus.models import ConnectionType
+            entry.runtime_data.connection_type = ConnectionType.CLOUD_ONLY
+            entry.runtime_data.roomba = None
+            entry.runtime_data.prime_status_coordinator = MagicMock(data=shadows)
         entry.runtime_data.prime_selected_map_id = "M1"
         backend = MagicMock()
         backend.clean_rooms = AsyncMock()
@@ -1447,6 +1478,13 @@ class TestAutoCleanDirtyRooms:
         backend, robot, _h = await self._prime(self._scores(("4", 0.1)))
         backend.clean_rooms.assert_not_awaited()
         robot.send_simple_command.assert_awaited_once_with("start")
+
+    @pytest.mark.asyncio
+    async def test_prime_with_nothing_dirty_resumes_a_paused_mission(self):
+        """#379, as smart_start does."""
+        backend, robot, _h = await self._prime(self._scores(("4", 0.1)), shadows={"ro-currentstate": {"cleanMissionStatus": {"phase": "stop", "cycle": "clean"}}})
+        backend.clean_rooms.assert_not_awaited()
+        robot.send_simple_command.assert_awaited_once_with("resume")
 
 
 class TestRouteOptimizeOrder:
@@ -1526,9 +1564,9 @@ class TestSeamSensorService:
         ms = MissionStore()
         # Kitchen (rid 7): 4 visits, 5 days since last → overdue at daily
         ms._records = [
-            {"id": f"m_{i}", "ended_at": f"2026-06-{20+i*2:02d}T10:00:00+00:00",
+            record_of({"id": f"m_{i}", "ended_at": f"2026-06-{20+i*2:02d}T10:00:00+00:00",
              "timeline": {"finEvents": [
-                 {"type": "room", "room": {"rid": "7", "status": 0}}]}}
+                 {"type": "room", "room": {"rid": "7", "status": 0}}]}})
             for i in range(4)
         ]
         data.mission_store = ms
@@ -1737,6 +1775,67 @@ class TestRestoreBackup:
             call.data = {"entity_id": "vacuum.test", "path": str(bad_zip)}
             with pytest.raises(HomeAssistantError):
                 await async_handle_restore_backup(call)
+
+
+@pytest.mark.usefixtures("enable_custom_integrations")
+class TestABackupBelongsToItsRobotAndToAdministrators:
+
+    async def _robots(self, hass, monkeypatch, tmp_path):
+        from tests.replay import Replay
+
+        monkeypatch.setattr(hass.config, "path", lambda *parts: str(tmp_path.joinpath(*parts)))
+        found = []
+        for title, kwargs in (("A", {}), ("B", {"blid": "FEDCBA9876543210", "host": "192.0.2.11"})):
+            replay = Replay(hass, monkeypatch, **kwargs)
+            await replay.setup(
+                {"name": title, "sku": "R980040", "batPct": 100, "cleanMissionStatus": {
+                    "cycle": "none", "phase": "charge", "error": 0, "notReady": 0}}, title=title)
+            found.append(replay)
+        await found[0].entry.runtime_data.mission_store.async_save(hass, found[0].entry.entry_id)
+        return found
+
+    @staticmethod
+    async def _call(hass, action, robot, context=None, **data):
+        return await hass.services.async_call(
+            "roomba_plus", action, {"entity_id": robot.vacuum_entity_id, **data},
+            blocking=True, return_response=True, context=context)
+
+    async def test_it_goes_back_into_its_own_robot_only(self, hass, monkeypatch, tmp_path):
+        from homeassistant.exceptions import ServiceValidationError
+
+        a, b = await self._robots(hass, monkeypatch, tmp_path)
+        path = (await self._call(hass, "create_backup", a))["path"]
+        assert "mission_store" in (await self._call(hass, "restore_backup", a, path=path))["restored_stores"]
+        with pytest.raises(ServiceValidationError) as refused:
+            await self._call(hass, "restore_backup", b, path=path)
+        assert refused.value.translation_key == "backup_other_robot"
+
+    @pytest.mark.parametrize("content", ["[1, 2]", "{broken"])
+    async def test_a_damaged_part_restores_nothing(self, hass, monkeypatch, tmp_path, content):
+        import zipfile
+
+        from homeassistant.exceptions import HomeAssistantError
+
+        a, _b = await self._robots(hass, monkeypatch, tmp_path)
+        path = tmp_path / "damaged.zip"
+        with zipfile.ZipFile(path, "w") as file:
+            file.writestr("manifest.json", "{}")
+            file.writestr("roomba_plus_missions.json", content)
+        with pytest.raises(HomeAssistantError) as refused:
+            await self._call(hass, "restore_backup", a, path=str(path))
+        assert refused.value.translation_key == "backup_corrupt"
+
+    @pytest.mark.parametrize("action", ["create_backup", "restore_backup"])
+    async def test_a_user_who_is_no_administrator_is_refused(self, hass, monkeypatch, tmp_path, action):
+        from homeassistant.core import Context
+        from homeassistant.exceptions import Unauthorized
+
+        a, _b = await self._robots(hass, monkeypatch, tmp_path)
+        await hass.auth.async_create_user("owner", group_ids=["system-admin"])
+        guest = await hass.auth.async_create_user("guest", group_ids=["system-users"])
+        with pytest.raises(Unauthorized):
+            await self._call(hass, action, a, Context(user_id=guest.id),
+                             **({"path": "x.zip"} if action == "restore_backup" else {}))
 
 
 class TestEveryStoreIsDecidedForTheBackup:
@@ -3757,7 +3856,7 @@ class TestRetryMissedRooms:
         store = MagicMock()
         store.latest.return_value = records[-1] if records else None
         store.find_by_id.side_effect = lambda mid: next(
-            (r for r in records if r["id"] == mid), None
+            (r for r in records if r.id == mid), None
         )
         config_entry = MagicMock()
         config_entry.runtime_data.mission_store = store
@@ -3773,7 +3872,7 @@ class TestRetryMissedRooms:
             "last_cleaned_rooms": ["Kitchen", "Hall", "Bath"], "skipped_rooms": [],
         }
         rec.update(fields)
-        return rec
+        return record_of(rec)
 
     async def _run(self, call, reg_entry):
         from unittest.mock import MagicMock, patch
@@ -3811,7 +3910,7 @@ class TestRetryMissedRooms:
     @pytest.mark.asyncio
     @pytest.mark.parametrize(("records", "data", "key"), [
         ([], {"entity_id": "vacuum.robo"}, "mission_not_found"),
-        ([{"id": "m_1", "result": "completed"}], {"entity_id": "vacuum.robo"}, "nothing_to_retry"),
+        ([record_of({"id": "m_1", "result": "completed"})], {"entity_id": "vacuum.robo"}, "nothing_to_retry"),
         ([], {"entity_id": "vacuum.robo", "mission_id": "m_9"}, "mission_not_found"),
     ])
     async def test_nothing_to_do_is_said(self, records, data, key):
@@ -4176,7 +4275,7 @@ class TestExcludeMissionFromLearning:
 
     @pytest.mark.asyncio
     async def test_the_mission_is_found_by_its_record_id_and_saved(self):
-        record = {**_mission_record(id="m_1795000000"), "missionId": "X"}
+        record = replace(_mission_record(id="m_1795000000"), cloud_id="X")
         result, profile = await self._run("m_1795000000", records=[record])
 
         assert result["rooms"] == [{"room": "Office", "mode": "mop", "before": 1800.0,
@@ -4335,6 +4434,66 @@ class TestASuctionLevelForOneRun:
         assert services._run_suction_level(MagicMock(spec=ClassicRoomCleaning), MagicMock(), None) is None
 
 
+class TestGentleModePerRoom:
+    """`gentle` in `room_passes` (#354), from the action to the robot."""
+
+    @pytest.mark.asyncio
+    async def test_a_classic_robot_gets_it_for_the_rooms_that_name_it(
+        self, hass, monkeypatch, enable_custom_integrations,
+    ):
+        from tests.fake_classic_robot import FakeClassicRobot
+        from tests.replay import Replay, smart_map
+
+        replay = Replay(hass, monkeypatch)
+        robot = FakeClassicRobot(replay.blid)
+        await replay.setup(
+            {"cap": {"pmaps": 5}, "pmaps": [{"P": "260920T080000"}], "batPct": 100,
+             "cleanMissionStatus": {"cycle": "none", "phase": "charge", "nMssn": 4, "error": 0,
+                                    "notReady": 0, "mssnStrtTm": 0, "initiator": "none"}},
+            cloud_pmaps=smart_map("P", [("2", "Kitchen", 300), ("3", "Playroom", 300),
+                                        ("4", "Hall", 300)]),
+            robot=robot,
+        )
+        try:
+            before = len(robot.commands)
+            await hass.services.async_call("roomba_plus", "clean_room", {
+                "entity_id": replay.vacuum_entity_id,
+                "room_passes": [{"name": "Playroom", "gentle": True}, {"name": "Hall"},
+                                {"name": "Kitchen", "gentle": False}],
+            }, blocking=True)
+            await hass.async_block_till_done()
+            # The fake does not start, so the start goes out once more.
+            sent = robot.commands[before:]
+            assert len(sent) == 2
+            for command in sent:
+                assert [(r["region_id"], r["params"].get("gentleMode"))
+                        for r in command["regions"]] == [("3", 1), ("4", None), ("2", 0)]
+        finally:
+            await replay.unload()
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("extra", [{}, {"min_battery": 50}])
+    @pytest.mark.parametrize("gentle", [True, False])
+    async def test_a_prime_robot_refuses_it_at_once(
+        self, hass, monkeypatch, enable_custom_integrations, gentle, extra,
+    ):
+        """Also a start that would wait for the battery first."""
+        from homeassistant.exceptions import ServiceValidationError
+        from tests.replay import PrimeReplay
+
+        replay = PrimeReplay(hass, monkeypatch)
+        await replay.setup({"ro-currentstate": {"batPct": 20}})
+        try:
+            with pytest.raises(ServiceValidationError) as err:
+                await hass.services.async_call("roomba_plus", "clean_room", {
+                    "entity_id": replay.vacuum_entity_id,
+                    "room_passes": [{"name": "Kitchen", "gentle": gentle}], **extra,
+                }, blocking=True)
+            assert err.value.translation_key == "gentle_classic_only"
+        finally:
+            await replay.unload()
+
+
 class TestAStartWaitsForTheBattery:
     """C11: `min_battery` on clean_room and smart_start. The waiting
     itself is BatteryWait's (test_battery_wait); here, what reaches it."""
@@ -4350,11 +4509,11 @@ class TestAStartWaitsForTheBattery:
     @staticmethod
     def _records():
         def mission(room, minutes, used):
-            return {
+            return record_of({
                 "scope": "rooms", "zones": [room], "duration_min": minutes,
                 "battery_used_pct": used, "battery_recharged": False,
                 "recharge_min": None, "skipped_rooms": [], "result": "completed",
-            }
+            })
         # @msva17's J9+: Room 3 used 37 %.
         return [mission("Room 1", 37, 25), mission("Room 3", 48, 37)]
 
@@ -4477,11 +4636,11 @@ class TestAStartWaitsForTheBattery:
         backend.available_rooms = AsyncMock(return_value={"Flur": "7"})
         backend.zones_by_name = AsyncMock(return_value={})
         backend.bare_map = None
-        records = [{
+        records = [record_of({
             "scope": "rooms", "requested_region_ids": ["7"], "duration_min": 30,
             "battery_used_pct": 20, "battery_recharged": False, "recharge_min": None,
             "skipped_rooms": [], "result": "completed",
-        }]
+        })]
         wait, _, _ = await self._run(
             "async_handle_smart_start", {"min_battery": "auto", "rooms": ["Flur"]},
             records=records, backend=backend,
@@ -4499,11 +4658,11 @@ class TestAStartWaitsForTheBattery:
         cloud = SimpleNamespace(
             region_names_by_type={"P1": {"zid": {"7": "Window"}}}, active_pmap_id="P1",
         )
-        records = [{
+        records = [record_of({
             "scope": "rooms", "zones": ["Window"], "duration_min": 20,
             "battery_used_pct": 37, "battery_recharged": False, "recharge_min": None,
             "skipped_rooms": [], "result": "completed",
-        }]
+        })]
         wait, _, _ = await self._run(
             "async_handle_clean_zone", {"zone_id": ["7"], "min_battery": "auto"},
             records=records, backend=backend, cloud=cloud,
@@ -4522,11 +4681,11 @@ class TestAStartWaitsForTheBattery:
 
         backend = MagicMock(spec=PrimeRoomCleaning)
         backend.clean_rooms = AsyncMock()
-        records = [{
+        records = [record_of({
             "scope": "rooms", "requested_region_ids": ["7"], "duration_min": 20,
             "battery_used_pct": 20, "battery_recharged": False, "recharge_min": None,
             "skipped_rooms": [], "result": "completed",
-        }]
+        })]
 
         def _names(entry):
             entry.runtime_data.prime_room_names = {"7": "Window"}
@@ -4808,7 +4967,7 @@ class TestRetryOnTheMissionsMap:
 
     @staticmethod
     async def _asked(data, **record):
-        record = {"id": "m", "result": "completed", "scope": "rooms", **record}
+        record = record_of({"id": "m", "result": "completed", "scope": "rooms", **record})
         call, reg_entry = TestRetryMissedRooms._call([record], {"entity_id": "vacuum.robo"})
         data.mission_store = MagicMock(latest=MagicMock(return_value=record))
         call.hass.config_entries.async_get_entry.return_value.runtime_data = data
@@ -4920,8 +5079,8 @@ class TestRetryOnTheMissionsMap:
     ])
     async def test_a_room_of_a_map_not_offered_is_told_by_name(self, key, told):
         """The error said "M2/10"."""
-        record = {"id": "m", "result": "completed", "scope": "rooms", "rooms_cleaned": [],
-                  "requested_region_ids": ["10"], "requested_map_id": "M2"}
+        record = record_of({"id": "m", "result": "completed", "scope": "rooms", "rooms_cleaned": [],
+                  "requested_region_ids": ["10"], "requested_map_id": "M2"})
         call, reg_entry = TestRetryMissedRooms._call([record], {"entity_id": "vacuum.robo"})
         data = self._prime({"M1": {"10": "Kitchen"}, "M2": {"10": "Bath"}})
         data.mission_store = MagicMock(latest=MagicMock(return_value=record))
@@ -4958,9 +5117,9 @@ class TestRetryOnTheMissionsMap:
         try:
             data = entry.runtime_data
             assert data.cloud_coordinator.active_pmap_id == "DOWN"
-            data.mission_store._records.append({
+            data.mission_store._records.append(record_of({
                 "id": "m", "result": "completed", "scope": "rooms", "zones": ["Office", "Bath"],
-                "last_cleaned_rooms": ["Office"], "requested_map_id": "UP"})
+                "last_cleaned_rooms": ["Office"], "requested_map_id": "UP"}))
             await hass.services.async_call(
                 "roomba_plus", "retry_missed_rooms",
                 {"entity_id": replay.vacuum_entity_id}, blocking=True)
@@ -4970,3 +5129,115 @@ class TestRetryOnTheMissionsMap:
             assert [r["region_id"] for r in sent["regions"]] == ["4"]
         finally:
             await replay.unload()
+
+
+@pytest.mark.usefixtures("enable_custom_integrations")
+class TestStartsReachTheRightRobotAtTheRightTime:
+    """The robots answer through roombapy; a deaf one takes a start and does nothing."""
+
+    IDLE = {
+        "name": "R", "sku": "i755840", "batPct": 100, "cap": {"pose": 1, "pmaps": 4, "maps": 3},
+        "pmaps": [{"map-1": "260918T160000"}],
+        "cleanMissionStatus": {
+            "cycle": "none", "phase": "charge", "error": 0, "notReady": 0, "nMssn": 5},
+    }
+    ROOMS = [("1", "Kitchen", 300), ("2", "Hall", 300)]
+
+    @staticmethod
+    async def _drain(rounds=300):
+        import asyncio
+
+        for _ in range(rounds):
+            await asyncio.sleep(0)
+
+    async def _two(self, hass, monkeypatch, robot_class, **setup):
+        from tests.replay import Replay, smart_map
+
+        found = []
+        for title, kwargs in (("A", {}), ("B", {"blid": "FEDCBA9876543210", "host": "192.0.2.11"})):
+            replay = Replay(hass, monkeypatch, **kwargs)
+            robot = robot_class(replay.blid)
+            await replay.setup(
+                self.IDLE, robot=robot, cloud_pmaps=smart_map("map-1", self.ROOMS),
+                title=title, **setup)
+            robot.commands.clear()
+            found += [replay, robot]
+        return found
+
+    @staticmethod
+    def _deaf():
+        from tests.fake_classic_robot import FakeClassicRobot
+
+        class _Deaf(FakeClassicRobot):
+            def _docked(self):
+                return False
+
+        return _Deaf
+
+    @pytest.mark.parametrize("halt", ["stop", "return_to_base"])
+    async def test_a_halt_ends_the_wait_for_a_start(self, hass, monkeypatch, halt):
+        import asyncio
+
+        from custom_components.roomba_plus import command_watch
+        from tests.replay import Replay
+
+        waiting = asyncio.Event()
+        rounds = []
+
+        async def _sleep(_seconds):
+            rounds.append(1)
+            if len(rounds) == 3:
+                await waiting.wait()
+            await asyncio.sleep(0)
+
+        monkeypatch.setattr(command_watch, "sleep", _sleep)
+        replay = Replay(hass, monkeypatch)
+        robot = self._deaf()(replay.blid)
+        await replay.setup(self.IDLE, robot=robot, platforms=("vacuum",))
+        target = {"entity_id": hass.states.async_entity_ids("vacuum")[0]}
+        await hass.services.async_call("vacuum", "start", target, blocking=True)
+        await self._drain()
+        await hass.services.async_call("vacuum", halt, target, blocking=True)
+        sent = [c["command"] for c in robot.commands]
+        waiting.set()
+        await self._drain()
+        assert sent[0] == "start" and [c["command"] for c in robot.commands] == sent
+        assert replay.entry.runtime_data.command_watches[-1]["outcome"] == "halted"
+
+    async def test_each_robot_gets_its_own_start_again(self, hass, monkeypatch):
+        import asyncio
+
+        from custom_components.roomba_plus import command_watch
+
+        real_sleep = asyncio.sleep
+        monkeypatch.setattr(command_watch, "sleep", lambda _seconds: real_sleep(0))
+        a, robot_a, b, robot_b = await self._two(hass, monkeypatch, self._deaf())
+        await hass.services.async_call(
+            "roomba_plus", "auto_clean_dirty_rooms",
+            {"entity_id": [a.vacuum_entity_id, b.vacuum_entity_id]}, blocking=True)
+        await self._drain()
+        assert (len(robot_a.commands), len(robot_b.commands)) == (2, 2)
+
+    async def test_the_second_waits_until_the_first_has_been_out(self, hass, monkeypatch):
+        from homeassistant.helpers import entity_registry as er
+
+        from tests.fake_classic_robot import FakeClassicRobot
+
+        a, _robot_a, b, robot_b = await self._two(
+            hass, monkeypatch, FakeClassicRobot, platforms=("vacuum",),
+            options={"resend_swallowed_command": False})
+        ids = [er.async_get(hass).async_get_entity_id("vacuum", "roomba_plus", f"roomba_plus_{r.blid}")
+               for r in (a, b)]
+        await hass.services.async_call(
+            "roomba_plus", "clean_sequence",
+            {"entity_id": ids[0], "target_entity_id": ids[1]}, blocking=True)
+
+        async def _reports(**status):
+            a.send({"batPct": 98, "cleanMissionStatus": {**self.IDLE["cleanMissionStatus"], **status}})
+            await hass.async_block_till_done()
+            await self._drain()
+            return [c["command"] for c in robot_b.commands]
+
+        assert await _reports(mssnM=3) == []            # still on the dock, only an attribute moved
+        assert await _reports(cycle="clean", phase="run") == []
+        assert await _reports() == ["start"]

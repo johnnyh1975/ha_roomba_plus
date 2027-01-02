@@ -7,14 +7,16 @@
 include = ["custom_components/roomba_plus/*.py"]
 
 [tool.ruff.lint]
-# F = Pyflakes rule family — deliberately the ONLY rule set enabled.
+# F = Pyflakes rule family — deliberately the only whole rule set enabled.
 # This matches exactly what the project's manual pyflakes checks already
 # covered (session: v3.4.2 cleanup + CI review), so switching tooling
 # doesn't silently expand scope. Formatting (ruff format / style rules
 # like E-series) is explicitly out of scope — see the CI job comment for
 # why: a project-wide style pass is a separate, much bigger decision the
 # maintainer hasn't made yet, not something to bundle in here.
-select = ["F"]
+# Plus B023: a function made in a loop that reads the loop's variable sent
+# a second start to the wrong robot.
+select = ["F", "B023"]
 
 # No per-file or blanket ignores here, deliberately: every current
 # exception (sensor.py's ~58 deliberate SENSOR-SPLIT facade re-exports,

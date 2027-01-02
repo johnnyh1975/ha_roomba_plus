@@ -20,7 +20,6 @@ from __future__ import annotations
 import logging
 import math
 import statistics
-import time
 from datetime import timezone
 from dataclasses import dataclass, field
 from typing import Any
@@ -29,7 +28,9 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
+from .mission_record import MissionRecord
 from . import mission_estimate, travel_rooms
+from .room_dirt import RoomDirt
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -47,16 +48,6 @@ PAYLOAD_VERSION = 1
 _CORR_MIN_SAMPLES = 30          # Pearson only meaningful from here (spec)
 _CORR_MAX_SAMPLES = 120         # bounded history per entity
 _CORR_PAIR_TOLERANCE_SEC = 3 * 3600  # snapshot ↔ record pairing window
-
-# v3.3.0 DIRT-VEL — minimum gap between two cleanings of the same room
-# before a velocity sample is taken. Guards against division blow-up when
-# a room is cleaned twice within hours (demand clean after scheduled run).
-_DIRT_VEL_MIN_GAP_DAYS = 0.25
-
-# EMA decay factor for per-room dirtiness index (L5).
-# α = 0.2 gives a slow-decay signal: new missions have 20 % weight,
-# history retains 80 %. Stable after ~10 missions per room.
-_ROOM_DIRT_EMA_ALPHA = 0.2
 
 # Minimum number of missions before coverage_baseline is established (L6).
 _COVERAGE_BASELINE_MIN_MISSIONS = 20
@@ -208,8 +199,8 @@ class RobotProfileStore:
     Dirt patterns (L1 data, mirrored from DirtThresholdManager):
         baseline_by_weekday     — {0-6: median dirt density} for weekday-aware baseline
 
-    Per-room dirtiness index (L5):
-        room_dirt_index         — {rid: EMA of passCount/m²} per room
+    Dirt of each room (L5):
+        room_dirt               — how dirty each room gets, by map (room_dirt.py)
 
     Mission statistics (L3 anomaly baseline):
         mission_duration_mean   — rolling mean of mission duration_min
@@ -228,15 +219,10 @@ class RobotProfileStore:
     # Dirt patterns (0=Mon … 6=Sun → median dirt density)
     baseline_by_weekday: dict[int, float] = field(default_factory=dict)
 
-    # Per-room dirtiness index: rid → EMA(passCount / area_m2)
-    room_dirt_index: dict[str, float] = field(default_factory=dict)
-    # v3.3.0 DIRT-VEL — per-room dirt ACCUMULATION VELOCITY:
-    # observed density of a cleaning divided by days since the previous
-    # cleaning of that room, EMA-smoothed. Units: (passCount/m²) per day.
-    # High velocity → room re-dirties fast → ROOM-SCHED daily suggestion.
-    room_dirt_velocity: dict[str, float] = field(default_factory=dict)
-    # v3.3.0 DIRT-VEL — wall-clock ts of the last index update per room.
-    room_dirt_last_ts: dict[str, float] = field(default_factory=dict)
+    #: How dirty each room gets, by map (room_dirt.py).
+    room_dirt: RoomDirt = field(default_factory=RoomDirt)
+    #: Whether the archive's whole history is in it.
+    room_dirt_from_archive: bool = False
     # v3.3.0 CROSS-CORR — one pending mission-start snapshot
     # ({"ts": epoch, "values": {entity_id: float}}); persisted so an HA
     # restart mid-mission does not lose the pair. Only one mission runs
@@ -396,15 +382,11 @@ class RobotProfileStore:
                 raw_wdb = {}
             self.baseline_by_weekday = {int(k): float(v) for k, v in raw_wdb.items()}
 
-            # Per-room dirt index
-            raw_rdi = data.get("room_dirt_index") or {}
-            if not isinstance(raw_rdi, dict):
-                raw_rdi = {}
-            self.room_dirt_index = {str(k): float(v) for k, v in raw_rdi.items()}
-            # v3.3.0 DIRT-VEL — both fields optional: dumps predating the
-            # feature simply lack them (additive, no PAYLOAD bump needed).
-            raw_vel = data.get("room_dirt_velocity") or {}
-            self.room_dirt_velocity = {str(k): float(v) for k, v in raw_vel.items()}
+            # "room_dirt_index" and its companions of before 4.9.3 are not
+            # read: they counted a mission at every refresh, without its
+            # map. The archive and the last 30 days teach it anew.
+            self.room_dirt = RoomDirt.from_dict(data.get("room_dirt"))
+            self.room_dirt_from_archive = data.get("room_dirt_from_archive") is True
             raw_cache = data.get("room_estimate_cache") or {}
             self.room_estimate_cache = {
                 str(k): float(v)
@@ -418,8 +400,6 @@ class RobotProfileStore:
             self.room_runs = _valid_runs(data.get("room_runs"))
             self.room_runs_seeded = data.get("room_runs_seeded") is True
             self.travel_checks = travel_rooms.valid_checks(data.get("travel_checks"))
-            raw_ts = data.get("room_dirt_last_ts") or {}
-            self.room_dirt_last_ts = {str(k): float(v) for k, v in raw_ts.items()}
             # v3.3.0 CROSS-CORR — additive fields, old dumps lack them
             pend = data.get("correlation_pending")
             self.correlation_pending = pend if isinstance(pend, dict) else None
@@ -489,7 +469,7 @@ class RobotProfileStore:
 
             _LOGGER.debug(
                 "RobotProfileStore: loaded — rooms=%d coverage_baseline=%s",
-                len(self.room_dirt_index),
+                len(data.get("room_dirt") or {}),
                 f"{self.coverage_baseline:.3f}" if self.coverage_baseline else "None",
             )
         except (TypeError, ValueError, KeyError, AttributeError) as exc:
@@ -520,9 +500,8 @@ class RobotProfileStore:
             "room_runs": self.room_runs,
             "room_runs_seeded": self.room_runs_seeded,
             "travel_checks": self.travel_checks,
-            "room_dirt_index": self.room_dirt_index,
-            "room_dirt_velocity": self.room_dirt_velocity,
-            "room_dirt_last_ts": self.room_dirt_last_ts,
+            "room_dirt": self.room_dirt.to_dict(),
+            "room_dirt_from_archive": self.room_dirt_from_archive,
             "correlation_pending": self.correlation_pending,
             "correlation_samples": self.correlation_samples,
             "mission_duration_mean": self.mission_duration_mean,
@@ -560,9 +539,9 @@ class RobotProfileStore:
         self.learned_filter_hours = None
         self.learned_brush_hours = None
         self.baseline_by_weekday = {}
-        self.room_dirt_index = {}
-        self.room_dirt_velocity = {}
-        self.room_dirt_last_ts = {}
+        self.room_dirt.clear()
+        # Forgotten on purpose: the old history does not come back.
+        self.room_dirt_from_archive = True
         self.correlation_pending = None
         self.correlation_samples = {}
         self.mission_duration_mean = None
@@ -593,62 +572,6 @@ class RobotProfileStore:
 
     # ── Public update API ─────────────────────────────────────────────────────
 
-
-    def update_room_dirt_index(
-        self,
-        rid: str,
-        pass_count: int,
-        area_m2: float,
-    ) -> None:
-        """Update per-room dirtiness EMA from a completed pass.
-
-        L5 — called after each mission for every room event with status=0 or 6.
-        Skips rooms where area_m2 is zero to avoid division errors.
-
-        Args:
-            rid: iRobot region ID string.
-            pass_count: number of passes the robot made in this room this mission.
-            area_m2: room area in square metres from UMF or local accumulation.
-        """
-        if area_m2 <= 0:
-            return
-        current_density = pass_count / area_m2
-
-        # v3.3.0 DIRT-VEL — accumulation velocity BEFORE the EMA update:
-        # the density observed at this cleaning is the dirt that built up
-        # since the PREVIOUS cleaning of this room; divided by the days
-        # in between it becomes a per-day accumulation rate. EMA-smoothed
-        # with the same alpha as the index for consistent responsiveness.
-        now_ts = time.time()
-        prev_ts = self.room_dirt_last_ts.get(rid)
-        if prev_ts is not None:
-            days = (now_ts - prev_ts) / 86400.0
-            if days >= _DIRT_VEL_MIN_GAP_DAYS:
-                velocity = current_density / days
-                old_vel = self.room_dirt_velocity.get(rid)
-                if old_vel is None:
-                    self.room_dirt_velocity[rid] = velocity
-                else:
-                    self.room_dirt_velocity[rid] = (
-                        _ROOM_DIRT_EMA_ALPHA * velocity
-                        + (1 - _ROOM_DIRT_EMA_ALPHA) * old_vel
-                    )
-        self.room_dirt_last_ts[rid] = now_ts
-
-        if rid in self.room_dirt_index:
-            # EMA update: new = α × current + (1-α) × old
-            old = self.room_dirt_index[rid]
-            self.room_dirt_index[rid] = (
-                _ROOM_DIRT_EMA_ALPHA * current_density
-                + (1 - _ROOM_DIRT_EMA_ALPHA) * old
-            )
-        else:
-            # First observation — seed with current value
-            self.room_dirt_index[rid] = current_density
-        _LOGGER.debug(
-            "RobotProfileStore: room %s dirt index → %.3f",
-            rid, self.room_dirt_index[rid],
-        )
 
     def update_coverage_baseline(self, ratio: float) -> None:
         """Update navigation efficiency baseline with a new mission ratio.
@@ -1256,7 +1179,7 @@ class RobotProfileStore:
 
     def update_mission_stats(
         self,
-        records: list[dict[str, Any]],
+        records: list[MissionRecord],
     ) -> bool:
         """Recompute mission duration/area statistics from recent records.
 
@@ -1275,14 +1198,14 @@ class RobotProfileStore:
             consistent across all L-series update_* methods.
         """
         durations = [
-            r["duration_min"]
+            r.duration_min
             for r in records
-            if isinstance(r.get("duration_min"), int) and r["duration_min"] > 0
+            if r.duration_min is not None and r.duration_min > 0
         ]
         areas = [
-            r["area_sqft"]
+            r.area_sqft
             for r in records
-            if isinstance(r.get("area_sqft"), (int, float)) and r["area_sqft"] > 0
+            if r.area_sqft is not None and r.area_sqft > 0
         ]
         wrote = False
         if len(durations) >= 5:
@@ -1306,16 +1229,6 @@ class RobotProfileStore:
             self.whole_home_mean_sec = whole
             wrote = True
         return wrote
-
-    def dirt_accumulation_rate(self) -> dict[str, float]:
-        """Per-room dirt accumulation velocity in (passCount/m²)/day.
-
-        v3.3.0 DIRT-VEL — consumer helper for the by_room_velocity
-        sensor attribute and the ROOM-SCHED daily-cleaning suggestion.
-        Returns only rooms with at least one velocity sample (i.e. two
-        cleanings spaced >= the minimum gap apart).
-        """
-        return {rid: round(v, 4) for rid, v in self.room_dirt_velocity.items()}
 
     def record_correlation_snapshot(
         self, values: dict[str, float], ts: float
@@ -1383,50 +1296,6 @@ class RobotProfileStore:
                 continue
             out[eid] = {"r": round(r, 3), "n": n}
         return out
-
-    def suggested_cleaning_interval_days(self) -> dict[str, float]:
-        """v3.3.0 ROOM-SCHED (self-calibration) — recommended cleaning
-        interval per room, fully self-calibrated:
-
-            suggested = target_density / velocity
-
-        target_density is the HOUSEHOLD MEDIAN of the per-room dirt
-        indices — "the dirt level at which this household typically
-        cleans" — so both inputs come from the household's own data
-        (L9/L10/ROOM-ACCESS philosophy, no arbitrary absolutes).
-
-        Deliberately a RECOMMENDATION only: it never overrides the
-        configured or learned interval in the overdue rule. A
-        self-adjusting threshold would silently follow a worsening
-        habit — the DRIFT-AUTO lifetime-sum lesson in green.
-
-        Clamped to 1–14 days against outliers; requires >= 2 indexed
-        rooms (median needs context) and a velocity sample.
-        """
-        if len(self.room_dirt_index) < 2 or not self.room_dirt_velocity:
-            return {}
-        target = statistics.median(self.room_dirt_index.values())
-        if target <= 0:
-            return {}
-        out: dict[str, float] = {}
-        for rid, vel in self.room_dirt_velocity.items():
-            if vel <= 0:
-                continue
-            out[rid] = round(min(14.0, max(1.0, target / vel)), 1)
-        return out
-
-    def room_dirt_relative(self) -> dict[str, float]:
-        """Return per-room dirtiness relative to the household average.
-
-        L5 consumer helper — 1.0 = average; > 1.5 = notably dirty room.
-        Returns empty dict when fewer than 2 rooms have been indexed.
-        """
-        if len(self.room_dirt_index) < 2:
-            return {}
-        avg = statistics.mean(self.room_dirt_index.values())
-        if avg <= 0:
-            return {}
-        return {rid: val / avg for rid, val in self.room_dirt_index.items()}
 
     # ── L8 (v2.7.0) — Composite robot health score ────────────────────────────
 

@@ -1648,3 +1648,62 @@ def test_the_suction_select_names_the_level_as_the_sensor_does():
         by_level = {1: "low", 2: "medium", 3: "high", 4: "turbo"}
         for level, key in SUCTION_LEVELS.items():
             assert select[key] == sensor[by_level[level]], (path.name, key)
+
+
+# ── The UX standard (CONTRIBUTING.md): what a check can count ───────────────
+
+#: Notices that still show technical words. Only shrinks.
+_TECHNICAL_ISSUES = {
+    "smart_zones_need_naming",  # sends people to the diagnostics for zone ids
+    "layout_change_detected",   # names the spot by its coordinates
+}
+_LANGS = ["strings", "de", "en", "es", "fr", "it", "nl", "pl", "pt"]
+
+
+def _texts(lang: str) -> dict:
+    import json
+    from pathlib import Path
+
+    name = "strings.json" if lang == "strings" else f"translations/{lang}.json"
+    path = Path("custom_components/roomba_plus") / name
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def test_field_help_has_at_most_30_words() -> None:
+    """UX rule 2. One text had 125 words. Counted in English."""
+    long = {
+        f"{step}.{field}": len(text.split())
+        for step, body in _texts("strings")["options"]["step"].items()
+        for field, text in (body.get("data_description") or {}).items()
+        if len(text.split()) > 30
+    } | {
+        f"{action}.{field}": len(text["description"].split())
+        for action, body in _texts("strings")["services"].items()
+        for field, text in body.get("fields", {}).items()
+        if len(text["description"].split()) > 30
+    }
+    assert long == {}
+
+
+def test_every_options_page_says_what_it_is_for() -> None:
+    """UX rule 1. `settings` is the old combined form, no menu leads there."""
+    without = {
+        step for step, body in _texts("strings")["options"]["step"].items()
+        if not body.get("description")
+    }
+    assert without <= {"settings"}
+
+
+@pytest.mark.parametrize("lang", _LANGS)
+def test_no_technical_words_in_notices(lang: str) -> None:
+    """UX rule 7: field names and protocols belong in the diagnostics."""
+    import json
+    import re
+
+    words = re.compile(r"bbrun|SMBus|MQTT|baseline|region_ids|_mm\}|\{last_phase\}|\{cause\}", re.I)
+    found = {
+        key for key, body in _texts(lang)["issues"].items()
+        # The cause of an error notice is a sentence, not a state.
+        if key != "maintenance_error_care" and words.search(json.dumps(body))
+    }
+    assert found <= _TECHNICAL_ISSUES

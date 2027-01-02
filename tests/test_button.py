@@ -10,6 +10,9 @@ import pytest
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 
 from tests.conftest import entry_tasks_via_hass, robot_mock
+from tests.fake_classic_robot import FakeClassicRobot
+from tests.mission_records import record_of
+from tests.replay import Replay, smart_map
 
 from custom_components.roomba_plus.button import FavoriteButton
 from custom_components.roomba_plus.room_seg_store import RoomSegStore, SegRoom
@@ -56,8 +59,10 @@ class TestDockButtonAvailability:
     """
 
     def _button(self, key, *, dock=None, cycle=None):
-        from types import SimpleNamespace
         from unittest.mock import MagicMock, PropertyMock, patch
+
+        from roombapy_prime.models import CurrentStateShadow
+        from roombapy_prime.models.shadow_state import CleanMissionStatus, DockStatus
 
         from custom_components.roomba_plus.button_prime import (
             PRIME_DOCK_COMMANDS,
@@ -68,9 +73,9 @@ class TestDockButtonAvailability:
         button = PrimeDockButton.__new__(PrimeDockButton)
         button._command = command
         button._config_entry = MagicMock()
-        state = SimpleNamespace(
-            dock=SimpleNamespace(**dock) if dock is not None else None,
-            mission=SimpleNamespace(cycle=cycle),
+        state = CurrentStateShadow(
+            dock=DockStatus(**dock) if dock is not None else None,
+            clean_mission_status=CleanMissionStatus(cycle=cycle),
         )
         with patch.object(
             PrimeDockButton, "_current_state", new_callable=PropertyMock
@@ -580,33 +585,73 @@ class TestCloudPartResetSaysWhy:
         assert isinstance(seen[0], RestServerError)
 
 
+# What an i8 and a j7 report after a start for the whole house: null for what it did not say.
+WHOLE_HOUSE = {
+    "command": "start", "initiator": "localApp", "regions": None, "pmap_id": None,
+    "user_pmapv_id": None, "ordered": None, "params": {"noAutoPasses": False, "twoPass": False},
+}
+KITCHEN = {
+    "command": "start", "pmap_id": "map-1", "user_pmapv_id": "v1", "ordered": 1,
+    "regions": [{"region_id": "1", "type": "rid"}], "robot_id": "ignored",
+}
+
+
+@pytest.mark.usefixtures("enable_custom_integrations")
 class TestRepeatLastMission:
 
-    def _b(self, state, monkeypatch, fresh="v9"):
-        b = btn.RepeatLastMissionButton.__new__(btn.RepeatLastMissionButton)
-        b.vacuum = MagicMock(send_command=AsyncMock())
-        b.vacuum_state = state
-        b._config_entry = None
-        monkeypatch.setattr(room_cleaning, "resolve_user_pmapv_id", lambda _s, _c, _p: fresh)
-        return b
+    async def _robot(self, hass, monkeypatch, last, records=()):
+        replay = Replay(hass, monkeypatch)
+        robot = FakeClassicRobot(replay.blid)
+        await replay.setup(
+            {"name": "R", "sku": "i755840", "batPct": 100, "cap": {"pose": 1, "pmaps": 4},
+             "pmaps": [{"map-1": "260918T160000"}],
+             "cleanMissionStatus": {"cycle": "none", "phase": "charge", "error": 0, "notReady": 0},
+             **({"lastCommand": last} if last else {})},
+            robot=robot, cloud_pmaps=smart_map("map-1", [("1", "Kitchen", 300)]),
+            platforms=("button",),
+        )
+        data = replay.entry.runtime_data
+        data.mission_store._records[:] = [record_of(r) for r in records]
+        (button,) = [s.entity_id for s in hass.states.async_all("button") if "repeat" in s.entity_id]
 
-    @pytest.mark.asyncio
-    async def test_the_last_command_is_repeated_with_a_fresh_map_version(self, monkeypatch):
-        last = {"command": "start", "pmap_id": "p1", "user_pmapv_id": "v1",
-                "regions": [{"region_id": "3"}], "ordered": 1, "robot_id": "ignored"}
-        b = self._b({"lastCommand": last}, monkeypatch)
-        await b.async_press()
-        cmd, params = b.vacuum.send_command.await_args.args
-        assert cmd == "start" and params["user_pmapv_id"] == "v9"
-        assert "robot_id" not in params
+        async def _press():
+            robot.commands.clear()
+            await hass.services.async_call("button", "press", {"entity_id": button}, blocking=True)
+            return robot.commands
 
-    @pytest.mark.asyncio
-    async def test_no_last_command_is_refused_and_sends_nothing(self, monkeypatch):
-        b = self._b({}, monkeypatch)
+        return replay, _press
+
+    async def test_rooms_are_repeated_with_a_fresh_map_version(self, hass, monkeypatch):
+        monkeypatch.setattr(room_cleaning, "resolve_user_pmapv_id", lambda _s, _c, _p: "v9")
+        _replay, press = await self._robot(hass, monkeypatch, KITCHEN)
+        (sent,) = await press()
+        assert sent["regions"][0]["region_id"] == "1" and sent["user_pmapv_id"] == "v9"
+        assert "robot_id" not in sent
+
+    async def test_a_whole_house_mission_is_repeated(self, hass, monkeypatch):
+        _replay, press = await self._robot(hass, monkeypatch, WHOLE_HOUSE)
+        (sent,) = await press()
+        assert sent["command"] == "start" and "regions" not in sent and "pmap_id" not in sent
+
+    async def test_a_favorite_keeps_its_id(self, hass, monkeypatch):
+        _replay, press = await self._robot(hass, monkeypatch, {**WHOLE_HOUSE, "favorite_id": "fav"})
+        (sent,) = await press()
+        assert sent["favorite_id"] == "fav"
+
+    async def test_after_a_dock_the_mission_before_it_counts(self, hass, monkeypatch):
+        _replay, press = await self._robot(
+            hass, monkeypatch, {"command": "dock", "regions": None, "pmap_id": None},
+            [{"id": "m_1", "ended_at": "2026-12-30T10:00:00+00:00", "result": "completed",
+              "scope": "whole_home"}],
+        )
+        assert [c["command"] for c in await press()] == ["start"]
+
+    @pytest.mark.parametrize("last", [{"command": "dock"}, {"command": "stop"}])
+    async def test_without_a_start_it_is_refused(self, hass, monkeypatch, last):
+        replay, press = await self._robot(hass, monkeypatch, last)
         with pytest.raises(ServiceValidationError) as exc_info:
-            await b.async_press()
+            await press()
         assert exc_info.value.translation_key == "no_last_mission"
-        b.vacuum.send_command.assert_not_awaited()
 
 
 class TestSkipRoomButton:

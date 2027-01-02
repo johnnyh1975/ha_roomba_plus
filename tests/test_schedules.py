@@ -11,6 +11,7 @@ import pytest
 from homeassistant.helpers import entity_registry as er
 
 from custom_components.roomba_plus import schedules as sch
+from custom_components.roomba_plus.cloud_coordinator import IrobotCloudCoordinator
 from custom_components.roomba_plus.models import ConnectionType
 from custom_components.roomba_plus.prime_coordinator import PrimeScheduleCoordinator
 
@@ -109,8 +110,8 @@ class TestTheRoomsFormat:
             ("sat~2", True, "18:00"),
         ]
         assert shown[0]["rooms"] == [
-            {"id": "map1/12", "name": "Kitchen", "kind": "room"},
-            {"id": "map1/zid_3", "name": "Zone 3", "kind": "zone"},
+            {"id": "map1/12", "name": "Kitchen", "kind": "room", "two_pass": None, "gentle": None},
+            {"id": "map1/zid_3", "name": "Zone 3", "kind": "zone", "two_pass": None, "gentle": None},
         ]
         assert shown[1]["next_run"] is None, "an entry that is off does not run"
         assert shown[2]["next_run"] == "2026-12-05T18:00:00+00:00"
@@ -124,7 +125,25 @@ class TestTheRoomsFormat:
 
         shown = sch.schedule2_schedules([entry], lambda rid, *_a: {"23": "Kitchen"}.get(rid))
 
-        assert shown[0]["rooms"] == [{"id": "map1/23", "name": "Kitchen", "kind": "room"}]
+        assert shown[0]["rooms"] == [
+            {"id": "map1/23", "name": "Kitchen", "kind": "room", "two_pass": None, "gentle": None}
+        ]
+
+    def test_rooms_carry_their_passes_and_gentle_mode(self) -> None:
+        """A region's stored twoPass / gentle mode (gentleMode) round-trips,
+        so a card can show and re-edit the per-room choice."""
+        entry = {"enabled": True, "start": {"day": [1], "hour": 8, "min": 0},
+                 "cmd": {"command": "start", "pmap_id": "map1", "regions": [
+                     {"region_id": "12", "type": "rid",
+                      "params": {"twoPass": True, "noAutoPasses": True, "gentleMode": 1}},
+                     {"region_id": "5", "type": "rid",
+                      "params": {"twoPass": False, "noAutoPasses": True, "gentleMode": 0}},
+                     {"region_id": "7", "type": "rid"},
+                 ]}}
+        rooms = sch.schedule2_schedules([entry], lambda rid, *_a: None)[0]["rooms"]
+        assert [(r["two_pass"], r["gentle"]) for r in rooms] == [
+            (True, True), (False, False), (None, None),
+        ]
 
     def test_an_id_points_at_its_entry(self) -> None:
         assert sch.schedule2_index(self.ENTRIES, "sat~2") == 2
@@ -223,7 +242,7 @@ class TestThePayload:
         )
         body = sch.schedules_payload(hass, entry)
         assert body["format"] == "classic_rooms"
-        assert body["limits"]["rooms"] is False, "writing rooms is untried"
+        assert body["limits"]["rooms"] is True, "classic room schedules are supported"
         assert body["limits"]["same_day_gap_h"] == 3
         assert body["limits"]["one_per_day"] is True, "older cards read it"
         assert body["hold"] == {
@@ -233,17 +252,23 @@ class TestThePayload:
 
     def test_a_cloud_name_names_a_room(self, hass: Any, monkeypatch: pytest.MonkeyPatch) -> None:
         entry = _classic_entry({"cleanSchedule2": TestTheRoomsFormat.ENTRIES})
-        entry.runtime_data.cloud_coordinator = object()
+        entry.runtime_data.cloud_coordinator = SimpleNamespace(region_names_by_type={})
         monkeypatch.setattr(sch, "region_names_across_maps", lambda _c: {"12": "Küche"})
         body = sch.schedules_payload(hass, entry)
         assert body["schedules"][0]["rooms"][0]["name"] == "Küche"
 
-    def test_a_classic_zone_has_its_own_name(self, hass: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    def test_a_classic_zone_has_its_own_name(self, hass: Any) -> None:
         """Review R4: zone 3 was called like room 3."""
         entry = _classic_entry({"cleanSchedule2": TestTheRoomsFormat.ENTRIES})
-        entry.runtime_data.cloud_coordinator = SimpleNamespace(
-            region_names_by_type=lambda: {"map1": {"rid": {"3": "Kitchen"}, "zid": {"3": "Rug"}}})
-        monkeypatch.setattr(sch, "region_names_across_maps", lambda _c: {"3": "Kitchen"})
+        cloud = IrobotCloudCoordinator(
+            hass, MagicMock(), "0123456789ABCDEF", "user@example.com", "placeholder",
+        )
+        cloud.data = {"pmaps": [{"active_pmapv_details": {
+            "active_pmapv": {"pmap_id": "map1"},
+            "regions": [{"id": "3", "name": "Kitchen"}],
+            "zones": [{"id": "3", "name": "Rug"}],
+        }}]}
+        entry.runtime_data.cloud_coordinator = cloud
         rooms = sch.schedules_payload(hass, entry)["schedules"][0]["rooms"]
         assert {r["id"]: r["name"] for r in rooms}["map1/zid_3"] == "Rug"
 

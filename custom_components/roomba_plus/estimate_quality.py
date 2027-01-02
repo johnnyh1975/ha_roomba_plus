@@ -22,8 +22,10 @@ then the cloud's, or a typical room, and has no runs to judge).
 from __future__ import annotations
 
 from statistics import median
+from collections.abc import Iterable
 from typing import Any
 
+from .mission_record import MissionRecord
 from .room_times import measured_room_seconds, room_spread
 
 #: How many recent missions the past error is taken from.
@@ -50,7 +52,7 @@ def room_quality(cache: dict[str, float], room: str, mode: str | None) -> dict[s
     }
 
 
-def mission_estimate_error(records: Any, window: int = ERROR_WINDOW) -> dict[str, Any]:
+def mission_estimate_error(records: Iterable[MissionRecord], window: int = ERROR_WINDOW) -> dict[str, Any]:
     """How far the recent missions' estimates were off.
 
     `{"missions": n, "median_error_pct": x}` over the newest `window`
@@ -64,11 +66,9 @@ def mission_estimate_error(records: Any, window: int = ERROR_WINDOW) -> dict[str
     """
     errors: list[float] = []
     for record in reversed(list(records or [])):
-        if not isinstance(record, dict):
-            continue
-        estimate = record.get("estimated_duration_min")
-        took = record.get("duration_min")
-        recharge = record.get("recharge_min")
+        estimate = record.estimated_duration_min
+        took = record.duration_min
+        recharge = record.recharge_min
         if (
             isinstance(took, (int, float)) and not isinstance(took, bool)
             and isinstance(recharge, (int, float)) and not isinstance(recharge, bool)

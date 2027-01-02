@@ -419,6 +419,10 @@ create_schedule:
       example: '["Kitchen", "Hallway"]'
       selector:
         object:
+    room_passes:
+      example: '[{"name": "Kitchen", "two_pass": true}, {"name": "Hallway"}]'
+      selector:
+        object:
     pad_wetness:
       selector:
         number:
@@ -467,6 +471,10 @@ update_schedule:
           options: [weekly, bi_weekly, monthly, once]
     rooms:
       example: '["Kitchen", "Hallway"]'
+      selector:
+        object:
+    room_passes:
+      example: '[{"name": "Kitchen", "two_pass": true}, {"name": "Hallway"}]'
       selector:
         object:
     pad_wetness:

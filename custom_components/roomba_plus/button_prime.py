@@ -32,6 +32,7 @@ from homeassistant.core import callback
 
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 
+from .mission_record import MissionRecord
 from .const import (
     CONF_PRIME_FAVORITE_BUTTONS,
     DEFAULT_PRIME_FAVORITE_BUTTONS,
@@ -57,6 +58,7 @@ from .robot_log import robot_logger
 from .sensor_prime import _KNOWN_PARTS
 
 if TYPE_CHECKING:
+    from .mission_store import MissionStore
     from .models import RoombaConfigEntry
 
 _LOGGER = logging.getLogger(__name__)
@@ -356,7 +358,7 @@ class PrimeDockButton(IRobotEntity, ButtonEntity):
 
         # And so does a mission: the dock will not wash, dry or empty
         # while the robot is out working.
-        mission = getattr(state, "mission", None)
+        mission = getattr(state, "clean_mission_status", None)
         cycle = getattr(mission, "cycle", None) if mission is not None else None
         if cycle in ("clean", "spot", "dock"):
             return False
@@ -495,11 +497,11 @@ class PrimeRepeatMissionButton(IRobotEntity, ButtonEntity):
         self._config_entry = config_entry
         self._attr_unique_id = f"{self.robot_unique_id}_repeat_mission"
 
-    def _last_mission(self) -> dict[str, Any] | None:
-        store = getattr(self._config_entry.runtime_data, "mission_store", None)
+    def _last_mission(self) -> MissionRecord | None:
+        store: MissionStore | None = getattr(self._config_entry.runtime_data, "mission_store", None)
         for record in reversed(list(store.records if store is not None else [])):
-            if record.get("scope") in ("rooms", "whole_home"):
-                return dict(record)
+            if record.scope in ("rooms", "whole_home"):
+                return record
         return None
 
     async def async_press(self) -> None:
@@ -508,7 +510,7 @@ class PrimeRepeatMissionButton(IRobotEntity, ButtonEntity):
             raise ServiceValidationError(
                 translation_domain=DOMAIN, translation_key="no_last_mission",
             )
-        if record["scope"] == "whole_home":
+        if record.scope == "whole_home":
             await self._async_start_whole_home()
             return
         from .room_cleaning import async_get_room_cleaning_backend  # noqa: PLC0415
@@ -518,7 +520,7 @@ class PrimeRepeatMissionButton(IRobotEntity, ButtonEntity):
             raise ServiceValidationError(
                 translation_domain=DOMAIN, translation_key="no_last_mission",
             )
-        map_id = record.get("requested_map_id")
+        map_id = record.requested_map_id
         if not map_id:
             # Stored before 4.8 and older than the cloud history the sync
             # rereads: which ids were zones is not known, and a zone sent
@@ -526,12 +528,12 @@ class PrimeRepeatMissionButton(IRobotEntity, ButtonEntity):
             raise ServiceValidationError(
                 translation_domain=DOMAIN, translation_key="repeat_mission_unknown",
             )
-        zones = set(record.get("requested_zone_ids") or [])
+        zones = set(record.requested_zone_ids or [])
         room_ids = [
             f"{map_id}/" + (f"zid_{rid}" if rid in zones else rid)
-            for rid in record.get("requested_region_ids") or []
+            for rid in record.requested_region_ids or []
         ]
-        mode = (record.get("cmd") or {}).get("operatingMode")
+        mode = (record.command or {}).get("operatingMode")
         modes: list[int | None] | None = (
             [mode] * len(room_ids) if isinstance(mode, int) else None
         )

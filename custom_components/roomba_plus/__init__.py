@@ -68,6 +68,7 @@ from .callbacks import (
 )
 from .room_cleaning import region_names_across_maps
 from .prime_room_map import async_restore_prime_room_names
+from .room_dirt import RoomDirt
 from .room_times import learn_into, robot_default_mode
 from .const import (
     CARE_ENTITY_KEYS,
@@ -125,6 +126,7 @@ from .grid_store import GridStore
 from .room_seg_store import RoomSegStore
 from .obstacle_review import ObstacleReviewChecker, enabled as obstacle_review_enabled
 from .mission_flow import MissionFlow
+from .mission_record import ERROR_RESULTS
 from .mission_store import MissionStore
 from .mission_result import async_setup_mission_result, note_last_error
 from .pause_timeout import async_setup_pause_timeout
@@ -199,59 +201,30 @@ async def _async_seed_l5_from_archive(
     entry_id: str,
     mission_archive: "MissionArchive",
     robot_profile_store: "RobotProfileStore",
+    cloud_coordinator: IrobotCloudCoordinator | None,
 ) -> None:
-    """Seed per-room dirt index (L5) from full ARC1 archive history.
+    """Learn how dirty the rooms get from the archive's whole history, once.
 
-    L5-ARC (v2.8.0) — One-time bootstrap of room_dirt_index EMA over the
-    complete cloud mission history, replacing the cold-start behaviour where
-    L5 converges slowly from zero after a fresh install.
-
-    Processes records oldest-to-newest so the EMA weights recent missions most
-    heavily (same update rule as the incremental path).
-
-    Guards:
-      - Skips when room_dirt_index is already populated (avoid re-seeding).
-      - Skips when archive initial load is not yet complete.
-      - Skips when archive is empty.
-    """
-    if robot_profile_store.room_dirt_index:
-        return  # already seeded — incremental path handles new missions
-    if not mission_archive.initial_load_done:
-        return  # archive back-fill still running; will be seeded next restart
-    if mission_archive.record_count == 0:
+    Afterwards every refresh adds the new missions. While the archive is
+    still loading, or it is not known how many maps the robot has, the next
+    start does it, and it replaces what the refreshes have learned until
+    then: those missions are in the archive too."""
+    if robot_profile_store.room_dirt_from_archive or not mission_archive.initial_load_done:
         return
-
-    from .const import SQFT_TO_M2
-
-    seeded_count = 0
-    for record in mission_archive.all_derived_oldest_first():
-        rooms_completed: dict[str, Any] = record.get("rooms_completed") or {}
-        for rid, data in rooms_completed.items():
-            # Bug-hunt (v2.8.0): this function is awaited directly inside
-            # async_setup_entry (not via hass.async_create_task) — an
-            # uncaught exception here fails integration setup entirely,
-            # not just this one feature. A corrupted/hand-edited persisted
-            # archive record could have a non-dict value for a room entry
-            # even though mission_archive.py's own writer always produces
-            # dicts; defend at the read boundary rather than trusting the
-            # storage file's shape forever.
-            if not isinstance(data, dict):
-                continue
-            passes = int(data.get("passes") or 0)
-            area_sqft = float(data.get("area") or 0)   # 'or 0' handles area=None
-            area_m2 = area_sqft * SQFT_TO_M2
-            if rid and passes > 0 and area_m2 > 0:
-                robot_profile_store.update_room_dirt_index(rid, passes, area_m2)
-                seeded_count += 1
-
-    if robot_profile_store.room_dirt_index:
+    if cloud_coordinator is not None and not cloud_coordinator.map_count:
+        return
+    learned = RoomDirt()
+    if learned.learn(
+        mission_archive.records,
+        cloud_coordinator.map_id_of if cloud_coordinator is not None
+        else lambda record: record.map_id or "",
+    ):
+        robot_profile_store.room_dirt = learned
+        robot_profile_store.room_dirt_from_archive = True
         await robot_profile_store.async_save(hass, entry_id)
         _LOGGER.info(
-            "L5-ARC: seeded room_dirt_index for %d room(s) from %d archive "
-            "mission(s) for entry %s",
-            len(robot_profile_store.room_dirt_index),
+            "Learned how dirty the rooms get from %d missions of the archive",
             mission_archive.record_count,
-            entry_id,
         )
 
 
@@ -282,9 +255,7 @@ async def _async_seed_l3_from_archive(
 
     from .mission_store import MissionStore
 
-    baseline = MissionStore.compute_archive_stats(
-        mission_archive.all_derived_oldest_first()
-    )
+    baseline = MissionStore.compute_archive_stats(mission_archive.records)
     if baseline is not None:
         mission_store.archive_baseline = baseline
         _LOGGER.info(
@@ -834,20 +805,17 @@ async def _phase_data(ctx: _SetupContext) -> None:
     last_error_code: int | None = None
     last_error_at: str | None = None
     last_error_zone: str | None = None
-    _ERROR_RESULTS = frozenset({
-        "error", "stuck", "stuck_and_resumed", "stuck_and_abandoned"
-    })
     for _rec in reversed(mission_store.records):
-        _res = _rec.get("result")
-        if _res in _ERROR_RESULTS and _rec.get("error_code"):
-            last_error_code = _rec["error_code"]
-            last_error_at   = _rec.get("ended_at")
-            last_error_zone = (_rec.get("zones") or [None])[0]
+        _res = _rec.result
+        if _res in ERROR_RESULTS and _rec.error_code:
+            last_error_code = _rec.error_code
+            last_error_at   = _rec.ended_at
+            last_error_zone = next(iter(_rec.zones or []), None)
             break
         elif _res in MissionStore.STUCK_RESULTS:
             last_error_code = None
-            last_error_at   = _rec.get("ended_at")
-            last_error_zone = (_rec.get("zones") or [None])[0]
+            last_error_at   = _rec.ended_at
+            last_error_zone = next(iter(_rec.zones or []), None)
             break
 
     # MissionArchive (same cloud-credentials gate as coordinator)
@@ -981,16 +949,16 @@ async def _phase_cloud(ctx: _SetupContext) -> None:
                 len(cloud_coordinator.data.get("pmaps", [])),
                 map_capability.value,
             )
-            if cloud_coordinator.raw_records and ctx.mission_store is not None:
+            if cloud_coordinator.cloud_missions and ctx.mission_store is not None:
                 # A mission that ended before a restart and the cloud's
                 # numbers for it after: its second verdict comes here.
                 _bf = backfill_and_reassess(
                     hass, config_entry, ctx.mission_store,
-                    cloud_coordinator.raw_records,
+                    cloud_coordinator.cloud_missions,
                 )
                 # And the missions that were never recorded here (4.2.13).
                 _adopted = ctx.mission_store.adopt_missing_from_cloud(
-                    cloud_coordinator.raw_records,
+                    cloud_coordinator.cloud_missions,
                     since_ts=entry_created_ts(config_entry),
                 )
                 # The cloud's rooms into the stored field (4.2.14).
@@ -1165,7 +1133,8 @@ async def _phase_cloud(ctx: _SetupContext) -> None:
     if ctx.mission_archive is not None and ctx.mission_archive.initial_load_done:
         try:
             await _async_seed_l5_from_archive(
-                hass, config_entry.entry_id, ctx.mission_archive, robot_profile_store
+                hass, config_entry.entry_id, ctx.mission_archive, robot_profile_store,
+                cloud_coordinator,
             )
             if ctx.mission_store is not None:
                 await _async_seed_l3_from_archive(
@@ -2032,7 +2001,6 @@ class _PrimeSetupContext:
     config_entry: RoombaConfigEntry
     # ── Phase 1: connection ───────────────────────────────────────────────────
     blid: str = ""
-    username: str = ""
     prime_robot: Any = None
     prime_rest: Any = None
     coordinator: PrimeCoordinator = dataclasses.field(init=False)
@@ -2149,7 +2117,7 @@ async def _prime_phase_connect(ctx: _PrimeSetupContext) -> None:
     )
     await status_coordinator.async_start()
 
-    ctx.blid, ctx.username = blid, username
+    ctx.blid = blid
     ctx.prime_robot = prime_robot
     ctx.prime_rest = PrimeRest(account.prime_rest(), blid)
     ctx.coordinator, ctx.status_coordinator = coordinator, status_coordinator
@@ -2420,7 +2388,7 @@ def _build_prime_runtime_data(ctx: _PrimeSetupContext) -> RoombaData:
 async def _prime_phase_finalize(ctx: _PrimeSetupContext) -> None:
     """Capabilities, restored state, listeners, platforms, first sync."""
     hass, config_entry = ctx.hass, ctx.config_entry
-    blid, username, prime_robot = ctx.blid, ctx.username, ctx.prime_robot
+    blid, prime_robot = ctx.blid, ctx.prime_robot
     coordinator, status_coordinator = ctx.coordinator, ctx.status_coordinator
     prime_mission_store, serial_info = ctx.mission_store, ctx.serial_info
     prime_favorites = ctx.favorites
@@ -2652,7 +2620,7 @@ async def _prime_phase_finalize(ctx: _PrimeSetupContext) -> None:
     #
 
     _LOGGER.info(
-        "Roomba+ (V4/Prime) connected to cloud for %s (blid=%s)", username, blid
+        "Roomba+ (V4/Prime) connected to the cloud (blid=%s)", blid
     )
     _reload_on_prime_prefix_change(hass, config_entry, prime_robot)
 

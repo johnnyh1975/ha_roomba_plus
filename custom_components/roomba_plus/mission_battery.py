@@ -31,7 +31,8 @@ from __future__ import annotations
 
 from typing import Any
 
-SQFT_TO_M2 = 0.09290304
+from .const import SQFT_TO_M2
+from .mission_record import MissionRecord
 
 #: How many finished Prime missions keep their figures until the history
 #: sync stores them. The sync runs after every mission end.
@@ -121,10 +122,10 @@ def finish(data: Any, level: Any, *, recharged: bool = False) -> dict[str, Any]:
     }
 
 
-def per_m2(record: dict[str, Any]) -> float | None:
+def per_m2(record: MissionRecord) -> float | None:
     """Percentage points per m² of the area the mission reports, or None."""
-    used = record.get("battery_used_pct")
-    sqft = record.get("area_sqft")
+    used = record.battery_used_pct
+    sqft = record.area_sqft
     if (
         not isinstance(used, (int, float)) or isinstance(used, bool)
         or not isinstance(sqft, (int, float)) or isinstance(sqft, bool) or sqft <= 0
@@ -133,10 +134,12 @@ def per_m2(record: dict[str, Any]) -> float | None:
     return round(float(used) / (float(sqft) * SQFT_TO_M2), 3)
 
 
-def apply(record: dict[str, Any], fields: dict[str, Any]) -> None:
+def apply(record: MissionRecord, fields: dict[str, Any]) -> None:
     """Put the battery fields on a mission record, with the per-m² figure."""
-    record.update(fields)
-    record["battery_used_pct_per_m2"] = per_m2(record)
+    for key, value in fields.items():
+        if value is not None:
+            record.take(key, value)
+    record.battery_used_pct_per_m2 = per_m2(record)
 
 
 def keep_prime(data: Any, number: Any, fields: dict[str, Any]) -> None:
@@ -157,10 +160,10 @@ def keep_prime(data: Any, number: Any, fields: dict[str, Any]) -> None:
         done.pop(next(iter(done)))
 
 
-def take_prime(data: Any, record: dict[str, Any]) -> None:
+def take_prime(data: Any, record: MissionRecord) -> None:
     """Put the held figures on a Prime record of the same mission number."""
     done = getattr(data, "prime_mission_end_figures", None)
-    number = record.get("nMssn")
+    number = record.number
     if not isinstance(done, dict) or number is None:
         return
     fields = done.pop(str(number), None)

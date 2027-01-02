@@ -1,6 +1,7 @@
 """How a mission ended, as a type, with the rooms it left out (4.6.0)."""
 from __future__ import annotations
 
+from dataclasses import replace
 from unittest.mock import MagicMock
 
 import pytest
@@ -12,6 +13,7 @@ from custom_components.roomba_plus.mission_result import (
     rooms_left_out,
     rooms_to_retry,
 )
+from tests.mission_records import record_of, records_of
 
 
 def _record(**fields):
@@ -22,7 +24,7 @@ def _record(**fields):
         "skipped_rooms": [],
     }
     base.update(fields)
-    return base
+    return record_of(base)
 
 
 class TestTheType:
@@ -144,7 +146,7 @@ class TestTheEventFollowsTheMissionEnd:
         entry.entry_id = "E1"
         entry.title = "Robo"
         entry.runtime_data.mission_store.find_by_id = (
-            lambda mid: record if mid == record["id"] else None
+            lambda mid: record if mid == record.id else None
         )
         unloads = []
         entry.async_on_unload = unloads.append
@@ -195,12 +197,12 @@ class TestLastError:
         from custom_components.roomba_plus.mission_result import last_error
 
         records = [
-            {"result": "unknown", "error_code": 48, "ended_at": "2026-11-01T10:00:00+00:00"},
-            {"result": "completed", "error_code": 17, "ended_at": "2026-11-02T10:00:00+00:00"},
-            {"result": "cancelled", "ended_at": "2026-11-03T10:00:00+00:00"},
+            record_of({"result": "unknown", "error_code": 48, "ended_at": "2026-11-01T10:00:00+00:00"}),
+            record_of({"result": "completed", "error_code": 17, "ended_at": "2026-11-02T10:00:00+00:00"}),
+            record_of({"result": "cancelled", "ended_at": "2026-11-03T10:00:00+00:00"}),
         ]
         assert last_error(records) == (48, "2026-11-01T10:00:00+00:00")
-        assert last_error([{"result": "completed"}]) is None
+        assert last_error(records_of([{"result": "completed"}])) is None
         assert last_error(None) is None
 
     def test_noted_on_the_runtime_data_and_kept_without_a_newer_one(self):
@@ -210,13 +212,13 @@ class TestLastError:
 
         data = SimpleNamespace(
             mission_store=SimpleNamespace(records=[
-                {"result": "error", "error_code": 3, "ended_at": "T1"},
+                record_of({"result": "error", "error_code": 3, "ended_at": "T1"}),
             ]),
             last_error_code=None, last_error_at=None, last_error_zone=None,
         )
         note_last_error(data)
         assert (data.last_error_code, data.last_error_at) == (3, "T1")
-        data.mission_store.records = [{"result": "completed"}]
+        data.mission_store.records = records_of([{"result": "completed"}])
         note_last_error(data)
         assert (data.last_error_code, data.last_error_at) == (3, "T1")
 
@@ -225,10 +227,10 @@ class TestPrimeRoomsLeftOut:
     """4.6.0, A5 on Prime: the requested region ids against the regions the
     timeline cleaned, named from the maps for the event and the retry."""
 
-    RECORD = {
+    RECORD = record_of({
         "id": "p_m1", "result": "completed", "scope": "rooms",
         "requested_region_ids": ["10", "11", "12"], "rooms_cleaned": ["10"],
-    }
+    })
 
     def test_missed_regions(self):
         from custom_components.roomba_plus.mission_result import mission_outcome, rooms_to_retry
@@ -245,7 +247,7 @@ class TestPrimeRoomsLeftOut:
 
         data = SimpleNamespace(prime_room_names={"11": "Hall"})
         assert named_rooms(data, self.RECORD, ["11", "12"]) == ["Hall", "12"]
-        classic = {"zones": ["Kitchen"], "result": "completed"}
+        classic = record_of({"zones": ["Kitchen"], "result": "completed"})
         assert named_rooms(data, classic, ["Kitchen"]) == ["Kitchen"]
 
     def test_a_skip_in_a_whole_home_mission_is_named(self):
@@ -253,19 +255,19 @@ class TestPrimeRoomsLeftOut:
         from types import SimpleNamespace
 
         data = SimpleNamespace(prime_room_names={"11": "Hall"})
-        record = {"result": "completed", "scope": "whole_home",
-                  "rooms_cleaned": ["10"], "skipped_rooms": ["11"]}
+        record = record_of({"result": "completed", "scope": "whole_home",
+                  "rooms_cleaned": ["10"], "skipped_rooms": ["11"]})
         assert mission_outcome(record)["type"] == "completed_with_skips"
         assert rooms_left_out(data, record) == ["Hall"]
 
     def test_stopped_in_the_first_room_leaves_all_out(self):
-        record = {**self.RECORD, "result": "cancelled", "rooms_cleaned": []}
+        record = replace(self.RECORD, result="cancelled", rooms_cleaned=[])
         assert rooms_to_retry(record) == ["10", "11", "12"]
 
     def test_whole_home_prime_has_nothing_missed(self):
         from custom_components.roomba_plus.mission_result import mission_outcome
 
-        outcome = mission_outcome({"result": "completed", "scope": "whole_home", "rooms_cleaned": ["10"]})
+        outcome = mission_outcome(record_of({"result": "completed", "scope": "whole_home", "rooms_cleaned": ["10"]}))
         assert outcome["type"] == "completed"
 
     def test_the_room_only_for_a_mission_sent_to_one(self):
@@ -273,8 +275,8 @@ class TestPrimeRoomsLeftOut:
 
         from custom_components.roomba_plus.mission_result import note_last_error
 
-        one = {"result": "unknown", "error_code": 48, "ended_at": "T1",
-               "requested_region_ids": ["10"]}
+        one = record_of({"result": "unknown", "error_code": 48, "ended_at": "T1",
+               "requested_region_ids": ["10"]})
         data = SimpleNamespace(
             mission_store=SimpleNamespace(records=[one]),
             prime_room_names={"10": "Kitchen"},
@@ -282,6 +284,6 @@ class TestPrimeRoomsLeftOut:
         )
         note_last_error(data)
         assert data.last_error_zone == "Kitchen"
-        one["requested_region_ids"] = ["10", "11"]
+        one.requested_region_ids = ["10", "11"]
         note_last_error(data)
         assert data.last_error_zone is None

@@ -15,13 +15,18 @@ travel route moved the room (`travel_room_changes`, also counted while
 the route is switched off), and once the timeline is there the two are
 compared. Two missions in a row with clearly more travel changes than
 the timeline has switch the route off for that robot; two in a row that
-agree switch it back on. Without a cloud account nothing is compared and
-the route stays as it is.
+agree switch it back on. A mission whose timeline has a single room can
+show that the drives are wrong, not that they are right, so it counts only
+when it disagrees. Without a cloud account nothing is compared and the
+route stays as it is.
 """
 
 from __future__ import annotations
 
 from typing import Any
+
+from .mission_record import MissionRecord
+from .mission_timeline import room_changes
 
 #: Travel changes beyond the timeline's that still count as agreeing: a
 #: room re-entered after a recharge, or one the timeline merged.
@@ -32,55 +37,48 @@ STREAK = 2
 KEPT = 6
 
 
-def room_changes_in_timeline(rec: dict[str, Any]) -> int | None:
-    """How often the robot moved to another room, by the cloud's
-    timeline; None without room events."""
-    timeline = rec.get("timeline")
-    if not isinstance(timeline, dict):
-        return None
-    rooms: list[tuple[float, str]] = []
-    for ev in timeline.get("finEvents") or []:
-        if not isinstance(ev, dict) or ev.get("type") != "room":
-            continue
-        ts = ev.get("ts")
-        room = ev.get("room")
-        if isinstance(ts, bool) or not isinstance(ts, (int, float)) or not isinstance(room, dict):
-            continue
-        rid = str(room.get("rid", "") or "")
-        if rid:
-            rooms.append((float(ts), rid))
-    if not rooms:
-        return None
-    rooms.sort()
-    return sum(1 for (_, a), (_, b) in zip(rooms, rooms[1:], strict=False) if a != b)
+def _agrees(travel: int, cloud: int) -> bool | None:
+    """Whether the drives match the timeline; None when the mission cannot
+    tell: with no room change in the timeline, one drive is within the
+    tolerance whatever the robot does (#257, a run cut short in its first
+    room)."""
+    agrees = travel <= cloud + TOLERANCE
+    return None if agrees and cloud == 0 else agrees
 
 
-def _key(rec: dict[str, Any]) -> str | None:
-    key = rec.get("id")
+def _key(rec: MissionRecord) -> str | None:
+    key = rec.id
     return str(key) if key else None
 
 
-def check(records: list[dict[str, Any]], checks: list[dict[str, Any]]) -> list[dict[str, Any]] | None:
-    """`checks` with every mission not checked yet whose record has both
-    counts; None when there is none."""
-    seen = {c["mission"] for c in checks}
-    added: list[dict[str, Any]] = []
-    for rec in records:
-        travel = rec.get("travel_room_changes")
+def check(records: list[MissionRecord], checks: list[dict[str, Any]]) -> list[dict[str, Any]] | None:
+    """The checks of the newest missions whose record has both counts and can
+    tell, oldest first; None when nothing is new.
+
+    `records` are all stored missions, oldest first. Only the newest KEPT
+    count: an older one is not news because its check was dropped."""
+    found: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for rec in reversed(records):
+        if len(found) == KEPT:
+            break
+        travel = rec.travel_room_changes
         key = _key(rec)
         if key is None or key in seen or isinstance(travel, bool) or not isinstance(travel, int):
             continue
-        cloud = room_changes_in_timeline(rec)
+        cloud = room_changes(rec.events)
         if cloud is None:
             continue
-        added.append({
-            "mission": key, "travel": travel, "cloud": cloud,
-            "agrees": travel <= cloud + TOLERANCE,
-        })
+        agrees = _agrees(travel, cloud)
+        if agrees is None:
+            continue
+        found.append({"mission": key, "travel": travel, "cloud": cloud, "agrees": agrees})
         seen.add(key)
-    if not added:
-        return None
-    return [*checks, *added][-KEPT:]
+    # A check whose mission the store no longer has is older than all of them.
+    stored = {_key(rec) for rec in records}
+    gone = [c for c in checks if c["mission"] not in stored]
+    newest = [*gone, *reversed(found)][-KEPT:]
+    return newest if newest != checks else None
 
 
 def trusted(checks: list[dict[str, Any]]) -> bool:
@@ -98,7 +96,8 @@ def trusted(checks: list[dict[str, Any]]) -> bool:
 
 
 def valid_checks(raw: Any) -> list[dict[str, Any]]:
-    """The stored checks, each entry checked; anything odd is dropped."""
+    """The stored checks, each entry checked; anything odd is dropped, and so
+    is a mission that cannot tell (stored before 4.9.3)."""
     if not isinstance(raw, list):
         return []
     out: list[dict[str, Any]] = []
@@ -111,8 +110,7 @@ def valid_checks(raw: Any) -> list[dict[str, Any]]:
             and isinstance(travel, int) and not isinstance(travel, bool)
             and isinstance(cloud, int) and not isinstance(cloud, bool)
         ):
-            out.append({
-                "mission": mission, "travel": travel, "cloud": cloud,
-                "agrees": travel <= cloud + TOLERANCE,
-            })
+            agrees = _agrees(travel, cloud)
+            if agrees is not None:
+                out.append({"mission": mission, "travel": travel, "cloud": cloud, "agrees": agrees})
     return out[-KEPT:]

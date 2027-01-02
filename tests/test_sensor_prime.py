@@ -27,6 +27,7 @@ from types import SimpleNamespace
 from homeassistant.components.sensor import SensorEntity
 from custom_components.roomba_plus import sensor_prime as sp
 from custom_components.roomba_plus.entity import IRobotEntity
+from tests.mission_records import record_of
 
 
 def _make_settings_config_entry(rw_settings: dict | None = None) -> MagicMock:
@@ -726,6 +727,19 @@ class TestPrimeSystemUptimeSensor:
         config_entry = _make_stats_config_entry({"bbsys": {"hr": 7354, "min": 0}})
         sensor = PrimeSystemUptimeSensor("BLID123", config_entry)
         assert sensor.native_value == 7354
+
+
+class TestPrimeFirmwareVersionSensor:
+    @pytest.mark.parametrize(("shadow", "expected"), [
+        ({"softwareVer": "p25+1.2.3"}, "p25+1.2.3"),
+        ({}, None),  # until 4.9.3 the text "None"
+    ])
+    def test_a_missing_version_is_unknown(self, shadow, expected):
+        from custom_components.roomba_plus.sensor_prime import PrimeFirmwareVersionSensor
+
+        entry = _make_status_config_entry()
+        entry.runtime_data.prime_status_coordinator.data = {"rw-software": shadow}
+        assert PrimeFirmwareVersionSensor("BLID123", entry).native_value == expected
 
 
 class TestPrimeNavigationResetsSensor:
@@ -2927,12 +2941,12 @@ class TestTheRegionSensorSaysHowLongItTook:
         from custom_components.roomba_plus.mission_store import MissionStore
 
         store = MissionStore.__new__(MissionStore)
-        store._records = [{
+        store._records = [record_of({
             "id": "p_M1", "ended_at": "2026-08-21T10:00:00+00:00",
             "rooms_cleaned": ["11"],
             "room_ended_at": {"11": "2026-08-21T09:40:00+00:00"},
             "room_durations_sec": {"11": 600.0},
-        }]
+        })]
         s = self._sensor({})
         s._config_entry.runtime_data.mission_store = store
 

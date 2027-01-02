@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from custom_components.roomba_plus import estimate_quality as eq
 from custom_components.roomba_plus.room_times import remember
+from tests.mission_records import records_of
 
 
 def _cache(*seconds):
@@ -48,24 +49,23 @@ class TestMissionEstimateError:
             {"estimated_duration_min": 40, "duration_min": 42},   # +5 %
             {"duration_min": 30},
             {"estimated_duration_min": 0, "duration_min": 30},
-            "junk",
         ]
-        assert eq.mission_estimate_error(records) == {"missions": 3, "median_error_pct": 10.0}
+        assert eq.mission_estimate_error(records_of(records)) == {"missions": 3, "median_error_pct": 10.0}
 
     def test_a_recharge_is_not_counted(self):
         # @msva17's room 0 (#286): 23 minutes estimated, 68 taken, 45 of them
         # on the dock.
         records = [{"estimated_duration_min": 23, "duration_min": 68, "recharge_min": 45}]
-        assert eq.mission_estimate_error(records) == {"missions": 1, "median_error_pct": 0.0}
+        assert eq.mission_estimate_error(records_of(records)) == {"missions": 1, "median_error_pct": 0.0}
 
     def test_the_window(self):
         records = [{"estimated_duration_min": 10, "duration_min": 20}] + [
             {"estimated_duration_min": 10, "duration_min": 10}
         ] * 3
-        assert eq.mission_estimate_error(records, window=3) == {
+        assert eq.mission_estimate_error(records_of(records), window=3) == {
             "missions": 3, "median_error_pct": 0.0,
         }
 
     def test_none_without_any(self):
-        assert eq.mission_estimate_error([]) == {"missions": 0, "median_error_pct": None}
+        assert eq.mission_estimate_error(records_of([])) == {"missions": 0, "median_error_pct": None}
         assert eq.mission_estimate_error(None) == {"missions": 0, "median_error_pct": None}

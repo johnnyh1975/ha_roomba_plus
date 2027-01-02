@@ -118,6 +118,13 @@ def region_modes(
 # ── Classic ──────────────────────────────────────────────────────────────
 
 
+#: The region param for gentle mode in one room, "Careful Drive" in the
+#: iRobot app: 1 on, 0 off, like `swScrub`. Read from a schedule of a j7+
+#: that has it on, and accepted there in a start. The whole robot has a
+#: setting of its own (GentleModeSwitch); this one leaves it alone.
+GENTLE_PARAM_KEY = "gentleMode"
+
+
 def classic_region_start(
     regions: Sequence[tuple[str, str]],
     *,
@@ -131,6 +138,7 @@ def classic_region_start(
     two_pass: Sequence[bool | None] | None = None,
     smart_scrub: Sequence[bool | None] | None = None,
     pad_wetness: Sequence[int | None] | None = None,
+    gentle: Sequence[bool | None] | None = None,
     send_version: bool = True,
 ) -> dict[str, Any]:
     """The Classic `start` payload for `regions`, each `(id, "rid"|"zid")`.
@@ -148,6 +156,7 @@ def classic_region_start(
       - `padWetness`: Classic `{"disposable": N, "reusable": N}`
         (1 light, 2 standard, 3 hard); Prime sends `{"padPlate": N}`,
         the same name with another shape.
+      - `gentleMode`: see GENTLE_PARAM_KEY.
     """
     modes = region_modes(len(regions), operating_mode, selected_mode)
     payload: dict[str, Any] = {
@@ -156,7 +165,17 @@ def classic_region_start(
         "regions": [],
     }
     for index, (region_id, kind) in enumerate(regions):
-        params: dict[str, Any] = {"noAutoPasses": robot_no_auto_passes}
+        # A per-region pass count only bites with `noAutoPasses` on: off
+        # (the robot's "clean by room size") the robot picks the passes
+        # itself and ignores `twoPass`. So an explicit pass turns
+        # `noAutoPasses` on for that region -- otherwise a chosen "one pass"
+        # or "two passes" silently stays automatic when the robot's own
+        # passes setting is automatic. Without an explicit pass the region
+        # keeps the robot's setting.
+        passes = per_region(two_pass, index)
+        params: dict[str, Any] = {
+            "noAutoPasses": True if passes is not None else robot_no_auto_passes
+        }
         if modes[index] is not None:
             params["operatingMode"] = modes[index]
         scrub = per_region(smart_scrub, index)
@@ -165,8 +184,10 @@ def classic_region_start(
         wetness = per_region(pad_wetness, index)
         if wetness is not None:
             params["padWetness"] = {"disposable": wetness, "reusable": wetness}
-        passes = per_region(two_pass, index)
         params["twoPass"] = passes if passes is not None else robot_two_pass
+        soft = per_region(gentle, index)
+        if soft is not None:
+            params[GENTLE_PARAM_KEY] = 1 if soft else 0
         payload["regions"].append({"region_id": region_id, "type": kind, "params": params})
     zones_only = bool(regions) and all(kind == "zid" for _id, kind in regions)
     if send_version and version and not zones_only:

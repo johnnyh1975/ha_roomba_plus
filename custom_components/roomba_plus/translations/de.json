@@ -150,6 +150,7 @@
       "cloud_too_many_sessions": "Ihr iRobot-Konto hat zu viele aktive Sitzungen. Schließen Sie die iRobot-App auf Ihrem Smartphone und versuchen Sie es erneut.",
       "cloud_no_robots": "Ihr iRobot-Konto enthält keine Roboter.",
       "cloud_robot_ambiguous": "Ihr iRobot-Konto enthält mehrere Roboter, und keiner wurde ausgewählt.",
+      "cloud_robot_unknown": "In Ihrem iRobot-Konto gibt es diesen Roboter nicht. Prüfen Sie in der iRobot-App, ob der Roboter zu diesem Konto gehört.",
       "cloud_request_refused": "Die iRobot-Cloud hat die Anmeldeanfrage abgelehnt.",
       "cloud_rate_limited": "Die iRobot-Cloud hat zu viele Anfragen erhalten. Versuchen Sie es später erneut.",
       "cloud_server_error": "Die iRobot-Cloud hat ein eigenes Problem. Das liegt bei iRobot und ist meist vorübergehend; versuchen Sie es später erneut.",
@@ -187,6 +188,7 @@
     "step": {
       "init": {
         "title": "Roomba+ konfigurieren",
+        "description": "Wähle, was du für diesen Roboter einstellen möchtest. Es ändert sich nichts, bis du eine Seite absendest.",
         "menu_options": {
           "map_settings": "Karte",
           "behavior_settings": "Verhalten",
@@ -202,7 +204,7 @@
       },
       "zones": {
         "title": "Erkannte Räume benennen",
-        "description": "{map}\n\n{robot}: Diese Räume aus den Reinigungsfahrten des Roboters haben noch keinen Namen: {zone_ids}. Dieser Roboter speichert keine eigene Karte, die Räume stammen von Roomba+: Es teilt die befahrene Fläche an ihren Engstellen auf.\n\nAuf der Karte oben ist jeder Raum eine farbige Fläche mit seiner Nummer, oder mit seinem Namen, sobald er einen hat; der grüne Punkt ist die Ladestation. Die Karte ist von der Ladestation aus gezeichnet und kann deshalb gegenüber deinem Grundriss gedreht sein. Das Feld mit derselben Nummer benennt den Raum.\n\nTrag für jeden Raum, den du benennen möchtest, einen Namen in sein Feld ein und lass die übrigen leer. Benannte Räume erscheinen in der Liste „Zone auswählen“ und im Reinigungsverlauf."
+        "description": "{map}\n\n{robot}: Diese Räume aus den Reinigungsfahrten des Roboters haben noch keinen Namen: {zone_ids}. Dieser Roboter speichert keine eigene Karte, die Räume stammen von Roomba+: Es teilt die befahrene Fläche an ihren Engstellen auf.\n\nAuf der Karte oben ist jeder Raum eine farbige Fläche mit seiner Nummer, oder mit seinem Namen, sobald er einen hat; der grüne Punkt ist die Ladestation. Die Karte ist von der Ladestation aus gezeichnet und kann deshalb gegenüber deinem Grundriss gedreht sein. Das Feld mit derselben Nummer benennt den Raum.\n\nTrag für jeden Raum, den du benennen möchtest, einen Namen in sein Feld ein und lass die übrigen leer. Die Karte und der Reinigungsverlauf zeigen dann die Namen."
       },
       "smart_zones": {
         "title": "Räume benennen",
@@ -234,8 +236,8 @@
         },
         "data_description": {
           "map_enabled": "Aktiviert die Live-Reinigungskarte für Roboter mit Positionserkennung (Roomba 900, i, s, j, Braava m).",
-          "live_position_requests": "Nur für Roboter, die ihre Position nicht selbst melden. Fragt den Roboter während der Reinigung etwa einmal pro Sekunde, um den Reinigungsweg live zu zeichnen. Aus: Die Karte zeigt stattdessen die letzte abgeschlossene Mission aus der iRobot-Cloud, sofern der Cloud-Zugang eingerichtet ist.",
-          "live_path_turn": "Nur mit der Option darüber. Dreht den Reinigungsweg gegen den Grundriss, bis er auf seinen Räumen liegt. Die Raumerkennung nutzt dieselben gedrehten Positionen, ein falscher Winkel nennt also auch den falschen Raum. Nicht dasselbe wie „Kartenbild drehen“: Das dreht das ganze Bild und verschiebt den Weg nie gegen die Räume. Automatisch beginnt mit der Drehung aus der Karte, die der Roboter gespeichert hat, einschließlich einer Drehung aus der iRobot-App, und wechselt zu dem Winkel, der den Weg des Roboters in die Räume legt, sobald ein Lauf das deutlich gezeigt hat; der schon gezeichnete Weg dreht sich mit. Läuft der Weg trotzdem durch Wände oder neben seinen Räumen, stelle einen Winkel ein: Der schon gezeichnete Weg dreht sich, sobald du speicherst.",
+          "live_position_requests": "Für Roboter, die ihre Position nicht selbst melden. Fragt etwa einmal pro Sekunde, um den Weg live zu zeichnen. Aus: Die Karte zeigt die letzte abgeschlossene Mission aus der iRobot-Cloud.",
+          "live_path_turn": "Nur mit der Option darüber. Dreht den Weg, bis er auf seinen Räumen liegt; ein falscher Winkel nennt auch den falschen Raum. Lass Automatisch stehen, außer der Weg läuft durch Wände.",
           "map_size_px": "Bildgröße der Karte in Pixel (400–1200). Standard: 600 px.",
           "map_scale_mm_per_px": "Millimeter pro Pixel (5–30). Standard 10 entspricht 6 m × 6 m bei 600 Pixel.",
           "floor_label": "Freitext, zum Beispiel Erdgeschoss. Gruppiert Roboter in der Flottenansicht.",
@@ -247,23 +249,31 @@
           "map_keepout_zones": "Umrandet die Sperrzonen im Kartenbild.",
           "map_nomop_zones": "Umrandet die Nicht-Wischen-Zonen im Kartenbild.",
           "region_sensors": "Legt für jeden Raum und jede Zone einen eigenen Sensor an.",
-          "map_rotation": "Dreht jedes Kartenbild als Ganzes im Uhrzeigersinn, Räume und Weg gemeinsam, etwa passend zur iRobot-App. Den Weg gegen die Räume verschiebt es nie, dafür gibt es „Weg an den Räumen ausrichten“. Die Karte hat keine Nordrichtung: Oben ist die Richtung, in die der Roboter beim Verlassen der Station schaut. Sie hängt davon ab, wie die Station steht.",
+          "map_rotation": "Dreht das ganze Bild im Uhrzeigersinn, Räume und Weg gemeinsam, etwa passend zur iRobot-App. Den Weg gegen die Räume verschiebt „Weg an den Räumen ausrichten“.",
           "wall_thickness_cm": "Wie dick Wände auf den Karten gezeichnet werden. Bei einem Roboter der 900er-Serie entscheidet der Wert auch, welche Ränder zweier Räume eine gemeinsame Wand sind. Standard 15.",
-          "door_width_cm": "Wie breit eine Tür auf den Karten gezeichnet wird; eine deutlich breitere Öffnung erscheint als offener Durchgang. Ein Roboter mit Smart Map sucht außerdem Türen etwa dieser Breite, wenn er seine Fahrspur an seinen Räumen ausrichtet. Standard 80.",
+          "door_width_cm": "Wie breit eine Tür gezeichnet wird; eine deutlich breitere Öffnung erscheint als offener Durchgang. Ein Roboter mit Smart Map richtet damit auch seinen Weg aus. Standard 80.",
           "resend_swallowed_command": "Nimmt der Roboter einen Start-, Raum- oder Zonenbefehl an und beginnt keine Mission, sendet Roomba+ ihn noch einmal. Nur wenn der Roboter keinen Grund für die Ablehnung meldet.",
           "pause_timeout_minutes": "Ein Roboter, der so lange pausiert steht, wird zur Basis zurückgeschickt. 0 schaltet das aus.",
-          "obstacle_review": "Nach jeder Mission aus dem iRobot-Konto lesen, ob der Roboter Hindernisse fotografiert hat und welche Arten. Für Classic-Roboter mit Kamera. Die Fotos selbst und ihre Prüfung bleiben in der iRobot-App."
+          "obstacle_review": "Liest nach jeder Mission aus dem iRobot-Konto, ob der Roboter Hindernisse fotografiert hat und welche Arten. Für Classic-Roboter mit Kamera. Die Fotos bleiben in der iRobot-App."
         }
       },
       "smart_zones_manual": {
         "title": "Smart Map Zonen manuell eingeben",
-        "description": "Gib die Zonen-IDs kommagetrennt ein (z. B. 5, 12, 7). Die IDs findest du im HA-Diagnose-Download unter options → discovered_zone_ids, oder du startest einen raumspezifischen Reinigungsauftrag in der iRobot App, während HA verbunden ist.",
+        "description": "Gib die Zonen-IDs deiner Räume ein, durch Kommas getrennt (z. B. 5, 12, 7). So findest du eine ID: Reinige den Raum aus der iRobot App, während Home Assistant verbunden ist, und lade dann die Diagnose herunter. Sie steht unter last_command_summary → region_ids.",
         "data": {
-          "region_ids": "Zonen-IDs (kommagetrennt)",
+          "region_ids": "Zonen-IDs (kommagetrennt)"
+        },
+        "data_description": {
+          "region_ids": "Beispiel: 5, 12, 7"
+        }
+      },
+      "smart_zones_manual_names": {
+        "title": "Smart Map Zonen benennen",
+        "description": "Eine Zeile pro Zone: die ID, ein Gleichheitszeichen und der Name, zum Beispiel 21=Korridor. Eine Zone ohne Namen wird ausgelassen.",
+        "data": {
           "zone_names": "Zonennamen"
         },
         "data_description": {
-          "region_ids": "Beispiel: 5, 12, 7",
           "zone_names": "Eine Zeile pro Zone: 21=Korridor, 22=Küche, usw."
         }
       },
@@ -402,13 +412,13 @@
         },
         "data_description": {
           "enable_maintenance_list": "Zeigt fällige Wartung als To-do-Liste.",
-          "care_reminders": "Erinnert nach iRobots Pflegeplan daran, Filter, Bürsten, Räder, Absturzsensoren und Ladekontakte zu reinigen. Legt einen Sensor „nächste Reinigung fällig“ und „gereinigt“-Tasten an. Erinnerungen an den Teilewechsel gibt es auch ohne.",
+          "care_reminders": "Erinnert nach iRobots Pflegeplan daran, Filter, Bürsten, Räder, Sensoren und Kontakte zu reinigen. Legt einen Sensor „nächste Reinigung fällig“ und „gereinigt“-Tasten an. Erinnerungen an den Teilewechsel gibt es auch ohne.",
           "pets_in_household": "Erinnert zweimal statt einmal pro Woche daran, Filter und Hauptbürsten zu reinigen, wie iRobot es für Haushalte mit Haustieren empfiehlt. Nur mit eingeschalteten Reinigungs-Erinnerungen.",
           "maintenance_soon_at": "Anteil des Intervalls, ab dem ein Teil als bald gilt. Die iRobot-App warnt ab 80 %.",
           "care_guide_on_error": "Wartungsliste: ein Eintrag in der Liste, solange der Roboter den Fehler meldet. Reparaturen: stattdessen eine Reparaturmeldung. Aus: keins von beiden. Die Wahl Wartungsliste braucht die eingeschaltete Liste.",
           "maintenance_overdue_repairs": "Eine Reparaturmeldung je Teil, eine Woche nach Fälligkeit. Standardmäßig aus; die Wartungsliste zeigt es ohnehin.",
           "maintenance_calendar": "Ein schreibgeschützter Kalender mit den Fälligkeiten. Er bringt den Kalender in die Seitenleiste.",
-          "hide_maintenance_diagnostics": "Deaktiviert „zuletzt ersetzt“, „Verschleißrate“ und „Tage bis fällig“ für jedes Teil; die Werte bleiben als Attribute der Teilesensoren. Dashboards und Automationen, die sie nutzen, werden danach nicht mehr aktualisiert. Ausschalten blendet sie wieder ein.",
+          "hide_maintenance_diagnostics": "Deaktiviert „zuletzt ersetzt“, „Verschleißrate“ und „Tage bis fällig“ für jedes Teil. Dashboards und Automationen, die sie nutzen, werden nicht mehr aktualisiert. Ausschalten blendet sie wieder ein.",
           "filter_threshold_hours": "Betriebsstunden zwischen zwei Wechseln. Leer: automatisch (Zähler des Roboters, eigene Wechsel, Serie, dann iRobots Wert).",
           "brush_threshold_hours": "Betriebsstunden zwischen zwei Wechseln. Leer: automatisch (Zähler des Roboters, eigene Wechsel, Serie, dann iRobots Wert).",
           "side_brush_threshold_hours": "Betriebsstunden zwischen zwei Wechseln. Leer: automatisch (Zähler des Roboters, eigene Wechsel, Serie, dann iRobots Wert).",
@@ -459,6 +469,7 @@
       },
       "map_settings": {
         "title": "Karte",
+        "description": "Wie die Karten dieses Roboters gezeichnet werden. Wie der Roboter reinigt, ändert sich hier nicht.",
         "data": {
           "map_enabled": "Live-Karte aktivieren",
           "live_position_requests": "Roboter nach seiner Position fragen",
@@ -475,13 +486,13 @@
         },
         "data_description": {
           "map_enabled": "Aktiviert die Live-Reinigungskarte für Roboter mit Positionserkennung (Roomba 900, i, s, j, Braava m).",
-          "live_position_requests": "Nur für Roboter, die ihre Position nicht selbst melden. Fragt den Roboter während der Reinigung etwa einmal pro Sekunde, um den Reinigungsweg live zu zeichnen. Aus: Die Karte zeigt stattdessen die letzte abgeschlossene Mission aus der iRobot-Cloud, sofern der Cloud-Zugang eingerichtet ist.",
-          "live_path_turn": "Nur mit der Option darüber. Dreht den Reinigungsweg gegen den Grundriss, bis er auf seinen Räumen liegt. Die Raumerkennung nutzt dieselben gedrehten Positionen, ein falscher Winkel nennt also auch den falschen Raum. Nicht dasselbe wie „Kartenbild drehen“: Das dreht das ganze Bild und verschiebt den Weg nie gegen die Räume. Automatisch beginnt mit der Drehung aus der Karte, die der Roboter gespeichert hat, einschließlich einer Drehung aus der iRobot-App, und wechselt zu dem Winkel, der den Weg des Roboters in die Räume legt, sobald ein Lauf das deutlich gezeigt hat; der schon gezeichnete Weg dreht sich mit. Läuft der Weg trotzdem durch Wände oder neben seinen Räumen, stelle einen Winkel ein: Der schon gezeichnete Weg dreht sich, sobald du speicherst.",
+          "live_position_requests": "Für Roboter, die ihre Position nicht selbst melden. Fragt etwa einmal pro Sekunde, um den Weg live zu zeichnen. Aus: Die Karte zeigt die letzte abgeschlossene Mission aus der iRobot-Cloud.",
+          "live_path_turn": "Nur mit der Option darüber. Dreht den Weg, bis er auf seinen Räumen liegt; ein falscher Winkel nennt auch den falschen Raum. Lass Automatisch stehen, außer der Weg läuft durch Wände.",
           "map_size_px": "Bildgröße der Karte in Pixel (400–1200). Standard: 600 px.",
           "map_scale_mm_per_px": "Millimeter pro Pixel (5–30). Standard 10 entspricht 6 m × 6 m bei 600 Pixel.",
-          "map_rotation": "Dreht jedes Kartenbild als Ganzes im Uhrzeigersinn, Räume und Weg gemeinsam, etwa passend zur iRobot-App. Den Weg gegen die Räume verschiebt es nie, dafür gibt es „Weg an den Räumen ausrichten“. Die Karte hat keine Nordrichtung: Oben ist die Richtung, in die der Roboter beim Verlassen der Station schaut. Sie hängt davon ab, wie die Station steht.",
+          "map_rotation": "Dreht das ganze Bild im Uhrzeigersinn, Räume und Weg gemeinsam, etwa passend zur iRobot-App. Den Weg gegen die Räume verschiebt „Weg an den Räumen ausrichten“.",
           "wall_thickness_cm": "Wie dick Wände auf den Karten gezeichnet werden. Bei einem Roboter der 900er-Serie entscheidet der Wert auch, welche Ränder zweier Räume eine gemeinsame Wand sind. Standard 15.",
-          "door_width_cm": "Wie breit eine Tür auf den Karten gezeichnet wird; eine deutlich breitere Öffnung erscheint als offener Durchgang. Ein Roboter mit Smart Map sucht außerdem Türen etwa dieser Breite, wenn er seine Fahrspur an seinen Räumen ausrichtet. Standard 80.",
+          "door_width_cm": "Wie breit eine Tür gezeichnet wird; eine deutlich breitere Öffnung erscheint als offener Durchgang. Ein Roboter mit Smart Map richtet damit auch seinen Weg aus. Standard 80.",
           "map_room_labels": "Schreibt die Namen der Räume in das Kartenbild.",
           "map_clean_zones": "Umrandet die Reinigungszonen im Kartenbild.",
           "map_keepout_zones": "Umrandet die Sperrzonen im Kartenbild.",
@@ -490,6 +501,7 @@
       },
       "behavior_settings": {
         "title": "Verhalten",
+        "description": "Was Roomba+ von sich aus tut und welche zusätzlichen Entitäten es anlegt. Die Einstellungen des Roboters selbst bleiben, wie sie sind.",
         "data": {
           "resend_swallowed_command": "Ignorierten Befehl einmal erneut senden",
           "pause_timeout_minutes": "Nach einer Pause heimschicken (Minuten)",
@@ -508,11 +520,12 @@
           "region_sensors": "Legt für jeden Raum und jede Zone einen eigenen Sensor an.",
           "floor_label": "Freitext, zum Beispiel Erdgeschoss. Gruppiert Roboter in der Flottenansicht.",
           "correlation_entities": "Sensoren wie Luftfeuchte oder Pollen. Nach 30 Missionen meldet Roomba+, ob der Roboter bei hohen Werten mehr Schmutz sammelt. Wird lokal berechnet.",
-          "obstacle_review": "Nach jeder Mission aus dem iRobot-Konto lesen, ob der Roboter Hindernisse fotografiert hat und welche Arten. Für Classic-Roboter mit Kamera. Die Fotos selbst und ihre Prüfung bleiben in der iRobot-App."
+          "obstacle_review": "Liest nach jeder Mission aus dem iRobot-Konto, ob der Roboter Hindernisse fotografiert hat und welche Arten. Für Classic-Roboter mit Kamera. Die Fotos bleiben in der iRobot-App."
         }
       },
       "rooms_menu": {
         "title": "Räume & Zonen",
+        "description": "Gib Räumen und Zonen ihre Namen und wähle, welche Roomba+ zeigt. In der iRobot-App wird nichts umbenannt.",
         "menu_options": {
           "rooms": "Räume und Zonen benennen",
           "map_management": "Zonenverwaltung",
@@ -521,7 +534,8 @@
       }
     },
     "error": {
-      "no_valid_ids": "Keine gültigen Einträge gefunden. Format: ID=Name, eine Zeile pro Zone.",
+      "no_region_ids": "Gib mindestens eine Zonen-ID ein.",
+      "no_valid_ids": "Eine Zeile hat nicht die Form ID=Name, oder keine Zone hat einen Namen.",
       "pmap_not_resolved": "Karten-ID konnte nicht aufgelöst werden. Stelle sicher, dass der Roboter angedockt und verbunden ist.",
       "cloud_connection_failed": "Die iRobot-Cloud ist nicht erreichbar. Prüfen Sie, ob Home Assistant mit dem Internet verbunden ist; falls ja, sind die Server von iRobot möglicherweise vorübergehend nicht erreichbar.",
       "cloud_connection_broken": "Die Verbindung zur iRobot-Cloud brach ab, bevor die Antwort vollständig war. Das ist meist vorübergehend.",
@@ -534,11 +548,13 @@
       "cloud_too_many_sessions": "Ihr iRobot-Konto hat zu viele aktive Sitzungen. Schließen Sie die iRobot-App auf Ihrem Smartphone und versuchen Sie es erneut.",
       "cloud_no_robots": "Ihr iRobot-Konto enthält keine Roboter.",
       "cloud_robot_ambiguous": "Ihr iRobot-Konto enthält mehrere Roboter, und keiner wurde ausgewählt.",
+      "cloud_robot_unknown": "In Ihrem iRobot-Konto gibt es diesen Roboter nicht. Prüfen Sie in der iRobot-App, ob der Roboter zu diesem Konto gehört.",
       "cloud_request_refused": "Die iRobot-Cloud hat die Anmeldeanfrage abgelehnt.",
       "cloud_rate_limited": "Die iRobot-Cloud hat zu viele Anfragen erhalten. Versuchen Sie es später erneut.",
       "cloud_server_error": "Die iRobot-Cloud hat ein eigenes Problem. Das liegt bei iRobot und ist meist vorübergehend; versuchen Sie es später erneut.",
       "cloud_response_malformed": "Die iRobot-Cloud hat eine Antwort gesendet, die nicht gelesen werden konnte. Wenn das anhält, melden Sie es bitte mit einem Diagnose-Download.",
       "cloud_unknown": "Die iRobot-Cloud hat einen Fehler ohne bekannte Ursache gemeldet.",
+      "cloud_credentials_incomplete": "Gib E-Mail-Adresse und Passwort ein. Um das Konto zu entfernen, leere beide Felder.",
       "maintenance_list_needed": "Dafür muss die Wartungsliste eingeschaltet sein.",
       "maintenance_done_failed": "Konnte nicht als erledigt gemeldet werden: {error}"
     },
@@ -2179,9 +2195,12 @@
       "fix_flow": {
         "step": {
           "init": {
-            "title": "Räume benennen",
-            "description": "Roomba+ hat nach der letzten Mission neue Räume erkannt. Öffne die Einstellungen um sie zu benennen."
+            "title": "Erkannte Räume benennen",
+            "description": "{map}\n\n{robot}: Diese Räume aus den Reinigungsfahrten des Roboters haben noch keinen Namen: {zone_ids}. Dieser Roboter speichert keine eigene Karte, die Räume stammen von Roomba+: Es teilt die befahrene Fläche an ihren Engstellen auf.\n\nAuf der Karte oben ist jeder Raum eine farbige Fläche mit seiner Nummer, oder mit seinem Namen, sobald er einen hat; der grüne Punkt ist die Ladestation. Die Karte ist von der Ladestation aus gezeichnet und kann deshalb gegenüber deinem Grundriss gedreht sein. Das Feld mit derselben Nummer benennt den Raum.\n\nTrag für jeden Raum, den du benennen möchtest, einen Namen in sein Feld ein und lass die übrigen leer. Die Karte und der Reinigungsverlauf zeigen dann die Namen."
           }
+        },
+        "abort": {
+          "naming_needs_map": "Zum Benennen braucht es die Karte des Roboters, damit du siehst, welche Nummer welcher Raum ist – und Roomba+ hat noch keine Karte zum Anzeigen. Bei einem Smart-Map-Roboter ist das die Raumkarte aus deinem iRobot-Konto. Bei einem Roboter ohne Smart Map ist es die Karte „Reinigungspfad“: Schalte „Live-Karte aktivieren“ unter Konfigurieren → Karte ein und lass den Roboter einmal reinigen. In beiden Fällen muss die Bild-Entity der Karte aktiviert sein."
         }
       }
     },
@@ -2191,7 +2210,7 @@
         "step": {
           "init": {
             "title": "Smart-Map-Zonen benennen",
-            "description": "{robot}: {zone_count} Zone(n) haben noch keinen Namen: {zone_ids}. Tragen Sie für jede Zone, die Sie benennen möchten, einen Namen in ihr Feld ein; die Zahl vor dem Feld ist die ID der Zone. Leere Felder werden übersprungen.\n\nDie Namen gehören Ihnen und bleiben in Home Assistant – in der iRobot-App wird nichts umbenannt, und an den Roboter wird nichts gesendet.\n\nUnklar, welche Zone welche ist? Starten Sie einen Raum oder eine Zone einzeln in der iRobot-App: Der Roboter meldet dann ihre ID, und der Diagnose-Download zeigt sie unter `smart_map` → `last_command_summary` → `region_ids`. Oder hinterlegen Sie Ihr iRobot-Konto für diesen Roboter (Konfigurieren → iRobot Cloud-Zugangsdaten): Dann übernimmt Roomba+ alle Raum- und Zonennamen aus dem Konto, und dieser Hinweis verschwindet.",
+            "description": "{robot}: {zone_count} Zone(n) haben noch keinen Namen: {zone_ids}. Trage für jede Zone, die du benennen möchtest, einen Namen in ihr Feld ein; die Zahl vor dem Feld ist die ID der Zone. Leere Felder werden übersprungen.\n\nDie Namen gehören dir und bleiben in Home Assistant – in der iRobot-App wird nichts umbenannt, und an den Roboter wird nichts gesendet.\n\nUnklar, welche Zone welche ist? Starte einen Raum oder eine Zone einzeln in der iRobot-App: Der Roboter meldet dann ihre ID, und der Diagnose-Download zeigt sie unter `smart_map` → `last_command_summary` → `region_ids`. Oder hinterlege dein iRobot-Konto für diesen Roboter (Konfigurieren → iRobot Cloud-Zugangsdaten): Dann übernimmt Roomba+ alle Raum- und Zonennamen aus dem Konto, und dieser Hinweis verschwindet.",
             "data": {
               "zones": "Zonenzuweisungen"
             },
@@ -2201,18 +2220,18 @@
           }
         },
         "error": {
-          "no_valid_entries": "Noch keine Namen eingetragen – tragen Sie neben mindestens einer Zone einen Namen ein.",
+          "no_valid_entries": "Noch keine Namen eingetragen – trage neben mindestens einer Zone einen Namen ein.",
           "pmap_not_resolved": "Karten-ID konnte nicht aufgelöst werden. Stelle sicher, dass der Roboter angedockt und verbunden ist, und versuche es erneut."
         }
       }
     },
     "maintenance_baselines_reset": {
       "title": "{name}: Roboter-Laufzeitzähler möglicherweise zurückgesetzt",
-      "description": "Der bbrun.hr-Zähler ist niedriger als die gespeicherten Baselines für: {parts}. Verbrauchsmaterial-Stundenschätzungen sind unzuverlässig. Alle Verbrauchsmaterialien zurücksetzen."
+      "description": "Der Betriebsstundenzähler des Roboters steht niedriger als zuvor, meist nach einem Firmware-Update. Die angezeigte Restzeit stimmt deshalb für einige Teile nicht mehr.\n\n**Was zu tun ist:** Drücke auf der Geräteseite des Roboters diese Tasten: {parts}. Roomba+ zählt diese Teile dann ab jetzt so, als wären sie neu."
     },
     "battery_contact_suspect": {
       "title": "{name}: Mögliches Batterie- oder Kontaktproblem",
-      "description": "Hinweis auf ein Akku-/Kontaktproblem erkannt (Ursache: {cause}). Letzte Ladezyklus-Höchstwerte: {recent_peaks}. Ein plötzlicher, unplausibler Sprung im Ladestand oder ein sinkender Höchstwert je Ladung deutet meist auf einen wackligen oder korrodierten Kontakt hin, nicht auf den Akku selbst — Kontakte an Roboter und Ladestation reinigen, bevor der Akku verdächtigt wird. SMBus-Fehler (Akku-Kommunikation): {smberr}."
+      "description": "Der Ladestand ist gesprungen, oder der Roboter lädt jedes Mal weniger voll. Höchststände der letzten Ladungen: {recent_peaks}. Meist liegt das an einem lockeren oder verschmutzten Kontakt, nicht am Akku.\n\n**Was zu tun ist:** Wische die Ladekontakte an Roboter und Station mit einem leicht feuchten Tuch ab und lass sie trocknen. Bleibt der Hinweis, prüfe als Nächstes den Akku.\n\nFehler bei der Verbindung zum Akku: {smberr}."
     },
     "observed_zones_detected": {
       "title": "{name}: Roboter-erkannte Hindernisse in der Cloud-Karte",
@@ -2220,27 +2239,23 @@
     },
     "dock_contact_health": {
       "title": "{name}: Kontaktprobleme an der Station nehmen zu",
-      "description": "**{name}** hatte in den letzten {days} Tagen mehr Probleme mit den Kontakten an der Station als üblich:\n\n- Kontakt-Prellungen: +{chatters} ({chatters_total} insgesamt)\n- Unbeabsichtigte Abdockungen: +{knockoffs} ({knockoffs_total} insgesamt)\n- Ladeabbrüche: +{aborts} ({aborts_total} insgesamt)\n- SMBus-Fehler (Akku-Kommunikation): {smberr}\n\nDer Roboter zählt diese Werte über seine gesamte Lebensdauer; nur der Anstieg löst diese Meldung aus.\n\n**Empfohlene Maßnahmen:**\n1. Ladekontakte an Roboter und Station mit einem leicht feuchten Tuch abwischen, trocknen lassen und die Kontakte als gereinigt markieren: Ab dann wird neu gezählt.\n2. Sicherstellen, dass die Station auf einem ebenen, stabilen Untergrund steht.\n3. Wenn die Abdockungen weiter steigen: Hindernisse in der Nähe der Station prüfen."
-    },
-    "mqtt_watchdog": {
-      "title": "{name}: Roboter-MQTT-Verbindung während Mission verloren",
-      "description": "Roomba+ hat seit {minutes} Minuten keine MQTT-Nachrichten vom Roboter erhalten, während eine Reinigungsmission aktiv war. Letzte bekannte Phase vor der Stille: {last_phase}. Cloud-Verbindung des Roboters: {cloud_hint}. Falls der Roboter physisch feststeckt oder pausiert ist, ist das möglicherweise kein echtes Netzwerkproblem -- prüfen Sie zuerst den Roboter selbst vor Ort."
+      "description": "**{name}** hatte in den letzten {days} Tagen mehr Probleme mit den Kontakten an der Station als üblich:\n\n- Kontakt unterbrochen: +{chatters} ({chatters_total} insgesamt)\n- Von der Station gerutscht: +{knockoffs} ({knockoffs_total} insgesamt)\n- Ladeabbrüche: +{aborts} ({aborts_total} insgesamt)\n- Fehler bei der Verbindung zum Akku: {smberr}\n\nDer Roboter zählt diese Werte über seine gesamte Lebensdauer; nur der Anstieg löst diese Meldung aus.\n\n**Empfohlene Maßnahmen:**\n1. Ladekontakte an Roboter und Station mit einem leicht feuchten Tuch abwischen, trocknen lassen und die Kontakte als gereinigt markieren: Ab dann wird neu gezählt.\n2. Sicherstellen, dass die Station auf einem ebenen, stabilen Untergrund steht.\n3. Wenn der Roboter weiter von der Station rutscht: Hindernisse in der Nähe der Station prüfen."
     },
     "map_retrain_stuck": {
       "title": "{name}: Smart-Map-Update scheint hängen zu bleiben",
       "description": "Die Smart Map des Roboters wird seit mindestens {minutes} Minuten aktualisiert, ohne fertig zu werden. Das ist länger als ein echtes Update dauern sollte. Roboter über die iRobot-App neu starten, oder iRobot-Support kontaktieren, falls das anhält."
     },
     "mqtt_watchdog_cloud_connected": {
-      "title": "{name}: Roboter-MQTT-Verbindung während Mission verloren",
-      "description": "Roomba+ hat seit {minutes} Minuten keine MQTT-Nachrichten vom Roboter erhalten, während eine Reinigungsmission aktiv war. Letzte bekannte Phase vor der Stille: {last_phase}. Cloud-Verbindung des Roboters: verbunden — spricht für ein lokales/HA-seitiges Problem, nicht für WLAN-Ausfall am Roboter. Falls der Roboter physisch feststeckt oder pausiert ist, ist das möglicherweise kein echtes Netzwerkproblem -- prüfen Sie zuerst den Roboter selbst vor Ort."
+      "title": "{name}: Keine Verbindung zum Roboter während einer Reinigung",
+      "description": "Roomba+ hat seit {minutes} Minuten nichts vom Roboter gehört, obwohl er gerade reinigte.\n\n1. Sieh zuerst nach dem Roboter: Vielleicht steckt er fest oder macht Pause.\n2. Mit der iRobot-Cloud ist er noch verbunden, sein WLAN funktioniert also. Prüfe die Verbindung zwischen Roboter und Home Assistant."
     },
     "mqtt_watchdog_cloud_disconnected": {
-      "title": "{name}: Roboter-MQTT-Verbindung während Mission verloren",
-      "description": "Roomba+ hat seit {minutes} Minuten keine MQTT-Nachrichten vom Roboter erhalten, während eine Reinigungsmission aktiv war. Letzte bekannte Phase vor der Stille: {last_phase}. Cloud-Verbindung des Roboters: getrennt — deutet auf WLAN-Ausfall am Roboter selbst hin. Falls der Roboter physisch feststeckt oder pausiert ist, ist das möglicherweise kein echtes Netzwerkproblem -- prüfen Sie zuerst den Roboter selbst vor Ort."
+      "title": "{name}: Keine Verbindung zum Roboter während einer Reinigung",
+      "description": "Roomba+ hat seit {minutes} Minuten nichts vom Roboter gehört, obwohl er gerade reinigte.\n\n1. Sieh zuerst nach dem Roboter: Vielleicht steckt er fest oder macht Pause.\n2. Auch die Verbindung zur iRobot-Cloud ist weg. Prüfe das WLAN dort, wo der Roboter steht."
     },
     "mqtt_watchdog_cloud_unknown": {
-      "title": "{name}: Roboter-MQTT-Verbindung während Mission verloren",
-      "description": "Roomba+ hat seit {minutes} Minuten keine MQTT-Nachrichten vom Roboter erhalten, während eine Reinigungsmission aktiv war. Letzte bekannte Phase vor der Stille: {last_phase}. Cloud-Verbindung des Roboters: unbekannt (Feld fehlt auf dieser Firmware). Falls der Roboter physisch feststeckt oder pausiert ist, ist das möglicherweise kein echtes Netzwerkproblem -- prüfen Sie zuerst den Roboter selbst vor Ort."
+      "title": "{name}: Keine Verbindung zum Roboter während einer Reinigung",
+      "description": "Roomba+ hat seit {minutes} Minuten nichts vom Roboter gehört, obwohl er gerade reinigte.\n\n1. Sieh zuerst nach dem Roboter: Vielleicht steckt er fest oder macht Pause.\n2. Prüfe das WLAN dort, wo der Roboter steht, und die Verbindung zwischen Roboter und Home Assistant."
     },
     "layout_change_detected": {
       "title": "{name}: Mögliche Layout-Änderung erkannt",
@@ -2252,11 +2267,11 @@
     },
     "core_roomba_conflict": {
       "title": "Zwei Roomba-Integrationen installiert",
-      "description": "Die eingebaute **Roomba**-Integration von Home Assistant ist neben Roomba+ eingerichtet. Beide nutzen dieselbe `roombapy`-Bibliothek, und Home Assistant installiert davon nur eine Fassung – eine der beiden wird sich also nicht laden lassen, meist mit einem `ImportError` im Protokoll.\n\nDas kann keine der beiden Integrationen beheben. Entfernen Sie die, die Sie nicht brauchen: Roomba+ deckt alles ab, was die eingebaute kann, und zusätzlich die neueren Cloud-Roboter – haben Sie nur ältere Roboter und sind mit der eingebauten zufrieden, entfernen Sie stattdessen Roomba+.\n\nWenn `cannot import name 'Roomba' from 'roombapy'` im Protokoll steht, ohne dass die eingebaute Integration eingerichtet ist, ist das etwas anderes — siehe TROUBLESHOOTING.md, „Error occurred loading flow for integration roomba“."
+      "description": "Die eingebaute **Roomba**-Integration von Home Assistant ist neben Roomba+ eingerichtet. Beide nutzen dieselbe `roombapy`-Bibliothek, und Home Assistant installiert davon nur eine Fassung – eine der beiden wird sich also nicht laden lassen, meist mit einem `ImportError` im Protokoll.\n\nDas kann keine der beiden Integrationen beheben. Entferne die, die du nicht brauchst: Roomba+ deckt alles ab, was die eingebaute kann, und zusätzlich die neueren Cloud-Roboter – hast du nur ältere Roboter und bist mit der eingebauten zufrieden, entferne stattdessen Roomba+.\n\nWenn `cannot import name 'Roomba' from 'roombapy'` im Protokoll steht, ohne dass die eingebaute Integration eingerichtet ist, ist das etwas anderes — siehe TROUBLESHOOTING.md, „Error occurred loading flow for integration roomba“."
     },
     "core_roomba_same_robot": {
       "title": "Ein Roboter in zwei Integrationen eingerichtet",
-      "description": "**{robots}** ist sowohl in Roomba+ als auch in der eingebauten **Roomba**-Integration von Home Assistant eingerichtet.\n\nAb Home Assistant 2026.11 verwenden beide dieselbe `roombapy`-Bibliothek und beide laden, also verbinden sich beide mit dem Roboter. Ein Roboter nimmt jeweils nur eine lokale Verbindung an, und die beiden nehmen sie sich gegenseitig weg: Jede von beiden kann den Roboter verlieren oder als nicht verfügbar anzeigen.\n\nEntfernen Sie den Roboter aus einer der beiden. Ihn aus der eingebauten Integration zu entfernen, ändert in Roomba+ nichts.\n\nBis 2026.10 konnte die eingebaute Integration neben Roomba+ nicht laden; deshalb ist Ihnen ihr Eintrag vielleicht bisher nicht aufgefallen."
+      "description": "**{robots}** ist sowohl in Roomba+ als auch in der eingebauten **Roomba**-Integration von Home Assistant eingerichtet.\n\nAb Home Assistant 2026.11 verwenden beide dieselbe `roombapy`-Bibliothek und beide laden, also verbinden sich beide mit dem Roboter. Ein Roboter nimmt jeweils nur eine lokale Verbindung an, und die beiden nehmen sie sich gegenseitig weg: Jede von beiden kann den Roboter verlieren oder als nicht verfügbar anzeigen.\n\nEntferne den Roboter aus einer der beiden. Ihn aus der eingebauten Integration zu entfernen, ändert in Roomba+ nichts.\n\nBis 2026.10 konnte die eingebaute Integration neben Roomba+ nicht laden; deshalb ist dir ihr Eintrag vielleicht bisher nicht aufgefallen."
     },
     "maintenance_part_overdue": {
       "title": "{name}: überfällig – {part}",
@@ -2341,7 +2356,7 @@
       "fields": {
         "room_name": {
           "name": "Raumname",
-          "description": "Ein Raumname, eine Liste davon oder mehrere durch Kommas getrennt: die Namen, die die Raumauswahl zeigt, aus Ihrem iRobot-Konto oder unter Konfigurieren vergeben. Groß- und Kleinschreibung spielt keine Rolle."
+          "description": "Ein Raumname, eine Liste oder mehrere durch Kommas getrennt: die Namen der Raumauswahl, aus deinem iRobot-Konto oder unter Konfigurieren vergeben. Groß- und Kleinschreibung ist egal."
         },
         "ordered": {
           "name": "Geordnete Reihenfolge",
@@ -2369,11 +2384,11 @@
         },
         "room_passes": {
           "name": "Räume mit eigenen Einstellungen",
-          "description": "Statt Raumname: die Räume der Reihe nach, jeder mit eigenem two_pass, cleaning_mode, smart_scrub und pad_wetness."
+          "description": "Statt Raumname: die Räume der Reihe nach, jeder mit eigenem two_pass, cleaning_mode, smart_scrub, pad_wetness und gentle (Classic)."
         },
         "min_battery": {
           "name": "Mindestakku",
-          "description": "Erst starten, wenn der Akku mindestens so voll ist: eine Prozentzahl, oder auto, um es aus dem bisherigen Verbrauch dieser Räume zu ermitteln. Der Roboter wartet in der Basis; die Aktion kehrt sofort zurück."
+          "description": "Erst starten, wenn der Akku mindestens so voll ist: eine Prozentzahl, oder auto, um es aus früheren Reinigungen zu lernen. Der Roboter wartet in der Basis; die Aktion kehrt sofort zurück."
         },
         "max_wait": {
           "name": "Längste Wartezeit",
@@ -2433,7 +2448,7 @@
         },
         "min_battery": {
           "name": "Mindestakku",
-          "description": "Erst starten, wenn der Akku mindestens so voll ist: eine Prozentzahl, oder auto, um es aus dem bisherigen Verbrauch dieser Räume zu ermitteln. Der Roboter wartet in der Basis; die Aktion kehrt sofort zurück."
+          "description": "Erst starten, wenn der Akku mindestens so voll ist: eine Prozentzahl, oder auto, um es aus früheren Reinigungen zu lernen. Der Roboter wartet in der Basis; die Aktion kehrt sofort zurück."
         },
         "max_wait": {
           "name": "Längste Wartezeit",
@@ -2713,7 +2728,7 @@
     },
     "create_schedule": {
       "name": "Zeitplan anlegen",
-      "description": "Legt auf dem Roboter einen Reinigungszeitplan an, der auch ohne Home Assistant läuft. Auf Prime braucht es bereits mindestens einen Zeitplan im Haushalt. Ein Classic-Roboter speichert eine wöchentliche Reinigung je Tag, ohne Räume und ohne Namen.",
+      "description": "Legt auf dem Roboter einen Reinigungszeitplan an, der auch ohne Home Assistant läuft. Auf Prime braucht es bereits mindestens einen Zeitplan im Haushalt. Ein Classic-Roboter speichert eine wöchentliche Reinigung je Tag, ohne Namen, und mit Räumen nur, wenn er eine Smart Map speichert.",
       "fields": {
         "name": {
           "name": "Name",
@@ -2733,7 +2748,7 @@
         },
         "rooms": {
           "name": "Räume",
-          "description": "Raumnamen oder Raum-IDs wie map1/12. Eine leere Liste: das ganze Zuhause, aus einem Zeitplan, der es schon reinigt. Nur Prime."
+          "description": "Raumnamen oder Raum-IDs wie map1/12, in Reinigungsreihenfolge. Eine leere Liste: das ganze Zuhause. Auf Prime braucht ein neuer Zeitplan dafür einen vorhandenen für das ganze Zuhause als Vorlage."
         },
         "pad_wetness": {
           "name": "Pad-Feuchtigkeit",
@@ -2749,7 +2764,11 @@
         },
         "allow_same_day": {
           "name": "Gleicher Tag erlaubt",
-          "description": "Auf einem Roboter der i-, s- oder j-Serie eine Reinigung an einem Tag hinzufügen, an dem schon ein anderer Zeitplan reinigt, statt ihn abzulehnen, sofern beide mindestens drei Stunden auseinanderliegen. Beim alten Format, das eine Reinigung pro Tag hält, wird dies ignoriert."
+          "description": "Eine zweite Reinigung an einem Tag mit einem anderen Zeitplan erlauben, mindestens drei Stunden auseinander. Nur i-, s- und j-Serie; ältere Roboter halten eine Reinigung pro Tag und ignorieren dies."
+        },
+        "room_passes": {
+          "name": "Räume mit eigenen Einstellungen",
+          "description": "Einstellungen für einzelne Räume, nach Namen: two_pass (zwei Reinigungsdurchgänge) und gentle (sanfter Modus). Die Räume müssen auch in rooms stehen. Nur lokal verbundene (Classic-)Roboter."
         }
       }
     },
@@ -2779,7 +2798,7 @@
         },
         "rooms": {
           "name": "Räume",
-          "description": "Ersetzt die Räume: Namen oder Raum-IDs wie map1/12. Nur Prime."
+          "description": "Raumnamen oder Raum-IDs wie map1/12, in Reinigungsreihenfolge. Eine leere Liste: das ganze Zuhause. Auf Prime nur bei einem Zeitplan, der es schon reinigt."
         },
         "pad_wetness": {
           "name": "Pad-Feuchtigkeit",
@@ -2795,7 +2814,11 @@
         },
         "allow_same_day": {
           "name": "Gleicher Tag erlaubt",
-          "description": "Auf einem Roboter der i-, s- oder j-Serie den Zeitplan einen Tag hinzugewinnen lassen, an dem schon ein anderer Zeitplan reinigt, statt ihn abzulehnen, sofern beide mindestens drei Stunden auseinanderliegen. Beim alten Format, das eine Reinigung pro Tag hält, wird dies ignoriert."
+          "description": "Eine zweite Reinigung an einem Tag mit einem anderen Zeitplan erlauben, mindestens drei Stunden auseinander. Nur i-, s- und j-Serie; ältere Roboter halten eine Reinigung pro Tag und ignorieren dies."
+        },
+        "room_passes": {
+          "name": "Räume mit eigenen Einstellungen",
+          "description": "Einstellungen für einzelne Räume, nach Namen: two_pass (zwei Reinigungsdurchgänge) und gentle (sanfter Modus). Die Räume müssen auch in rooms stehen. Nur lokal verbundene (Classic-)Roboter."
         }
       }
     },
@@ -3040,11 +3063,17 @@
     "backup_invalid": {
       "message": "Keine gültige Roomba+-Sicherung (manifest.json fehlt): {path}"
     },
+    "backup_other_robot": {
+      "message": "Diese Sicherung stammt von einem anderen Roboter, deshalb wurde nichts wiederhergestellt: {path}"
+    },
     "not_a_roomba_plus_vacuum": {
       "message": "{entity_id} ist kein Roomba+-Staubsauger."
     },
     "suction_level_prime_only": {
       "message": "Dieser Roboter nimmt keine Saugstufe pro Lauf an; das können nur Prime-Roboter."
+    },
+    "gentle_classic_only": {
+      "message": "Dieser Roboter nimmt den sanften Modus nicht pro Raum an; das können nur Classic-Roboter. Lass gentle weg und starte erneut."
     },
     "not_a_suction_level": {
       "message": "{fan_speed} ist keine Saugstufe dieses Roboters."
@@ -3102,6 +3131,9 @@
     },
     "cloud_robot_ambiguous": {
       "message": "Ihr iRobot-Konto enthält mehrere Roboter, und keiner wurde ausgewählt."
+    },
+    "cloud_robot_unknown": {
+      "message": "In Ihrem iRobot-Konto gibt es diesen Roboter nicht. Prüfen Sie in der iRobot-App, ob der Roboter zu diesem Konto gehört."
     },
     "cloud_request_refused": {
       "message": "Die iRobot-Cloud hat die Anfrage abgelehnt."
@@ -3228,6 +3260,21 @@
     },
     "min_battery_unknown": {
       "message": "{entity_id} hat keine abgeschlossenen Missionen, aus denen hervorgeht, was diese Räume brauchen, und keine Zeitschätzung für sie; gib min_battery als Prozentzahl an."
+    },
+    "schedule_no_rooms_configured": {
+      "message": "Für diesen Roboter wurden keine benannten Räume gefunden. Benenne die Räume in der iRobot-App und plane sie dann."
+    },
+    "schedule_room_backend_unavailable": {
+      "message": "Roomba+ kennt keine Räume dieses Roboters und kann deshalb keine Räume in einen Zeitplan aufnehmen. Wenn der Roboter einzelne Räume reinigen kann, füge unter Konfigurieren dein iRobot-Konto hinzu oder benenne dort die Räume."
+    },
+    "schedule_room_passes_without_rooms": {
+      "message": "Räume mit eigenen Einstellungen (room_passes) gehen nur zusammen mit rooms: Gib die Räume auch dort an."
+    },
+    "schedule_room_passes_unknown_room": {
+      "message": "Dieser Raum hat eigene Einstellungen (room_passes), ist aber nicht im Zeitplan: {room}."
+    },
+    "schedule_room_passes_cloud_only": {
+      "message": "Räume mit eigenen Einstellungen (room_passes: two_pass / gentle) gehen nur bei einem lokal verbundenen (Classic-)Roboter. Der Zeitplan dieses Roboters liegt in der Cloud, die kein Feld dafür hat."
     }
   },
   "selector": {

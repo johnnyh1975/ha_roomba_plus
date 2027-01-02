@@ -14,6 +14,8 @@ The robot's schedule as a calendar, schedules that wait until everyone is out, c
 
 **You can write to it on every generation**: create, move or delete a cleaning in the calendar and it reaches the robot. A write replaces the robot's whole list, so entries Roomba+ does not understand are carried through untouched, and a 21st entry raises an error rather than losing one. Room names in the events come from every map on the account, not only the one drawn.
 
+**On a Classic robot** an event is one day of one stored cleaning. Moving it keeps its rooms and their settings, and leaves the other days and the other cleanings of that day alone. To choose rooms, name them in a new event or change its title, such as "Cleaning: Kitchen"; the bare title "Cleaning" is the whole home. A second cleaning on a day has to be at least three hours from the first; a 900-series or older has one cleaning a day, so an event on a day that is taken is refused.
+
 ## Changing schedules from a script or a dashboard
 
 **Applies to:** all robots
@@ -22,17 +24,37 @@ The robot's schedule as a calendar, schedules that wait until everyone is out, c
 
 | Action | What it does |
 |---|---|
-| `roomba_plus.create_schedule` | adds a schedule: days, time, and on Prime optionally rooms, frequency, name and pad wetness |
+| `roomba_plus.create_schedule` | adds a schedule: days, time, optional rooms (both generations, with per-room passes and gentle mode on Classic), and on Prime also frequency, name and pad wetness |
 | `roomba_plus.update_schedule` | changes one; only the fields you fill in change |
 | `roomba_plus.delete_schedule` | removes one |
 
 On Prime, each schedule has a switch to turn it on and off, and it is the target of an update or delete; by `schedule_id` the actions reach the schedules the REST list shows, never quiet hours. On Classic, the robot is the target, with the schedule's `schedule_id` as `GET /api/roomba_plus/{entry_id}/schedules` lists it ([REST API](../API.md)): on a 900-series or older the weekday, such as `mon`; on an i-, s- or j-series the entry's days, such as `mon-wed-fri`. The robot works on Prime too.
 
-**A Classic robot stores less.** One cleaning per day, weekly, without rooms, a name or pad wetness; on a 900-series or older, a day is on or absent, so a call with three days makes three schedules. What the robot cannot store is refused with a message rather than stored differently. A day another schedule already cleans on is refused too, unless the call says `replace_day: true`, which takes that day out of the other schedule, or `allow_same_day: true`, which adds a second cleaning beside it. A second cleaning on a day works on the i-, s- and j-series (the `cleanSchedule2` format), as the iRobot app allows, so long as the two are at least three hours apart, as the firmware wants; closer than that is refused, also when only the time of a day they already share changes, and a 900-series or older keeps one cleaning a day whatever the flag says. Changes on one robot go one at a time, the calendar's included.
+**A Classic robot stores less.** One cleaning per day, weekly, with rooms (i-, s- and j-series) but no frequency, name or pad wetness; on a 900-series or older, no rooms either, and a day is on or absent, so a call with three days makes three schedules. What the robot cannot store is refused with a message rather than stored differently. A day another schedule already cleans on is refused too, unless the call says `replace_day: true`, which takes that day out of the other schedule, or `allow_same_day: true`, which adds a second cleaning beside it. A second cleaning on a day works on the i-, s- and j-series (the `cleanSchedule2` format), as the iRobot app allows, so long as the two are at least three hours apart, as the firmware wants; closer than that is refused, also when only the time of a day they already share changes, and a 900-series or older keeps one cleaning a day whatever the flag says. Changes on one robot go one at a time, the calendar's included.
 
-### Rooms in a Prime schedule
+### Rooms in a schedule
 
-**Applies to:** Prime
+**Applies to:** Prime and Classic
+
+**On Classic**, name the rooms (by name, by slug, or by id as the REST list shows it) and they are cleaned in the order given. Settings for single rooms go in `room_passes`, each `{name, two_pass, gentle}` — a room's own passes (`two_pass: false` is one pass, also on a robot set to automatic passes) and gentle mode ("Careful Drive" in the iRobot app) — named like the rooms themselves; an option for a room that the schedule does not clean is refused. Updating the rooms keeps the options of a room that stays unless the call names new ones for it, and `rooms: []` turns the schedule back into a whole-home clean.
+
+```yaml
+action: roomba_plus.create_schedule
+target:
+  entity_id: vacuum.roomba
+data:
+  days: [mon, thu]
+  time: "09:00:00"
+  rooms: [Kitchen, Hallway]
+  room_passes:
+    - name: Kitchen
+      two_pass: true
+      gentle: true
+```
+
+`room_passes` needs `rooms` in the same call. The robot needs a Smart Map, and Roomba+ the room names from your iRobot account.
+
+The rest of this section describes a Prime schedule.
 
 **Naming a room.** By name, or by id as the REST list shows it (`map/12`, `map/zid_3`). The ids are also on the *Select room or zone* as `segment_id`.
 
@@ -87,7 +109,7 @@ Configure → **Presence-aware scheduling**
 | Mode | *Unfreeze when all away*, or *Fire event (manual control)* | Unfreeze when all away |
 | Delay after leaving | Minutes to wait before releasing the hold (0–60) | 5 min |
 
-Roomba+ only puts back a hold it set itself; a hold you set with the *Schedule hold* switch is left alone. While the schedule is on hold, by either, `sensor.{name}_next_clean` is unknown, since the robot will not run it, and its attribute `held` is `true`. Events: `roomba_plus_all_away` and `roomba_plus_person_detected_during_clean`.
+Roomba+ only puts back a hold it set itself; a hold you set with the *Schedule hold* switch is left alone, also while everyone is away. It acts once per absence; the next one begins when someone has been home. While the schedule is on hold, by either, `sensor.{name}_next_clean` is unknown, since the robot will not run it, and its attribute `held` is `true`. Events: `roomba_plus_all_away` and `roomba_plus_person_detected_during_clean`.
 
 **On Prime** the robot has no schedule hold, so Roomba+ switches the robot's schedules off instead, and the iRobot app shows them off:
 

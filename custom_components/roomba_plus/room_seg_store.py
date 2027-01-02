@@ -172,6 +172,11 @@ def area_number(room_id: str) -> str:
     return room_id.removeprefix("room_")
 
 
+def area_field(room_id: str) -> str:
+    """The naming forms' field for one area, which is also its label."""
+    return f"Area {area_number(room_id)}"
+
+
 def _layout_key(room: SegRoom) -> str:
     """The layout's key for an area: its name once it has one, else its id."""
     return room.name if (room.confirmed and room.name) else room.id

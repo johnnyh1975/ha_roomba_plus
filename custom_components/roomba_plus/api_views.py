@@ -7,8 +7,8 @@ Query parameters:
   format: str  ("summary" | "records", default "summary")
             summary  -- day-aggregated DaySummary array (v0.1-beta card format,
                         always available, sourced from local MissionStore)
-            records  -- per-mission array (v1.0 card format, sourced from cloud
-                        raw_records when available, falls back to local
+            records  -- per-mission array (v1.0 card format, sourced from
+                        the cloud's missions when available, falls back to local
                         MissionStore records for robots without cloud credentials.
                         v2.10.2 -- when cloud IS the source, any local record
                         that never got a cloud merge match is unioned in too,
@@ -26,6 +26,7 @@ https://github.com/tonylofgren/aurora-smart-home
 """
 from __future__ import annotations
 
+from dataclasses import replace
 import datetime
 import logging
 from typing import TYPE_CHECKING, Any
@@ -39,10 +40,12 @@ from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 from roombapy_prime import CloudError
 
+from .mission_record import MissionRecord
 from .const import DOMAIN, SQFT_TO_M2
 from .mission_rules import mission_counts
 from .mission_result import mission_outcome, named_rooms, rooms_left_out
-from .mission_store import MissionStore
+from .mission_statistics import usual_daily_dirt
+from .mission_store import room_coverage
 from .models import ConnectionType, prime_names_for_history
 from .room_cleaning import region_names_across_maps
 from .prime_parts import prime_parts_due
@@ -107,10 +110,10 @@ class RoombaPlusView(HomeAssistantView):
         return super().json(result, status_code, merged)
 
 
-def _start_ts(record: dict[str, Any]) -> int | None:
+def _start_ts(started_at: str | None, ended_at: str | None) -> int | None:
     """A mission's start as Unix time, its end where it has no start; None
     without either."""
-    value = record.get("started_at") or record.get("ended_at")
+    value = started_at or ended_at
     if not isinstance(value, str) or not value:
         return None
     try:
@@ -124,7 +127,7 @@ def _start_ts(record: dict[str, Any]) -> int | None:
 
 def _nearest[T](index: dict[int, T], record: dict[str, Any], tolerance_sec: int) -> T | None:
     """The entry of the local mission that started when `record` did."""
-    started = _start_ts(record)
+    started = _start_ts(record.get("started_at"), record.get("ended_at"))
     if started is None or not index:
         return None
     best = min(index, key=lambda ts: abs(ts - started))
@@ -137,7 +140,7 @@ _LEFT_OUT_UNKNOWN: dict[str, list[str] | None] = {
 }
 
 
-def _left_out(data: RoombaData, record: dict[str, Any]) -> dict[str, list[str] | None]:
+def _left_out(data: RoombaData, record: MissionRecord) -> dict[str, list[str] | None]:
     """The rooms a mission left out: all of them, the skipped ones and the
     ones it did not reach. All three None where that is not known."""
     rooms = rooms_left_out(data, record)
@@ -160,7 +163,7 @@ def _add_rooms_left_out(
     index = {
         started: _left_out(data, record)
         for record in (data.mission_store.records if data.mission_store else [])
-        if (started := _start_ts(record)) is not None
+        if (started := _start_ts(record.started_at, record.ended_at)) is not None
     }
     for row in rows:
         found = _nearest(index, row, tolerance_sec)
@@ -168,7 +171,7 @@ def _add_rooms_left_out(
             row.update(found)
 
 
-def _build_local_zones_index(mission_store_records: list[dict[str, Any]]) -> dict[int, list[str]]:
+def _build_local_zones_index(mission_store_records: list[MissionRecord]) -> dict[int, list[str]]:
     """Build a ts -> zone-names index from local MissionStore records.
 
     F4a -- used to inject zone names into cloud records which carry zones=[].
@@ -201,8 +204,8 @@ def _build_local_zones_index(mission_store_records: list[dict[str, Any]]) -> dic
         # with only an end is still worth matching -- just on the weaker
         # key. Skipping it would trade one failure mode for another and
         # lose zones that used to be injected correctly.
-        started = _start_ts(r)
-        zones = r.get("zones") or []
+        started = _start_ts(r.started_at, r.ended_at)
+        zones = r.zones or []
         if started is None or not zones:
             continue
         index[started] = list(zones)
@@ -246,7 +249,7 @@ def _safe_int(value: Any) -> int | None:
 
 
 def _room_coverage(
-    record: dict[str, Any],
+    record: MissionRecord,
     names: dict[str, str] | None = None,
     by_pmap: dict[str, dict[str, str]] | None = None,
 ) -> dict[str, float] | None:
@@ -257,189 +260,66 @@ def _room_coverage(
     own room events now -- the same rule as the last mission summary --
     named from the mission's own map where the record says which.
     """
-    coverage = MissionStore.record_room_coverage(record)
+    coverage = room_coverage(record)
     if not coverage:
         return None
     lookup = dict(names or {})
-    pmaps_info = record.get("pmaps_info")
-    if by_pmap and isinstance(pmaps_info, list) and pmaps_info and isinstance(pmaps_info[0], dict):
-        lookup.update(by_pmap.get(str(pmaps_info[0].get("pmap_id")), {}) or {})
+    if by_pmap and record.map_id:
+        lookup.update(by_pmap.get(record.map_id) or {})
     return {lookup.get(rid, rid): round(share, 3) for rid, share in coverage.items()}
 
 
 def _cloud_record_to_unified(
-    record: dict[str, Any],
+    record: MissionRecord,
     names: dict[str, str] | None = None,
     by_pmap: dict[str, dict[str, str]] | None = None,
 ) -> dict[str, Any]:
-    """Convert a raw cloud /missionhistory record to the unified per-mission shape."""
-    start_ts = record.get("startTime")
-    end_ts   = record.get("timestamp")
-
-    started_at = (
-        datetime.datetime.fromtimestamp(int(start_ts), tz=datetime.timezone.utc).isoformat()
-        if start_ts else None
-    )
-    ended_at = (
-        datetime.datetime.fromtimestamp(int(end_ts), tz=datetime.timezone.utc).isoformat()
-        if end_ts else None
-    )
-
-    duration_min = int(record.get("durationM") or record.get("doneM") or 0)
-    run_min      = record.get("runM")
-    pause_id     = record.get("pauseId")
-    try:
-        pause_id_int = int(pause_id) if pause_id is not None else 0
-    except (TypeError, ValueError):
-        pause_id_int = 0
-    error_code = pause_id_int if pause_id_int > 0 else None
-
+    """A mission of the cloud's history in the unified per-mission shape."""
     return {
-        "id":           f"c_{start_ts}" if start_ts else f"c_{end_ts}",
-        "started_at":   started_at,
-        "ended_at":     ended_at,
-        "duration_min": duration_min,
-        "run_min":      int(run_min) if run_min is not None else None,
-        "area_sqft":    record.get("sqft"),
-        "result":       record.get("classified_result", "unknown"),
-        "initiator":    record.get("initiator", "none"),
+        "id":           record.id,
+        "started_at":   record.started_at,
+        "ended_at":     record.ended_at,
+        "duration_min": record.duration_min or 0,
+        "run_min":      record.run_min,
+        "area_sqft":    record.sqft,
+        "result":       record.result or "unknown",
+        "initiator":    record.initiator or "none",
         "zones":        [],   # F4a: populated by _inject_zones() below
-        "error_code":   error_code,
+        "error_code":   record.error_code,
         "ended_by":     None,                        # the cloud does not say
         **_LEFT_OUT_UNKNOWN,                         # _add_rooms_left_out()
-        "recharges":    record.get("chrgs"),
-        "evacuations":  record.get("evacs"),
-        "dirt_events":  record.get("dirt"),
-        "wifi_signal":  record.get("wlBars"),
+        **mission_counts(record),
+        "wifi_signal":  record.wifi_bars,
         "source":       "cloud",
         # v2.3.0 — from CR4 timeline merge; alignment_confidence injected in get()
         "room_coverage":        _room_coverage(record, names, by_pmap),
         "alignment_confidence": None,
         # v3.2.1 — lifetime mission counter, the key of MissionPathView
-        # (/mission/{n_mssn}/path).  Unblocks card F4 (path replay): the
-        # card needs it per-row to build the replay request.  Every raw
-        # cloud record carries nMssn (see cloud_coordinator.py).
-        "n_mssn":       _safe_int(record.get("nMssn")),
+        # (/mission/{n_mssn}/path): the card needs it per row to build the
+        # replay request (card F4).
+        "n_mssn":       record.number,
     }
 
 
-def _cloud_record_to_explain_input(record: dict[str, Any]) -> dict[str, Any]:
-    """v3.3.1 EXPLAIN-CLOUD — convert a raw cloud /missionhistory record
-    to the minimal internal shape MissionStore.anomaly_reason()/
-    explain_mission() expect (duration_min, area_sqft, dirt, error_code).
+def _cloud_mission(data: "RoombaData", mission_id: str) -> MissionRecord | None:
+    """The cloud's mission behind a row of the mission list that has no
+    local record ("c_" and its start), for its explanation and its map.
 
-    NOT the same as _cloud_record_to_unified() (the REST-facing
-    format=records shape) — that one uses dirt_events (not dirt) and
-    carries no recharge_min/npicks_delta at all. This converter targets
-    explain_mission()'s field names directly instead of adding a second
-    translation hop through the REST shape.
-
-    recharge_min and npicks_delta are deliberately absent: both are
-    local-only telemetry (mid-mission recharge tracking, bin-lift pick
-    count) that a pure cloud-only record never carries. anomaly_reason()
-    already treats recharge_min as optional (skips the excessive_recharge
-    check when absent) and explain_mission() defaults npicks_delta to 0
-    (robot_lifted reads as False) — an honest "unknown" rather than a
-    fabricated "no", same documented-gap class as F22's stuck_count 3-7
-    null window.
-    """
-    start_ts = record.get("startTime")
-    end_ts   = record.get("timestamp")
-    pause_id = record.get("pauseId")
-    try:
-        pause_id_int = int(pause_id) if pause_id is not None else 0
-    except (TypeError, ValueError):
-        pause_id_int = 0
-    return {
-        "id":           f"c_{start_ts}" if start_ts else f"c_{end_ts}",
-        "duration_min": int(record.get("durationM") or record.get("doneM") or 0),
-        "area_sqft":    record.get("sqft"),
-        "dirt":         record.get("dirt"),
-        "error_code":   pause_id_int if pause_id_int > 0 else None,
-    }
-
-
-def _resolve_cloud_explain_record(
-    data: "RoombaData", mission_id: str
-) -> dict[str, Any] | None:
-    """v3.3.1 EXPLAIN-CLOUD — resolve a synthetic "c_{ts}" id (minted by
-    _cloud_record_to_unified() for cloud-only mission rows that never
-    made it into MissionStore._records) against the cloud coordinator's
-    raw /missionhistory cache, so cloud-source rows get Explain support
-    too. Mirrors the same startTime-then-timestamp precedence
-    _cloud_record_to_unified() uses when minting the id, so the reverse
-    lookup matches the same record it was minted from.
-
-    Returns None when unresolvable (no cloud coordinator, malformed id,
-    or no matching raw record — e.g. the cloud history window has since
-    rolled past that mission) — caller translates that into a 404, same
-    as any other unresolvable mission_id.
+    None when the id is another kind or the mission has left the cloud's
+    window; the caller answers 404, as for any other unknown mission. The
+    area is given under the name of a local record too, which
+    MissionStore.explain_mission() reads. What only a local record knows
+    (recharge minutes, bin lifts) stays unknown.
     """
     if not mission_id.startswith("c_") or data.cloud_coordinator is None:
         return None
-    try:
-        target_ts = int(mission_id[len("c_"):])
-    except ValueError:
-        return None
-    for raw in data.cloud_coordinator.raw_records:
-        start_ts = raw.get("startTime")
-        end_ts   = raw.get("timestamp")
-        candidate_ts = start_ts if start_ts else end_ts
-        try:
-            if candidate_ts is not None and int(candidate_ts) == target_ts:
-                return _cloud_record_to_explain_input(raw)
-        except (TypeError, ValueError):
-            continue
-    return None
+    found = next(
+        (r for r in data.cloud_coordinator.cloud_missions if r.id == mission_id), None
+    )
+    return replace(found, area_sqft=found.sqft) if found is not None else None
 
 
-def _resolve_cloud_mission_map_record(
-    data: "RoombaData", mission_id: str
-) -> dict[str, Any] | None:
-    """MISSION-MAP-CLOUD-ROWS — resolve a synthetic "c_{ts}" id (minted by
-    _cloud_record_to_unified() for cloud-only mission rows that never made
-    it into MissionStore._records) against the cloud coordinator's raw
-    /missionhistory cache, so cloud-source rows get Mission Map support
-    too. Mirrors _resolve_cloud_explain_record()'s same startTime-then-
-    timestamp precedence, so the reverse lookup matches the same record
-    the id was minted from — this was the same gap class EXPLAIN-CLOUD
-    (v3.3.1) fixed for /explain, never carried over to /mission-map.
-
-    Returns the minimal shape async_fetch_mission_map() actually reads
-    (id, pmaps_info, nMssn) — not the full unified shape, same rationale
-    as _cloud_record_to_explain_input() targeting its consumer directly
-    instead of adding a translation hop through the REST shape.
-
-    Returns None when unresolvable (no cloud coordinator, malformed id, or
-    no matching raw record) — caller translates that into a 404, same as
-    any other unresolvable record_id. A resolved record with no
-    pmaps_info (EPHEMERAL tier, or never merged) is NOT this function's
-    concern — that 404s correctly inside async_fetch_mission_map() itself,
-    same as any local record in that state.
-    """
-    if not mission_id.startswith("c_") or data.cloud_coordinator is None:
-        return None
-    try:
-        target_ts = int(mission_id[len("c_"):])
-    except ValueError:
-        return None
-    for raw in data.cloud_coordinator.raw_records:
-        start_ts = raw.get("startTime")
-        end_ts   = raw.get("timestamp")
-        candidate_ts = start_ts if start_ts else end_ts
-        try:
-            if candidate_ts is not None and int(candidate_ts) == target_ts:
-                return {
-                    "id":         mission_id,
-                    "pmaps_info": raw.get("pmaps_info"),
-                    "nMssn":      raw.get("nMssn"),
-                }
-        except (TypeError, ValueError):
-            continue
-    return None
-
-
-def _prime_rooms(record: dict[str, Any], names: dict[str, str] | None) -> list[str]:
+def _prime_rooms(record: MissionRecord, names: dict[str, str] | None) -> list[str]:
     """The rooms of a Prime mission, by name where one is known.
 
     A Prime record has no `zones`; the sync writes the time spent per
@@ -448,17 +328,17 @@ def _prime_rooms(record: dict[str, Any], names: dict[str, str] | None) -> list[s
     """
     # The cleaned regions since 4.2.21, by the room history's rule; the
     # regions with recorded time for a record that has only those.
-    cleaned = record.get("rooms_cleaned")
+    cleaned = record.rooms_cleaned
     if isinstance(cleaned, list):
         return [(names or {}).get(str(rid), str(rid)) for rid in cleaned if str(rid)]
-    per_room = record.get("room_durations_sec")
+    per_room = record.room_durations_sec
     if not isinstance(per_room, dict):
         return []
     return [(names or {}).get(str(rid), str(rid)) for rid in per_room]
 
 
 def _local_record_to_unified(
-    record: dict[str, Any],
+    record: MissionRecord,
     names: dict[str, str] | None = None,
     by_pmap: dict[str, dict[str, str]] | None = None,
 ) -> dict[str, Any]:
@@ -470,34 +350,34 @@ def _local_record_to_unified(
     source remains "local" — reflects origin, not field provenance.
     """
     return {
-        "id":           record.get("id", ""),
-        "started_at":   record.get("started_at"),
-        "ended_at":     record.get("ended_at"),
-        "duration_min": record.get("duration_min"),
+        "id":           record.id,
+        "started_at":   record.started_at,
+        "ended_at":     record.ended_at,
+        "duration_min": record.duration_min,
         "run_min":      None,                        # local source never has runM
-        "area_sqft":    record.get("area_sqft"),
-        "result":       record.get("result", "unknown"),
-        "initiator":    record.get("initiator", "none"),
-        "zones":        record.get("zones") or _prime_rooms(record, names),
-        "error_code":   record.get("error_code"),
-        "ended_by":     record.get("ended_by"),      # low_battery (4.9)
+        "area_sqft":    record.area_sqft,
+        "result":       record.result or "unknown",
+        "initiator":    record.initiator or "none",
+        "zones":        record.zones or _prime_rooms(record, names),
+        "error_code":   record.error_code,
+        "ended_by":     record.ended_by,      # low_battery (4.9)
         **_LEFT_OUT_UNKNOWN,                         # _add_rooms_left_out()
         # From the cloud merge, or the Prime sync.
         **mission_counts(record),
-        "wifi_signal":  record.get("wlBars"),        # from CR1 merge
+        "wifi_signal":  record.wifi_bars,        # from CR1 merge
         "source":       "local",
         # v2.3.0 — from CR4 timeline merge; alignment_confidence always null for local
         "room_coverage":        _room_coverage(record, names, by_pmap),
         "alignment_confidence": None,
         # v3.2.1 — card F4 (path replay), see _cloud_record_to_unified.
         # Local records never get nMssn at creation (callbacks.py); it
-        # arrives via backfill_from_cloud() (_CLOUD_MERGE_SCALAR) — null
+        # arrives via backfill_from_cloud() (_FROM_CLOUD) — null
         # until enriched, which the card treats as "replay unavailable".
-        "n_mssn":       _safe_int(record.get("nMssn")),
+        "n_mssn":       _safe_int(record.number),
     }
 
 
-def _local_record_has_cloud_merge_signal(record: dict[str, Any]) -> bool:
+def _local_record_has_cloud_merge_signal(record: MissionRecord) -> bool:
     """True if this local MissionStore record was ever successfully
     matched against a cloud record by backfill_from_cloud() (or, before
     4.9, merge_latest_from_cloud()) — i.e. at least one cloud-only analytics
@@ -511,7 +391,7 @@ def _local_record_has_cloud_merge_signal(record: dict[str, Any]) -> bool:
     call), so this is a reliable proxy for "cloud never knew about
     this mission" without needing new matching logic.
     """
-    return any(record.get(f) is not None for f in ("dirt", "chrgM", "wlBars"))
+    return record.has_cloud_figures
 
 
 class MissionHistoryView(RoombaPlusView):
@@ -560,19 +440,16 @@ class MissionHistoryView(RoombaPlusView):
             _daily_density: dict[str, float] = {}
             if data.has_cloud and data.cloud_coordinator is not None:
                 _daily_density = data.cloud_coordinator.daily_dirt_density
-                # 30-day baseline: median of all cached per-day medians
-                all_densities = list(_daily_density.values())
-                if len(all_densities) >= 5:
-                    import statistics as _stat
-                    _p30d_baseline = _stat.median(all_densities)
+                _p30d_baseline = usual_daily_dirt(_daily_density)
 
             # L5: per-room relative dirtiness from RobotProfileStore
             _room_dirt_relative: dict[str, float] | None = None
             _rps = getattr(data, "robot_profile_store", None)
             if _rps is not None:
-                rd = _rps.room_dirt_relative()
-                if rd:
-                    _room_dirt_relative = rd
+                _room_dirt_relative = _rps.room_dirt.relative(
+                    data.cloud_coordinator.active_pmap_id
+                    if data.cloud_coordinator is not None else None
+                ) or None
 
             result = [
                 {
@@ -739,7 +616,7 @@ class MissionHistoryView(RoombaPlusView):
         if fmt == "export":
             records_out: list[dict[str, Any]] = []
             if data.mission_store is not None:
-                records_out = list(data.mission_store.records)
+                records_out = [r.to_dict() for r in data.mission_store.records]
             blid = entry.data.get("blid", "")
             return self.json({
                 "export_version": 1,
@@ -770,10 +647,10 @@ class MissionHistoryView(RoombaPlusView):
             _names = prime_names_for_history(data)
         _by_pmap = (getattr(_cc, "regions_by_pmap", None) or {}) if _cc is not None else {}
 
-        if _cc is not None and _cc.data is not None and _cc.raw_records:
+        if _cc is not None and _cc.data is not None and _cc.cloud_missions:
             unified = [
                 _cloud_record_to_unified(r, _names, _by_pmap)
-                for r in _cc.raw_records
+                for r in _cc.cloud_missions
             ]
             # F4a -- inject zone names from local store into cloud records
             if local_zones_index:
@@ -871,7 +748,7 @@ class ExplainMissionView(RoombaPlusView):
         # this path.
         record_override = None
         if resolved_id is not None and resolved_id.startswith("c_"):
-            record_override = _resolve_cloud_explain_record(data, resolved_id)
+            record_override = _cloud_mission(data, resolved_id)
             if record_override is None:
                 return self.json_message("Mission not found", status_code=404)
 
@@ -946,7 +823,7 @@ class MissionPathView(RoombaPlusView):
             record = next(
                 (
                     rec for rec in (prime_store.records if prime_store is not None else [])
-                    if rec.get("nMssn") == n_mssn_int
+                    if rec.number == n_mssn_int
                 ),
                 None,
             )
@@ -954,8 +831,7 @@ class MissionPathView(RoombaPlusView):
             return self.json_message("Mission not found", status_code=404)
 
         from .mission_archive import MissionArchive, _ts_to_iso
-        room_visits = record.get("room_visits") or []
-        path = MissionArchive.mission_path(room_visits)
+        path = MissionArchive.mission_path(record.room_visits or [])
 
         id_to_name: dict[str, str] = {}
         cc = data.cloud_coordinator
@@ -1091,7 +967,7 @@ class MissionHistoryImportView(RoombaPlusView):
                 errors.append(f"Record {rec_id!r}: {type_error} — skipped")
                 skipped += 1
                 continue
-            if not data.mission_store.append_validated(rec):
+            if not data.mission_store.append_validated(MissionRecord.from_dict(rec)):
                 skipped += 1  # duplicate id anywhere in the full history
                 continue
             imported += 1
@@ -1389,15 +1265,15 @@ class DailyDigestView(RoombaPlusView):
         day_records = [
             r for r in all_records
             if (lambda dt: dt is not None and dt_util.as_local(dt).date() == target_date)
-            (dt_util.parse_datetime(r.get("started_at", "")))
+            (dt_util.parse_datetime(r.started_at or ""))
         ]
 
-        areas = [r["area_sqft"] for r in day_records if r.get("area_sqft") is not None]
+        areas = [r.area_sqft for r in day_records if r.area_sqft is not None]
         stuck_events = sum(
             1 for r in day_records
-            if r.get("result") in ("stuck", "stuck_and_abandoned")
+            if r.result in ("stuck", "stuck_and_abandoned")
         )
-        demand_cleans = sum(1 for r in day_records if r.get("initiator") == "demand")
+        demand_cleans = sum(1 for r in day_records if r.initiator == "demand")
 
         filter_hours_today = self._lifetime_delta_for_day(
             all_records, target_date, "bbrun_hr",
@@ -1423,7 +1299,7 @@ class DailyDigestView(RoombaPlusView):
 
     @staticmethod
     def _lifetime_delta_for_day(
-        all_records: list[dict[str, Any]],
+        all_records: list[MissionRecord],
         target_date: datetime.date,
         field: str,
     ) -> float | None:
@@ -1444,11 +1320,11 @@ class DailyDigestView(RoombaPlusView):
         on_day: float | None = None
         before_day: float | None = None
         for r in all_records:
-            dt = dt_util.parse_datetime(r.get("started_at", ""))
+            dt = dt_util.parse_datetime(r.started_at or "")
             if dt is None:
                 continue
             r_date = dt_util.as_local(dt).date()
-            value = r.get(field)
+            value = getattr(r, field)
             if value is None:
                 continue
             if r_date == target_date:
@@ -1581,10 +1457,10 @@ async def _mission_map_payload(
         # None here means genuinely unresolvable (not merely no
         # pmaps_info — that 404s further down, inside
         # async_fetch_mission_map() itself).
-        record = _resolve_cloud_mission_map_record(data, record_id)
+        record = _cloud_mission(data, record_id)
     else:
         record = next(
-            (r for r in ms.records if str(r.get("id")) == record_id), None
+            (r for r in ms.records if str(r.id) == record_id), None
         )
     if record is None:
         return None, None, (404, "Mission not found")

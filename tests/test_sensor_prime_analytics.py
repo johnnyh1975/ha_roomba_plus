@@ -12,21 +12,22 @@ from custom_components.roomba_plus.sensor_prime_analytics import (
     PrimeCleaningPerformanceSensor,
     PrimeEventCounts30dSensor,
     PrimeMissionsPerChargeSensor,
-    raw_record,
+    as_measured,
     window_records,
 )
+from tests.mission_records import record_of
 
 
 def _record(n: int, days_ago: float, result: str = "completed", **fields) -> dict:
     end = datetime.datetime.now(datetime.UTC) - datetime.timedelta(days=days_ago)
-    return {
+    return record_of({
         "id": f"p_{n}",
         "started_at": (end - datetime.timedelta(minutes=60)).isoformat(),
         "ended_at": end.isoformat(),
         "result": result,
         "duration_min": 60,
         **fields,
-    }
+    })
 
 
 PRIME_ANALYTICS_SENSORS = (
@@ -46,26 +47,27 @@ def _entry(*records: dict) -> MagicMock:
     return entry
 
 
-class TestRawRecord:
-    def test_the_fields_take_the_classic_names(self):
-        raw = raw_record(_record(1, 1, area_sqft=500, dirt=12, recharge_min=20,
-                                 paused_min=5, evacuations=1, error_code=48))
-        assert raw["sqft"] == 500 and raw["dirt"] == 12 and raw["chrgM"] == 20
-        assert raw["evacs"] == 1 and raw["pauseId"] == 48
-        assert raw["durationM"] == 60 and raw["runM"] == 35
-        assert raw["timestamp"] > raw["startTime"]
+class TestAsMeasured:
+    def test_the_figures_prime_does_not_report_are_worked_out(self):
+        record = _record(1, 1, area_sqft=500, recharge_min=20, paused_min=5)
+        measured = as_measured(record)
+        assert measured.sqft == 500 and measured.run_min == 35
+        assert record.sqft is None and record.run_min is None, "the store's own stays"
 
-    @pytest.mark.parametrize(("result", "classified"), [
+    def test_more_pauses_than_minutes_leave_the_time_unknown(self):
+        assert as_measured(_record(1, 1, paused_min=90)).run_min is None
+
+    @pytest.mark.parametrize(("result", "expected"), [
         ("completed", "completed"), ("stuck_and_resumed", "completed"),
         ("stuck", "stuck"), ("stuck_and_abandoned", "stuck"), ("cancelled", "cancelled"),
     ])
-    def test_results_read_as_the_cloud_history_reads_them(self, result, classified):
-        assert raw_record(_record(1, 1, result))["classified_result"] == classified
+    def test_results_read_as_the_cloud_history_reads_them(self, result, expected):
+        assert as_measured(_record(1, 1, result)).result == expected
 
     def test_the_window_is_30_days_newest_first(self):
         entry = _entry(_record(1, 40), _record(2, 5), _record(3, 1))
         store = entry.runtime_data.mission_store
-        stamps = [r["timestamp"] for r in window_records(store)]
+        stamps = [r.end_ts for r in window_records(store)]
         assert len(stamps) == 2 and stamps[0] > stamps[1]
 
 
@@ -105,7 +107,7 @@ class TestTheSensors:
         sensor = PrimeCleaningAnalytics30dSensor("B", entry)
         assert sensor.native_value == pytest.approx(185.8)
         attrs = sensor.extra_state_attributes
-        assert attrs["time_h"] == 2.0
+        assert attrs["time_h"] == 1.9, "without the 6 minutes of recharging, as on Classic"
         assert attrs["recharge_pct"] == 10.0
         assert "dirt_density" in attrs
 
@@ -121,6 +123,12 @@ class TestTheSensors:
         assert attrs["evacuations"] == 2 and attrs["dirt_events"] == 5
         assert "error_time" in attrs
         assert "recharges" not in attrs  # Prime says how long, not how often
+
+    def test_a_failed_mission_is_an_error_even_if_it_was_not_stuck(self):
+        sensor = PrimeEventCounts30dSensor("B", _entry(
+            _record(1, 3, "stuck", error_code=17), _record(2, 1, "error", error_code=48),
+        ))
+        assert sensor.native_value == 48
 
     def test_missions_per_charge_counts_a_recharged_mission_once(self):
         entry = _entry(

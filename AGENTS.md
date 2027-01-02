@@ -4,6 +4,11 @@ For people and coding agents alike. Roomba+ is a Home Assistant custom
 integration for iRobot robots: Classic models over the local connection
 (roombapy 2.x) and Prime models over the iRobot cloud (roombapy-prime).
 
+**Read the [UX standard in CONTRIBUTING.md](CONTRIBUTING.md#ux-standard)
+before you change anything people see**: dialogs, options, repairs,
+entity names, actions, messages, docs. It is as binding as the rules
+here. The full text is there; change it only there.
+
 ## Layout
 
 | What | Where |
@@ -84,6 +89,10 @@ versions, the supported minimum (2025.5, Python 3.13) and a current one
    passed before. The fakes answer only what a recording or capture
    shows, and say where it comes from; what none shows is not answered,
    and a test that needs it sends it itself.
+   What an entity shows for a mission is tested from the recording to
+   the state machine (`tests/test_entity_values.py`). Its snapshots show
+   every value a change moves: a restructuring moves none, and a fix
+   names the ones it moves in the pull request.
 12. **Properties for what takes many inputs.** A resolver, a parser or a
    rule over mission records gets a Hypothesis property beside its
    example tests, in the module's test file. Pushes run 200 examples,
@@ -91,6 +100,14 @@ versions, the supported minimum (2025.5, Python 3.13) and a current one
    A failing example becomes an example test before the fix. Before a
    release, the changed modules go through mutmut
    (`docs/MUTATION_TESTING.md`).
+13. **What people see follows the UX standard**
+   ([CONTRIBUTING.md](CONTRIBUTING.md#ux-standard)).
+14. **A mission is a `MissionRecord`** (`mission_record.py`), whether it
+   comes from the robot, the iRobot cloud, the Prime history or the stored
+   file. Read its attributes; a new figure is a new field there, and mypy
+   then names every place that misspells it. Only that module knows the
+   stored keys. Tests make one with `record_of()`
+   (`tests/mission_records.py`) or by its constructor, not as a dict.
 
 ## Pull requests
 

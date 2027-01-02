@@ -31,7 +31,7 @@ import datetime as dt
 import functools
 import logging
 import re
-from typing import Any, Final
+from typing import TYPE_CHECKING, Any, Final
 
 import aiohttp
 from homeassistant.components.sensor import RestoreSensor, SensorDeviceClass
@@ -44,6 +44,9 @@ from roombapy_prime.models import MissionImageReview, ReviewStatus
 from .const import CONF_OBSTACLE_REVIEW, DEFAULT_OBSTACLE_REVIEW, EVENT_MISSION_COMPLETED
 from .entity import IRobotEntity
 from .reported_state import roomba_reported_state
+
+if TYPE_CHECKING:
+    from .mission_store import MissionStore
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -192,16 +195,16 @@ class ObstacleReviewChecker:
         """The finished mission's number: the record's, else the robot's.
 
         THE LOCAL RECORD HAS NONE YET. `nMssn` reaches the record only with
-        the cloud history, merged after the mission (`_CLOUD_MERGE_SCALAR`),
+        the cloud history, merged after the mission (`_FROM_CLOUD`),
         and the review was then never asked for (@Jamd-PT, #271, b15:
         `requests: 0` after mission 693). Until the next mission starts,
         the robot's own `cleanMissionStatus.nMssn` is the finished
         mission's number -- the one the start event names too.
         """
         runtime = self._entry.runtime_data
-        store = getattr(runtime, "mission_store", None)
+        store: MissionStore | None = getattr(runtime, "mission_store", None)
         record = store.find_by_id(mission_id) if store is not None and mission_id else None
-        number = _as_mission_number((record or {}).get("nMssn"))
+        number = _as_mission_number(record.number if record is not None else None)
         if number is not None:
             return number
         reported = roomba_reported_state(getattr(runtime, "roomba", None))

@@ -11,6 +11,7 @@ from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
 from custom_components.roomba_plus.mission_counters import COUNTERS_WAIT_SEC, MissionCounters
 from tests.replay import EPOCH, Replay, smart_map
+from tests.mission_records import cloud_missions
 
 
 def _counts(number: int, ok: int, cancelled: int, failed: int) -> dict[str, int]:
@@ -99,7 +100,7 @@ class TestAPausedMissionGivenUp:
         replay, results, entry = await self._play(hass, monkeypatch, after)
         assert results == [result]
         (record,) = entry.runtime_data.mission_store.records
-        assert (record["result"], record["duration_min"]) == (result, 90)
+        assert (record.result, record.duration_min) == (result, 90)
         await replay.unload()
 
     @pytest.mark.asyncio
@@ -172,9 +173,9 @@ class TestAPausedMissionGivenUp:
         await replay.at(3600, status("none", "stop"))
         await replay.at(3600.2, failed)
         store = entry.runtime_data.mission_store
-        assert [r["result"] for r in store.records] == ["cancelled"]
-        store.backfill_from_cloud([{
+        assert [r.result for r in store.records] == ["cancelled"]
+        store.backfill_from_cloud(cloud_missions([{
             "startTime": start, "timestamp": start + 3600, "done": "bat",
-            "done_raw": "bat", "pauseId": 0, "runM": 55, "sqft": 300, "durationM": 60}])
-        assert [r["result"] for r in store.records] == ["error"]
+            "done_raw": "bat", "pauseId": 0, "runM": 55, "sqft": 300, "durationM": 60}]))
+        assert [r.result for r in store.records] == ["error"]
         await replay.unload()

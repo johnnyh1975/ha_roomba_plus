@@ -150,6 +150,7 @@
       "cloud_too_many_sessions": "Tu cuenta de iRobot tiene demasiadas sesiones activas. Cierra la app de iRobot en tu teléfono e inténtalo de nuevo.",
       "cloud_no_robots": "Tu cuenta de iRobot no tiene robots.",
       "cloud_robot_ambiguous": "Tu cuenta de iRobot tiene varios robots y no se ha elegido ninguno.",
+      "cloud_robot_unknown": "Tu cuenta de iRobot no tiene este robot. Comprueba en la app de iRobot que el robot pertenece a esta cuenta.",
       "cloud_request_refused": "La nube de iRobot rechazó la solicitud de inicio de sesión.",
       "cloud_rate_limited": "La nube de iRobot ha recibido demasiadas solicitudes. Inténtalo más tarde.",
       "cloud_server_error": "La nube de iRobot tiene un problema propio. Es un problema de iRobot y suele ser temporal; inténtalo más tarde.",
@@ -187,6 +188,7 @@
     "step": {
       "init": {
         "title": "Configurar Roomba+",
+        "description": "Elige qué quieres configurar para este robot. Nada cambia hasta que envías una página.",
         "menu_options": {
           "map_settings": "Mapa",
           "behavior_settings": "Comportamiento",
@@ -202,7 +204,7 @@
       },
       "zones": {
         "title": "Nombrar habitaciones detectadas",
-        "description": "{map}\n\n{robot}: estas habitaciones de los recorridos de limpieza del robot aún no tienen nombre: {zone_ids}. Este robot no guarda un mapa propio, así que las habitaciones son de Roomba+: divide el suelo que el robot ha recorrido en sus puntos estrechos.\n\nEn el mapa de arriba, cada habitación es una superficie de color con su número, o con su nombre cuando ya lo tiene; el punto verde es la base. El mapa se dibuja a partir de la base, así que puede aparecer girado respecto a su plano. El campo con el mismo número le da nombre.\n\nEscriba un nombre en el campo de cada habitación que quiera nombrar y deje vacíos los demás. Las habitaciones con nombre aparecen en la lista «Seleccionar zona» y en el historial de misiones."
+        "description": "{map}\n\n{robot}: estas habitaciones de los recorridos de limpieza del robot aún no tienen nombre: {zone_ids}. Este robot no guarda un mapa propio, así que las habitaciones son de Roomba+: divide el suelo que el robot ha recorrido en sus puntos estrechos.\n\nEn el mapa de arriba, cada habitación es una superficie de color con su número, o con su nombre cuando ya lo tiene; el punto verde es la base. El mapa se dibuja a partir de la base, así que puede aparecer girado respecto a su plano. El campo con el mismo número le da nombre.\n\nEscriba un nombre en el campo de cada habitación que quiera nombrar y deje vacíos los demás. El mapa y el historial de misiones muestran entonces los nombres."
       },
       "smart_zones": {
         "title": "Nombrar habitaciones",
@@ -234,8 +236,8 @@
         },
         "data_description": {
           "map_enabled": "Activar el mapa de limpieza en tiempo real para robots con detección de posición (Roomba 900, i, s, j, Braava m).",
-          "live_position_requests": "Solo se ofrece para robots que no informan de su posición por sí mismos. Pregunta al robot aproximadamente una vez por segundo durante la limpieza para dibujar el recorrido en directo. Desactivado: el mapa muestra en su lugar la última misión terminada desde la nube de iRobot, si el acceso a la nube está configurado.",
-          "live_path_turn": "Solo con la opción de arriba. Gira el recorrido de limpieza respecto al plano hasta que quede sobre sus habitaciones. La detección de habitación usa las mismas posiciones giradas, así que un ángulo incorrecto también indica la habitación equivocada. No es lo mismo que «Girar la imagen del mapa», que gira la imagen entera y nunca mueve el recorrido respecto a las habitaciones. Automático parte del giro del mapa que guardó el robot, incluido un giro ajustado en la app de iRobot, y pasa al ángulo que coloca el recorrido del robot sobre las habitaciones en cuanto una limpieza lo ha mostrado con claridad; el recorrido ya dibujado gira con él. Si el recorrido sigue atravesando paredes o queda junto a sus habitaciones, elige un ángulo: el recorrido ya dibujado gira en cuanto guardas.",
+          "live_position_requests": "Para robots que no informan de su posición. Pregunta una vez por segundo aproximadamente, para dibujar el recorrido en directo. Desactivado: el mapa muestra la última misión terminada de la nube de iRobot.",
+          "live_path_turn": "Solo con la opción anterior. Gira el recorrido hasta que coincide con sus habitaciones; un ángulo incorrecto también indica la habitación equivocada. Deja Automático salvo que el recorrido atraviese paredes.",
           "map_size_px": "Tamaño del lienzo del mapa en píxeles (400–1200). Predeterminado: 600.",
           "map_scale_mm_per_px": "Milímetros por píxel (5–30). Predeterminado 10 = 6 m × 6 m a 600 px.",
           "floor_label": "Texto libre, por ejemplo Planta baja. Agrupa los robots en la vista de flota.",
@@ -247,23 +249,31 @@
           "map_keepout_zones": "Marca el contorno de las zonas prohibidas en la imagen del mapa.",
           "map_nomop_zones": "Marca el contorno de las zonas sin fregado en la imagen del mapa.",
           "region_sensors": "Crea un sensor independiente para cada habitación y zona.",
-          "map_rotation": "Gira cada imagen del mapa entera en el sentido de las agujas del reloj, habitaciones y recorrido juntos, por ejemplo para que coincida con la app de iRobot. Nunca mueve el recorrido respecto a las habitaciones; para eso está «Alinear el recorrido con las habitaciones». El mapa no tiene norte: arriba es hacia donde mira el robot al salir de la base, así que depende de cómo esté colocada la base.",
+          "map_rotation": "Gira toda la imagen en el sentido de las agujas del reloj, habitaciones y recorrido juntos, por ejemplo para que coincida con la app de iRobot. Para mover el recorrido respecto a las habitaciones, usa «Alinear el recorrido con las habitaciones».",
           "wall_thickness_cm": "Grosor con el que se dibujan las paredes en los mapas. En un robot de la serie 900 también decide qué bordes de dos estancias son una sola pared. Por defecto 15.",
-          "door_width_cm": "Ancho con el que se dibuja una puerta en los mapas; una abertura claramente más ancha se dibuja como paso abierto. Un robot con Smart Map busca además puertas de aproximadamente este ancho al alinear su recorrido con sus estancias. Por defecto 80.",
+          "door_width_cm": "Ancho con el que se dibuja una puerta; una abertura claramente más ancha se dibuja como paso abierto. Un robot con Smart Map también lo usa para alinear su recorrido. Por defecto 80.",
           "resend_swallowed_command": "Si el robot acepta un comando de inicio, de habitación o de zona y no empieza ninguna misión, Roomba+ lo envía una vez más. Solo si el robot no indica ningún motivo para rechazarlo.",
           "pause_timeout_minutes": "Un robot que lleve este tiempo en pausa vuelve a su base. 0 lo desactiva.",
-          "obstacle_review": "Después de cada misión, leer en la cuenta de iRobot si el robot fotografió obstáculos y de qué tipos. Para robots Classic con cámara. Las fotos y su revisión siguen en la app de iRobot."
+          "obstacle_review": "Después de cada misión, lee en la cuenta de iRobot si el robot fotografió obstáculos y de qué tipo. Para robots Classic con cámara. Las fotos se quedan en la app de iRobot."
         }
       },
       "smart_zones_manual": {
         "title": "Introducir zonas Smart Map manualmente",
-        "description": "Introduce los IDs de región como lista separada por comas (p. ej. 5, 12, 7). Los encontrarás en la descarga de diagnóstico de HA en opciones → discovered_zone_ids, o inicia una limpieza por habitación desde la app iRobot mientras HA está conectado y revisa el diagnóstico después.",
+        "description": "Introduce los IDs de región de tus habitaciones, separados por comas (p. ej. 5, 12, 7). Para encontrar uno, limpia la habitación desde la app iRobot mientras Home Assistant está conectado y descarga después el diagnóstico: está en last_command_summary → region_ids.",
         "data": {
-          "region_ids": "IDs de región (separados por coma)",
-          "zone_names": "Asignación de nombres de zona"
+          "region_ids": "IDs de región (separados por coma)"
         },
         "data_description": {
-          "region_ids": "Ejemplo: 5, 12, 7",
+          "region_ids": "Ejemplo: 5, 12, 7"
+        }
+      },
+      "smart_zones_manual_names": {
+        "title": "Nombrar las zonas Smart Map",
+        "description": "Una línea por zona: su ID, un signo igual y el nombre, por ejemplo 21=Pasillo. Una zona sin nombre se omite.",
+        "data": {
+          "zone_names": "Nombres de las zonas"
+        },
+        "data_description": {
           "zone_names": "Una entrada por línea: 21=Pasillo, 22=Cocina, etc."
         }
       },
@@ -402,13 +412,13 @@
         },
         "data_description": {
           "enable_maintenance_list": "Muestra el mantenimiento pendiente como lista de tareas.",
-          "care_reminders": "Recuerda limpiar el filtro, los cepillos, las ruedas, los sensores de desnivel y los contactos de carga según el calendario de cuidado de iRobot. Añade un sensor «próxima limpieza» y botones «limpiado». Los recordatorios de sustitución funcionan sin esto.",
+          "care_reminders": "Te recuerda limpiar el filtro, los cepillos, las ruedas, los sensores y los contactos según el calendario de iRobot. Añade un sensor «próxima limpieza» y botones «limpiado». Los avisos de sustitución funcionan sin esto.",
           "pets_in_household": "Recuerda limpiar el filtro y los cepillos principales dos veces por semana en lugar de una, como recomienda iRobot para hogares con mascotas. Solo con los recordatorios de limpieza activados.",
           "maintenance_soon_at": "Parte de su intervalo a partir de la cual una pieza cuenta como pronto. La app de iRobot avisa al 80 %.",
           "care_guide_on_error": "Lista: una entrada en la lista de mantenimiento mientras el robot indique el error. Reparaciones: un aviso de reparación en su lugar. Desactivado: ninguno. La opción lista necesita la lista de mantenimiento activada.",
           "maintenance_overdue_repairs": "Un aviso por pieza, una semana después de vencer. Desactivado por defecto; la lista de mantenimiento ya lo muestra.",
           "maintenance_calendar": "Un calendario de solo lectura con los vencimientos. Pone el calendario en la barra lateral.",
-          "hide_maintenance_diagnostics": "Desactiva «última sustitución», «ritmo de desgaste» y «días hasta el vencimiento» de cada pieza; sus valores siguen como atributos de los sensores de pieza. Los paneles y automatizaciones que las usen dejarán de actualizarse. Desactívalo para volver a mostrarlas.",
+          "hide_maintenance_diagnostics": "Desactiva «última sustitución», «ritmo de desgaste» y «días hasta el vencimiento» de cada pieza. Los paneles y automatizaciones que las usen dejarán de actualizarse. Desactívalo para volver a mostrarlas.",
           "filter_threshold_hours": "Horas de uso entre sustituciones. Vacío: automático (contador del robot, tus sustituciones, la serie y luego el valor de iRobot).",
           "brush_threshold_hours": "Horas de uso entre sustituciones. Vacío: automático (contador del robot, tus sustituciones, la serie y luego el valor de iRobot).",
           "side_brush_threshold_hours": "Horas de uso entre sustituciones. Vacío: automático (contador del robot, tus sustituciones, la serie y luego el valor de iRobot).",
@@ -459,6 +469,7 @@
       },
       "map_settings": {
         "title": "Mapa",
+        "description": "Cómo se dibujan los mapas de este robot. Nada de esto cambia cómo limpia.",
         "data": {
           "map_enabled": "Activar mapa en tiempo real",
           "live_position_requests": "Preguntar al robot su posición",
@@ -475,13 +486,13 @@
         },
         "data_description": {
           "map_enabled": "Activar el mapa de limpieza en tiempo real para robots con detección de posición (Roomba 900, i, s, j, Braava m).",
-          "live_position_requests": "Solo se ofrece para robots que no informan de su posición por sí mismos. Pregunta al robot aproximadamente una vez por segundo durante la limpieza para dibujar el recorrido en directo. Desactivado: el mapa muestra en su lugar la última misión terminada desde la nube de iRobot, si el acceso a la nube está configurado.",
-          "live_path_turn": "Solo con la opción de arriba. Gira el recorrido de limpieza respecto al plano hasta que quede sobre sus habitaciones. La detección de habitación usa las mismas posiciones giradas, así que un ángulo incorrecto también indica la habitación equivocada. No es lo mismo que «Girar la imagen del mapa», que gira la imagen entera y nunca mueve el recorrido respecto a las habitaciones. Automático parte del giro del mapa que guardó el robot, incluido un giro ajustado en la app de iRobot, y pasa al ángulo que coloca el recorrido del robot sobre las habitaciones en cuanto una limpieza lo ha mostrado con claridad; el recorrido ya dibujado gira con él. Si el recorrido sigue atravesando paredes o queda junto a sus habitaciones, elige un ángulo: el recorrido ya dibujado gira en cuanto guardas.",
+          "live_position_requests": "Para robots que no informan de su posición. Pregunta una vez por segundo aproximadamente, para dibujar el recorrido en directo. Desactivado: el mapa muestra la última misión terminada de la nube de iRobot.",
+          "live_path_turn": "Solo con la opción anterior. Gira el recorrido hasta que coincide con sus habitaciones; un ángulo incorrecto también indica la habitación equivocada. Deja Automático salvo que el recorrido atraviese paredes.",
           "map_size_px": "Tamaño del lienzo del mapa en píxeles (400–1200). Predeterminado: 600.",
           "map_scale_mm_per_px": "Milímetros por píxel (5–30). Predeterminado 10 = 6 m × 6 m a 600 px.",
-          "map_rotation": "Gira cada imagen del mapa entera en el sentido de las agujas del reloj, habitaciones y recorrido juntos, por ejemplo para que coincida con la app de iRobot. Nunca mueve el recorrido respecto a las habitaciones; para eso está «Alinear el recorrido con las habitaciones». El mapa no tiene norte: arriba es hacia donde mira el robot al salir de la base, así que depende de cómo esté colocada la base.",
+          "map_rotation": "Gira toda la imagen en el sentido de las agujas del reloj, habitaciones y recorrido juntos, por ejemplo para que coincida con la app de iRobot. Para mover el recorrido respecto a las habitaciones, usa «Alinear el recorrido con las habitaciones».",
           "wall_thickness_cm": "Grosor con el que se dibujan las paredes en los mapas. En un robot de la serie 900 también decide qué bordes de dos estancias son una sola pared. Por defecto 15.",
-          "door_width_cm": "Ancho con el que se dibuja una puerta en los mapas; una abertura claramente más ancha se dibuja como paso abierto. Un robot con Smart Map busca además puertas de aproximadamente este ancho al alinear su recorrido con sus estancias. Por defecto 80.",
+          "door_width_cm": "Ancho con el que se dibuja una puerta; una abertura claramente más ancha se dibuja como paso abierto. Un robot con Smart Map también lo usa para alinear su recorrido. Por defecto 80.",
           "map_room_labels": "Escribe el nombre de cada habitación en la imagen del mapa.",
           "map_clean_zones": "Marca el contorno de las zonas de limpieza en la imagen del mapa.",
           "map_keepout_zones": "Marca el contorno de las zonas prohibidas en la imagen del mapa.",
@@ -490,6 +501,7 @@
       },
       "behavior_settings": {
         "title": "Comportamiento",
+        "description": "Lo que Roomba+ hace por sí mismo y qué entidades adicionales crea. Los ajustes propios del robot no cambian.",
         "data": {
           "resend_swallowed_command": "Reenviar una vez un comando ignorado",
           "pause_timeout_minutes": "Enviar a la base tras una pausa (minutos)",
@@ -508,11 +520,12 @@
           "region_sensors": "Crea un sensor independiente para cada habitación y zona.",
           "floor_label": "Texto libre, por ejemplo Planta baja. Agrupa los robots en la vista de flota.",
           "correlation_entities": "Sensores como humedad o polen. Tras 30 misiones, Roomba+ indica si el robot recoge más suciedad cuando sus valores son altos. Se calcula en local.",
-          "obstacle_review": "Después de cada misión, leer en la cuenta de iRobot si el robot fotografió obstáculos y de qué tipos. Para robots Classic con cámara. Las fotos y su revisión siguen en la app de iRobot."
+          "obstacle_review": "Después de cada misión, lee en la cuenta de iRobot si el robot fotografió obstáculos y de qué tipo. Para robots Classic con cámara. Las fotos se quedan en la app de iRobot."
         }
       },
       "rooms_menu": {
         "title": "Habitaciones y zonas",
+        "description": "Pon nombre a las habitaciones y zonas y elige cuáles muestra Roomba+. En la app de iRobot no se cambia ningún nombre.",
         "menu_options": {
           "rooms": "Nombrar habitaciones y zonas",
           "map_management": "Gestión de zonas",
@@ -521,7 +534,8 @@
       }
     },
     "error": {
-      "no_valid_ids": "No se encontraron entradas válidas. Usa el formato id=Nombre, una por línea.",
+      "no_region_ids": "Introduce al menos un ID de región.",
+      "no_valid_ids": "Una línea no tiene la forma id=Nombre, o ninguna zona tiene nombre.",
       "pmap_not_resolved": "No se pudo resolver el ID del mapa. Asegúrate de que el robot esté en la base y conectado, luego inténtalo de nuevo.",
       "cloud_connection_failed": "No se puede acceder a la nube de iRobot. Comprueba que Home Assistant está conectado a internet; si lo está, puede que los servidores de iRobot no estén disponibles durante un tiempo.",
       "cloud_connection_broken": "La conexión con la nube de iRobot se cortó antes de recibir la respuesta completa. Suele ser temporal.",
@@ -534,11 +548,13 @@
       "cloud_too_many_sessions": "Tu cuenta de iRobot tiene demasiadas sesiones activas. Cierra la app de iRobot en tu teléfono e inténtalo de nuevo.",
       "cloud_no_robots": "Tu cuenta de iRobot no tiene robots.",
       "cloud_robot_ambiguous": "Tu cuenta de iRobot tiene varios robots y no se ha elegido ninguno.",
+      "cloud_robot_unknown": "Tu cuenta de iRobot no tiene este robot. Comprueba en la app de iRobot que el robot pertenece a esta cuenta.",
       "cloud_request_refused": "La nube de iRobot rechazó la solicitud de inicio de sesión.",
       "cloud_rate_limited": "La nube de iRobot ha recibido demasiadas solicitudes. Inténtalo más tarde.",
       "cloud_server_error": "La nube de iRobot tiene un problema propio. Es un problema de iRobot y suele ser temporal; inténtalo más tarde.",
       "cloud_response_malformed": "La nube de iRobot envió una respuesta que no se pudo leer. Si persiste, infórmalo adjuntando una descarga de diagnóstico.",
       "cloud_unknown": "La nube de iRobot informó de un error sin causa conocida.",
+      "cloud_credentials_incomplete": "Introduce el correo electrónico y la contraseña. Para quitar la cuenta, vacía ambos campos.",
       "maintenance_list_needed": "Esto necesita la lista de mantenimiento activada.",
       "maintenance_done_failed": "No se pudo marcar como hecho: {error}"
     },
@@ -2180,8 +2196,11 @@
         "step": {
           "init": {
             "title": "Nombrar habitaciones detectadas",
-            "description": "Roomba+ ha detectado nuevas habitaciones. Abre la configuración para nombrarlas."
+            "description": "{map}\n\n{robot}: estas habitaciones de los recorridos de limpieza del robot aún no tienen nombre: {zone_ids}. Este robot no guarda un mapa propio, así que las habitaciones son de Roomba+: divide el suelo que el robot ha recorrido en sus puntos estrechos.\n\nEn el mapa de arriba, cada habitación es una superficie de color con su número, o con su nombre cuando ya lo tiene; el punto verde es la base. El mapa se dibuja a partir de la base, así que puede aparecer girado respecto a su plano. El campo con el mismo número le da nombre.\n\nEscriba un nombre en el campo de cada habitación que quiera nombrar y deje vacíos los demás. El mapa y el historial de misiones muestran entonces los nombres."
           }
+        },
+        "abort": {
+          "naming_needs_map": "Para nombrar hace falta el mapa del robot, para ver qué número es cada habitación, y Roomba+ todavía no tiene un mapa que mostrar. En un robot con Smart Map es el Mapa de habitaciones, obtenido de su cuenta de iRobot. En un robot sin Smart Map es el mapa «Recorrido de limpieza»: active «Activar mapa en tiempo real» en Configurar → Mapa y deje que el robot limpie una vez. En ambos casos, la entidad de imagen del mapa debe estar habilitada."
         }
       }
     },
@@ -2208,11 +2227,11 @@
     },
     "maintenance_baselines_reset": {
       "title": "{name}: Contador de tiempo posiblemente reiniciado",
-      "description": "El contador bbrun.hr es inferior a las baselines para: {parts}. Las estimaciones no son fiables. Reinicia todos los consumibles."
+      "description": "El contador de horas de funcionamiento del robot marca menos que antes, normalmente tras una actualización de firmware. Por eso el tiempo restante de algunas piezas ya no es correcto.\n\n**Qué hacer:** pulsa estos botones en la página del dispositivo del robot: {parts}. A partir de entonces, Roomba+ cuenta esas piezas como si fueran nuevas."
     },
     "battery_contact_suspect": {
       "title": "{name}: Posible problema de contacto de batería o base",
-      "description": "Se detectó un posible problema de contacto o comunicación (causa: {cause}). Picos recientes por ciclo de carga: {recent_peaks}. Un salto repentino implausible o una tendencia a la baja en el máximo alcanzado suele indicar un contacto flojo o corroído, no la batería en sí — limpia los contactos antes de sospechar de la batería. Errores SMBus (comunicación con la batería): {smberr}."
+      "description": "El nivel de batería dio un salto, o el robot carga cada vez menos. Niveles máximos de las últimas cargas: {recent_peaks}. Suele deberse a un contacto flojo o sucio, no a la batería.\n\n**Qué hacer:** limpia los contactos de carga del robot y de la base con un paño ligeramente húmedo y déjalos secar. Si el aviso sigue, revisa después la batería.\n\nErrores de comunicación con la batería: {smberr}."
     },
     "observed_zones_detected": {
       "title": "{name}: Obstáculos detectados por el robot en el mapa en la nube",
@@ -2220,27 +2239,23 @@
     },
     "dock_contact_health": {
       "title": "{name}: los problemas de contacto con la base aumentan",
-      "description": "**{name}** ha tenido más problemas con los contactos de la base de lo habitual en los últimos {days} días:\n\n- Rebotes de contacto: +{chatters} ({chatters_total} en toda su vida)\n- Desacoples involuntarios: +{knockoffs} ({knockoffs_total} en toda su vida)\n- Cargas interrumpidas: +{aborts} ({aborts_total} en toda su vida)\n- Errores SMBus (comunicación con la batería): {smberr}\n\nEl robot cuenta estos valores durante toda su vida; solo su aumento genera este problema.\n\n**Acciones recomendadas:**\n1. Limpia los contactos de carga del robot y de la base con un paño ligeramente húmedo, déjalos secar y marca los contactos como limpiados: el recuento empieza de nuevo desde ahí.\n2. Asegúrate de que la base está sobre una superficie plana y estable.\n3. Si los desacoples siguen aumentando, comprueba que no haya obstáculos cerca de la base."
-    },
-    "mqtt_watchdog": {
-      "title": "{name}: Conexión MQTT del robot perdida durante la misión",
-      "description": "Roomba+ no ha recibido mensajes MQTT del robot durante {minutes} minutos mientras había una misión de limpieza activa. Última fase conocida antes del silencio: {last_phase}. Conectividad en la nube del robot: {cloud_hint}. Si el robot parece estar fisicamente atascado o en pausa, esto puede no ser un problema de red real -- compruebe primero el robot en persona."
+      "description": "**{name}** ha tenido más problemas con los contactos de la base de lo habitual en los últimos {days} días:\n\n- Contacto interrumpido: +{chatters} ({chatters_total} en toda su vida)\n- Se salió de la base: +{knockoffs} ({knockoffs_total} en toda su vida)\n- Cargas interrumpidas: +{aborts} ({aborts_total} en toda su vida)\n- Errores de comunicación con la batería: {smberr}\n\nEl robot cuenta estos valores durante toda su vida; solo su aumento genera este problema.\n\n**Acciones recomendadas:**\n1. Limpia los contactos de carga del robot y de la base con un paño ligeramente húmedo, déjalos secar y marca los contactos como limpiados: el recuento empieza de nuevo desde ahí.\n2. Asegúrate de que la base está sobre una superficie plana y estable.\n3. Si el robot sigue saliéndose de la base, comprueba que no haya obstáculos cerca de la base."
     },
     "map_retrain_stuck": {
       "title": "{name}: La actualización del mapa inteligente parece bloqueada",
       "description": "El mapa inteligente del robot lleva actualizándose al menos {minutes} minutos sin terminar. Esto es más de lo que debería tardar una actualización real. Reinicia el robot desde la app de iRobot, o contacta con soporte de iRobot si persiste."
     },
     "mqtt_watchdog_cloud_connected": {
-      "title": "{name}: Conexión MQTT del robot perdida durante la misión",
-      "description": "Roomba+ no ha recibido mensajes MQTT del robot durante {minutes} minutos mientras había una misión de limpieza activa. Última fase conocida antes del silencio: {last_phase}. Conectividad en la nube del robot: conectado — esto apunta a un problema local/de Home Assistant, no a un fallo de Wi-Fi en el propio robot. Si el robot parece estar fisicamente atascado o en pausa, esto puede no ser un problema de red real -- compruebe primero el robot en persona."
+      "title": "{name}: Sin conexión con el robot durante una limpieza",
+      "description": "Roomba+ no recibe nada del robot desde hace {minutes} minutos, aunque estaba limpiando.\n\n1. Mira primero el robot: puede estar atascado o en pausa.\n2. Sigue conectado a la nube de iRobot, así que su Wi-Fi funciona. Comprueba la conexión entre el robot y Home Assistant."
     },
     "mqtt_watchdog_cloud_disconnected": {
-      "title": "{name}: Conexión MQTT del robot perdida durante la misión",
-      "description": "Roomba+ no ha recibido mensajes MQTT del robot durante {minutes} minutos mientras había una misión de limpieza activa. Última fase conocida antes del silencio: {last_phase}. Conectividad en la nube del robot: desconectado — esto sugiere un fallo de Wi-Fi en el propio robot. Si el robot parece estar fisicamente atascado o en pausa, esto puede no ser un problema de red real -- compruebe primero el robot en persona."
+      "title": "{name}: Sin conexión con el robot durante una limpieza",
+      "description": "Roomba+ no recibe nada del robot desde hace {minutes} minutos, aunque estaba limpiando.\n\n1. Mira primero el robot: puede estar atascado o en pausa.\n2. También ha perdido la nube de iRobot. Comprueba el Wi-Fi donde está el robot."
     },
     "mqtt_watchdog_cloud_unknown": {
-      "title": "{name}: Conexión MQTT del robot perdida durante la misión",
-      "description": "Roomba+ no ha recibido mensajes MQTT del robot durante {minutes} minutos mientras había una misión de limpieza activa. Última fase conocida antes del silencio: {last_phase}. Conectividad en la nube del robot: desconocido (este campo no está disponible en este firmware). Si el robot parece estar fisicamente atascado o en pausa, esto puede no ser un problema de red real -- compruebe primero el robot en persona."
+      "title": "{name}: Sin conexión con el robot durante una limpieza",
+      "description": "Roomba+ no recibe nada del robot desde hace {minutes} minutos, aunque estaba limpiando.\n\n1. Mira primero el robot: puede estar atascado o en pausa.\n2. Comprueba el Wi-Fi donde está el robot y la conexión entre el robot y Home Assistant."
     },
     "layout_change_detected": {
       "title": "{name}: Posible cambio de disposición detectado",
@@ -2341,7 +2356,7 @@
       "fields": {
         "room_name": {
           "name": "Nombre de habitación",
-          "description": "Un nombre de habitación, una lista o varios separados por comas: los nombres que muestra la selección de habitación, de tu cuenta de iRobot o puestos en Configurar. Mayúsculas y minúsculas dan igual."
+          "description": "Un nombre de habitación, una lista o varios separados por comas: los nombres de la selección de habitación, de tu cuenta de iRobot o puestos en Configurar. Mayúsculas y minúsculas dan igual."
         },
         "ordered": {
           "name": "Secuencia ordenada",
@@ -2369,11 +2384,11 @@
         },
         "room_passes": {
           "name": "Habitaciones con ajustes propios",
-          "description": "En lugar del nombre de habitación: las habitaciones en orden, cada una con sus propios two_pass, cleaning_mode, smart_scrub y pad_wetness."
+          "description": "En lugar del nombre de habitación: las habitaciones en orden, cada una con sus propios two_pass, cleaning_mode, smart_scrub, pad_wetness y gentle (Classic)."
         },
         "min_battery": {
           "name": "Batería mínima",
-          "description": "Iniciar solo cuando la batería llegue al menos a este nivel: un porcentaje, o auto para calcularlo a partir de lo que usaron antes estas habitaciones. El robot espera en la base; la acción vuelve de inmediato."
+          "description": "Iniciar solo cuando la batería llegue al menos a este nivel: un porcentaje, o auto para aprenderlo de limpiezas anteriores. El robot espera en la base; la acción vuelve de inmediato."
         },
         "max_wait": {
           "name": "Espera máxima",
@@ -2415,7 +2430,7 @@
         },
         "min_battery": {
           "name": "Batería mínima",
-          "description": "Iniciar solo cuando la batería llegue al menos a este nivel: un porcentaje, o auto para calcularlo a partir de lo que usaron antes estas habitaciones. El robot espera en la base; la acción vuelve de inmediato."
+          "description": "Iniciar solo cuando la batería llegue al menos a este nivel: un porcentaje, o auto para aprenderlo de limpiezas anteriores. El robot espera en la base; la acción vuelve de inmediato."
         },
         "max_wait": {
           "name": "Espera máxima",
@@ -2713,7 +2728,7 @@
     },
     "create_schedule": {
       "name": "Crear programación",
-      "description": "Crea una programación de limpieza en el robot, para que funcione sin Home Assistant. En Prime necesita que ya exista al menos una programación en el hogar. Un robot Classic guarda una limpieza semanal por día, sin habitaciones ni nombre.",
+      "description": "Crea una programación de limpieza en el robot, para que funcione sin Home Assistant. En Prime necesita que ya exista al menos una programación en el hogar. Un robot Classic guarda una limpieza semanal por día, sin nombre, y con habitaciones solo si guarda un Smart Map.",
       "fields": {
         "name": {
           "name": "Nombre",
@@ -2733,7 +2748,7 @@
         },
         "rooms": {
           "name": "Habitaciones",
-          "description": "Nombres de habitaciones o ID de habitación como map1/12. Una lista vacía: toda la casa, a partir de una programación que ya la limpia. Solo Prime."
+          "description": "Nombres de habitaciones, o IDs como map1/12, en orden de limpieza. Una lista vacía: toda la casa. En Prime, una nueva necesita como base una programación de toda la casa."
         },
         "pad_wetness": {
           "name": "Humedad de la mopa",
@@ -2749,7 +2764,11 @@
         },
         "allow_same_day": {
           "name": "Permitir el mismo día",
-          "description": "En un robot de las series i, s o j, añade una limpieza en un día que otra programación ya limpia, en lugar de rechazarlo, siempre que ambas estén separadas al menos tres horas. Se ignora en el formato antiguo, que admite una limpieza al día."
+          "description": "Permite una segunda limpieza en un día con otra programación, con al menos tres horas de separación. Solo series i, s y j; los robots más antiguos admiten una al día e ignoran esto."
+        },
+        "room_passes": {
+          "name": "Habitaciones con ajustes propios",
+          "description": "Ajustes para habitaciones concretas, por nombre: two_pass (dos pasadas) y gentle (modo suave). Las habitaciones también deben estar en rooms. Solo robots con conexión local (Classic)."
         }
       }
     },
@@ -2779,7 +2798,7 @@
         },
         "rooms": {
           "name": "Habitaciones",
-          "description": "Reemplaza las habitaciones: nombres o ID de habitación como map1/12. Solo Prime."
+          "description": "Nombres de habitaciones, o IDs como map1/12, en orden de limpieza. Una lista vacía: toda la casa. En Prime, solo en una programación que ya la limpia entera."
         },
         "pad_wetness": {
           "name": "Humedad de la mopa",
@@ -2795,7 +2814,11 @@
         },
         "allow_same_day": {
           "name": "Permitir el mismo día",
-          "description": "En un robot de las series i, s o j, deja que la programación gane un día que otra ya limpia, en lugar de rechazarlo, siempre que ambas estén separadas al menos tres horas. Se ignora en el formato antiguo, que admite una limpieza al día."
+          "description": "Permite una segunda limpieza en un día con otra programación, con al menos tres horas de separación. Solo series i, s y j; los robots más antiguos admiten una al día e ignoran esto."
+        },
+        "room_passes": {
+          "name": "Habitaciones con ajustes propios",
+          "description": "Ajustes para habitaciones concretas, por nombre: two_pass (dos pasadas) y gentle (modo suave). Las habitaciones también deben estar en rooms. Solo robots con conexión local (Classic)."
         }
       }
     },
@@ -3040,11 +3063,17 @@
     "backup_invalid": {
       "message": "No es una copia de seguridad válida de Roomba+ (falta manifest.json): {path}"
     },
+    "backup_other_robot": {
+      "message": "Esta copia de seguridad es de otro robot, por lo que no se ha restaurado nada: {path}"
+    },
     "not_a_roomba_plus_vacuum": {
       "message": "{entity_id} no es un robot aspirador de Roomba+."
     },
     "suction_level_prime_only": {
       "message": "Este robot no admite un nivel de succión por ejecución; solo los robots Prime lo admiten."
+    },
+    "gentle_classic_only": {
+      "message": "Este robot no admite el modo suave por habitación; solo los robots Classic lo admiten. Quita gentle e inténtalo de nuevo."
     },
     "not_a_suction_level": {
       "message": "{fan_speed} no es uno de los niveles de succión de este robot."
@@ -3102,6 +3131,9 @@
     },
     "cloud_robot_ambiguous": {
       "message": "Tu cuenta de iRobot tiene varios robots y no se ha elegido ninguno."
+    },
+    "cloud_robot_unknown": {
+      "message": "Tu cuenta de iRobot no tiene este robot. Comprueba en la app de iRobot que el robot pertenece a esta cuenta."
     },
     "cloud_request_refused": {
       "message": "La nube de iRobot rechazó la solicitud."
@@ -3228,6 +3260,21 @@
     },
     "min_battery_unknown": {
       "message": "{entity_id} no tiene misiones terminadas que indiquen lo que necesitan estas habitaciones, ni una estimación de tiempo para ellas; indica min_battery como porcentaje."
+    },
+    "schedule_no_rooms_configured": {
+      "message": "No se encontraron habitaciones con nombre para este robot. Asigna nombres a las habitaciones en la app de iRobot y luego prográmalas."
+    },
+    "schedule_room_backend_unavailable": {
+      "message": "Roomba+ no conoce ninguna habitación de este robot, así que no puede incluir habitaciones en una programación. Si el robot puede limpiar habitaciones concretas, añade tu cuenta de iRobot o pon nombre a las habitaciones en Configurar."
+    },
+    "schedule_room_passes_without_rooms": {
+      "message": "Las habitaciones con ajustes propios (room_passes) solo valen junto con rooms: indica allí también las habitaciones."
+    },
+    "schedule_room_passes_unknown_room": {
+      "message": "Esta habitación tiene ajustes propios (room_passes), pero no está en la programación: {room}."
+    },
+    "schedule_room_passes_cloud_only": {
+      "message": "Las habitaciones con ajustes propios (room_passes: two_pass / gentle) solo funcionan en un robot con conexión local (Classic). La programación de este robot está en la nube, que no tiene ningún campo para ellas."
     }
   },
   "selector": {

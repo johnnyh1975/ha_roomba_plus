@@ -1,3 +1,4 @@
+from dataclasses import replace
 import asyncio
 from unittest.mock import AsyncMock
 from unittest.mock import MagicMock
@@ -18,10 +19,12 @@ import statistics
 from custom_components.roomba_plus.mission_archive import MissionArchive
 from custom_components.roomba_plus.mission_store import MissionStore
 from custom_components.roomba_plus.robot_profile_store import RobotProfileStore
+from custom_components.roomba_plus.room_dirt import RoomDirt
 from typing import Any
 from custom_components.roomba_plus import _SetupContext
 from custom_components.roomba_plus import _phase_spatial
 from custom_components.roomba_plus.models import MapCapability
+from tests.mission_records import archive_of, cloud_missions, cloud_with_maps, iso, record_of
 
 
 class TestUnknownSkuIsReportedAfterSetup:
@@ -386,7 +389,7 @@ class _FakeCloud(_RealCloud):
         if self.fail:
             raise self.fail
         self.last_update_success = True
-        self.data = {"pmaps": [], "mission_history_raw": [{"nMssn": 1}],
+        self.data = {"pmaps": [], "missions": cloud_missions([{"nMssn": 1}]),
                      "parts": {"parts": [{"part_id": "filter"}]}, "umf": {}}
 
     @property
@@ -564,7 +567,7 @@ class TestPhaseCloudWithCoordinator:
 
         home = _home_with_doors(SimpleNamespace())
         monkeypatch.setattr(_FakeCloud, "umf_data", home.umf_data, raising=False)
-        monkeypatch.setattr(_FakeCloud, "raw_records", home.raw_records, raising=False)
+        monkeypatch.setattr(_FakeCloud, "missions", home.missions, raising=False)
         ctx = _cloud_ctx(hass, monkeypatch)
         await _phase_spatial(ctx)
         ctx.geometry_store = MagicMock(door_markers=[])
@@ -794,9 +797,9 @@ class TestLastErrorAtStartup:
     read back from the stored missions, newest first."""
 
     @pytest.mark.parametrize("records,code,zone", [
-        ([{"result": "completed"}, {"result": "error", "error_code": 17, "ended_at": "t2", "zones": ["Hall"]}],
+        ([record_of({"result": "completed"}), record_of({"result": "error", "error_code": 17, "ended_at": "t2", "zones": ["Hall"]})],
          17, "Hall"),
-        ([{"result": "error", "error_code": 5, "ended_at": "t1"}, {"result": "stuck_and_abandoned", "ended_at": "t2"}],
+        ([record_of({"result": "error", "error_code": 5, "ended_at": "t1"}), record_of({"result": "stuck_and_abandoned", "ended_at": "t2"})],
          None, None),
     ])
     @pytest.mark.asyncio
@@ -810,12 +813,12 @@ class TestLastErrorAtStartup:
         await _phase_spatial(ctx)
 
         async def _load(self, _h, _e):
-            self._records = [dict(r) for r in records]
+            self._records = [replace(r) for r in records]
 
         monkeypatch.setattr(MissionStore, "async_load", _load)
         await _phase_data(ctx)
         assert ctx.last_error_code == code
-        assert ctx.last_error_at == records[-1]["ended_at"]
+        assert ctx.last_error_at == records[-1].ended_at
         assert ctx.last_error_zone == zone
 
 
@@ -1173,14 +1176,7 @@ def _make_archive(
     records: list[dict],
     initial_load_done: bool = True,
 ) -> MissionArchive:
-    archive = MissionArchive()
-    for rec in records:
-        archive._derived.insert(0, rec)
-        n = rec.get("nMssn")
-        if n:
-            archive._archived_nmssns.add(int(n))
-    archive._initial_load_done = initial_load_done
-    return archive
+    return archive_of(records, loaded=initial_load_done)
 
 
 def _make_ms() -> MissionStore:
@@ -1191,18 +1187,7 @@ def _make_archive_v280_l5_arc(
     records: list[dict],
     initial_load_done: bool = True,
 ) -> MissionArchive:
-    """Build a MissionArchive with pre-populated derived records."""
-    archive = MissionArchive()
-    # Insert oldest-first so newest ends up at index 0 (archive is newest-first)
-    for rec in records:
-        archive._derived.insert(0, rec)
-        n = rec.get("nMssn")
-        if n:
-            archive._archived_nmssns.add(int(n))
-            if int(n) > archive._last_nMssn:
-                archive._last_nMssn = int(n)
-    archive._initial_load_done = initial_load_done
-    return archive
+    return archive_of(records, loaded=initial_load_done)
 
 
 def _derived_v280_l5_arc(
@@ -1212,6 +1197,7 @@ def _derived_v280_l5_arc(
     """Build a minimal derived record for testing."""
     return {
         "nMssn": n_mssn,
+        "end_ts": iso(n_mssn * 86400),
         "result": "completed",
         "rooms_completed": rooms or {},
     }
@@ -1252,7 +1238,7 @@ class TestGsSmartUmfLogging:
         records = self._make_records(with_traversal=1, total=100)
 
         with patch("custom_components.roomba_plus.callbacks._LOGGER") as mock_log:
-            result = _extract_traversal_umf_positions(records, aligner, min_missions=3)
+            result = _extract_traversal_umf_positions(cloud_missions(records), aligner, min_missions=3)
 
         assert result == []
         mock_log.info.assert_called_once()
@@ -1265,7 +1251,7 @@ class TestGsSmartUmfLogging:
         records = self._make_records(with_traversal=5, total=10)
 
         with patch("custom_components.roomba_plus.callbacks._LOGGER"):
-            result = _extract_traversal_umf_positions(records, aligner, min_missions=3)
+            result = _extract_traversal_umf_positions(cloud_missions(records), aligner, min_missions=3)
 
         assert len(result) == 5
 
@@ -1313,6 +1299,11 @@ class TestSeedL3FromArchive:
         assert abs(ms.archive_baseline["duration_mean"] - 50.0) < 0.01
 
 
+def _index(rps: RobotProfileStore) -> dict[str, float]:
+    """The figure of each room of a robot whose map is not known."""
+    return {rid: room["index"] for rid, room in rps.room_dirt.to_dict().get("", {}).items()}
+
+
 class TestSeedL5FromArchive:
     async def _seed(
         self,
@@ -1332,7 +1323,7 @@ class TestSeedL5FromArchive:
 
         with patch("custom_components.roomba_plus.robot_profile_store.Store",
                    return_value=store_mock):
-            await _async_seed_l5_from_archive(hass, "entry", archive, rps)
+            await _async_seed_l5_from_archive(hass, "entry", archive, rps, None)
         return rps, store_mock
 
     @pytest.mark.asyncio
@@ -1342,8 +1333,8 @@ class TestSeedL5FromArchive:
             _derived_v280_l5_arc(2, rooms={"19": {"passes": 2, "area": 150.0}}),
         ])
         rps, _ = await self._seed(archive)
-        assert "19" in rps.room_dirt_index
-        assert rps.room_dirt_index["19"] > 0
+        assert "19" in _index(rps)
+        assert _index(rps)["19"] > 0
 
     @pytest.mark.asyncio
     async def test_ema_oldest_first_ordering(self):
@@ -1369,24 +1360,62 @@ class TestSeedL5FromArchive:
         store_mock.async_load = AsyncMock(return_value=None)
         with patch("custom_components.roomba_plus.robot_profile_store.Store",
                    return_value=store_mock):
-            await _async_seed_l5_from_archive(hass, "e", archive_low, rps_low)
-            await _async_seed_l5_from_archive(hass, "e", archive_high, rps_high)
+            await _async_seed_l5_from_archive(hass, "e", archive_low, rps_low, None)
+            await _async_seed_l5_from_archive(hass, "e", archive_high, rps_high, None)
 
-        assert rps_high.room_dirt_index["19"] > rps_low.room_dirt_index["19"]
+        assert _index(rps_high)["19"] > _index(rps_low)["19"]
 
     @pytest.mark.asyncio
     async def test_guard_already_seeded(self):
-        """Skips when room_dirt_index already has data."""
+        """Skips when the dirt figures already have data."""
         rps = _make_rps()
-        rps.room_dirt_index["19"] = 1.5  # pre-populated
+        rps.room_dirt = RoomDirt.from_dict({"": {"19": {"index": 1.5, "counted_until": 1}}})
+        rps.room_dirt_from_archive = True
 
         archive = _make_archive_v280_l5_arc([
             _derived_v280_l5_arc(1, rooms={"21": {"passes": 2, "area": 100.0}}),
         ])
         _, store_mock = await self._seed(archive, rps)
         # 21 should NOT have been added (guard hit)
-        assert "21" not in rps.room_dirt_index
+        assert "21" not in _index(rps)
         store_mock.async_save.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_a_refresh_before_the_archive_does_not_block_it(self):
+        """A new install: the first mission is learned before the archive is
+        loaded. The next start still learns the whole history, once."""
+        rps = _make_rps()
+        rps.room_dirt = RoomDirt.from_dict(
+            {"": {"19": {"index": 9.0, "counted_until": 2 * 86400}}}
+        )
+        archive = _make_archive_v280_l5_arc([
+            _derived_v280_l5_arc(1, rooms={"21": {"passes": 1, "area": 100.0}}),
+            _derived_v280_l5_arc(2, rooms={"19": {"passes": 1, "area": 100.0}}),
+        ])
+        await self._seed(archive, rps)
+        assert set(_index(rps)) == {"19", "21"} and _index(rps)["19"] < 1
+        _, store_mock = await self._seed(archive, rps)
+        store_mock.async_save.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_waits_until_the_number_of_maps_is_known(self):
+        """The cloud out of reach at the first start: the missions of two
+        floors that name no map were all counted for the active one."""
+        from custom_components.roomba_plus import _async_seed_l5_from_archive
+
+        archive = _make_archive_v280_l5_arc([
+            {**_derived_v280_l5_arc(1, rooms={"19": {"passes": 1, "area": 100.0}}),
+             "pmaps_info": pmaps}
+            for pmaps in ([{"pmap_id": "up"}], None)
+        ])
+        rps, cloud = _make_rps(), cloud_with_maps()
+        with patch.object(RobotProfileStore, "async_save", AsyncMock()):
+            await _async_seed_l5_from_archive(_make_hass(), "e", archive, rps, cloud)
+            assert not rps.room_dirt and not rps.room_dirt_from_archive
+            await _async_seed_l5_from_archive(
+                _make_hass(), "e", archive, rps, cloud_with_maps("up", "down")
+            )
+        assert set(rps.room_dirt.to_dict()) == {"up"}
 
     @pytest.mark.asyncio
     async def test_guard_initial_load_not_done(self):
@@ -1396,7 +1425,7 @@ class TestSeedL5FromArchive:
             initial_load_done=False,
         )
         rps, store_mock = await self._seed(archive)
-        assert rps.room_dirt_index == {}
+        assert _index(rps) == {}
         store_mock.async_save.assert_not_called()
 
     @pytest.mark.asyncio
@@ -1405,7 +1434,7 @@ class TestSeedL5FromArchive:
         archive = MissionArchive()
         archive._initial_load_done = True
         rps, store_mock = await self._seed(archive)
-        assert rps.room_dirt_index == {}
+        assert _index(rps) == {}
         store_mock.async_save.assert_not_called()
 
     @pytest.mark.asyncio
@@ -1415,7 +1444,7 @@ class TestSeedL5FromArchive:
             _derived_v280_l5_arc(1, rooms={"19": {"passes": 2, "area": 0.0}}),
         ])
         rps, _ = await self._seed(archive)
-        assert "19" not in rps.room_dirt_index
+        assert "19" not in _index(rps)
 
     @pytest.mark.asyncio
     async def test_saves_when_seeded(self):
@@ -1440,9 +1469,9 @@ class TestSeedL5FromArchive:
             }),
         ])
         rps, _ = await self._seed(archive)
-        assert "19" in rps.room_dirt_index
-        assert "21" in rps.room_dirt_index
-        assert "5" in rps.room_dirt_index
+        assert "19" in _index(rps)
+        assert "21" in _index(rps)
+        assert "5" in _index(rps)
 
 
 class TestUpdateRobotProfileStoreMissionStats:
@@ -1482,14 +1511,14 @@ class TestUpdateRobotProfileStoreMissionStats:
         ended = started + datetime.timedelta(minutes=30)
         ms = _make_ms()
         ms._records = [
-            {
+            record_of({
                 "id": f"m_{i}",
                 "started_at": started.isoformat(),
                 "ended_at": ended.isoformat(),
                 "duration_min": duration_min,
                 "area_sqft": area_sqft,
                 "result": "completed",
-            }
+            })
             for i in range(n)
         ]
         return ms
@@ -2812,7 +2841,7 @@ class TestPhaseCloudWithCredentials:
         coordinator.async_load_stored_maps = AsyncMock(return_value=False)
         coordinator.maps_read_at = None
         coordinator.data = {"pmaps": [{"abc": "v1"}]}
-        coordinator.raw_records = raw_records or []
+        coordinator.missions = coordinator.cloud_missions = cloud_missions(raw_records or [])
         coordinator.regions = []
         coordinator.last_update_success = True
         return coordinator
@@ -3718,3 +3747,20 @@ class TestTheCloudsPartCountersBecomeTheBaseline:
             assert store.filter_baseline_seeded
         finally:
             await replay.unload()
+
+
+@pytest.mark.asyncio
+async def test_the_log_of_a_prime_setup_does_not_name_the_account(
+    hass, monkeypatch, caplog, enable_custom_integrations
+):
+    """The log goes into issues; the e-mail address of the account stood in it."""
+    from custom_components.roomba_plus.const import CONF_IROBOT_USERNAME
+    from tests.replay import PrimeReplay
+
+    replay = PrimeReplay(hass, monkeypatch)
+    with caplog.at_level("INFO", logger="custom_components.roomba_plus"):
+        entry = await replay.setup({"ro-currentstate": {"batPct": 90}})
+        await replay.unload()
+    logged = [r.getMessage() for r in caplog.records if "roomba_plus" in r.name]
+    assert any("connected to the cloud" in line for line in logged)
+    assert not [line for line in logged if entry.data[CONF_IROBOT_USERNAME] in line]

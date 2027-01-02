@@ -188,6 +188,11 @@ class RoombaData:
     #: for 61 hours. This narrows the question; it does not settle it.
     sent_commands: list[dict[str, Any]] = field(default_factory=list)
 
+    #: The number of the mission a Prime robot was told to stop, in a tuple
+    #: as a robot may give none. Until it reports the end, its status still
+    #: reads as paused.
+    prime_stopped_mission: tuple[Any] | None = None
+
     prime_room_names: dict[str, str] = field(default_factory=dict)
 
     #: {region_id: p2map_id} for whatever is in `prime_room_names`.
@@ -606,6 +611,8 @@ class RoombaData:
     command_watches: deque[dict[str, Any]] = field(
         default_factory=lambda: deque(maxlen=20)
     )
+    #: How often Roomba+ stopped the robot or sent it home (command_watch.py).
+    halts: int = 0
     #: "Running" while the battery charges (4.6.0, command_watch.py).
     frozen_state: FrozenStateDetector = field(default_factory=FrozenStateDetector)
     #: Which command a starting mission found, and the next one the

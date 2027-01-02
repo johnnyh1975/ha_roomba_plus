@@ -483,6 +483,37 @@ class TestGetTwoPass:
         assert v._get_two_pass() is True
 
 
+class TestAnOlderHomeAssistant:
+
+    async def test_a_cloud_refresh_reaches_who_listens_after_the_vacuum(
+        self, hass, monkeypatch, freezer, caplog, enable_custom_integrations
+    ):
+        """Before 2026.3 the vacuum entity has no `last_seen_segments`. Reading it
+        ended every cloud refresh in an AttributeError, halfway through."""
+        from datetime import UTC, datetime
+
+        from homeassistant.components.vacuum import StateVacuumEntity
+
+        from tests.entity_values import load_recording
+        from tests.replay import Replay
+
+        monkeypatch.delattr(StateVacuumEntity, "last_seen_segments", raising=False)
+        recording = load_recording("classic_j7_zone_app.json")
+        freezer.move_to(datetime.fromisoformat(recording["started_at"]).astimezone(UTC))
+        robot = Replay(hass, monkeypatch)
+        entry = await robot.setup_from(recording, platforms=("vacuum",))
+        cloud = entry.runtime_data.cloud_coordinator
+        told = []
+        cloud.async_add_listener(lambda: told.append(True))
+
+        await cloud.async_refresh()
+
+        assert told == [True]
+        # A newer Home Assistant catches the error and only logs it.
+        assert "AttributeError" not in caplog.text
+        await robot.unload()
+
+
 class TestChangeDetection:
 
     def test_no_issue_when_last_seen_none(self):
@@ -1304,10 +1335,8 @@ class TestCloudOnlyVacuumActions:
         assert "error_code" not in attrs
 
     @pytest.mark.asyncio
-    async def test_start_always_sends_start_command(self):
-        """NEW (V4/Prime): unlike the classic path, never checks
-        self.activity for PAUSED first -- that property isn't reliable
-        yet for Prime (empty vacuum_state, no RobotStatusV2 translation)."""
+    async def test_start_sends_start_command(self):
+        """Without a paused mission; one is resumed (TestPausedResume)."""
         v = _make_prime_vacuum_entity()
 
         await v.async_start()
@@ -1710,6 +1739,7 @@ class TestSendVerbIsSharedByTheUniformActions:
         v = object.__new__(IRobotVacuum)
         v._connection_type = connection_type
         v._prime_robot = AsyncMock()
+        v._config_entry = MagicMock()
         # Both clients are async now -- the Prime one always was, the
         # local one since roombapy 2.x. A MagicMock here made the two
         # branches of this very test behave differently for a reason
@@ -3194,6 +3224,12 @@ class TestVacuumAttributes:
         _v, attrs = _attrs({"cleanMissionStatus": {"phase": "run", "mssnM": 0, "mssnStrtTm": start}})
         assert attrs["mission_elapsed_min"] in (24, 25)
 
+    def test_a_start_in_1970_gives_no_elapsed_minutes(self):
+        """A 405 whose clock was not set (#438)."""
+        _v, attrs = _attrs({"cleanMissionStatus": {"phase": "run", "mssnM": 0, "mssnStrtTm": 1449472}})
+        assert attrs["mission_elapsed_min"] is None
+        assert attrs["cleaning_time"] == 0
+
     def test_outside_a_cleaning_phase_no_time_is_invented(self):
         start = int(time.time()) - 25 * 60
         _v, attrs = _attrs({"cleanMissionStatus": {"phase": "charge", "mssnM": 0, "mssnStrtTm": start}})
@@ -3415,6 +3451,98 @@ class TestPausedResume:
             await v.async_start()
         v.vacuum.send_command.assert_awaited_once_with("resume")
         watch.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_a_paused_prime_robot_too(
+        self, hass, monkeypatch, enable_custom_integrations,
+    ):
+        """#379: `start` ended the paused mission and began a new one. The
+        states are a Roomba Mini's: paused in a room, then stopped."""
+        from tests.entity_values import PRIME_SKUS, load_recording
+        from tests.replay import PrimeReplay
+
+        recording = load_recording("prime_mini_ha_room_stopped_sent_home.json")
+        states = [
+            (m["t"], m["reported"]) for m in recording["messages"]
+            if m.get("shadow") == "ro-currentstate"
+            and m["reported"].get("cleanMissionStatus", {}).get("phase") == "stop"
+        ]
+        assert [s["cleanMissionStatus"]["cycle"] for _t, s in states[:2]] == ["clean", "none"]
+        replay = PrimeReplay(hass, monkeypatch)
+        await replay.setup_from(recording, sku=PRIME_SKUS["f"], platforms=("vacuum",))
+
+        async def start() -> list:
+            replay.robot.calls = []
+            await hass.services.async_call(
+                "vacuum", "start", {"entity_id": "vacuum.prime"}, blocking=True)
+            return [args for name, args, _kw in replay.robot.calls
+                    if name == "send_simple_command"]
+
+        try:
+            await replay.shadow(states[0][0], "ro-currentstate", states[0][1])
+            assert hass.states.get("vacuum.prime").state == "paused"
+            assert await start() == [("resume",)]
+            await replay.shadow(states[1][0], "ro-currentstate", states[1][1])
+            assert await start() == [("start",)]
+        finally:
+            await replay.unload()
+
+    @pytest.mark.asyncio
+    async def test_a_prime_mission_just_stopped_is_not_resumed(
+        self, hass, monkeypatch, enable_custom_integrations,
+    ):
+        """`stop` and at once `start` is a new clean: the robot's status
+        still reads as paused, and `resume` went out."""
+        from tests.entity_values import PRIME_SKUS, load_recording
+        from tests.replay import PrimeReplay
+
+        recording = load_recording("prime_mini_ha_room_stopped_sent_home.json")
+        at, paused = next(
+            (m["t"], m["reported"]) for m in recording["messages"]
+            if m.get("shadow") == "ro-currentstate"
+            and m["reported"].get("cleanMissionStatus", {}).get("phase") == "stop"
+        )
+        replay = PrimeReplay(hass, monkeypatch)
+        await replay.setup_from(recording, sku=PRIME_SKUS["f"], platforms=("vacuum",))
+
+        async def verbs(*services: str) -> list[str]:
+            replay.robot.calls = []
+            for service in services:
+                await hass.services.async_call(
+                    "vacuum", service, {"entity_id": "vacuum.prime"}, blocking=True)
+            return [args[0] for name, args, _kw in replay.robot.calls
+                    if name == "send_simple_command"]
+
+        try:
+            await replay.shadow(at, "ro-currentstate", paused)
+            assert await verbs("stop", "start") == ["stop", "start"]
+            # A pause after the stop is one to resume again.
+            assert await verbs("stop", "pause", "start") == ["stop", "pause", "resume"]
+            # So is a later mission, begun elsewhere and paused.
+            await verbs("stop")
+            status = paused["cleanMissionStatus"]
+            await replay.shadow(at + 60, "ro-currentstate", {
+                **paused, "cleanMissionStatus": {**status, "nMssn": status["nMssn"] + 1},
+            })
+            assert await verbs("start") == ["resume"]
+        finally:
+            await replay.unload()
+
+    @pytest.mark.asyncio
+    async def test_a_fault_that_rules_the_paused_mission_out_is_said(self):
+        """Mopping without its pad plate (290) is refused, as a start is."""
+        from homeassistant.exceptions import ServiceValidationError
+
+        v = _make_prime_vacuum_entity()
+        data = v._config_entry.runtime_data
+        data.connection_type, data.roomba = ConnectionType.CLOUD_ONLY, None
+        data.prime_robot.topic_prefix_changed = False
+        status = {"phase": "stop", "cycle": "clean", "operatingMode": 4,
+                  "notReady": 290, "condNotReady": [290]}
+        data.prime_status_coordinator.data = {"ro-currentstate": {"cleanMissionStatus": status}}
+        with pytest.raises(ServiceValidationError):
+            await v.async_start()
+        v._prime_robot.send_simple_command.assert_not_awaited()
 
 
 class TestAStartIsWatched:

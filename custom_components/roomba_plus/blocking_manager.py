@@ -21,15 +21,11 @@ import logging
 from datetime import timedelta
 from typing import TYPE_CHECKING, Any
 
-from homeassistant.core import HomeAssistant, callback
-
-# Event is available in production HA; guarded for the lightweight test stub environment.
-try:
-    from homeassistant.core import Event
-except ImportError:  # pragma: no cover
-    Event = object  # type: ignore[assignment,misc]
+from homeassistant.core import Event, EventStateChangedData, HomeAssistant, callback
+from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.util import dt as dt_util
 
+from .battery_wait import GIVEN_UP_FAILED
 from .command_record import record_command
 from .services import async_send_watched
 from .const import (
@@ -42,6 +38,7 @@ from .const import (
     EVENT_START_BLOCKED as _EVENT_START_BLOCKED,
     EVENT_START_TIMEOUT as _EVENT_START_TIMEOUT,
 )
+from .prime_commands import start_verb
 from .robot_log import robot_logger
 
 if TYPE_CHECKING:
@@ -58,6 +55,11 @@ EVENT_START_TIMEOUT = _EVENT_START_TIMEOUT
 _ACTIVE_STATES = frozenset({"on", "home", "true"})
 # States that mean "sensor is not usable" — treated as non-blocking
 _UNUSABLE_STATES = frozenset({"unavailable", "unknown"})
+
+
+def _seconds_since(since: str | None) -> int | None:
+    started = dt_util.parse_datetime(since) if since else None
+    return int((dt_util.now() - started).total_seconds()) if started else None
 
 
 class BlockingManager:
@@ -133,16 +135,12 @@ class BlockingManager:
             return False
         since = self._queued_since
         self.cancel_queue()
-        waited = None
-        parsed = dt_util.parse_datetime(since)
-        if parsed is not None:
-            waited = int((dt_util.now() - parsed).total_seconds())
         self._hass.bus.async_fire(EVENT_START_TIMEOUT, {
             "entry_id": self._entry.entry_id,
             "name": getattr(self._entry, "title", None),
             "blocking_entities": self.blocking_entities,
             "unreadable_entities": self.unreadable_entities,
-            "waited_sec": waited,
+            "waited_sec": _seconds_since(since),
             "reason": "cancelled",
         })
         return True
@@ -261,7 +259,7 @@ class BlockingManager:
         sensor_ids: list[str] = self._entry.options.get(CONF_BLOCKING_SENSORS, [])
 
         @callback
-        def _on_state_changed(event: Event) -> None:
+        def _on_state_changed(_event: Event[EventStateChangedData]) -> None:
             """Fire when any tracked sensor changes — check if all clear."""
             if not self.is_queued:
                 return
@@ -276,17 +274,9 @@ class BlockingManager:
                     "roomba_plus_blocking_queue_start",
                 )
 
-        for eid in sensor_ids:
-            unsub = self._hass.bus.async_listen(
-                "state_changed",
-                _on_state_changed,
-                event_filter=(
-                    lambda e, _eid=eid: bool(  # type: ignore[misc]
-                        e.data.get("entity_id") == _eid
-                    )
-                ),
-            )
-            self._cancel_listeners.append(unsub)
+        self._cancel_listeners.append(
+            async_track_state_change_event(self._hass, sensor_ids, _on_state_changed)
+        )
 
         self._timeout_task = self._entry.async_create_background_task(
             self._hass,
@@ -304,10 +294,24 @@ class BlockingManager:
         """Start the clean now that all sensors have cleared."""
         if not self.is_queued:
             return  # Cancelled between check and execution
-        rooms = self._queued_rooms
+        rooms, since = self._queued_rooms, self._queued_since
         self.cancel_queue()
         self.warn_of_unreadable()
-        await self._do_start(rooms)
+        # Nobody waits for this start, so a failure goes to the log and the bus.
+        try:
+            await self._do_start(rooms)
+        except Exception as err:  # noqa: BLE001
+            robot_logger(_LOGGER, self._entry).warning(
+                "Roomba+: the start that waited for the blocking sensors failed: %s", err,
+            )
+            self._hass.bus.async_fire(EVENT_START_TIMEOUT, {
+                "entry_id": self._entry.entry_id,
+                "name": getattr(self._entry, "title", None),
+                "blocking_entities": [],
+                "unreadable_entities": self.unreadable_entities,
+                "waited_sec": _seconds_since(since),
+                "reason": GIVEN_UP_FAILED,
+            })
 
     async def _run_timeout(self, seconds: int) -> None:
         """Sleep for timeout then cancel queue and fire the timeout event."""
@@ -372,34 +376,13 @@ class BlockingManager:
                 )
 
     async def _do_start(self, rooms: list[str] | None) -> None:
-        """Execute the actual start command on the robot.
-
-        CORRECTED (this session): used to unconditionally assume a
-        Classic entry (data.roomba, plain hass.services.async_call to
-        the Classic-only clean_room service). Both would fail for a
-        Prime/CLOUD_ONLY entry -- data.roomba is None (AttributeError),
-        and clean_room's underlying region-based transport is still
-        unconfirmed for Prime (two live field tests, zero effect so
-        far). See services.py's own async_handle_smart_start() for the
-        equivalent fix on the OTHER path that can reach a robot start
-        (this manager isn't the only caller -- smart_start falls
-        through to data.roomba.start directly when no blocking sensors
-        are configured at all, i.e. blocking_manager is None)."""
+        """Start the robot: rooms through `clean_room`, which serves both generations."""
         from homeassistant.helpers import entity_registry as er
-        from .models import ConnectionType, RoombaData
+        from .models import RoombaData
 
         data: RoombaData = self._entry.runtime_data
 
         if rooms:
-            if data.connection_type == ConnectionType.CLOUD_ONLY:
-                _LOGGER.error(
-                    "BlockingManager: room-targeted start requested for a "
-                    "Prime/V4 robot (blid=%s) -- not supported yet, region-"
-                    "based cleaning commands are still unconfirmed for "
-                    "Prime devices. Nothing was sent.",
-                    data.blid,
-                )
-                return
             # Resolve the vacuum entity_id via the entity registry using unique_id.
             # Never construct entity_id from blid — HA slugifies names at registration
             # time and the result is not guaranteed to match any specific pattern.
@@ -425,11 +408,12 @@ class BlockingManager:
             # Branch on the value rather than on `connection_type`: the
             # two agree, and only one of them narrows.
             _prime = data.prime_robot
+            verb = start_verb(self._entry)
             _ok = await async_send_watched(
                 self._hass, self._entry, "smart_start",
-                lambda: _prime.send_simple_command("start"),
+                lambda: _prime.send_simple_command(verb),
             )
-            record_command(self._entry, "start", {"command": "start"}, ok=bool(_ok))
+            record_command(self._entry, verb, {"command": verb}, ok=bool(_ok))
             if _ok is False:
                 # Not raised: this start runs from a timer, where an error
                 # has nobody to reach. Said where a user looks instead

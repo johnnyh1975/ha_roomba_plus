@@ -475,7 +475,7 @@ class TestAOnceScheduleIsDrawnOnce:
     knows how to do.
     """
 
-    def _occurrences(self, frequency):
+    def _occurrences(self, frequency, month=None):
         import datetime as dt
         from types import SimpleNamespace
 
@@ -503,6 +503,9 @@ class TestAOnceScheduleIsDrawnOnce:
         )
         start = dt.datetime(2026, 8, 1, tzinfo=dt.UTC)
         end = dt.datetime(2026, 9, 30, tzinfo=dt.UTC)
+        if month is not None:
+            start = dt.datetime(2026, month, 1, tzinfo=dt.UTC)
+            end = start + dt.timedelta(days=30)
         return parse_prime_schedule_occurrences([schedule], start, end)
 
     def test_once_produces_a_single_run(self):
@@ -531,6 +534,12 @@ class TestAOnceScheduleIsDrawnOnce:
 
         assert len(once) == 1
         assert str(once[0][0].date()) >= "2026-08-07"
+
+    def test_it_is_not_drawn_again_in_a_later_month(self):
+        from roombapy_prime.models.schedules_dnd import ScheduleFrequency
+
+        assert self._occurrences(ScheduleFrequency.ONCE, month=9) == []
+        assert self._occurrences(ScheduleFrequency.ONCE, month=7) == []
 
     def test_without_an_anchor_nothing_is_drawn(self):
         """Drawing it at an arbitrary spot is worse than not drawing it,
@@ -589,7 +598,7 @@ class TestTheCommandAsText:
 from hypothesis import given, strategies as st  # noqa: E402
 
 from custom_components.roomba_plus.schedule_parser import (  # noqa: E402
-    _region_ids_from_schedule2_entry,
+    region_ids_of_entry,
 )
 
 _REGION = st.fixed_dictionaries({
@@ -606,5 +615,5 @@ def test_both_forms_of_a_command_name_the_same_rooms(regions, pmap):
     cmd = {"command": "start", "pmap_id": pmap, "regions": regions}
     as_text = json.dumps(cmd).replace('"', "'")
 
-    assert _region_ids_from_schedule2_entry({"cmdStr": as_text}) == \
-        _region_ids_from_schedule2_entry({"cmd": cmd}) == [r["region_id"] for r in regions]
+    assert region_ids_of_entry({"cmdStr": as_text}) == \
+        region_ids_of_entry({"cmd": cmd}) == [r["region_id"] for r in regions]

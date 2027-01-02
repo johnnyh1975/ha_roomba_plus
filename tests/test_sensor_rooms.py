@@ -77,6 +77,8 @@ class TestAFinishedMissionReadsOneHundred:
 
 
 from unittest.mock import MagicMock, patch  # noqa: E402
+from custom_components.roomba_plus.room_dirt import RoomDirt
+from tests.mission_records import archive_of, archived, cloud_missions, cloud_with_maps, record_of
 
 from tests.conftest import robot_mock  # noqa: E402
 from custom_components.roomba_plus.mission_store import MissionStore  # noqa: E402
@@ -99,7 +101,7 @@ from custom_components.roomba_plus.entity import IRobotEntity
 def _store_with(*records) -> MissionStore:
     store = MissionStore()
     for r in records:
-        store._records.append(r)
+        store._records.append(record_of(r))
     return store
 
 
@@ -153,7 +155,7 @@ class TestLastMissionSummarySensor:
         this fix corrected). Fixture below uses the same finEvents shape
         test_mission_store.py's region-map tests use.
         """
-        record = {
+        record = record_of({
             "result": "completed",
             "duration_min": 45,
             "area_sqft": 320.5,
@@ -175,7 +177,7 @@ class TestLastMissionSummarySensor:
                                                "area": 120, "totalArea": 90}},
                 ],
             },
-        }
+        })
         cc = MagicMock()
         cc.regions = [
             {"id": "19", "name": "Kitchen"},
@@ -202,16 +204,16 @@ class TestLastMissionSummarySensor:
         """@BookCatKid's j7, mission 945 (#350): the store had the three
         counts and the sensor said null. The record here is the one the
         store itself makes of the cloud's."""
-        store = _store_with({
+        store = _store_with(record_of({
             "id": "m_1798512135", "result": "completed", "duration_min": 14,
             "started_at": "2026-12-29T02:42:15+00:00", "ended_at": "2026-12-29T02:56:15+00:00",
-        })
+        }))
         sensor = _make_last_mission_summary_sensor(mission_store=store)
         counts = ("recharges", "dirt_events", "evacuations")
         assert [sensor.extra_state_attributes[c] for c in counts] == [None, None, None]
-        store.backfill_from_cloud([{
+        store.backfill_from_cloud(cloud_missions([{
             "startTime": 1798512135, "timestamp": 1798512975, "done": "ok", "nMssn": 945,
-            "sqft": 112, "chrgs": chrgs, "dirt": dirt, "evacs": evacs}])
+            "sqft": 112, "chrgs": chrgs, "dirt": dirt, "evacs": evacs}]))
         assert [sensor.extra_state_attributes[c] for c in counts] == [chrgs, dirt, evacs]
 
     def test_a_prime_records_counts(self):
@@ -226,7 +228,7 @@ class TestLastMissionSummarySensor:
         cleaned_rooms/room_coverage stay None (no region source to resolve
         room names — same gate as vacuum.py's attribute computation).
         """
-        record = {
+        record = record_of({
             "result": "completed",
             "timeline": {
                 "plan": {"upcoming": ["19"]},
@@ -235,7 +237,7 @@ class TestLastMissionSummarySensor:
                                                "area": 100, "totalArea": 80}},
                 ],
             },
-        }
+        })
         sensor = _make_last_mission_summary_sensor(mission_store=_store_with(record))
         attrs = sensor.extra_state_attributes
         assert attrs["cleaned_rooms"] is None
@@ -245,7 +247,7 @@ class TestLastMissionSummarySensor:
         """v3.1.1: EPHEMERAL robots without cloud use the aligned UmfAligner's
         rid_to_name() as a fallback region source, same as vacuum.py.
         """
-        record = {
+        record = record_of({
             "result": "completed",
             "timeline": {
                 "plan": {"upcoming": ["5"]},
@@ -254,7 +256,7 @@ class TestLastMissionSummarySensor:
                                                "area": 50, "totalArea": 40}},
                 ],
             },
-        }
+        })
         umf = MagicMock()
         umf.aligned = True
         umf.rid_to_name.return_value = {"5": "Hallway"}
@@ -269,8 +271,8 @@ class TestLastMissionSummarySensor:
     def test_requested_rooms_are_marked_as_such(self):
         """4.5.0: nothing observed the rooms -- the summary says they are
         the requested ones, not the cleaned ones."""
-        record = {"result": "completed", "last_cleaned_rooms": ["Hallway"],
-                  "rooms_source": "requested"}
+        record = record_of({"result": "completed", "last_cleaned_rooms": ["Hallway"],
+                  "rooms_source": "requested"})
         cc = MagicMock()
         cc.regions = [{"id": "5", "name": "Hallway"}]
         sensor = _make_last_mission_summary_sensor(
@@ -281,9 +283,9 @@ class TestLastMissionSummarySensor:
         assert attrs["cleaned_rooms_source"] == "requested"
 
     def test_rooms_from_the_cloud_say_cloud(self):
-        record = {"result": "completed", "rooms_source": "requested",
+        record = record_of({"result": "completed", "rooms_source": "requested",
                   "timeline": {"finEvents": [{"type": "room", "room": {
-                      "rid": "5", "status": 0, "area": 50, "totalArea": 40}}]}}
+                      "rid": "5", "status": 0, "area": 50, "totalArea": 40}}]}})
         umf = MagicMock()
         umf.aligned = True
         umf.rid_to_name.return_value = {"5": "Hallway"}
@@ -294,20 +296,20 @@ class TestLastMissionSummarySensor:
 
     def test_error_mission_error_code_populated(self):
         """Error mission → native_value = 'error', error_code present."""
-        record = {
+        record = record_of({
             "result": "error",
             "error_code": 11,
             "duration_min": 5,
             "area_sqft": 0,
-        }
+        })
         sensor = _make_last_mission_summary_sensor(mission_store=_store_with(record))
         assert sensor.native_value == "error"
         assert sensor.extra_state_attributes["error_code"] == 11
 
     def test_returns_latest_record_not_first(self):
         """With multiple records, native_value reflects the last (most recent) record."""
-        older = {"result": "cancelled", "duration_min": 10}
-        newer = {"result": "completed", "duration_min": 55}
+        older = record_of({"result": "cancelled", "duration_min": 10})
+        newer = record_of({"result": "completed", "duration_min": 55})
         sensor = _make_last_mission_summary_sensor(
             mission_store=_store_with(older, newer)
         )
@@ -350,11 +352,11 @@ class TestRoomCleaningHistorySensor:
 
     def test_single_mission_populates_rooms(self):
         """Record with last_cleaned_rooms → each room gets ended_at timestamp."""
-        record = {
+        record = record_of({
             "last_cleaned_rooms": ["Kitchen", "Living Room"],
             "ended_at": "2026-06-29T08:45:00",
             "result": "completed",
-        }
+        })
         sensor = _make_room_cleaning_history_sensor(mission_store=_store_with(record))
         assert sensor.native_value == 2
         attrs = sensor.extra_state_attributes
@@ -378,11 +380,11 @@ class TestRoomCleaningHistorySensor:
         `state_class`, which breaks once another attribute appears.
         `rooms` holds the rooms and nothing else; the flat keys stay for
         every `state_attr(history, 'Kitchen')` already written."""
-        record = {
+        record = record_of({
             "last_cleaned_rooms": ["Kitchen", "Living Room"],
             "ended_at": "2026-06-29T08:45:00",
             "result": "completed",
-        }
+        })
         sensor = _make_room_cleaning_history_sensor(mission_store=_store_with(record))
         attrs = sensor.extra_state_attributes
         assert attrs["rooms"] == {
@@ -395,16 +397,16 @@ class TestRoomCleaningHistorySensor:
 
     def test_newest_record_wins_per_room(self):
         """Multiple records — each room shows its most recent ended_at."""
-        older = {
+        older = record_of({
             "last_cleaned_rooms": ["Kitchen", "Hallway"],
             "ended_at": "2026-06-27T09:00:00",
             "result": "completed",
-        }
-        newer = {
+        })
+        newer = record_of({
             "last_cleaned_rooms": ["Kitchen", "Living Room"],
             "ended_at": "2026-06-29T08:45:00",
             "result": "completed",
-        }
+        })
         sensor = _make_room_cleaning_history_sensor(
             mission_store=_store_with(older, newer)
         )
@@ -419,16 +421,16 @@ class TestRoomCleaningHistorySensor:
 
     def test_record_without_rooms_is_skipped(self):
         """Records lacking last_cleaned_rooms (whole-home missions) are skipped."""
-        whole_home = {
+        whole_home = record_of({
             "last_cleaned_rooms": None,
             "ended_at": "2026-06-28T10:00:00",
             "result": "completed",
-        }
-        room_mission = {
+        })
+        room_mission = record_of({
             "last_cleaned_rooms": ["Bedroom"],
             "ended_at": "2026-06-29T08:00:00",
             "result": "completed",
-        }
+        })
         sensor = _make_room_cleaning_history_sensor(
             mission_store=_store_with(whole_home, room_mission)
         )
@@ -647,9 +649,9 @@ class TestRoomAccessibilityScoresSensor:
         gs.stuck_by_polygon.return_value = {"1": 2}
 
         archive = MagicMock()
-        archive.all_derived_oldest_first.return_value = [
+        archive.records = [archived(r) for r in [
             {"room_visits": [{"rid": "1", "ts": 0}, {"rid": "1", "ts": 60}]},
-        ]
+        ]]
 
         regions = [{"id": "1", "name": "Kitchen"}]
         sensor = _make_room_accessibility_sensor(
@@ -711,6 +713,60 @@ class TestRoomAccessibilityScoresSensor:
         assert sensor.native_value == 1
         assert sensor.extra_state_attributes["1"]["score"] == 100.0
 
+    def test_the_time_of_a_room_on_another_map_does_not_count(self):
+        """Two rooms equally fast here; room 1 of the other floor is slow."""
+        aligner = MagicMock()
+        aligner.pmap_id = "down"
+        aligner.room_polygons_umf = dict.fromkeys("12", [(0, 0), (100, 0), (100, 100)])
+        aligner.room_areas_m2 = {"1": 10.0, "2": 10.0}
+        here = [{"rid": "1", "ts": 100, "ets": 700}, {"rid": "2", "ts": 700, "ets": 1300}]
+        sensor = _make_room_accessibility_sensor(
+            umf_aligner=aligner,
+            mission_archive=archive_of([
+                {"pmaps_info": [{"pmap_id": "down"}], "room_visits": here},
+                {"pmaps_info": [{"pmap_id": "up"}],
+                 "room_visits": [{"rid": "1", "ts": 100, "ets": 9000}]},
+            ]),
+        )
+        sensor._entry.runtime_data.cloud_coordinator = cloud_with_maps("up", "down")
+        assert [v["score"] for v in sensor.extra_state_attributes.values()] == [100.0, 100.0]
+
+    def test_time_per_area_averages_per_mission_not_sum(self):
+        """PR #351 — 3 equal-area rooms taking 600 s per clean get equal
+        time-per-area scores even when one room is cleaned 30 extra times."""
+        aligner = MagicMock()
+        aligner.room_polygons_umf = {
+            "1": [(0, 0), (100, 0), (100, 100)],
+            "2": [(0, 0), (100, 0), (100, 100)],
+            "3": [(0, 0), (100, 0), (100, 100)],
+        }
+        aligner.room_areas_m2 = {"1": 10.0, "2": 10.0, "3": 10.0}
+
+        archive = MagicMock()
+        archive.records = [archived(r) for r in [
+            {
+                "room_visits": [
+                    {"rid": "1", "ts": 100, "ets": 700},
+                    {"rid": "2", "ts": 700, "ets": 1300},
+                    {"rid": "3", "ts": 1300, "ets": 1900},
+                ],
+            },
+            *[
+                {"room_visits": [{"rid": "1", "ts": 100, "ets": 700}]}
+                for _ in range(30)
+            ],
+        ]]
+
+        sensor = _make_room_accessibility_sensor(
+            umf_aligner=aligner, grid_store=None, mission_archive=archive,
+            regions=[],
+        )
+        assert sensor.native_value == 3
+        attrs = sensor.extra_state_attributes
+        assert attrs["1"]["score"] == 100.0
+        assert attrs["2"]["score"] == 100.0
+        assert attrs["3"]["score"] == 100.0
+
 
 # ─────────────────────────────────────────────────────────────────────────────
 # PRIMARY-SLIM (v3.1.0)
@@ -771,10 +827,10 @@ class TestRoomsOverdueSensor:
 
     @staticmethod
     def _rec(i, ended, rids):
-        return {"id": f"m_{i}", "ended_at": ended,
+        return record_of({"id": f"m_{i}", "ended_at": ended,
                 "timeline": {"finEvents": [
                     {"type": "room", "room": {"rid": r, "status": 0}}
-                    for r in rids]}}
+                    for r in rids]}})
 
     def test_state_counts_overdue_and_attrs_expose_merge(self):
         recs = [self._rec(i, f"2026-06-{d}T10:00:00+00:00", ["7"])
@@ -811,9 +867,12 @@ class TestRoomsOverdueSensor:
             RobotProfileStore,
         )
         rps = RobotProfileStore()
-        rps.room_dirt_index = {"7": 3.0, "9": 1.0}    # median 2.0
-        rps.room_dirt_velocity = {"7": 2.0, "9": 0.25}
+        rps.room_dirt = RoomDirt.from_dict({"up": {     # median 2.0
+            "7": {"index": 3.0, "counted_until": 1, "per_day": 2.0},
+            "9": {"index": 1.0, "counted_until": 1, "per_day": 0.25},
+        }})
         sensor = self._sensor([], rps=rps)
+        sensor._config_entry.runtime_data.cloud_coordinator.active_pmap_id = "up"
         attrs = sensor.extra_state_attributes
         # rid → display name resolved; Kitchen suggested daily (1.0 < 1.5)
         assert attrs["suggested_interval_days"] == {"Kitchen": 1.0, "Hall": 8.0}
@@ -906,9 +965,9 @@ class TestPrimeRoomsOverdueSensor:
         )
 
         store = MissionStore()
-        store._records = [{"id": "p_1", "ended_at": "2026-06-10T10:00:00+00:00",
+        store._records = [record_of({"id": "p_1", "ended_at": "2026-06-10T10:00:00+00:00",
                            "timeline": {"finEvents": [
-                               {"type": "room", "room": {"rid": r, "status": 0}} for r in ("10", "19")]}}]
+                               {"type": "room", "room": {"rid": r, "status": 0}} for r in ("10", "19")]}})]
         entry = SimpleNamespace(options={}, entry_id="E1", unique_id="BLID1", title="Robo", data={}, runtime_data=SimpleNamespace(
             mission_store=store, has_cloud=False, cloud_coordinator=None, umf_aligner=None,
             robot_profile_store=None, prime_room_names={"10": "Kitchen"},
@@ -998,7 +1057,8 @@ class TestSuggestedIntervalsResolveAcrossMaps:
 
         data = MagicMock()
         rps = MagicMock()
-        rps.suggested_cleaning_interval_days.return_value = suggested
+        rps.room_dirt.suggested_days.return_value = suggested
+        data.cloud_coordinator.active_pmap_id = "MAP-A"
         data.robot_profile_store = rps
         ms = MagicMock()
         ms.rooms_overdue_merged.return_value = {}
@@ -1018,26 +1078,25 @@ class TestSuggestedIntervalsResolveAcrossMaps:
         attrs = self._attrs(
             active={"10": "Kitchen"},
             per_map={"MAP-B": {"2": "Pantry", "5": "Foyer"}},
-            suggested={"10": 3, "2": 7, "5": 14},
+            suggested={"MAP-A": {"10": 3}, "MAP-B": {"2": 7, "5": 14}, "GONE": {"9": 2}},
         )
 
-        assert "Pantry" in attrs["suggested_interval_days"]
-        assert "5" not in attrs["suggested_interval_days"]
+        assert attrs["suggested_interval_days"] == {"Kitchen": 3, "Pantry": 7, "Foyer": 14}
 
     def test_the_active_map_wins_a_collision(self):
         """It is the map the user is looking at."""
         attrs = self._attrs(
             active={"2": "Study"},
-            per_map={"MAP-B": {"2": "Pantry"}},
-            suggested={"2": 7},
+            per_map={"MAP-A": {"2": "Study"}, "MAP-B": {"2": "Study", "3": "Pantry"}},
+            suggested={"MAP-A": {"2": 7}, "MAP-B": {"2": 1, "3": 4}},
         )
 
-        assert "Study" in attrs["suggested_interval_days"]
+        assert attrs["suggested_interval_days"] == {"Study": 7, "Pantry": 4}
 
     def test_an_unknown_id_still_survives_as_itself(self):
         """Better a number than a dropped room."""
         attrs = self._attrs(
-            active={}, per_map={}, suggested={"99": 5},
+            active={}, per_map={}, suggested={"MAP-A": {"99": 5}},
         )
 
         assert attrs["suggested_interval_days"] == {"99": 5}
@@ -2135,11 +2194,11 @@ class TestEdgeCoverageAndRelocalisation:
 
 class TestTheSummarySaysTheScope:
     def test_scope_is_passed_through(self):
-        sensor = _make_last_mission_summary_sensor(mission_store=_store_with({
+        sensor = _make_last_mission_summary_sensor(mission_store=_store_with(record_of({
             "id": "m_1", "started_at": "2026-10-10T07:00:00+00:00",
             "ended_at": "2026-10-10T07:44:00+00:00", "result": "completed",
             "initiator": "manual", "zones": [], "scope": "whole_home",
-        }))
+        })))
         assert sensor.extra_state_attributes["scope"] == "whole_home"
 
 
@@ -2276,7 +2335,7 @@ class TestLastMissionSummaryOnPrime:
         entry.runtime_data.umf_aligner = None
         entry.runtime_data.prime_room_names = {"10": "Kitchen", "11": "Hall"}
         store = MagicMock()
-        store.latest.return_value = {"result": "completed", "id": "p_1"}
+        store.latest.return_value = record_of({"result": "completed", "id": "p_1"})
         store.latest_cleaned_rooms.side_effect = lambda region_map, umf=None: [region_map["10"]]
         store.latest_room_coverage.return_value = None
         store.latest_rooms_source.return_value = "cloud"
@@ -2312,15 +2371,15 @@ class TestTheRoomsLeftOutInTheSummary:
         assert (attrs["mission_id"], attrs["rooms_to_retry"]) == (None, None)
 
     def test_not_known_until_the_cloud_reports_the_rooms(self):
-        sensor, store = self._sensor({
+        sensor, store = self._sensor(record_of({
             "id": "m_1", "result": "completed", "scope": "rooms",
             "started_at": "2026-12-25T08:00:00+00:00", "ended_at": "2026-12-25T08:40:00+00:00",
             "zones": ["Kitchen", "Hall"], "last_cleaned_rooms": [],
             "tracked_rooms": ["Kitchen", "Hall"], "rooms_source": "awaiting_cloud",
-        })
+        }))
         attrs = sensor.extra_state_attributes
         assert (attrs["mission_id"], attrs["rooms_to_retry"]) == ("m_1", None)
-        store.records[0]["timeline"] = {"finEvents": [
+        store.records[0].timeline = {"finEvents": [
             {"type": "room", "room": {"rid": "1", "status": 0, "area": 100, "passArea": 90}},
         ]}
         assert store.store_rooms_from_timelines({"1": "Kitchen", "2": "Hall"}) == 1
@@ -2476,12 +2535,12 @@ class TestTheSummaryCarriesTheBattery:
     are written now, with the use and its share per m²."""
 
     def test_battery_fields(self):
-        sensor = _make_last_mission_summary_sensor(mission_store=_store_with({
+        sensor = _make_last_mission_summary_sensor(mission_store=_store_with(record_of({
             "id": "m_1", "ended_at": "2026-11-13T10:00:00+00:00",
             "result": "completed", "battery_start_pct": 90, "battery_end_pct": 70,
             "battery_used_pct": 20, "battery_used_pct_per_m2": 0.8,
             "battery_recharged": False,
-        }))
+        })))
         attrs = sensor.extra_state_attributes
         assert (attrs["battery_used_pct"], attrs["battery_used_pct_per_m2"], attrs["battery_recharged"]) == (
             20, 0.8, False,
@@ -2661,18 +2720,31 @@ class TestPrimeRoomSensors:
             PrimeRoomAccessibilityScoresSensor,
         )
 
-        record = {
+        record = record_of({
             "id": "p_1", "started_at": "2026-12-01T08:00:00+00:00",
             "ended_at": "2026-12-01T09:00:00+00:00", "result": "completed",
             # 60 s/m² in the kitchen, 150 s/m² in the hall
             "room_durations_sec": {"1": 720, "2": 600},
-        }
+        })
         sensor = PrimeRoomAccessibilityScoresSensor("B", self._entry(self.OUTLINES, record))
         scores = sensor.extra_state_attributes
         assert set(scores) == {"Kitchen", "Hall"}
         assert scores["Hall"]["score"] < scores["Kitchen"]["score"]
         assert scores["Hall"]["limiting_factor"] == "narrow_passages"
         assert sensor.native_value == 2
+
+    def test_a_room_cleaned_often_is_not_a_slow_one(self):
+        """The times of all missions were added up."""
+        from custom_components.roomba_plus.sensor_rooms import (
+            PrimeRoomAccessibilityScoresSensor,
+        )
+
+        entry = self._entry(self.OUTLINES, *(
+            record_of({"id": f"p_{n}", "room_durations_sec": durations})
+            for n, durations in enumerate([{"1": 720, "2": 240}, {"1": 720}, {"1": 720}])
+        ))
+        scores = PrimeRoomAccessibilityScoresSensor("B", entry).extra_state_attributes
+        assert scores["Hall"]["score"] == scores["Kitchen"]["score"], "60 s/m² in both"
 
     def test_only_the_outlines_map_counts(self):
         """Review 4.8, C10: room ids are per map. Room 2 upstairs was added
@@ -2682,14 +2754,14 @@ class TestPrimeRoomSensors:
         )
 
         def record(n, durations, **extra):
-            return {
+            return record_of({
                 "id": f"p_{n}", "started_at": f"2026-12-0{n}T08:00:00+00:00",
                 "ended_at": f"2026-12-0{n}T09:00:00+00:00", "result": "completed",
                 "room_durations_sec": durations, **extra,
-            }
+            })
 
-        here = record(1, {"1": 720, "2": 120}, requested_map_id="MAP-1")
-        whole_home = record(2, {"2": 120})
+        here = record(1, {"1": 720, "2": 240}, requested_map_id="MAP-1")
+        whole_home = record(2, {"2": 240})
         upstairs = record(3, {"2": 6000}, requested_map_id="MAP-2")
         entry = self._entry(self.OUTLINES, here, whole_home, upstairs)
         entry.runtime_data.prime_room_outlines_map = "MAP-1"

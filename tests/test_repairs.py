@@ -9,6 +9,7 @@ from __future__ import annotations
 
 
 
+from dataclasses import replace
 import pytest
 
 from tests.conftest import robot_mock
@@ -36,6 +37,7 @@ from custom_components.roomba_plus import repairs as rp
 from custom_components.roomba_plus.const import CONF_SMART_ZONE_HIDDEN
 from custom_components.roomba_plus.const import DOMAIN
 from homeassistant.helpers import issue_registry as ir
+from tests.mission_records import archive_of, archived, record_of
 
 
 _ep = sys.modules.get('homeassistant.helpers.entity_platform')
@@ -77,7 +79,7 @@ def _iso(days_ago: float = 0) -> str:
 
 def _record(result="completed", initiator="schedule", dirt=10, sqft=200,
             dur_m=45, days_ago=1.0):
-    return {
+    return record_of({
         "id": f"m_{int(days_ago*1000)}",
         "started_at": _iso(days_ago),
         "ended_at": _iso(days_ago - 0.04),
@@ -87,7 +89,7 @@ def _record(result="completed", initiator="schedule", dirt=10, sqft=200,
         "sqft": sqft,
         "durationM": dur_m,
         "duration_min": dur_m,
-    }
+    })
 
 
 def _make_aligner(aligned: bool = True, confidence: float = 0.85) -> UmfAligner:
@@ -724,8 +726,8 @@ class TestMissionAnomalyEvent:
     anywhere in this suite, before or after its v3.5.0 Repair-to-event
     conversion. Found while investigating a real CI failure in a sibling
     _fire_once-based check (TestErrorRecurrenceArchivePreferred) — the
-    same investigation surfaced that this function, and stuck_pattern/
-    schedule_optimisation below, were never directly tested at all."""
+    same investigation surfaced that this function and stuck_pattern
+    below were never directly tested at all."""
 
     def _entry(self, consecutive_anomalous=0, mission_store=True):
         entry = MagicMock()
@@ -861,87 +863,6 @@ class TestStuckPatternEvent:
         assert data["room"] == "Kitchen"
 
 
-class TestScheduleOptimisationEvent:
-    """v3.5.1 bug-hunt fix — async_check_schedule_optimisation had zero
-    tests. See TestMissionAnomalyEvent's docstring for how this was found."""
-
-    def _entry(self, daily_density=None, completed_days=None,
-               presence_manager=True, has_cloud=True):
-        entry = MagicMock()
-        entry.entry_id = f"test_entry_{uuid.uuid4().hex}"
-        entry.title = "Test Robot"
-        rd = entry.runtime_data
-        rd.presence_manager = MagicMock() if presence_manager else None
-        rd.has_cloud = has_cloud
-        rd.cloud_coordinator.daily_dirt_density = daily_density or {}
-        # query_by_day() returns dict[date, DaySummary] — real date objects
-        # as keys, not ISO strings (verified against mission_store.py).
-        from datetime import date as _date
-        by_day = {}
-        for day_iso in (completed_days or []):
-            summary = MagicMock()
-            summary.completed = 1
-            by_day[_date.fromisoformat(day_iso)] = summary
-        rd.mission_store.query_by_day.return_value = by_day
-        return entry
-
-    def _recent_days(self, n):
-        from datetime import timedelta
-        from homeassistant.util import dt as dt_util
-        today = dt_util.now().date()
-        return [(today - timedelta(days=i)).isoformat() for i in range(1, n + 1)]
-
-    @pytest.mark.asyncio
-    async def test_no_presence_manager_no_crash(self):
-        from custom_components.roomba_plus.repairs import async_check_schedule_optimisation
-        hass = MagicMock()
-        entry = self._entry(presence_manager=False)
-        await async_check_schedule_optimisation(hass, entry)  # must not raise
-        hass.bus.async_fire.assert_not_called()
-
-    @pytest.mark.asyncio
-    async def test_no_event_below_five_density_samples(self):
-        from custom_components.roomba_plus.repairs import async_check_schedule_optimisation
-        hass = MagicMock()
-        days = self._recent_days(3)
-        density = {d: 5.0 for d in days}  # only 3 samples, need >= 5
-        entry = self._entry(daily_density=density)
-        await async_check_schedule_optimisation(hass, entry)
-        hass.bus.async_fire.assert_not_called()
-
-    @pytest.mark.asyncio
-    async def test_fires_on_two_consecutive_high_dirt_uncleaned_days(self):
-        from custom_components.roomba_plus.const import EVENT_SCHEDULE_SUBOPTIMAL
-        from custom_components.roomba_plus.repairs import async_check_schedule_optimisation
-        hass = MagicMock()
-        days = self._recent_days(10)
-        # Baseline days (median ~1.0), then two very high, uncleaned days
-        # at the front (most recent) of the window.
-        density = {d: 1.0 for d in days}
-        density[days[0]] = 5.0  # relative = 5.0, well over 1.8 threshold
-        density[days[1]] = 5.0
-        entry = self._entry(daily_density=density, completed_days=[])
-        await async_check_schedule_optimisation(hass, entry)
-        hass.bus.async_fire.assert_called_once()
-        event_type, data = hass.bus.async_fire.call_args[0]
-        assert event_type == EVENT_SCHEDULE_SUBOPTIMAL
-        assert len(data["days"]) == 2
-
-    @pytest.mark.asyncio
-    async def test_no_event_when_high_dirt_days_were_cleaned(self):
-        """A high-dirt day that WAS cleaned must not count toward the
-        trigger — the whole point is 'high dirt AND no clean'."""
-        from custom_components.roomba_plus.repairs import async_check_schedule_optimisation
-        hass = MagicMock()
-        days = self._recent_days(10)
-        density = {d: 1.0 for d in days}
-        density[days[0]] = 5.0
-        density[days[1]] = 5.0
-        entry = self._entry(daily_density=density, completed_days=[days[0], days[1]])
-        await async_check_schedule_optimisation(hass, entry)
-        hass.bus.async_fire.assert_not_called()
-
-
 class TestStuckRecovery:
     def test_stuck_and_resumed_result_value(self):
         """stuck_and_resumed is a valid result string."""
@@ -961,17 +882,17 @@ class TestStuckRecovery:
         """stuck_and_resumed treated as success; stuck_and_abandoned as failure."""
         store = MissionStore()
         store._records = [
-            {"id": "m_1", "started_at": _iso(3), "ended_at": _iso(3),
-             "result": "stuck_and_resumed"},
-            {"id": "m_2", "started_at": _iso(2), "ended_at": _iso(2),
-             "result": "stuck_and_abandoned"},
-            {"id": "m_3", "started_at": _iso(1), "ended_at": _iso(1),
-             "result": "completed"},
+            record_of({"id": "m_1", "started_at": _iso(3), "ended_at": _iso(3),
+             "result": "stuck_and_resumed"}),
+            record_of({"id": "m_2", "started_at": _iso(2), "ended_at": _iso(2),
+             "result": "stuck_and_abandoned"}),
+            record_of({"id": "m_3", "started_at": _iso(1), "ended_at": _iso(1),
+             "result": "completed"}),
         ]
         records = store.query(30)
         assert len(records) == 3
         # result values are stored correctly
-        results = {r["result"] for r in records}
+        results = {r.result for r in records}
         assert "stuck_and_resumed" in results
         assert "stuck_and_abandoned" in results
 
@@ -985,7 +906,7 @@ class TestErrorRecurrence:
         now_str = dt_util.utcnow().strftime("%Y-%m-%dT%H:%M:%S+00:00")
         records = []
         for i in range(count):
-            records.append({
+            records.append(record_of({
                 "id": f"m_{i}",
                 "started_at": now_str,
                 "ended_at":   now_str,
@@ -995,7 +916,7 @@ class TestErrorRecurrence:
                 "zones": [],
                 "error_code": error_code,
                 "bbrun_hr": 0,
-            })
+            }))
         ms._records = records
         return ms
 
@@ -1069,13 +990,13 @@ class TestErrorRecurrence:
         ms = MissionStore()
         now_str = dt_util.utcnow().strftime("%Y-%m-%dT%H:%M:%S+00:00")
         ms._records = (
-            [{"id": f"a{i}", "started_at": now_str, "ended_at": now_str,
+            [record_of({"id": f"a{i}", "started_at": now_str, "ended_at": now_str,
               "duration_min": 60, "result": "error", "initiator": "schedule",
-              "zones": [], "error_code": 15, "bbrun_hr": 0}
+              "zones": [], "error_code": 15, "bbrun_hr": 0})
              for i in range(5)]
-            + [{"id": f"b{i}", "started_at": now_str, "ended_at": now_str,
+            + [record_of({"id": f"b{i}", "started_at": now_str, "ended_at": now_str,
                "duration_min": 60, "result": "error", "initiator": "schedule",
-               "zones": [], "error_code": 7, "bbrun_hr": 0}
+               "zones": [], "error_code": 7, "bbrun_hr": 0})
               for i in range(3)]
         )
         entry = self._entry(ms)
@@ -1096,8 +1017,8 @@ class TestErrorRecurrence:
     async def test_room_name_populated_from_aligner(self):
         from custom_components.roomba_plus.repairs import async_check_error_recurrence
         ms = self._ms_with_errors(15, 3)
-        ms._records[-1]["error_position_mm"] = {"x": 2500.0, "y": 2500.0}
-        ms._records[-1]["phase_at_error"]     = "run"
+        ms._records[-1].error_position_mm = {"x": 2500.0, "y": 2500.0}
+        ms._records[-1].phase_at_error     = "run"
         aligner = _make_aligner()
         aligner._room_polygons = {
             "r1": [(0.0, 0.0), (5000.0, 0.0), (5000.0, 5000.0), (0.0, 5000.0)]
@@ -1117,8 +1038,8 @@ class TestErrorRecurrence:
         from custom_components.roomba_plus.repairs import async_check_error_recurrence
         ms = self._ms_with_errors(15, 3)
         # Firmware order: x=500, y=3000. On the map that is (3000, 500).
-        ms._records[-1]["error_position_mm"] = {"x": 500.0, "y": 3000.0}
-        ms._records[-1]["phase_at_error"] = "run"
+        ms._records[-1].error_position_mm = {"x": 500.0, "y": 3000.0}
+        ms._records[-1].phase_at_error = "run"
         aligner = _make_aligner()
         aligner._room_polygons = {
             "kitchen": [(0.0, 0.0), (5000.0, 0.0), (5000.0, 2000.0), (0.0, 2000.0)],
@@ -1159,18 +1080,15 @@ class TestErrorRecurrenceArchivePreferred:
     def _archive_with_pause_ids(self, pause_id: int, count: int):
         from custom_components.roomba_plus.mission_archive import MissionArchive
         from homeassistant.util import dt as dt_util
-        archive = MissionArchive()
         now_str = dt_util.utcnow().isoformat()
-        # MissionArchive.recent_derived() is newest-first, mirroring how
-        # _derived is actually populated in production (insert(0, ...)).
-        archive._derived = [
+        archive = archive_of([
             {
                 "nMssn": i, "start_ts": now_str, "end_ts": now_str,
                 "duration_min": 60, "result": f"error_{pause_id}",
                 "pause_id": pause_id, "initiator": "schedule",
             }
             for i in range(count)
-        ]
+        ])
         return archive
 
     def _entry(self, ms=None, archive=None, aligner=None):
@@ -1241,18 +1159,17 @@ class TestErrorRecurrenceArchivePreferred:
         from homeassistant.util import dt as dt_util
         from datetime import timedelta
 
-        archive = MissionArchive()
         old_ts = (dt_util.utcnow() - timedelta(days=90)).isoformat()
-        archive._derived = [
+        archive = archive_of([
             {
                 "nMssn": i, "start_ts": old_ts, "end_ts": old_ts,
                 "duration_min": 60, "result": "error_216",
                 "pause_id": 216, "initiator": "schedule",
             }
             for i in range(5)
-        ]
+        ])
         assert archive.record_count > 0  # the old, insufficient check would pass here
-        assert archive.recent_derived(days=30) == []  # but the real window is empty
+        assert archive.recent(days=30) == []  # but the real window is empty
 
         ms = TestErrorRecurrence()._ms_with_errors(15, 3)
         entry = self._entry(ms=ms, archive=archive)
@@ -1281,13 +1198,12 @@ class TestCancellationRecurrence:
     def _archive_with_results(self, results: list[str]):
         from custom_components.roomba_plus.mission_archive import MissionArchive
         from homeassistant.util import dt as dt_util
-        archive = MissionArchive()
         now_str = dt_util.utcnow().isoformat()
-        archive._derived = [
+        archive = archive_of([
             {"nMssn": i, "start_ts": now_str, "end_ts": now_str,
              "duration_min": 60, "result": r}
             for i, r in enumerate(results)
-        ]
+        ])
         return archive
 
     def _ms_with_results(self, results: list[str]):
@@ -1296,9 +1212,9 @@ class TestCancellationRecurrence:
         ms = MissionStore()
         now_str = dt_util.utcnow().strftime("%Y-%m-%dT%H:%M:%S+00:00")
         ms._records = [
-            {"id": f"m_{i}", "started_at": now_str, "ended_at": now_str,
+            record_of({"id": f"m_{i}", "started_at": now_str, "ended_at": now_str,
              "duration_min": 60, "result": r, "initiator": "schedule",
-             "zones": [], "error_code": None, "bbrun_hr": 0}
+             "zones": [], "error_code": None, "bbrun_hr": 0})
             for i, r in enumerate(results)
         ]
         return ms
@@ -1361,15 +1277,14 @@ class TestCancellationRecurrence:
         from homeassistant.util import dt as dt_util
         from datetime import timedelta
 
-        archive = MissionArchive()
         old_ts = (dt_util.utcnow() - timedelta(days=90)).isoformat()
-        archive._derived = [
+        archive = archive_of([
             {"nMssn": i, "start_ts": old_ts, "end_ts": old_ts,
              "duration_min": 60, "result": "cancelled"}
             for i in range(5)
-        ]
+        ])
         assert archive.record_count > 0
-        assert archive.recent_derived(days=30) == []
+        assert archive.recent(days=30) == []
 
         ms = self._ms_with_results(["cancelled", "cancelled", "cancelled_by_user"])
         entry = self._entry(ms=ms, archive=archive)
@@ -1859,7 +1774,7 @@ class TestComputeIntegrationHealth:
         old_ts = (dt_util.utcnow() - _dt.timedelta(hours=72)).isoformat()
         archive = MagicMock()
         archive.record_count = 5
-        archive.all_derived_oldest_first.return_value = [{"end_ts": old_ts}]
+        archive.latest = archived({"end_ts": old_ts})
         entry.runtime_data.mission_archive = archive
         entry.runtime_data.cloud_coordinator = MagicMock()  # cloud enabled
 
@@ -1887,7 +1802,7 @@ class TestComputeIntegrationHealth:
         old_ts = (dt_util.utcnow() - _dt.timedelta(hours=200)).isoformat()
         archive = MagicMock()
         archive.record_count = 5
-        archive.all_derived_oldest_first.return_value = [{"end_ts": old_ts}]
+        archive.latest = archived({"end_ts": old_ts})
         entry.runtime_data.mission_archive = archive
         entry.runtime_data.cloud_coordinator = None  # no cloud
 
@@ -3673,20 +3588,97 @@ class TestFixFlowRouting:
         assert (await flow.async_step_init({}))["type"] == "create_entry"
 
 
+class TestNewRoomsNotice:
+    """"New rooms detected" on a robot without a map of its own: its
+    button names them. It opened a bare confirmation that closed the
+    notice and named nothing."""
+
+    async def _flow(self, hass, *rooms):
+        from custom_components.roomba_plus.room_seg_store import RoomSegStore, SegRoom
+
+        store = RoomSegStore()
+        store.rooms = {r: SegRoom(id=r) for r in rooms}
+        entry = MockConfigEntry(domain=DOMAIN, title="Upstairs", data={"blid": "B"})
+        entry.add_to_hass(hass)
+        entry.runtime_data = SimpleNamespace(room_seg_store=store)
+        flow = await rp.async_create_fix_flow(hass, f"zones_need_naming_{entry.entry_id}", None)
+        flow.hass = hass
+        return flow, store
+
+    @pytest.mark.asyncio
+    async def test_it_shows_the_map_and_saves_the_names(self, hass, hass_storage):
+        flow, store = await self._flow(hass, "room_1", "room_4")
+        with patch(
+            "custom_components.roomba_plus.naming_map.naming_map_markdown",
+            return_value="![map](/x)",
+        ):
+            form = await flow.async_step_init()
+        assert form["type"] == "form"
+        # The number stands in the field: the dialog shows no label for it.
+        assert {
+            str(k): v.config["prefix"] for k, v in form["data_schema"].schema.items()
+        } == {"Area 1": "1:", "Area 4": "4:"}
+        assert form["description_placeholders"] == {
+            "map": "![map](/x)", "robot": "Upstairs", "zone_ids": "1, 4",
+        }
+        done = await flow.async_step_init({"Area 1": " Kitchen ", "Area 4": ""})
+        await hass.async_block_till_done()
+        assert done["type"] == "create_entry"
+        assert store.rooms["room_1"].name == "Kitchen"
+        assert [r.id for r in store.unconfirmed_rooms] == ["room_4"]
+        assert "Kitchen" in str(hass_storage)
+
+    @pytest.mark.asyncio
+    async def test_without_a_map_the_notice_stays(self, hass):
+        """An abort does not remove the issue; Home Assistant removes it
+        only when the flow finishes."""
+        flow, _store = await self._flow(hass, "room_1")
+        result = await flow.async_step_init()
+        assert (result["type"], result["reason"]) == ("abort", "naming_needs_map")
+
+    @pytest.mark.asyncio
+    async def test_a_robot_that_is_not_loaded_keeps_the_notice(self, hass):
+        flow, _store = await self._flow(hass, "room_1")
+        flow._config_entry.runtime_data = None
+        assert (await flow.async_step_init())["type"] == "abort"
+
+    @pytest.mark.asyncio
+    async def test_named_meanwhile_or_robot_removed_closes_it(self, hass):
+        flow, _store = await self._flow(hass)
+        assert (await flow.async_step_init())["type"] == "create_entry"
+        gone = await rp.async_create_fix_flow(hass, "zones_need_naming_gone", None)
+        assert (await gone.async_step_init())["type"] == "create_entry"
+
+
 class TestCounterReset:
     """The robot's runtime counter below a stored baseline means the robot
     was reset or its board replaced; the maintenance baselines are wrong."""
 
     @pytest.mark.asyncio
-    async def test_a_reset_counter_names_the_robot_and_the_affected_parts(self, hass):
+    async def test_a_reset_counter_names_the_robot_and_the_affected_parts(
+        self, hass, enable_custom_integrations
+    ):
         entry = MockConfigEntry(domain=DOMAIN, title="Upstairs")
         store = SimpleNamespace(filter_reset_hr=500, brush_reset_hr=100, battery_reset_hr=900)
         await rp.async_check_bbrun_reset(hass, entry, store, 300)
         issue = _issue(hass, f"maintenance_baselines_reset_{entry.entry_id}")
         assert issue is not None
         assert issue.translation_placeholders["name"] == "Upstairs"
-        assert "filter" in issue.translation_placeholders["parts"]
-        assert "brush" not in issue.translation_placeholders["parts"]
+        assert issue.translation_placeholders["parts"] == (
+            "Maintenance – Confirm filter replacement, Maintenance – Confirm battery replacement"
+        )
+
+    @pytest.mark.asyncio
+    async def test_the_buttons_are_named_in_the_language_of_home_assistant(
+        self, hass, enable_custom_integrations
+    ):
+        """4.9.3: the text said "filter, brush, battery" in every language."""
+        hass.config.language = "de"
+        entry = MockConfigEntry(domain=DOMAIN, title="Oben")
+        store = SimpleNamespace(filter_reset_hr=100, brush_reset_hr=500, battery_reset_hr=100)
+        await rp.async_check_bbrun_reset(hass, entry, store, 300)
+        issue = _issue(hass, f"maintenance_baselines_reset_{entry.entry_id}")
+        assert issue.translation_placeholders["parts"] == "Wartung – Bürstenwechsel bestätigen"
 
     @pytest.mark.asyncio
     async def test_a_consistent_counter_clears_the_issue(self, hass):
@@ -4048,7 +4040,7 @@ class TestEveryRobotIssueNamesTheRobot:
         "battery_contact_suspect", "classic_robot_cloud_refused",
         "classic_robot_on_cloud", "dock_contact_health", "layout_change_detected",
         "maintenance_baselines_reset", "maintenance_error_care",
-        "maintenance_part_overdue", "map_retrain_stuck", "mqtt_watchdog",
+        "maintenance_part_overdue", "map_retrain_stuck",
         "mqtt_watchdog_cloud_connected", "mqtt_watchdog_cloud_disconnected",
         "mqtt_watchdog_cloud_unknown", "observed_zones_detected", "zones_need_naming",
     )
@@ -4332,3 +4324,50 @@ class TestEventsStayFiredOverARestart:
         await self.repairs.async_check_stuck_pattern(hass, entry)
 
         assert hass.bus.async_fire.call_count == 1
+
+
+class TestADialogOpenedInHomeAssistantShowsItsForm:
+    """Home Assistant hands the notice's id to the first step. The forms
+    took it for their answer and closed the notice, "The issue is
+    repaired!", before anyone saw them (found in a running Home Assistant)."""
+
+    @pytest.mark.parametrize("prefix", [
+        "maintenance_overdue_", "maintenance_error_care_", "zones_need_naming_",
+        "smart_zones_need_naming_", "something_else_",
+    ])
+    async def test_it_opens(self, hass, hass_client, enable_custom_integrations, prefix):
+        from unittest.mock import AsyncMock
+
+        from homeassistant.setup import async_setup_component
+
+        from custom_components.roomba_plus.room_seg_store import RoomSegStore, SegRoom
+
+        store = RoomSegStore()
+        store.rooms = {"room_1": SegRoom(id="room_1")}
+        tracker = MagicMock(async_close_error_issue=AsyncMock())
+        tracker.item.return_value = SimpleNamespace(id="replace.filter")
+        entry = MockConfigEntry(
+            domain=DOMAIN, title="Upstairs", options={"discovered_zone_ids": ["3"]})
+        entry.add_to_hass(hass)
+        entry.runtime_data = SimpleNamespace(
+            room_seg_store=store, maintenance=tracker, roomba=None)
+        issue_id = f"{prefix}{entry.entry_id}"
+        ir.async_create_issue(
+            hass, DOMAIN, issue_id, is_fixable=True, severity=ir.IssueSeverity.WARNING,
+            translation_key="zones_need_naming",
+            data={"entry_id": entry.entry_id, "item_id": "replace.filter", "task": "wheels"},
+        )
+        hass.config.components.add(DOMAIN)
+        assert await async_setup_component(hass, "repairs", {})
+        await hass.async_block_till_done()
+        client = await hass_client()
+        with patch(
+            "custom_components.roomba_plus.naming_map.naming_map_markdown",
+            return_value="![map](/x)",
+        ):
+            answer = await client.post(
+                "/api/repairs/issues/fix", json={"handler": DOMAIN, "issue_id": issue_id})
+            form = await answer.json()
+        assert (form["type"], form["step_id"], form["errors"] or {}) == ("form", "init", {})
+        assert _issue(hass, issue_id) is not None
+        tracker.async_close_error_issue.assert_not_awaited()

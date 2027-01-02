@@ -9,6 +9,7 @@ from custom_components.roomba_plus.mission_map import (
     MissionMapUnavailable,
     async_fetch_mission_map,
 )
+from tests.mission_records import record_of
 
 
 def _umf(nmssn=90, coverage=None, mission_id="01HB24", escape_events_layer=None):
@@ -48,12 +49,12 @@ class TestFetchMissionMap:
     @pytest.mark.asyncio
     async def test_happy_path_converts_to_mm_and_caches(self):
         data = _data(_umf())
-        payload = await async_fetch_mission_map(data, _record())
+        payload = await async_fetch_mission_map(data, record_of(_record()))
         assert payload["coverage_mm"] == [[1000.0, 2000.0], [3000.0, 4500.0]]
         assert payload["nmssn"] == 90
         assert payload["point_area_m"] == [0.1049, 0.1049]
         # Second call: cache hit, no second cloud call
-        await async_fetch_mission_map(data, _record())
+        await async_fetch_mission_map(data, record_of(_record()))
         assert data.cloud_coordinator.api.get_pmap_umf.await_count == 1
 
     @pytest.mark.asyncio
@@ -61,14 +62,14 @@ class TestFetchMissionMap:
         """Plan D4 — boutXIII confirmation logic as a runtime guard."""
         data = _data(_umf(nmssn=91))
         with pytest.raises(MissionMapMismatch, match="refusing"):
-            await async_fetch_mission_map(data, _record(nmssn=90))
+            await async_fetch_mission_map(data, record_of(_record(nmssn=90)))
         assert data.mission_map_cache == {}  # mismatches are never cached
 
     @pytest.mark.asyncio
     async def test_no_pmaps_info_unavailable(self):
         data = _data(_umf())
         with pytest.raises(MissionMapUnavailable, match="pmaps_info"):
-            await async_fetch_mission_map(data, {"id": "m_old"})
+            await async_fetch_mission_map(data, record_of({"id": "m_old"}))
         data.cloud_coordinator.api.get_pmap_umf.assert_not_awaited()
 
     @pytest.mark.asyncio
@@ -77,7 +78,7 @@ class TestFetchMissionMap:
         never an empty map."""
         data = _data(_umf(coverage=[]))
         with pytest.raises(MissionMapUnavailable, match="lewis"):
-            await async_fetch_mission_map(data, _record())
+            await async_fetch_mission_map(data, record_of(_record()))
 
     @pytest.mark.asyncio
     async def test_cache_ttl_expiry_and_eviction(self, monkeypatch):
@@ -87,17 +88,17 @@ class TestFetchMissionMap:
             "custom_components.roomba_plus.mission_map.time.time",
             lambda: t["now"],
         )
-        await async_fetch_mission_map(data, _record())
+        await async_fetch_mission_map(data, record_of(_record()))
         # After TTL: refetch
         t["now"] += 24 * 3600 + 1
-        await async_fetch_mission_map(data, _record())
+        await async_fetch_mission_map(data, record_of(_record()))
         assert data.cloud_coordinator.api.get_pmap_umf.await_count == 2
         # Eviction: 11th distinct mission evicts the oldest
         for i in range(2, 13):
             rec = {"id": f"m_{i}", "nMssn": 90,
                    "pmaps_info": [{"pmap_id": "P1", "pmapv_id": f"V{i}"}]}
             t["now"] += 1
-            await async_fetch_mission_map(data, rec)
+            await async_fetch_mission_map(data, record_of(rec))
         assert len(data.mission_map_cache) == 10
 
 
@@ -137,7 +138,7 @@ class TestBugHuntRound2:
         umf = _umf(nmssn="not-a-number")
         data = _data(umf)
         rec = _record(); rec["nMssn"] = "also-garbage"
-        payload = await async_fetch_mission_map(data, rec)
+        payload = await async_fetch_mission_map(data, record_of(rec))
         assert payload["coverage_mm"]  # served, no exception
 
 
@@ -146,7 +147,7 @@ class TestBugHuntRound3:
     async def test_garbage_coordinate_skipped_not_500(self):
         umf = _umf(coverage=[[1.0, 2.0], ["x", "y"], [3.0, None], [4.0, 5.0]])
         data = _data(umf)
-        payload = await async_fetch_mission_map(data, _record())
+        payload = await async_fetch_mission_map(data, record_of(_record()))
         assert payload["coverage_mm"] == [[1000.0, 2000.0], [4000.0, 5000.0]]
 
     def test_garbage_point_area_falls_back(self):
@@ -190,7 +191,7 @@ class TestEscapeEvents:
         at all (most missions have no stuck events)."""
         data = _data(_umf())
         with caplog.at_level("WARNING"):
-            payload = await async_fetch_mission_map(data, _record())
+            payload = await async_fetch_mission_map(data, record_of(_record()))
         assert payload["escape_events"] == []
         assert "escape_events" not in caplog.text
 
@@ -201,7 +202,7 @@ class TestEscapeEvents:
         umf = _umf(escape_events_layer=self._layer([]))
         data = _data(umf)
         with caplog.at_level("WARNING"):
-            payload = await async_fetch_mission_map(data, _record())
+            payload = await async_fetch_mission_map(data, record_of(_record()))
         assert payload["escape_events"] == []
         assert "verify this against" not in caplog.text
 
@@ -212,7 +213,7 @@ class TestEscapeEvents:
         — conversion is the caller's job)."""
         umf = _umf(escape_events_layer=self._layer(self._EVENTS))
         data = _data(umf)
-        payload = await async_fetch_mission_map(data, _record())
+        payload = await async_fetch_mission_map(data, record_of(_record()))
         assert payload["escape_events"] == self._EVENTS
 
     @pytest.mark.asyncio
@@ -225,7 +226,7 @@ class TestEscapeEvents:
         })
         data = _data(umf)
         with caplog.at_level("WARNING"):
-            payload = await async_fetch_mission_map(data, _record())
+            payload = await async_fetch_mission_map(data, record_of(_record()))
         assert payload["escape_events"] == []
         assert "verify this against" in caplog.text
 
@@ -235,7 +236,7 @@ class TestEscapeEvents:
         coverage/coverage_poly extraction from the same response."""
         umf = _umf(escape_events_layer=self._layer(self._EVENTS))
         data = _data(umf)
-        payload = await async_fetch_mission_map(data, _record())
+        payload = await async_fetch_mission_map(data, record_of(_record()))
         assert payload["coverage_mm"] == [[1000.0, 2000.0], [3000.0, 4500.0]]
         assert payload["escape_events"] == self._EVENTS
 

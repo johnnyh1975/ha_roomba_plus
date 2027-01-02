@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from tests.conftest import close_entry_tasks, hass_mock
+from tests.mission_records import record_of, records_of
 
 
 def _entry(**kwargs):
@@ -53,10 +55,10 @@ class TestFieldMapping:
             number_of_dirt_detects=12, minutes_charging=30,
         )
 
-        assert record["duration_min"] == 60
-        assert record["area_sqft"] == 450
-        assert record["dirt"] == 12
-        assert record["recharge_min"] == 30
+        assert record.duration_min == 60
+        assert record.area_sqft == 450
+        assert record.dirt == 12
+        assert record.recharge_min == 30
 
     def test_absent_fields_stay_absent_rather_than_becoming_zero(self):
         """THE decision worth a test. A zero feeds the anomaly detectors
@@ -66,25 +68,25 @@ class TestFieldMapping:
         record = self._record()
 
         for key in ("duration_min", "area_sqft", "dirt", "recharge_min"):
-            assert key not in record
+            assert getattr(record, key) is None
 
     def test_a_zero_that_was_actually_reported_is_kept(self):
         """The other half: 0 dirt detects is a real result and must not
         be dropped as falsy."""
         record = self._record(number_of_dirt_detects=0, error_code=0)
 
-        assert record["dirt"] == 0
-        assert record["error_code"] == 0
+        assert record.dirt == 0
+        assert record.error_code == 0
 
     def test_ids_cannot_collide_with_classic_ones(self):
         """Classic ids are `m_<epoch>`. A shared config entry that ever
         changed connection type would otherwise mix two id schemes in
         one store."""
-        assert self._record()["id"].startswith("p_")
+        assert self._record().id.startswith("p_")
 
     def test_command_becomes_the_classic_initiator_key(self):
         """`initiator` is what the schedule sensors read."""
-        assert self._record(command="schedule")["initiator"] == "schedule"
+        assert self._record(command="schedule").initiator == "schedule"
 
 
 class TestResultMapping:
@@ -100,7 +102,7 @@ class TestResultMapping:
             mission_id="a",
             timestamp=datetime(2026, 7, 28, tzinfo=timezone.utc),
             done_code=done_code,
-        ))["result"]
+        )).result
 
     def test_known_codes(self):
         """REAL DoneCode VALUES. This used to assert `success`,
@@ -135,15 +137,15 @@ class TestTimestampNormalisation:
     def test_a_datetime(self):
         record = self._record(datetime(2026, 7, 28, 10, 0, tzinfo=timezone.utc))
 
-        assert record["ended_at"].startswith("2026-07-28T10:00")
+        assert record.ended_at.startswith("2026-07-28T10:00")
 
     def test_epoch_seconds(self):
         record = self._record(1785_000_000)
 
-        assert record["ended_at"].startswith("2026-")
+        assert record.ended_at.startswith("2026-")
 
     def test_an_iso_string_passes_through(self):
-        assert self._record("2026-07-28T10:00:00+00:00")["ended_at"] == (
+        assert self._record("2026-07-28T10:00:00+00:00").ended_at == (
             "2026-07-28T10:00:00+00:00"
         )
 
@@ -178,7 +180,7 @@ class TestReconciliation:
         )
         store = MagicMock()
         # Known ids come from store.records now, not a date query.
-        store.records = [{"id": i} for i in existing]
+        store.records = records_of([{"id": i} for i in existing])
         store.async_append = AsyncMock()
         entry.runtime_data.mission_store = store
         return entry, store
@@ -209,7 +211,7 @@ class TestReconciliation:
 
         entry, store = self._config_entry([self._hist("a", 27)])
         store.async_append.return_value = True
-        store.query.return_value = []
+        store.query.return_value = records_of([])
         profile = MagicMock()
         profile.update_mission_stats.return_value = False
         profile.async_save = AsyncMock()
@@ -236,7 +238,7 @@ class TestReconciliation:
         entry.runtime_data.last_error_code = None
         assert await async_sync_prime_missions(entry) == 1
         assert entry.runtime_data.last_error_code == 48
-        assert entry.runtime_data.last_error_at == store.records[-1]["ended_at"]
+        assert entry.runtime_data.last_error_at == store.records[-1].ended_at
 
     @pytest.mark.asyncio
     async def test_a_stored_mission_gets_its_command_fields(self):
@@ -251,7 +253,7 @@ class TestReconciliation:
         store.add_missing_command_data = MagicMock(return_value=True)
         store.async_save = AsyncMock()
         await async_sync_prime_missions(entry)
-        assert store.add_missing_command_data.call_args.args[0]["id"] == "p_a"
+        assert store.add_missing_command_data.call_args.args[0].id == "p_a"
 
     @pytest.mark.asyncio
     async def test_a_stored_unknown_result_is_refiled(self):
@@ -268,7 +270,7 @@ class TestReconciliation:
         store.refile_unknown_result = MagicMock(return_value=True)
         store.async_save = AsyncMock()
         await async_sync_prime_missions(entry)
-        assert store.refile_unknown_result.call_args.args[0]["id"] == "p_a"
+        assert store.refile_unknown_result.call_args.args[0].id == "p_a"
         store.async_save.assert_awaited()
 
     @pytest.mark.asyncio
@@ -284,7 +286,7 @@ class TestReconciliation:
         )
 
         assert await async_sync_prime_missions(entry) == 1
-        assert store.async_append.await_args.args[0]["id"] == "p_b"
+        assert store.async_append.await_args.args[0].id == "p_b"
 
     @pytest.mark.asyncio
     async def test_missions_are_appended_oldest_first(self):
@@ -297,7 +299,7 @@ class TestReconciliation:
         entry, store = self._config_entry([self._hist("new", 28), self._hist("old", 26)])
         await async_sync_prime_missions(entry)
 
-        ids = [call.args[0]["id"] for call in store.async_append.await_args_list]
+        ids = [call.args[0].id for call in store.async_append.await_args_list]
         assert ids == ["p_old", "p_new"]
 
     @pytest.mark.asyncio
@@ -378,11 +380,11 @@ class TestFallbackMissionIdentity:
             save.assert_awaited_once()
 
         record, = store.records
-        assert record["id"] == "p_nmssn_7_1786000000"
-        assert record["duration_min"] == 40
-        assert record["area_sqft"] == 300
-        assert record["result"] == "completed"
-        assert record["started_at"] == datetime.fromtimestamp(
+        assert record.id == "p_nmssn_7_1786000000"
+        assert record.duration_min == 40
+        assert record.area_sqft == 300
+        assert record.result == "completed"
+        assert record.started_at == datetime.fromtimestamp(
             self._payload()["startTime"], tz=timezone.utc
         ).isoformat()
 
@@ -392,7 +394,7 @@ class TestFallbackMissionIdentity:
             self._payload(startTime=1786003000, timestamp=1786005400)
         )
 
-        assert first["id"] != second["id"]
+        assert first.id != second.id
 
     def test_equivalent_start_times_have_the_same_id(self):
         start = datetime.fromtimestamp(self._payload()["startTime"], tz=timezone.utc)
@@ -403,10 +405,10 @@ class TestFallbackMissionIdentity:
             self._payload(startTime=start.replace(tzinfo=None).isoformat())
         )
 
-        assert first["id"] == second["id"] == third["id"]
+        assert first.id == second.id == third.id
 
     def test_native_mission_id_keeps_its_existing_format(self):
-        assert self._record(self._payload(missionId="native"))["id"] == "p_native"
+        assert self._record(self._payload(missionId="native")).id == "p_native"
 
     @pytest.mark.parametrize(
         "overrides",
@@ -572,7 +574,7 @@ class TestMissionSensorsExistForPrime:
         from custom_components.roomba_plus.sensor_core import SENSORS, RoombaSensor
 
         store = MissionStore()
-        store._records = [{
+        store._records = [record_of({
             "id": "p_abc",
             "started_at": "2026-07-28T09:00:00+00:00",
             "ended_at": "2026-07-28T10:00:00+00:00",
@@ -581,7 +583,7 @@ class TestMissionSensorsExistForPrime:
             "area_sqft": 450,
             "dirt": 12,
             "initiator": "schedule",
-        }]
+        })]
         entry = MagicMock()
         entry.runtime_data.mission_store = store
         entry.runtime_data.roomba = None
@@ -1010,10 +1012,10 @@ class TestRoomDataFromTheRealTimeline:
 
         record = self._record(events, timestamp=end)
 
-        assert record["rooms_cleaned"] == ["10", "16"]
-        assert record["room_durations_sec"] == {"10": 233.0, "16": 742.0}
+        assert record.rooms_cleaned == ["10", "16"]
+        assert record.room_durations_sec == {"10": 233.0, "16": 742.0}
         start = min(ev["ts"] for ev in events)
-        assert record["room_ended_at"]["16"] == datetime.fromtimestamp(
+        assert record.room_ended_at["16"] == datetime.fromtimestamp(
             start + 1025, tz=timezone.utc
         ).isoformat()
 
@@ -1027,9 +1029,9 @@ class TestRoomDataFromTheRealTimeline:
             self._room("5", 1784480900, 1784481000, status=7, pass_area=20),
             self._room("6", 1784481000, 1784481600),
         ])
-        assert record["skipped_rooms"] == ["4"]
-        assert record["rooms_cleaned"] == ["5", "6"]
-        assert set(record["room_durations_sec"]) == {"5", "6"}
+        assert record.skipped_rooms == ["4"]
+        assert record.rooms_cleaned == ["5", "6"]
+        assert set(record.room_durations_sec) == {"5", "6"}
 
     def test_the_rooms_in_order_with_their_times_for_the_mission_path(self):
         """4.6.0 (A4): the mission-path view answered 404 on every Prime
@@ -1041,7 +1043,7 @@ class TestRoomDataFromTheRealTimeline:
             {"type": "zone", "ts": 1784481400, "zone": {"zid": "7"}},
             {"type": "travel", "ts": 1784481300},
         ])
-        assert record["room_visits"] == [
+        assert record.room_visits == [
             {"rid": "10", "ts": 1784480000},
             {"rid": "16", "ts": 1784480600},
             {"rid": "7", "ts": 1784481400},
@@ -1056,8 +1058,8 @@ class TestRoomDataFromTheRealTimeline:
             "missionId": "M2", "timestamp": 1784484000, "done": "ok", "nMssn": 57,
         })
         record = prime_entry_to_record(entry)
-        assert record["nMssn"] == 57
-        assert "room_visits" not in record
+        assert record.number == 57
+        assert record.room_visits is None
 
     def test_each_room_says_whether_its_time_counts(self):
         """B9 (4.6.0): the record keeps why a room taught nothing, and the
@@ -1066,19 +1068,19 @@ class TestRoomDataFromTheRealTimeline:
             self._room("11", 1784483054, 1784483654),
             self._room("12", 1784483700, 1784483710),
         ])
-        # Room 11 runs to the next room's start (646 s).
-        assert record["room_learning"] == [
-            {"room_id": "11", "seconds": 646.0, "accepted": True, "reason": None},
+        # Room 11 ends by its own `ets`, not at the next room's start.
+        assert record.room_learning == [
+            {"room_id": "11", "seconds": 600.0, "accepted": True, "reason": None},
             {"room_id": "12", "seconds": 10.0, "accepted": False, "reason": "too_short"},
         ]
-        assert record["room_durations_sec"] == {"11": 646.0}
+        assert record.room_durations_sec == {"11": 600.0}
 
     def test_integer_seconds_are_measured(self):
         """The case that never worked: Prime fields, integer times."""
         record = self._record([self._room("11", 1784483054, 1784483654)])
 
-        assert record["room_durations_sec"] == {"11": 600.0}
-        assert record["rooms_cleaned"] == ["11"]
+        assert record.room_durations_sec == {"11": 600.0}
+        assert record.rooms_cleaned == ["11"]
 
     def test_each_room_is_dated_by_its_own_end(self):
         """A multi-room mission: the kitchen is done long before the
@@ -1089,7 +1091,7 @@ class TestRoomDataFromTheRealTimeline:
             self._room("12", 1784483620, 1784484000),
         ])
 
-        ended = record["room_ended_at"]
+        ended = record.room_ended_at
         assert ended["11"] < ended["12"]
         assert ended["11"] == datetime.fromtimestamp(
             1784483600, tz=timezone.utc
@@ -1104,7 +1106,7 @@ class TestRoomDataFromTheRealTimeline:
             self._room("13", 1784483540, 1784483660),
         ])
 
-        assert record["room_durations_sec"] == {"13": 600.0}
+        assert record.room_durations_sec == {"13": 600.0}
 
     def test_a_room_closed_without_cleaning_is_not_cleaned(self):
         """Classic's rule: no finished pass and no cleaned floor -- a
@@ -1113,10 +1115,10 @@ class TestRoomDataFromTheRealTimeline:
         record = self._record([self._room("14", 1784483000, 1784483060,
                                           status=5, pass_area=0)])
 
-        assert record["rooms_cleaned"] == []
-        assert "room_ended_at" not in record
+        assert record.rooms_cleaned == []
+        assert record.room_ended_at is None
         # Nor does it teach the room time estimates a minute-long room.
-        assert "room_durations_sec" not in record
+        assert record.room_durations_sec is None
 
     def test_a_room_closed_at_the_end_with_cleaned_floor_counts(self):
         """The same rule the other way: force-closed (5) with floor
@@ -1124,23 +1126,23 @@ class TestRoomDataFromTheRealTimeline:
         record = self._record([self._room("15", 1784483000, 1784483300,
                                           status=5, pass_area=200)])
 
-        assert record["rooms_cleaned"] == ["15"]
+        assert record.rooms_cleaned == ["15"]
 
     def test_a_doorway_strip_is_not_a_cleaned_room(self):
         """Finished, but only a sliver of the room (MIN_CLEANED_ROOM_SHARE)."""
         record = self._record([self._room("16", 1784483000, 1784483030,
                                           pass_area=5, area=354)])
 
-        assert record["rooms_cleaned"] == []
-        assert "room_durations_sec" not in record
+        assert record.rooms_cleaned == []
+        assert record.room_durations_sec is None
 
     def test_a_short_cleaned_visit_does_not_teach_the_estimates(self):
         """Under half a minute is not a room clean, as for Classic's
         learned times: the median would read a room as done on arrival."""
         record = self._record([self._room("17", 1784483000, 1784483020)])
 
-        assert record["rooms_cleaned"] == ["17"]
-        assert "room_durations_sec" not in record
+        assert record.rooms_cleaned == ["17"]
+        assert record.room_durations_sec is None
 
     def test_a_saved_zone_counts_like_a_room(self):
         """Prime's per-region sensors cover zones too (#84)."""
@@ -1149,8 +1151,8 @@ class TestRoomDataFromTheRealTimeline:
             "zone": {"zid": "100", "status": 0, "passArea": 40, "area": 50},
         }])
 
-        assert record["rooms_cleaned"] == ["100"]
-        assert record["room_durations_sec"] == {"100": 300.0}
+        assert record.rooms_cleaned == ["100"]
+        assert record.room_durations_sec == {"100": 300.0}
 
     def test_no_region_events_leave_the_fields_out(self):
         """A whole-house run without room events says nothing about
@@ -1158,33 +1160,8 @@ class TestRoomDataFromTheRealTimeline:
         record = self._record([{"type": "travel", "ts": 1784483000,
                                 "ets": 1784483100}])
 
-        assert "rooms_cleaned" not in record
-        assert "room_durations_sec" not in record
-
-    def test_datetimes_are_still_accepted(self):
-        """No capture has them, but the conversion takes both."""
-        from datetime import timedelta
-
-        from custom_components.roomba_plus.prime_mission_sync import (
-            prime_entry_to_record,
-        )
-
-        base = datetime(2026, 7, 30, 6, 0, tzinfo=timezone.utc)
-        event = MagicMock(
-            event_type="room",
-            start_time=base,
-            end_time=base + timedelta(minutes=8),
-            zone=None,
-        )
-        event.room = MagicMock(region_id="13", status=0, pass_area=100,
-                               area=120, total_area=None)
-        record = prime_entry_to_record(_entry(
-            mission_id="M1", timestamp=base + timedelta(minutes=9),
-            done_code="ok", timeline=[event],
-        ))
-
-        assert record["room_durations_sec"] == {"13": 480.0}
-        assert record["rooms_cleaned"] == ["13"]
+        assert record.rooms_cleaned is None
+        assert record.room_durations_sec is None
 
 
 class TestStoredRecordsGetTheirRooms:
@@ -1227,9 +1204,9 @@ class TestStoredRecordsGetTheirRooms:
         return entry, store
 
     def _stored(self, **extra):
-        return {"id": f"p_{self.MISSION}", "ended_at": "2026-07-19T17:20:00+00:00",
+        return record_of({"id": f"p_{self.MISSION}", "ended_at": "2026-07-19T17:20:00+00:00",
                 "started_at": "2026-07-19T17:00:00+00:00", "result": "completed",
-                **extra}
+                **extra})
 
     @pytest.mark.asyncio
     async def test_a_record_without_rooms_gets_them_and_is_saved(self):
@@ -1241,8 +1218,8 @@ class TestStoredRecordsGetTheirRooms:
 
         assert added == 0, "filling in is not adding a mission"
         assert len(store._records) == 1
-        assert store._records[0]["rooms_cleaned"] == ["11"]
-        assert store._records[0]["room_durations_sec"] == {"11": 600.0}
+        assert store._records[0].rooms_cleaned == ["11"]
+        assert store._records[0].room_durations_sec == {"11": 600.0}
         store.async_save.assert_awaited_once()
         send.assert_called_once()
         # And no "finished cleaning" for a mission that ended long ago.
@@ -1257,7 +1234,7 @@ class TestStoredRecordsGetTheirRooms:
         with patch.object(pms, "async_dispatcher_send") as send:
             await pms.async_sync_prime_missions(entry)
 
-        assert store._records[0]["rooms_cleaned"] == ["99"]
+        assert store._records[0].rooms_cleaned == ["99"]
         store.async_save.assert_not_awaited()
         send.assert_not_called()
 
@@ -1287,7 +1264,7 @@ class TestRoomEstimates:
         from unittest.mock import MagicMock
 
         store = MagicMock()
-        store.query = MagicMock(return_value=records)
+        store.query = MagicMock(return_value=records_of(records))
         return store
 
     def _estimate(self, records, room_ids):
@@ -1450,8 +1427,8 @@ class TestQueryIsCalledWithItsRequiredArgument:
 
         alt = datetime(2012, 1, 1, tzinfo=timezone.utc)
         store = MissionStore()
-        store._records.append({"id": "p_old", "started_at": pms._as_iso(alt),
-                               "ended_at": pms._as_iso(alt)})
+        store._records.append(record_of({"id": "p_old", "started_at": pms._as_iso(alt),
+                               "ended_at": pms._as_iso(alt)}))
         store.async_save = _AsyncMock()
         entry = MagicMock()
         entry.runtime_data.mission_store = store
@@ -1460,7 +1437,7 @@ class TestQueryIsCalledWithItsRequiredArgument:
         )
 
         assert await pms.async_sync_prime_missions(entry) == 0
-        assert [r["id"] for r in store._records] == ["p_old"]
+        assert [r.id for r in store._records] == ["p_old"]
 
 
 class TestTheFirstSyncRunsWhenItCanSucceed:
@@ -1595,58 +1572,36 @@ class TestTheMissionErrorComesFromTheTimeline:
     and the record said nothing was wrong.
     """
 
-    def _entry(self, mission_error, timeline_errors):
-        from types import SimpleNamespace
+    @staticmethod
+    def _error_code(*errors, **fields):
+        from roombapy_prime.models import MissionHistoryEntry
 
-        return SimpleNamespace(
-            error_code=mission_error,
-            timeline=[
-                SimpleNamespace(error=SimpleNamespace(value=code))
-                for code in timeline_errors
-            ],
-        )
+        from custom_components.roomba_plus.prime_mission_sync import prime_entry_to_record
 
-    def _first(self, entry):
-        from custom_components.roomba_plus.prime_mission_sync import (
-            _first_timeline_error,
-        )
-
-        return _first_timeline_error(entry)
+        record = prime_entry_to_record(MissionHistoryEntry.from_json({
+            "missionId": "M1", "timestamp": 1784484000, "done": "stuck",
+            "timeline": {"finEvents": [
+                {"type": "error", "ts": ts, "error": {"value": code}} for ts, code in errors
+            ]}, **fields,
+        }))
+        return record.error_code
 
     def test_the_timeline_supplies_what_the_mission_did_not(self):
-        assert self._first(self._entry(None, [48, 48])) == 48
+        assert self._error_code((100, 48), (200, 48)) == 48
 
     def test_the_first_error_wins(self):
-        """The error that ended a mission is the one worth recording. A
-        robot that recovers from one obstacle and fails on another is
-        rarer than one that stops at the first."""
-        assert self._first(self._entry(None, [48, 15])) == 48
+        """A robot that recovers from one obstacle and fails on another is
+        rarer than one that stops at the first. The cloud lists the newest
+        event first."""
+        assert self._error_code((200, 15), (100, 48)) == 48
 
-    def test_a_clean_timeline_yields_nothing(self):
-        from types import SimpleNamespace
-
-        assert self._first(SimpleNamespace(timeline=[])) is None
-        assert self._first(SimpleNamespace(timeline=None)) is None
-
-    def test_an_unreadable_timeline_does_not_raise(self):
-        """Leaving the field as it was is what it would have been
-        anyway."""
-        from types import SimpleNamespace
-
-        entry = SimpleNamespace(timeline=[SimpleNamespace(error=None)])
-
-        assert self._first(entry) is None
+    def test_no_error_in_the_timeline_yields_nothing(self):
+        assert self._error_code() is None
+        assert self._error_code((100, None)) is None
 
     def test_a_mission_level_code_is_not_overwritten(self):
-        """The fallback only fires when the mission itself said
-        nothing."""
-        import inspect
-
-        from custom_components.roomba_plus import prime_mission_sync
-
-        source = inspect.getsource(prime_mission_sync)
-
-        assert 'if target == "error_code" and value is None:' in source
+        """The timeline only answers when the mission itself said nothing."""
+        assert self._error_code((100, 48), errorCode=15) == 15
 
 
 class TestTheDoneCodeTableMatchesTheRealEnum:
@@ -1729,7 +1684,7 @@ class TestStuckAndIncompleteRuns:
             done_code=done,
         ))
         assert record is not None
-        return record["result"]
+        return record.result
 
     def test_stuck_is_stuck(self):
         from roombapy_prime.models.mission_history import DoneCode
@@ -1828,8 +1783,8 @@ class TestALegacyRecordIsNotReAddedEveryHour:
         """Shaped as the store holds it: id and end, no start."""
         from custom_components.roomba_plus.prime_mission_sync import _as_iso
 
-        return {"id": f"p_{self.MISSION}", "ended_at": _as_iso(self.ENDED),
-                "result": "completed"}
+        return record_of({"id": f"p_{self.MISSION}", "ended_at": _as_iso(self.ENDED),
+                "result": "completed"})
 
     @pytest.mark.asyncio
     async def test_a_stored_legacy_record_is_recognised_as_known(self):
@@ -1852,13 +1807,13 @@ class TestALegacyRecordIsNotReAddedEveryHour:
 
         entry, store, _bus = self._setup(self._legacy())
         for i in range(6):   # push the legacy record out of the 5-record window
-            store._records.append({"id": f"p_other_{i}",
+            store._records.append(record_of({"id": f"p_other_{i}",
                                    "started_at": "2026-09-21T08:00:00+00:00",
-                                   "ended_at": f"2026-09-21T0{i}:30:00+00:00"})
+                                   "ended_at": f"2026-09-21T0{i}:30:00+00:00"}))
 
         await pms.async_sync_prime_missions(entry)
 
-        ids = [r["id"] for r in store._records]
+        ids = [r.id for r in store._records]
         assert ids.count(f"p_{self.MISSION}") == 1
 
 
@@ -1874,11 +1829,11 @@ class TestOnlyStoredRecordsCount:
         from custom_components.roomba_plus.mission_store import MissionStore
 
         store = MissionStore()
-        rec = {"id": "p_x", "started_at": "2026-09-20T09:00:00+00:00",
-               "ended_at": "2026-09-20T09:30:00+00:00"}
+        rec = record_of({"id": "p_x", "started_at": "2026-09-20T09:00:00+00:00",
+               "ended_at": "2026-09-20T09:30:00+00:00"})
 
-        assert await store.async_append(dict(rec)) is True
-        assert await store.async_append(dict(rec)) is False
+        assert await store.async_append(replace(rec)) is True
+        assert await store.async_append(replace(rec)) is False
         assert len(store._records) == 1
 
     @pytest.mark.asyncio
@@ -1890,7 +1845,7 @@ class TestOnlyStoredRecordsCount:
         from custom_components.roomba_plus import prime_mission_sync as pms
 
         store = MagicMock()
-        store.records = []
+        store.records = records_of([])
         store.async_append = _AsyncMock(return_value=False)
         store.async_save = _AsyncMock()
         entry = MagicMock()
@@ -1983,11 +1938,11 @@ class TestPresenceSensorsFromPrimeRecords:
         now = dt_util.utcnow().replace(minute=0, second=0, microsecond=0)
         store = MissionStore()
         store._records = [
-            {
+            record_of({
                 "id": f"p_{i}", "result": "completed", "duration_min": 30,
                 "started_at": (now - timedelta(days=4 - i, hours=1)).isoformat(),
                 "ended_at": (now - timedelta(days=4 - i, minutes=30)).isoformat(),
-            }
+            })
             for i in range(4)
         ]
         entry = MagicMock()
@@ -2025,7 +1980,7 @@ class TestTheCommandOfAPrimeMission:
         record = self._record({
             "command": "start", "initiator": "rmtApp", "robot_id": "0123456789ABCDEF",
         })
-        assert record["initiator"] == "rmtApp"
+        assert record.initiator == "rmtApp"
         assert "0123456789ABCDEF" not in str(record)
 
     def test_rooms_asked_for(self):
@@ -2033,25 +1988,25 @@ class TestTheCommandOfAPrimeMission:
             "command": "start", "initiator": "rmtApp", "p2map_id": "M1",
             "regions": [{"region_id": "10", "type": "rid"}, {"region_id": "11", "type": "rid"}],
         })
-        assert record["requested_region_ids"] == ["10", "11"]
-        assert record["scope"] == "rooms"
+        assert record.requested_region_ids == ["10", "11"]
+        assert record.scope == "rooms"
 
     def test_the_cleaning_mode_of_the_start(self):
         """B14 (4.6.0): in the Classic `cmd` shape, from the start's params
         or else a region's."""
         top = self._record({"command": "start", "params": {"operatingMode": 4}})
-        assert top["cmd"] == {"operatingMode": 4}
+        assert top.command == {"operatingMode": 4}
         region = self._record({"command": "start", "regions": [
             {"region_id": "10", "type": "rid"},
             {"region_id": "11", "type": "rid", "params": {"operatingMode": 32}},
         ]})
-        assert region["cmd"] == {"operatingMode": 32}
-        assert "cmd" not in self._record({"command": "start"})
+        assert region.command == {"operatingMode": 32}
+        assert self._record({"command": "start"}).command is None
 
     def test_a_whole_home_start(self):
         record = self._record({"command": "start", "initiator": "schedule"})
-        assert record["scope"] == "whole_home"
-        assert "requested_region_ids" not in record
+        assert record.scope == "whole_home"
+        assert record.requested_region_ids is None
 
 
 class TestTheSyncTakesTheEndFigures:
@@ -2065,7 +2020,7 @@ class TestTheSyncTakesTheEndFigures:
         cases = TestReconciliation()
         entry, store = cases._config_entry([cases._hist("a", 27)])
         seen = []
-        with patch.object(sync.mission_battery, "take_prime", side_effect=lambda d, r: seen.append(r["id"])):
+        with patch.object(sync.mission_battery, "take_prime", side_effect=lambda d, r: seen.append(r.id)):
             await sync.async_sync_prime_missions(entry)
         assert seen == ["p_a"]
 
@@ -2087,7 +2042,7 @@ class TestTheArchiveFollowsTheSync:
         archive.async_save = AsyncMock()
         entry.runtime_data.prime_mission_archive = archive
         await async_sync_prime_missions(entry)
-        assert [r["id"] for r in archive.records] == ["p_a", "p_b"]
+        assert [r.id for r in archive.records] == ["p_a", "p_b"]
         archive.async_save.assert_awaited_once()
 
 
@@ -2099,15 +2054,15 @@ class TestWhatARepeatNeeds:
             "command": "start", "initiator": "rmtApp", "p2map_id": "M1",
             "regions": [{"region_id": "10", "type": "rid"}, {"region_id": "3", "type": "zid"}],
         })
-        assert record["requested_region_ids"] == ["10", "3"]
-        assert record["requested_zone_ids"] == ["3"]
-        assert record["requested_map_id"] == "M1"
+        assert record.requested_region_ids == ["10", "3"]
+        assert record.requested_zone_ids == ["3"]
+        assert record.requested_map_id == "M1"
 
     def test_rooms_only_have_no_zone_list(self):
         record = TestTheCommandOfAPrimeMission._record({
             "command": "start", "regions": [{"region_id": "10", "type": "rid"}],
         })
-        assert "requested_zone_ids" not in record
+        assert record.requested_zone_ids is None
 
 
 class TestAMissionThatDidNotRunCleanedNothing:
@@ -2135,14 +2090,14 @@ class TestAMissionThatDidNotRunCleanedNothing:
         """Mission 160 from the recording, an evac from the app."""
         record = self._record(cmd={"command": "evac", "initiator": "rmtApp"},
                               sqft=279, durationM=0, runM=0)
-        assert record["area_sqft"] == 0
+        assert record.area_sqft == 0
 
     @pytest.mark.parametrize(("run", "sqft"), [(1, 32), (None, 279)])
     def test_a_mission_that_ran_or_says_nothing_keeps_its_area(self, run, sqft):
         fields = {"sqft": sqft, "durationM": 3}
         if run is not None:
             fields["runM"] = run
-        assert self._record(**fields)["area_sqft"] == sqft
+        assert self._record(**fields).area_sqft == sqft
 
 
 class TestABinEmptiedFromTheAppIsNoMission:
@@ -2154,7 +2109,7 @@ class TestABinEmptiedFromTheAppIsNoMission:
     def test_it_is_evac_only(self):
         record = self._record(cmd={"command": "evac", "initiator": "rmtApp"},
                               sqft=279, durationM=0, runM=0)
-        assert record["result"] == "evac_only"
+        assert record.result == "evac_only"
 
     @pytest.mark.parametrize(("command", "run"), [("start", 0), ("evac", 3)])
     def test_a_start_or_a_run_stays_a_mission(self, command, run):
@@ -2162,7 +2117,7 @@ class TestABinEmptiedFromTheAppIsNoMission:
         bin run; and an evac that ran is something this has not seen."""
         record = self._record(cmd={"command": command, "initiator": "rmtApp"},
                               sqft=0, durationM=0, runM=run)
-        assert record["result"] == "completed"
+        assert record.result == "completed"
 
     @pytest.mark.asyncio
     async def test_one_stored_before_leaves_the_store(self):
@@ -2189,7 +2144,7 @@ class TestABinEmptiedFromTheAppIsNoMission:
         store = MissionStore()
         for e in history:
             old = prime_entry_to_record(e)
-            old["result"] = "completed"   # as 4.8 stored it
+            old.result = "completed"   # as 4.8 stored it
             store.append_validated(old)
         archive = PrimeMissionArchive()
         config_entry = MagicMock()
@@ -2200,6 +2155,6 @@ class TestABinEmptiedFromTheAppIsNoMission:
         archive.async_save = AsyncMock()
 
         assert await async_sync_prime_missions(config_entry) == 0
-        assert [r["nMssn"] for r in store.records] == [159, 161]
+        assert [r.number for r in store.records] == [159, 161]
         store.async_save.assert_awaited()
-        assert {r["nMssn"]: r["result"] for r in archive.records}[160] == "evac_only"
+        assert {r.number: r.result for r in archive.records}[160] == "evac_only"

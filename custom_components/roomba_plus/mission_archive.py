@@ -1,44 +1,31 @@
-"""MissionArchive — CloudMissionArchive for Roomba+ (v2.8.0 ARC1).
+"""The missions of a Classic robot as the iRobot cloud keeps them.
 
-Persistent 3-layer history of all cloud missions:
+The mission store holds what this integration saw; the cloud's history
+goes further back and knows missions that left no local record. The
+archive keeps up to `MAX_RECORDS` of them as `MissionRecord`s, with the
+figures the sensors and events read, and what the cloud says of the course
+of the mission: its timeline (plan, rooms, crossings, errors, emptyings),
+the map it ran on and the Wi-Fi readings. The timeline is stored as it
+came: a new reader finds old missions there too, and a mistake in reading
+it can be put right later (#348). The only extracts beside it are
+`rooms_completed` and `room_visits`.
 
-  Layer 1 — Derived Record (ALL missions, newest first)
-    26 computed signals extracted from raw /missionhistory records.
-    ~450 bytes/mission.  Used by: BAT-ARCH sensors, L5-ARC, L3-ARC,
-    GS-SMART-UMF bootstrapping, REST API format=export.
-
-  Layer 2 — Compact Event Timeline (ALL missions, parallel list to Layer 1)
-    Ordered sequence of finEvent summaries (type, minimal data).
-    ~300 bytes/mission.  Used by: traversal detection (GS-SMART-UMF),
-    room-sequence analytics, mission replay endpoint (v4.1.0).
-
-  Layer 3 — Raw finEvents (anomalous missions only, ~30%)
-    Full finEvents list for post-mortem diagnosis.
-    ~3–5 KB/record.  Gated by _is_anomalous().
-    Keyed by nMssn (int) for O(1) lookup.
-
-Storage:
-  - File: .storage/roomba_plus_mission_archive_{entry_id}
-  - Format: {"version": 1, "last_nMssn": int,
-              "derived": [...], "timeline": [...], "raw": {nMssn: [...]}}
-  - MAX_RECORDS = 800 (≈2 years at 1 clean/day).  FIFO when exceeded.
-  - Derived + Timeline are co-indexed: derived[i] ↔ timeline[i].
-
-Lifecycle (callers must respect):
-  - async_load()          — call once per async_setup_entry before any query
-  - async_initial_load()  — one-time paginated back-fill (background task)
-  - async_delta_update()  — call after each cloud mission record arrives
-  - async_save()          — called internally; callers need not call directly
-
-GS-SMART-UMF:
-  After ARC1 is deployed the GS-QUICK bridging patch (v2.7.1) becomes
-  redundant: traversal_missions() returns all history, so the ≥3 mission
-  gate is always satisfiable for any robot with a complete cloud history.
+It is filled in three ways: `async_initial_load()` once in the background,
+paging back through the cloud's history; `async_delta_update()` with every
+record the cloud coordinator reads, again for stored missions; and `async_load()` from the file
+`.storage/roomba_plus_mission_archive_{entry_id}`. The file has the newest
+mission first and keeps the keys it always had
+(`mission_record.MissionRecord.to_archive`), so an older version still
+reads it. The events an older version kept of some missions become their
+timeline; its extracts are left out.
 """
 from __future__ import annotations
 
 import asyncio
 import logging
+import math
+from collections.abc import Iterable
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
@@ -47,9 +34,11 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from roombapy_prime import RestClientError
+from roombapy_prime.models.mission_history import MissionHistoryEntry
 
-from .const import ROOM_EVENT_DONE_STATUSES
-from .mission_rules import classify_mission_result, fin_events_in_order
+from .mission_record import MissionRecord
+from .mission_rules import classify_mission_result
+from .mission_timeline import ROOM, TimelineEvent, read_timeline, reports, visits
 
 if TYPE_CHECKING:
     from roombapy_prime import ClassicRestClient
@@ -71,43 +60,6 @@ _MAX_PAGE_BACK_PAGES = 100
 
 # ── Helpers (pure functions, no HA imports needed) ─────────────────────────
 
-def _wl_floor(wl_bars: list[Any] | None) -> int | None:
-    """Return the median wlBars INDEX (0–4) of a 5-element histogram.
-
-    The index, not bars: index 0 is the STRONGEST signal (4 bars), see
-    sensor_helpers.WL_BARS_MAX. Stored as it always was, so archived
-    records keep one meaning; nothing reads it as a quality."""
-    if not isinstance(wl_bars, list) or len(wl_bars) < 5:
-        return None
-    total = sum(wl_bars)
-    if total == 0:
-        return None
-    mid = total / 2
-    cumulative = 0
-    for i, count in enumerate(wl_bars):
-        cumulative += count
-        if cumulative >= mid:
-            return i
-    return len(wl_bars) - 1
-
-
-def _wl_stability(wl_bars: list[Any] | None) -> float | None:
-    """Return fraction of readings in the dominant signal bucket (0.0–1.0)."""
-    if not isinstance(wl_bars, list) or len(wl_bars) < 5:
-        return None
-    total = sum(wl_bars)
-    if total == 0:
-        return None
-    return float(round(max(wl_bars) / total, 3))
-
-
-def _extract_rid(item: Any) -> str:
-    """Extract region ID from plan.upcoming entry (string or object format)."""
-    if isinstance(item, dict):
-        return str(item.get("rid") or item.get("region_id") or "")
-    return str(item) if item is not None else ""
-
-
 def _ts_to_iso(unix_ts: Any) -> str | None:
     """Convert a Unix timestamp (int or float) to ISO 8601 UTC string."""
     if not unix_ts:
@@ -120,15 +72,14 @@ def _ts_to_iso(unix_ts: Any) -> str | None:
 
 def _visits_in_order(room_visits: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """room_visits oldest first. Records archived before 4.2.16 hold them
-    in the cloud's order, which is newest first (see
-    mission_rules.fin_events_in_order)."""
+    in the cloud's order, which is newest first."""
     return sorted(room_visits, key=lambda visit: _safe_int(visit.get("ts")))
 
 
 def _safe_int(val: Any, default: int = 0) -> int:
     """Convert val to int, returning default on TypeError/ValueError.
 
-    Used by _parse_derived to handle firmware-version mismatches where a
+    For firmware versions where a
     field expected to be numeric arrives as a string (e.g. 'channel_6',
     '45m') or is unexpectedly None.
     """
@@ -140,6 +91,16 @@ def _safe_int(val: Any, default: int = 0) -> int:
         return default
 
 
+def _valid_ets(val: Any, ts: int) -> int | None:
+    """Return val as int when it is a finite numeric timestamp >= ts."""
+    if isinstance(val, bool) or not isinstance(val, (int, float)):
+        return None
+    if not math.isfinite(val):
+        return None
+    ets = int(val)
+    return ets if ets >= ts else None
+
+
 def _known_int(val: Any) -> int | None:
     """`val` as int, a 0 included; None when missing or not a number."""
     try:
@@ -149,11 +110,18 @@ def _known_int(val: Any) -> int | None:
 
 
 def _known_float(val: Any) -> float | None:
-    """`val` as float, a 0 included; None when missing or not a number."""
+    """`val` as a number, a 0 included; None when missing or none."""
+    if isinstance(val, int):
+        return val
     try:
         return float(val)
     except (ValueError, TypeError):
         return None
+
+
+def _of_type[T](val: Any, kind: type[T]) -> T | None:
+    """`val` when it is a non-empty `kind`, else None."""
+    return val if val and isinstance(val, kind) else None
 
 
 def _safe_float(val: Any, default: float = 0.0) -> float:
@@ -166,64 +134,109 @@ def _safe_float(val: Any, default: float = 0.0) -> float:
         return default
 
 
-def _dedup_by_nmssn(
-    derived: list[dict[str, Any]],
-    timeline: list[list[list[Any]]],
-) -> tuple[list[dict[str, Any]], list[list[list[Any]]], int]:
-    """Collapse duplicate nMssn entries in the co-indexed derived/timeline
-    lists, keeping the first occurrence of each nMssn.
+def _without_repeats(records: list[MissionRecord]) -> list[MissionRecord]:
+    """The records with each mission number once, the first of each kept.
 
-    DEDUP-V1 (v2.10.2) — cleans up residual corruption from the
-    discontinuity-guard bug fixed in v2.8.6 Round 1/2: before that fix,
-    a cloud-refresh re-feed could be misread as a lifetime-counter reset,
-    clearing _archived_nmssns and re-appending an already-archived window
-    as duplicates. That bug no longer fires (see async_delta_update), but
-    duplicates it already wrote to disk before the fix were never cleaned
-    up — async_load() only ever rebuilds _archived_nmssns as a *set* from
-    _derived, which silently absorbs duplicate values without touching
-    the underlying *list*.
-
-    List order is newest-first; every duplicate observed in the field is
-    byte-identical to its siblings, so which occurrence is kept is
-    immaterial. Records with no usable nMssn (<=0) are never deduped —
-    mirrors the n_mssn > 0 guard used when building _archived_nmssns.
-
-    Returns (deduped_derived, deduped_timeline, removed_count).
-    """
-    seen: set[int] = set()
-    out_derived: list[dict[str, Any]] = []
-    out_timeline: list[list[list[Any]]] = []
-    removed = 0
-    for i, rec in enumerate(derived):
-        n_mssn = _safe_int(rec.get("nMssn"))
-        if n_mssn > 0 and n_mssn in seen:
-            removed += 1
+    Before 2.8.6 a refresh could store its window again, so an old file
+    holds copies. A record without a number is never taken for one."""
+    seen: set[int | None] = set()
+    kept: list[MissionRecord] = []
+    for record in records:
+        if record.number is not None and record.number in seen:
             continue
-        if n_mssn > 0:
-            seen.add(n_mssn)
-        out_derived.append(rec)
-        out_timeline.append(timeline[i] if i < len(timeline) else [])
-    return out_derived, out_timeline, removed
+        seen.add(record.number)
+        kept.append(record)
+    return kept
+
+
+def _room_visits(
+    events: tuple[TimelineEvent, ...], mission_end: float | None
+) -> list[dict[str, Any]]:
+    """Each room's id and start, with its end where one is known."""
+    return [
+        {
+            "rid": visit.region_id, "ts": int(visit.start),
+            **({} if visit.end is None else {"ets": int(visit.end)}),
+        }
+        for visit in visits(events, mission_end, ROOM)
+    ]
+
+
+def _rooms_completed(events: tuple[TimelineEvent, ...]) -> dict[str, dict[str, Any]]:
+    """The passes and the size of each finished room, by region id. The
+    dirt index divides by the size, not by the floor of every pass."""
+    return {
+        room.region_id: {"passes": room.passes or 0, "area": room.size or 0.0}
+        for room in reports(events, ROOM) if room.finished
+    }
+
+
+def _count(reported: int | None, events: tuple[TimelineEvent, ...], kind: str) -> int | None:
+    """The robot's own count; without one, its events, and without those
+    nothing is known."""
+    if reported is not None or not events:
+        return reported
+    return sum(1 for ev in events if ev.kind == kind)
+
+
+def mission_from_history(raw: dict[str, Any]) -> MissionRecord:
+    """A record of the cloud's Classic `/missionhistory`, as a mission.
+
+    roombapy-prime knows the names iRobot gives the fields. The timeline
+    and the start command are stored as the cloud sends them, so they
+    come from the entry's `raw`. A figure that is missing or no number
+    stays unknown; a 0 is a 0."""
+    entry = MissionHistoryEntry.from_json(raw)
+    lasted, done_after = _known_int(entry.duration_m), _known_int(entry.minutes_done)
+    timeline = _of_type(entry.raw.get("timeline"), dict)
+    events = read_timeline(timeline)
+    bars = entry.wifi_bars_percent
+    return MissionRecord(
+        id=f"c_{_safe_int(entry.start_time) or _safe_int(entry.timestamp)}",
+        # Read as the archive's own checks for a known mission read it.
+        number=_safe_int(entry.raw.get("nMssn")) or None,
+        started_at=_ts_to_iso(entry.start_time),
+        ended_at=_ts_to_iso(entry.timestamp),
+        duration_min=lasted if done_after is None else lasted or done_after,
+        run_min=_known_int(entry.minutes_running),
+        sqft=_known_float(entry.square_feet_covered),
+        dirt=_known_int(entry.number_of_dirt_detects),
+        wifi_channel=entry.wifi_channel,
+        result=classify_mission_result(entry.raw),
+        error_code=entry.end_error_code or None,
+        initiator=entry.initiator or "none",
+        room_visits=_room_visits(events, _known_float(entry.timestamp)),
+        rooms_completed=_rooms_completed(events),
+        recharge_count=_count(entry.number_of_recharges, events, "charge"),
+        evac_count=_count(_known_int(entry.number_of_evacuations), events, "evac"),
+        cloud_id=entry.mission_id or None,
+        paused_min=_known_int(entry.minutes_paused),
+        cloud_recharge_min=_known_int(entry.minutes_charging),
+        # Stored strongest first, as the robot sends them (WL_BARS_MAX).
+        wifi_bars=[bars[n] for n in sorted(bars, reverse=True)] if bars else None,
+        # Region ids are only unique within one map.
+        pmaps_info=[
+            {"pmap_id": m.map_id, "pmapv_id": m.map_version} for m in entry.maps
+        ] or None,
+        timeline=timeline,
+        docked_at_start=(
+            entry.docked_at_start if isinstance(entry.docked_at_start, bool) else None
+        ),
+        command=_of_type(entry.raw.get("cmd"), dict),
+    )
 
 
 # ── MissionArchive ─────────────────────────────────────────────────────────
 
 class MissionArchive:
-    """3-layer persistent history of cloud mission records.
+    """Up to `MAX_RECORDS` missions of the cloud's history.
 
-    Thread safety: all public methods are async and must be called from
-    the HA event loop thread.  The initial load is run as a background
-    task and uses asyncio.sleep() for rate-limiting.
-    """
+    Used from the event loop only."""
 
-    def __init__(self) -> None:
-        # Layer 1: derived records, newest first (index 0 = most recent)
-        self._derived: list[dict[str, Any]] = []
-        # Layer 2: compact event timelines, co-indexed with _derived
-        self._timeline: list[list[list[Any]]] = []
-        # Layer 3: raw finEvents for anomalous missions, keyed by nMssn
-        self._raw: dict[int, list[Any]] = {}
-        # Set of all archived nMssn values — O(1) dedup for initial load + delta
+    def __init__(self, records: Iterable[MissionRecord] = ()) -> None:
+        """`records`: missions to start with, oldest first."""
+        self._records: list[MissionRecord] = []     # newest first, as in the file
+        # The numbers of the stored missions, to tell a new one.
         self._archived_nmssns: set[int] = set()
         # Highest nMssn seen — used by sensors and REST API
         self._last_nMssn: int = 0
@@ -240,17 +253,11 @@ class MissionArchive:
         # (see _async_page_back). Absent from archives written before, so
         # those page back once.
         self._paged_back_done: bool = False
-        # v2.10.2 — DEDUP-V1. Set to True once the one-time cleanup of
-        # pre-existing duplicate nMssn entries (residual corruption from
-        # the discontinuity-guard bug fixed in v2.8.6 Round 1/2 — see the
-        # comment in async_delta_update) has run for this archive. The
-        # append-time guard has prevented NEW duplicates since v2.8.6, but
-        # never retroactively cleaned up duplicates that were already
-        # persisted before that fix shipped. Gated so the dedup pass (an
-        # O(n) scan) runs at most once per archive, not on every load.
+        # Whether the copies an old file can hold were looked for
+        # (_without_repeats); asked once per archive.
         self._dedup_v1_done: bool = False
-        # v2.9.0 (J) — CUMULATIVE-SQFT ACCUMULATOR. Summing area_sqft over
-        # the CURRENTLY-held _derived list undercounts on any robot with
+        # v2.9.0 (J) — CUMULATIVE-SQFT ACCUMULATOR. Summing the area of
+        # the CURRENTLY-held records undercounts on any robot with
         # more than MAX_RECORDS (800) lifetime missions: _append()'s FIFO
         # trim permanently discards the oldest record (and its sqft
         # contribution) once the cap is exceeded, which would make a
@@ -258,8 +265,10 @@ class MissionArchive:
         # the opposite of what a lifetime total should ever do. This field
         # is incremented once per newly-archived mission, BEFORE any FIFO
         # trim happens, so evicted records' area is never lost. Persisted
-        # across restarts; never recomputed from the current _derived list.
+        # across restarts; never recomputed from the current records.
         self._cumulative_sqft: float = 0.0
+        for record in records:
+            self._add(record)
 
     # ── Persistence ───────────────────────────────────────────────────────
 
@@ -271,45 +280,29 @@ class MissionArchive:
             _LOGGER.debug("MissionArchive: no persisted data for %s", entry_id)
             return
         try:
-            self._derived = [r for r in (data.get("derived") or []) if isinstance(r, dict)]
-            self._timeline = list(data.get("timeline") or [])
-
-            # DEDUP-V1 (v2.10.2) — see _dedup_by_nmssn docstring. Runs at
-            # most once per archive (gated by _dedup_v1_done, persisted
-            # below); a no-op on every subsequent load.
+            self._records = [
+                MissionRecord.from_archive(entry)
+                for entry in data.get("derived") or [] if isinstance(entry, dict)
+            ]
+            self._adopt_events(data.get("raw"))
             self._dedup_v1_done = bool(data.get("dedup_v1_done", False))
-            dedup_ran = False
-            if not self._dedup_v1_done:
-                self._derived, self._timeline, removed = _dedup_by_nmssn(
-                    self._derived, self._timeline
-                )
+            dedup_ran = not self._dedup_v1_done
+            if dedup_ran:
+                held = len(self._records)
+                self._records = _without_repeats(self._records)
                 self._dedup_v1_done = True
-                dedup_ran = True
-                if removed:
+                if removed := held - len(self._records):
                     _LOGGER.warning(
-                        "MissionArchive: DEDUP-V1 removed %d duplicate "
-                        "derived record(s) for %s (residual corruption "
-                        "from the pre-v2.8.6 discontinuity-guard bug)",
+                        "MissionArchive: removed %d duplicate mission(s) for %s, "
+                        "left by a version before 2.8.6",
                         removed, entry_id,
                     )
-                else:
-                    _LOGGER.debug(
-                        "MissionArchive: DEDUP-V1 found no duplicates for %s",
-                        entry_id,
-                    )
-
-            self._raw = {
-                int(k): v for k, v in (data.get("raw") or {}).items()
-            }
             self._last_nMssn = int(data.get("last_nMssn", 0))
             self._last_nMssn_start_ts = int(data.get("last_nMssn_start_ts", 0))
             self._initial_load_done = bool(data.get("initial_load_done", False))
             self._paged_back_done = bool(data.get("paged_back_done", False))
-            # Rebuild set from derived list (not persisted to save space)
             self._archived_nmssns = {
-                _safe_int(r.get("nMssn"))
-                for r in self._derived
-                if _safe_int(r.get("nMssn")) > 0
+                r.number for r in self._records if r.number is not None
             }
 
             # v2.8.6 — one-time migration seed for installations upgrading
@@ -320,19 +313,19 @@ class MissionArchive:
             # trivially True for any genuinely-new-but-older gap-filler
             # record (start_ts > 0 alone), reintroducing the exact
             # false-positive this version fixes for one cycle. Seed from
-            # whichever currently-held derived record actually has
+            # whichever currently-held record actually has
             # last_nMssn — self-healing after that.
             if (
                 "last_nMssn_start_ts" not in data
                 and self._last_nMssn
-                and self._derived
             ):
-                for _rec in self._derived:
-                    if _safe_int(_rec.get("nMssn")) == self._last_nMssn:
-                        _parsed = dt_util.parse_datetime(_rec.get("start_ts", ""))
-                        if _parsed is not None:
-                            self._last_nMssn_start_ts = int(_parsed.timestamp())
-                        break
+                self._last_nMssn_start_ts = next(
+                    (
+                        r.start_ts or 0 for r in self._records
+                        if r.number == self._last_nMssn
+                    ),
+                    0,
+                )
 
             # v2.9.0 (J) — load the persisted accumulator, or SEED it once
             # from whatever's currently held if this is the first load
@@ -344,28 +337,22 @@ class MissionArchive:
             if "cumulative_sqft" in data:
                 self._cumulative_sqft = float(data["cumulative_sqft"] or 0.0)
             else:
-                self._cumulative_sqft = sum(
-                    _s for r in self._derived if (_s := r.get("sqft"))
-                )
+                self._cumulative_sqft = sum(r.sqft or 0.0 for r in self._records)
                 _LOGGER.debug(
                     "MissionArchive: seeded cumulative_sqft=%.0f from %d "
                     "already-archived record(s) (one-time migration)",
-                    self._cumulative_sqft, len(self._derived),
+                    self._cumulative_sqft, len(self._records),
                 )
 
             _LOGGER.debug(
-                "MissionArchive: loaded %d record(s) (last_nMssn=%d, "
-                "raw_anomalous=%d) for %s",
-                len(self._derived), self._last_nMssn,
-                len(self._raw), entry_id,
+                "MissionArchive: loaded %d record(s) (last_nMssn=%d) for %s",
+                len(self._records), self._last_nMssn, entry_id,
             )
         except (TypeError, ValueError, KeyError, AttributeError) as exc:
             _LOGGER.warning(
                 "MissionArchive: failed to load — %s; starting empty", exc
             )
-            self._derived = []
-            self._timeline = []
-            self._raw = {}
+            self._records = []
             self._last_nMssn = 0
             self._last_nMssn_start_ts = 0
             self._cumulative_sqft = 0.0
@@ -379,6 +366,15 @@ class MissionArchive:
             # for longer than necessary.
             await self.async_save(hass, entry_id)
 
+    def _adopt_events(self, events: Any) -> None:
+        """The events older versions kept beside the missions that did not
+        end normally, by mission number, as the timeline of the mission."""
+        left = dict(events) if isinstance(events, dict) else {}
+        for record in self._records:
+            kept = left.pop(str(record.number), None)
+            if kept and record.timeline is None:
+                record.timeline = {"finEvents": kept}
+
     async def async_save(self, hass: HomeAssistant, entry_id: str) -> None:
         """Persist current archive to hass.storage."""
         store: Store[dict[str, Any]] = Store(hass, STORAGE_VERSION, f"{STORAGE_KEY_PREFIX}_{entry_id}")
@@ -389,10 +385,7 @@ class MissionArchive:
             "initial_load_done": self._initial_load_done,
             "paged_back_done": self._paged_back_done,
             "dedup_v1_done": self._dedup_v1_done,
-            "derived": self._derived,
-            "timeline": self._timeline,
-            # JSON keys must be strings
-            "raw": {str(k): v for k, v in self._raw.items()},
+            "derived": [r.to_archive() for r in self._records],
             "cumulative_sqft": self._cumulative_sqft,
         })
 
@@ -434,15 +427,15 @@ class MissionArchive:
 
         Runs as a background task; handles failures itself.
         """
-        if not self._initial_load_done and self._derived:
+        if not self._initial_load_done and self._records:
             self._initial_load_done = True
             await self.async_save(hass, entry_id)
             _LOGGER.info(
                 "MissionArchive: initial load for %s taken from the first cloud "
                 "refresh — %d records (last_nMssn=%d)",
-                entry_id, len(self._derived), self._last_nMssn,
+                entry_id, len(self._records), self._last_nMssn,
             )
-        elif not (self._initial_load_done and self._derived):
+        elif not (self._initial_load_done and self._records):
             await self._async_first_page(cloud_api, blid, hass, entry_id)
         if self._initial_load_done and not self._paged_back_done:
             await self._async_page_back(cloud_api, blid, hass, entry_id)
@@ -487,17 +480,15 @@ class MissionArchive:
         _LOGGER.info(
             "MissionArchive: initial load complete for %s — %d records stored "
             "(%d skipped, last_nMssn=%d)",
-            entry_id, len(self._derived), skipped, self._last_nMssn,
+            entry_id, len(self._records), skipped, self._last_nMssn,
         )
 
     def _oldest_start(self) -> int | None:
         """The start time (Unix seconds) of the oldest stored mission."""
-        starts = []
-        for rec in self._derived:
-            parsed = dt_util.parse_datetime(str(rec.get("start_ts") or ""))
-            if parsed is not None:
-                starts.append(int(parsed.timestamp()))
-        return min(starts) if starts else None
+        return min(
+            (start for r in self._records if (start := r.start_ts) is not None),
+            default=None,
+        )
 
     async def _async_page_back(
         self,
@@ -544,7 +535,7 @@ class MissionArchive:
         added = pages = 0
         finished = False
         while pages < _MAX_PAGE_BACK_PAGES:
-            if len(self._derived) >= MAX_RECORDS:
+            if len(self._records) >= MAX_RECORDS:
                 finished = True
                 break
             try:
@@ -567,7 +558,7 @@ class MissionArchive:
                 _LOGGER.info(
                     "MissionArchive: the cloud refused paging back for %s — %s; "
                     "keeping the %d mission(s) it has",
-                    entry_id, exc, len(self._derived),
+                    entry_id, exc, len(self._records),
                 )
                 finished = True
                 break
@@ -591,7 +582,7 @@ class MissionArchive:
             # newest-first as each one goes to the back.
             older.sort(key=lambda r: _safe_int(r.get("startTime")), reverse=True)
             for raw in older:
-                if len(self._derived) >= MAX_RECORDS:
+                if len(self._records) >= MAX_RECORDS:
                     break
                 n = _safe_int(raw.get("nMssn"))
                 if n > 0 and lowest_number is not None and n >= lowest_number:
@@ -619,417 +610,124 @@ class MissionArchive:
         _LOGGER.info(
             "MissionArchive: paged back for %s — %d older mission(s) in %d page(s), "
             "%d stored%s",
-            entry_id, added, pages, len(self._derived),
+            entry_id, added, pages, len(self._records),
             "" if finished else "; continuing on the next start",
         )
 
-    # ── Delta update (called after each mission completion) ────────────────
+    # ── What the cloud coordinator reads ──────────────────────────────────
 
     async def async_delta_update(
         self,
-        raw_record: dict[str, Any],
+        missions: list[MissionRecord],
         hass: HomeAssistant,
         entry_id: str,
     ) -> bool:
-        """Append a single new mission record received from the cloud coordinator.
+        """Take in the missions of a cloud refresh, oldest first.
 
-        Returns True when the record was new and appended, False when skipped
-        (duplicate or older than last seen nMssn).
-
-        The coordinator already adds "classified_result" to raw_record — this
-        method can rely on it being present.
+        A new mission is added; one already stored is replaced by the
+        cloud's record where that says more or something else. Saves once,
+        and only when something changed; returns whether it did.
         """
-        n_mssn = _safe_int(raw_record.get("nMssn"))
-        if n_mssn <= 0:
-            return False  # invalid nMssn — skip entirely
+        # A list, not a generator in any(): every record is taken in.
+        changed = any([self._take(mission, entry_id) for mission in missions])
+        if changed:
+            await self.async_save(hass, entry_id)
+        return changed
 
-        # v2.9.0 — DISCONTINUITY GUARD. Checked BEFORE the simple dedup-set
-        # membership check below — under normal operation nMssn only ever
-        # increases, so seeing one significantly lower than our high-water
-        # mark is itself the signal that the robot's lifetime mission
-        # counter has reset or discontinued for some reason (factory
-        # reset, RMA replacement unit, etc. — the exact cause doesn't
-        # matter here, and detecting/labelling the cause was judged not
-        # worth a whole feature on its own). Critically, this must run
-        # FIRST: the recycled nMssn value will almost always ALREADY be
-        # in _archived_nmssns from before the discontinuity (that's the
-        # whole problem) — checking membership first would immediately
-        # return False and this guard would never run for the exact case
-        # it exists to catch.
-        #
-        # v2.8.6 CONFIRMED BUG FIX, ROUND 1 (field report, Thonno): the
-        # original check was `n_mssn < self._last_nMssn` alone — true on
-        # every single cloud refresh whenever the upstream caller re-feeds
-        # the last ~100 cloud history records (it does — this function is
-        # NOT only called once per genuinely-new mission, despite the
-        # docstring; observed in the field re-feeding the same window on
-        # every refresh), and that window's oldest entry routinely sits
-        # below the high-water mark simply because it's an older,
-        # legitimately-never-archived gap-filler — not a reset at all.
-        # That false trigger cleared _archived_nmssns (every refresh,
-        # forever) while leaving _derived untouched, so every
-        # already-archived record in the re-fed window got silently
-        # RE-appended as a duplicate, unboundedly, on every single
-        # refresh (confirmed in the field: 109 -> 209 -> 309 records
-        # across two refreshes ~83 min apart, same robot).
-        #
-        # ROUND 2 (caught while writing the regression test for round 1):
-        # requiring nMssn to ALSO already be in _archived_nmssns is not
-        # enough either — an ordinary re-delivery of an already-archived
-        # OLDER record (ANY record below the current high-water mark,
-        # which is the common case once the archive holds more than one
-        # mission) satisfies that exact same compound condition, since
-        # its value is both lower than last_nMssn AND already archived.
-        # That's not a reset, it's just a duplicate.
-        #
-        # nMssn alone — at any single value, in any combination — cannot
-        # distinguish "counter reset" from "ordinary old duplicate",
-        # because both present as "a value at or below the high-water
-        # mark, possibly already seen before". The only available signal
-        # that actually tells them apart is TIME: a genuine reset means
-        # this report is for a mission that happened chronologically
-        # AFTER the one that set our current high-water mark, despite
-        # carrying a lower nMssn — an old duplicate's startTime is the
-        # same as (or older than) what's already on record.
-        start_ts = _safe_int(raw_record.get("startTime"))
-        is_chronologically_newer = (
-            start_ts > 0 and start_ts > self._last_nMssn_start_ts
-        )
+    def _take(self, mission: MissionRecord, entry_id: str) -> bool:
+        """Add or replace one mission; whether anything changed."""
+        record = replace(mission)       # `_replace` completes it from the stored one
+        if record.number is None or record.number < 0:
+            return False
+        # By number and start, whatever the counter did since: after a reset
+        # the cloud still lists the missions from before it.
+        for index, known in enumerate(self._records):
+            if known.number == record.number and known.start_ts == record.start_ts:
+                return self._replace(index, record)
+
+        # THE ROBOT'S COUNTER CAN START AGAIN (a factory reset, a replacement
+        # unit). Its numbers are then all stored already, so this comes
+        # before the check for a stored one. A lower number alone does not
+        # say so: the cloud coordinator hands over its whole window at every
+        # refresh, with missions below the highest number, stored or not.
+        # What tells a reset is time: a mission with a stored, lower number
+        # that started AFTER the one with the highest number.
+        stored = record.number in self._archived_nmssns
         if (
-            n_mssn < self._last_nMssn
-            and n_mssn in self._archived_nmssns
-            and is_chronologically_newer
+            stored
+            and record.number < self._last_nMssn
+            and (record.start_ts or 0) > self._last_nMssn_start_ts
         ):
             _LOGGER.warning(
                 "MissionArchive: nMssn discontinuity detected for %s "
                 "(reported=%d, high-water mark=%d) — robot's lifetime "
                 "mission counter appears to have reset; clearing dedup "
                 "set so future missions are no longer silently blocked",
-                entry_id, n_mssn, self._last_nMssn,
+                entry_id, record.number, self._last_nMssn,
             )
             self._archived_nmssns.clear()
             self._last_nMssn = 0
             self._last_nMssn_start_ts = 0
-        elif n_mssn in self._archived_nmssns:
-            return False  # already archived (exact match, same epoch)
+        elif stored:
+            return False
 
-        self._append(raw_record)
-        await self.async_save(hass, entry_id)
-        _LOGGER.debug(
-            "MissionArchive: delta update nMssn=%d for %s (total=%d)",
-            n_mssn, entry_id, len(self._derived),
-        )
+        self._add(record)
+        return True
+
+    def _replace(self, index: int, record: MissionRecord) -> bool:
+        """Put the cloud's record in place of the stored one of the same
+        mission. What an older version did not keep comes back this way;
+        what the cloud no longer says stays."""
+        stored = self._records[index]
+        record.fill_from(stored)
+        if record == stored:
+            return False
+        self._records[index] = record
+        self._cumulative_sqft += (record.sqft or 0.0) - (stored.sqft or 0.0)
         return True
 
     # ── Internal append ───────────────────────────────────────────────────
 
     def _append(self, raw: dict[str, Any], *, older: bool = False) -> None:
-        """Parse and prepend a raw record to all three layers.
+        """Store a record of the cloud's history (_add)."""
+        self._add(mission_from_history(raw), older=older)
 
-        New records are prepended (index 0) so the archive stays newest-first.
-        Trims to MAX_RECORDS when the cap is exceeded.
+    def _add(self, record: MissionRecord, *, older: bool = False) -> None:
+        """Put the mission in front, and drop the oldest beyond MAX_RECORDS.
 
-        `older=True` (4.3.0b4, paging back): the record is older than every
-        stored one and goes to the END instead. No trim: the caller stops
-        at MAX_RECORDS, since trimming would drop the record just added.
+        `older=True` (paging back): the mission is older than every stored
+        one and goes to the END. No trim then: the caller stops at
+        MAX_RECORDS, since trimming would drop the mission just added.
         """
-        derived = self._parse_derived(raw)
-        timeline = self._parse_timeline(raw)
-        n_mssn = derived.get("nMssn")
+        # Before the trim: the lifetime total keeps the area of a dropped
+        # mission.
+        self._cumulative_sqft += record.sqft or 0.0
+        self._records.insert(len(self._records) if older else 0, record)
+        if record.number is not None:
+            self._archived_nmssns.add(record.number)
+            # The highest number and its start move together (see the
+            # discontinuity guard in async_delta_update), and never by an
+            # older mission: they belong to the newest one.
+            if not older and record.number > self._last_nMssn:
+                self._last_nMssn = record.number
+                self._last_nMssn_start_ts = record.start_ts or 0
+        if not older and len(self._records) > MAX_RECORDS:
+            dropped = self._records.pop()
+            if dropped.number is not None:
+                self._archived_nmssns.discard(dropped.number)
 
-        # v2.9.0 (J) — increment BEFORE the FIFO trim below, so an evicted
-        # record's area is never lost from the running lifetime total.
-        _sqft = derived.get("sqft")
-        if _sqft:
-            self._cumulative_sqft += _sqft
-
-        # Prepend to Layers 1 and 2 (newest first) -- or, for an older
-        # mission from paging back, append behind the oldest.
-        if older:
-            self._derived.append(derived)
-            self._timeline.append(timeline)
-        else:
-            self._derived.insert(0, derived)
-            self._timeline.insert(0, timeline)
-
-        # Track archived nMssn for O(1) dedup
-        if n_mssn:
-            self._archived_nmssns.add(int(n_mssn))
-        if n_mssn and self._is_anomalous(derived):
-            fin_events = (
-                (raw.get("timeline") or {}).get("finEvents") or []
-            )
-            if fin_events:
-                self._raw[int(n_mssn)] = fin_events
-
-        # Update last-seen nMssn (and the start_ts that goes with it — see
-        # async_delta_update's discontinuity guard for why these two must
-        # always move together). Never from an older mission: the high-water
-        # mark belongs to the newest one.
-        if not older and n_mssn and int(n_mssn) > self._last_nMssn:
-            self._last_nMssn = int(n_mssn)
-            self._last_nMssn_start_ts = _safe_int(raw.get("startTime"))
-
-        # FIFO trim
-        if not older and len(self._derived) > MAX_RECORDS:
-            removed = self._derived.pop()
-            self._timeline.pop()
-            old_n = removed.get("nMssn")
-            if old_n:
-                self._raw.pop(int(old_n), None)
-                self._archived_nmssns.discard(int(old_n))
-
-    # ── Parsing: Layer 1 (derived) ─────────────────────────────────────────
-
-    def _parse_derived(self, raw: dict[str, Any]) -> dict[str, Any]:
-        """Extract 26 computed signals from a raw /missionhistory record."""
-        timeline: dict[str, Any] = raw.get("timeline") or {}
-        fin_events = fin_events_in_order(timeline)   # the cloud sends newest first
-        plan: dict[str, Any] = timeline.get("plan") or {}
-
-        # ── Planned room order from timeline.plan.upcoming ─────────────────
-        upcoming = plan.get("upcoming") or []
-        planned_rids = [r for r in (_extract_rid(u) for u in upcoming) if r]
-
-        # ── Parse all finEvents in a single pass ───────────────────────────
-        traversal_rids: list[str] = []
-        rooms_completed: dict[str, dict[str, Any]] = {}
-        rooms_interrupted: list[str] = []
-        # v3.2.0 ROOM-ACCESS — every "room" finEvent's (rid, ts), regardless
-        # of status, in original finEvents order. Confirmed via a real
-        # captured cloud payload (PyRoomba r.json, see
-        # MISSIONSTORE_FIELD_REGISTRY.md) that finEvents[].ts is a genuine
-        # per-event timestamp, not a constant — this is what makes
-        # time-per-room derivable at all (ts deltas between consecutive
-        # room events), which traversal_rids alone (just a deduplicated rid
-        # list, no timing) can't provide.
-        room_visits: list[dict[str, Any]] = []
-        recharge_count = 0
-        evac_count = 0
-        kidnap_count = 0
-        reloc_count = 0
-        disc_count = 0
-        error_in_mission: list[int] = []
-        unknown_types: list[str] = []
-        _known_types = {
-            "room", "traversal", "charge", "evac",
-            "kidnap", "reloc", "disc", "error", "missionstart",
-        }
-
-        for ev in fin_events:   # objects only: fin_events_in_order() dropped the rest
-            ev_type = ev.get("type", "")
-
-            if ev_type == "room":
-                room = ev.get("room") or {}
-                rid = str(room.get("rid") or "")
-                status = room.get("status")
-                if not rid:
-                    continue
-                ev_ts = _safe_int(ev.get("ts"))
-                if ev_ts:
-                    room_visits.append({"rid": rid, "ts": ev_ts})
-                if status in ROOM_EVENT_DONE_STATUSES:    # 0=complete, 6=complete after recovery
-                    # "area" is the ROOM SIZE: this seeds the same dirt index
-                    # the live path feeds, which divides passes by room area.
-                    # `totalArea or area` mixed in the covered union for
-                    # multi-pass rooms (totalArea exists only from pass 2).
-                    rooms_completed[rid] = {
-                        "passes": _safe_int(room.get("passCount")),
-                        "area": _safe_float(room.get("area")),
-                    }
-                elif status == 5:       # 5=interrupted
-                    if rid not in rooms_interrupted:
-                        rooms_interrupted.append(rid)
-
-            elif ev_type == "traversal":
-                # Traversal events confirm robot crossed a room boundary.
-                # Capture the room IDs involved for GS-SMART-UMF.
-                t_data = ev.get("traversal") or {}
-                for key in ("srcRid", "dstRid", "rid"):
-                    rid = str(t_data.get(key) or "")
-                    if rid and rid not in traversal_rids:
-                        traversal_rids.append(rid)
-
-            elif ev_type == "charge":
-                recharge_count += 1
-            elif ev_type == "evac":
-                evac_count += 1
-            elif ev_type == "kidnap":
-                kidnap_count += 1
-            elif ev_type == "reloc":
-                reloc_count += 1
-            elif ev_type == "disc":
-                disc_count += 1
-            elif ev_type == "error":
-                err_code = _safe_int((ev.get("error") or {}).get("code"))
-                if err_code and err_code not in error_in_mission:
-                    error_in_mission.append(err_code)
-            elif ev_type and ev_type not in _known_types:
-                if ev_type not in unknown_types:
-                    unknown_types.append(ev_type)
-
-        # ── WiFi signals from wlBars histogram ────────────────────────────
-        wl_bars = raw.get("wlBars") if isinstance(raw.get("wlBars"), list) else None
-
-        # The robot's own count wins over the events.
-        if raw.get("chrgs") is not None:
-            recharge_count = _safe_int(raw["chrgs"])
-
-        # ── Top-level fields ──────────────────────────────────────────────
-        pause_id = int(raw.get("pauseId", 0) or 0)
-        result = raw.get("classified_result") or classify_mission_result(raw)
-
-        # pmap_id and pmapv_id from timeline.plan or top-level
-        pmap_id = (
-            plan.get("pmap_id")
-            or raw.get("pmap_id")
-            or None
-        )
-        pmapv_id = (
-            plan.get("pmapv_id")
-            or raw.get("pmapv_id")
-            or None
-        )
-
-        return {
-            # Identity
-            "nMssn":              _safe_int(raw.get("nMssn")),
-            "start_ts":           _ts_to_iso(raw.get("startTime")),
-            "end_ts":             _ts_to_iso(raw.get("timestamp")),
-            # Duration
-            "duration_min":       _safe_int(raw.get("durationM") or raw.get("doneM")) or None,
-            "run_min":            _known_int(raw.get("runM")),
-            # Area / dirt
-            "sqft":               _known_float(raw.get("sqft")),
-            "dirt":               _known_int(raw.get("dirt")),
-            # WiFi
-            "wl_floor":           _wl_floor(wl_bars),
-            "wl_stability":       _wl_stability(wl_bars),
-            "wifi_channel":       _safe_int(raw.get("wifiChannel")) or None,
-            # Result
-            "result":             result,
-            "pause_id":           pause_id,
-            "initiator":          str(raw.get("initiator") or "none"),
-            # Map references
-            "pmap_id":            pmap_id,
-            "pmapv_id":           pmapv_id,
-            # From finEvents
-            "traversal_rids":     traversal_rids,
-            "room_visits":        room_visits,   # v3.2.0 ROOM-ACCESS
-            "planned_room_order": planned_rids,
-            "rooms_completed":    rooms_completed,
-            "rooms_interrupted":  rooms_interrupted,
-            "recharge_count":     recharge_count,
-            "evac_count":         evac_count,
-            "kidnap_count":       kidnap_count,
-            "reloc_count":        reloc_count,
-            "disc_count":         disc_count,
-            "error_in_mission":   error_in_mission,
-            "unknown_event_types": unknown_types,
-        }
-
-    # ── Parsing: Layer 2 (compact timeline) ───────────────────────────────
-
-    def _parse_timeline(self, raw: dict[str, Any]) -> list[list[Any]]:
-        """Build compact event sequence from timeline.finEvents.
-
-        Format: list of [event_type, data_dict].
-        plan entry is prepended when upcoming rooms are present.
-        """
-        events: list[list[Any]] = []
-        timeline: dict[str, Any] = raw.get("timeline") or {}
-        plan: dict[str, Any] = timeline.get("plan") or {}
-        fin_events = fin_events_in_order(timeline)   # the cloud sends newest first
-
-        # Prepend plan entry
-        upcoming = plan.get("upcoming") or []
-        if upcoming:
-            rids = [r for r in (_extract_rid(u) for u in upcoming) if r]
-            if rids:
-                events.append([
-                    "plan",
-                    {
-                        "rooms": rids,
-                        "ordered": bool(plan.get("ordered", True)),
-                    },
-                ])
-
-        for ev in fin_events:   # objects only: fin_events_in_order() dropped the rest
-            ev_type = ev.get("type", "")
-
-            if ev_type == "room":
-                room = ev.get("room") or {}
-                rid = str(room.get("rid") or "")
-                status = room.get("status")
-                if not rid:
-                    continue
-                if status in ROOM_EVENT_DONE_STATUSES:
-                    events.append([
-                        "room_done",
-                        {
-                            "rid": rid,
-                            "passes": int(room.get("passCount", 0)),
-                            "area": float(
-                                room.get("totalArea") or room.get("area") or 0
-                            ),
-                        },
-                    ])
-                elif status == 1:
-                    events.append(["room_enter", {"rid": rid}])
-                elif status == 5:
-                    events.append(["room_interrupted", {"rid": rid}])
-
-            elif ev_type == "traversal":
-                t_data = ev.get("traversal") or {}
-                events.append([
-                    "traversal",
-                    {k: str(v) for k, v in t_data.items() if k in ("srcRid", "dstRid")},
-                ])
-
-            elif ev_type in ("charge", "evac", "kidnap", "reloc", "disc"):
-                events.append([ev_type, {}])
-
-            elif ev_type == "error":
-                err = ev.get("error") or {}
-                code = int(err.get("code", 0) or 0)
-                events.append(["error", {"code": code} if code else {}])
-
-        return events
-
-    # ── Anomaly gate: Layer 3 ─────────────────────────────────────────────
-
-    @staticmethod
-    def _is_anomalous(derived: dict[str, Any]) -> bool:
-        """Return True for missions that warrant storing raw finEvents.
-
-        Gate: result not clean-complete, kidnap, high reloc, error codes, or
-        unexpected disconnections.  Targets ~30% of missions for Layer 3.
-        """
-        result = derived.get("result", "")
-        if result not in ("completed", "cancelled_by_user"):
-            return True
-        if derived.get("kidnap_count", 0) > 0:
-            return True
-        if derived.get("reloc_count", 0) > 2:
-            return True
-        if derived.get("error_in_mission"):
-            return True
-        if derived.get("disc_count", 0) > 1:
-            return True
-        return False
-
-    # ── Query API (consumed by sensors, coordinator, GS-SMART-UMF) ────────
+    # ── Query API ─────────────────────────────────────────────────────────
 
     @property
     def record_count(self) -> int:
-        """Number of derived records currently in the archive."""
-        return len(self._derived)
+        """How many missions the archive holds."""
+        return len(self._records)
 
     @property
     def cumulative_sqft(self) -> float:
         """Running lifetime total of area_sqft across every mission ever
         archived (v2.9.0 J) — survives FIFO eviction once MAX_RECORDS is
-        exceeded, unlike summing all_derived_oldest_first() live. See the
+        exceeded, unlike summing `records`. See the
         accumulator's definition in __init__ for the full rationale.
         """
         return self._cumulative_sqft
@@ -1050,49 +748,27 @@ class MissionArchive:
         or paging back behind it (4.3.0b4)."""
         return not self._initial_load_done or not self._paged_back_done
 
-    def latest_derived(self, n: int = 1) -> list[dict[str, Any]]:
-        """Return the n most recent derived records (newest first)."""
-        return self._derived[:n]
+    @property
+    def records(self) -> list[MissionRecord]:
+        """The missions, oldest first. A copy of the list, not of each record."""
+        return self._records[::-1]
 
-    def recent_derived(self, days: int = 30) -> list[dict[str, Any]]:
-        """Return derived records from the last N days (newest first).
+    @property
+    def latest(self) -> MissionRecord | None:
+        """The newest mission."""
+        return self._records[0] if self._records else None
 
-        Uses start_ts for filtering.  Records without start_ts are skipped.
-        """
-        cutoff = dt_util.utcnow() - timedelta(days=days)
-        result: list[dict[str, Any]] = []
-        for rec in self._derived:
-            ts = rec.get("start_ts")
-            if not ts:
-                continue
-            try:
-                rec_dt = datetime.fromisoformat(ts)
-                if rec_dt.tzinfo is None:
-                    rec_dt = rec_dt.replace(tzinfo=UTC)
-                if rec_dt >= cutoff:
-                    result.append(rec)
-            except (ValueError, TypeError):
-                continue
-        return result
+    def recent(self, days: int = 30) -> list[MissionRecord]:
+        """The missions that started in the last `days` days, newest first."""
+        cutoff = (dt_util.utcnow() - timedelta(days=days)).timestamp()
+        return [
+            r for r in self._records
+            if (start := r.start_ts) is not None and start >= cutoff
+        ]
 
-    def traversal_missions(self) -> list[dict[str, Any]]:
-        """Return derived records that have ≥1 traversal event.
-
-        Used by GS-SMART-UMF to bootstrap UmfAligner from full history,
-        replacing the 100-record window previously used by raw_records.
-        """
-        return [r for r in self._derived if r.get("traversal_rids")]
-
-    def find_by_nMssn(self, n_mssn: int) -> dict[str, Any] | None:
-        """v3.2.0 MISSION-REPLAY — look up a specific derived record by
-        its nMssn (mission number), or None if not found. Mirrors
-        MissionStore.find_by_id()'s linear scan — record counts are
-        bounded (MAX_RECORDS), not a hot path worth indexing.
-        """
-        for r in self._derived:
-            if _safe_int(r.get("nMssn")) == n_mssn:
-                return r
-        return None
+    def find_by_nMssn(self, n_mssn: int) -> MissionRecord | None:  # noqa: N802 -- the robot's name
+        """The record of mission number `n_mssn`, the newest first."""
+        return next((r for r in self._records if r.number == n_mssn), None)
 
     @staticmethod
     def mission_path(room_visits: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -1117,54 +793,38 @@ class MissionArchive:
     @staticmethod
     def time_per_room(room_visits: list[dict[str, Any]]) -> dict[str, int]:
         """v3.2.0 ROOM-ACCESS — derive seconds spent per room from a single
-        mission's room_visits list, via ts deltas between consecutive
-        entries.
+        mission's room_visits list.
 
-        The delta between visit[i].ts and visit[i+1].ts is attributed to
-        visit[i].rid — i.e. "how long until the NEXT room event fired" is
-        treated as time spent in the room that just finished/was being
-        cleaned. The final entry has no "next" to delta against and
-        contributes nothing (its dwell time isn't bounded by this mission's
-        own data). Multiple entries for the same rid (re-entry after being
-        interrupted) accumulate.
-
-        Returns {} for fewer than 2 entries — a single event has no delta
-        to compute at all.
+        When a visit has a valid end timestamp (`ets >= ts`), its own
+        duration (`ets - ts`) is used directly — covering single-room
+        missions, the final room of multi-room missions, and excluding
+        intervening travel events. For legacy entries lacking a valid
+        `ets`, fall back to `next_ts - ts`. Multiple entries for the same
+        rid (re-entry after being interrupted) accumulate, and
+        non-positive durations are ignored.
         """
-        if len(room_visits) < 2:
+        if not room_visits:
             return {}
         # Records archived before 4.2.16 kept the cloud's newest-first
         # order, which made every gap negative -- and every figure empty.
         room_visits = _visits_in_order(room_visits)
 
         totals: dict[str, int] = {}
-        for i in range(len(room_visits) - 1):
-            rid = room_visits[i]["rid"]
-            delta = room_visits[i + 1]["ts"] - room_visits[i]["ts"]
+        for i, visit in enumerate(room_visits):
+            rid = visit["rid"]
+            ts = _safe_int(visit.get("ts"))
+            ets = _valid_ets(visit.get("ets"), ts)
+            if ets is not None:
+                delta = ets - ts
+            elif i < len(room_visits) - 1:
+                delta = _safe_int(room_visits[i + 1].get("ts")) - ts
+            else:
+                continue
             if delta > 0:
                 totals[rid] = totals.get(rid, 0) + delta
         return totals
 
-
-    def all_derived_oldest_first(self) -> list[dict[str, Any]]:
-        """Return all derived records ordered oldest-first.
-
-        Used by L5-ARC and L3-ARC seeding to replay history in chronological
-        order so EMA converges correctly (most recent mission has highest weight).
-        """
-        return list(reversed(self._derived))
-
     def wifi_channel_series(self, n: int = 30) -> list[int]:
-        """Return wifi_channel values for the last n missions (newest first).
-
-        None values are omitted.  Used by BAT-ARCH wifi_last_channel /
-        wifi_channel_stability sensors.
-        """
-        channels: list[int] = []
-        for rec in self._derived[:n]:
-            ch = rec.get("wifi_channel")
-            if ch is not None:
-                channels.append(ch)
-        return channels
-
-
+        """The Wi-Fi channel of each of the last `n` missions that has one,
+        newest first."""
+        return [r.wifi_channel for r in self._records[:n] if r.wifi_channel is not None]

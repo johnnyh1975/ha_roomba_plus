@@ -57,6 +57,19 @@ def _device_info(fields: Mapping[str, Any]) -> DeviceInfo:
     return cast("DeviceInfo", factory(**fields))
 
 
+#: 1 January 2020. A 405 once gave 1449472 as the start of its mission, a
+#: date in 1970 (#438): its clock was not set.
+_EARLIEST_MISSION_START = 1_577_836_800
+
+
+def mission_started_ts(status: Mapping[str, Any]) -> float | None:
+    """When the robot says its mission began, in Unix time; None when it gives no usable time."""
+    ts = status.get("mssnStrtTm")
+    if not isinstance(ts, (int, float)) or ts < _EARLIEST_MISSION_START:
+        return None
+    return ts
+
+
 def mission_in_progress(status: Mapping[str, Any]) -> bool:
     """Whether the robot is on a mission, judged from `cleanMissionStatus`.
 
@@ -348,13 +361,13 @@ class IRobotEntity(Entity):
     def last_mission(self) -> Any | None:
         """Start time of the current or last mission from live MQTT state, or None.
 
-        Returns None when mssnStrtTm is 0 (robot on dock, 900-series firmware).
+        Returns None when mssnStrtTm is 0 (robot on dock, 900-series firmware) or no usable time.
         The last_mission sensor uses MissionStore instead of this property to
         avoid the permanent-None problem on 900-series — this property is kept
         for other uses (e.g. mission duration display during active missions).
         """
-        ts = self.clean_mission_status.get("mssnStrtTm")
-        if ts is None or ts == 0:
+        ts = mission_started_ts(self.clean_mission_status)
+        if ts is None:
             return None
         return datetime.datetime.fromtimestamp(ts, datetime.timezone.utc)
 

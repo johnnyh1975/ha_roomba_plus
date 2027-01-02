@@ -6,6 +6,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 from unittest.mock import MagicMock
 import pytest
+from homeassistant.exceptions import ServiceValidationError
 
 
 # ── formerly tests/test_coverage_small_gaps.py ──────────────────────────────────
@@ -24,10 +25,10 @@ class TestServiceGuardEdges:
         assert _entity_ids(SimpleNamespace(data={"entity_id": "vacuum.r"})) == ["vacuum.r"]
         assert _entity_ids(SimpleNamespace(data={"entity_id": 5})) == []
 
-    def test_unknown_and_foreign_entities_are_left_to_the_handler(self, monkeypatch):
-        """The guard only refuses Roomba+ entries that are not loaded; an
-        unknown entity or another integration's entity is the handler's
-        business, with its own message."""
+    @pytest.mark.parametrize("target,key", [
+        ("vacuum.unknown", "entity_not_found"), ("light.kitchen", "not_a_roomba_plus_vacuum"),
+    ])
+    def test_unknown_and_foreign_entities_are_refused(self, monkeypatch, target, key):
         from custom_components.roomba_plus import service_guard
 
         foreign = MagicMock(config_entry_id="other")
@@ -37,9 +38,10 @@ class TestServiceGuardEdges:
                             lambda _h: MagicMock(async_get=lambda e: regs.get(e)))
         hass = MagicMock()
         hass.config_entries.async_get_entry.return_value = MagicMock(domain="hue")
-        call = SimpleNamespace(data={"entity_id": ["vacuum.unknown", "light.kitchen"]},
-                               service="clean_room")
-        service_guard.raise_if_target_not_loaded(hass, call)   # must not raise
+        call = SimpleNamespace(data={"entity_id": [target]}, service="run_favorite")
+        with pytest.raises(ServiceValidationError) as refused:
+            service_guard.raise_if_target_unusable(hass, call)
+        assert refused.value.translation_key == key
 
 
 def test_one_robot_takes_the_old_field_and_the_target():

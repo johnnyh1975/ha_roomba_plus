@@ -190,7 +190,7 @@ def schedule2_command(entry: Any) -> dict[str, Any] | None:
     return parsed if isinstance(parsed, dict) else None
 
 
-def _region_ids_from_schedule2_entry(entry: dict[str, Any]) -> list[str]:
+def region_ids_of_entry(entry: dict[str, Any]) -> list[str]:
     """CONFIRMED NECESSARY (real UX review): cleanSchedule2 entries
     carry a "cmd" sub-object with a "regions" list (same shape already
     used by SmartZoneSelect/zone_naming.py to discover known region
@@ -214,7 +214,7 @@ def occurrences_from_schedule2_with_regions(
 ) -> list[tuple[datetime.datetime, list[str]]]:
     """Same as occurrences_from_schedule2(), but pairs each occurrence
     with the region_ids (if any) of the entry it came from -- see
-    _region_ids_from_schedule2_entry()'s own docstring for why this
+    region_ids_of_entry()'s own docstring for why this
     exists as a separate function rather than changing
     occurrences_from_schedule2()'s own signature (sensor_core.py's
     *_next_clean sensor uses that one and has no need for region
@@ -226,7 +226,7 @@ def occurrences_from_schedule2_with_regions(
         entry_start = entry.get("start") or {}
         hour = entry_start.get("hour", 0)
         minute = entry_start.get("min", 0)
-        region_ids = _region_ids_from_schedule2_entry(entry)
+        region_ids = region_ids_of_entry(entry)
         for roomba_day in entry_start.get("day") or []:
             for occurrence in _weekly_occurrences(roomba_day, hour, minute, start, end):
                 occurrences.append((occurrence, region_ids))
@@ -291,7 +291,7 @@ def parse_schedule_occurrences_with_regions(
     no region concept at all -- these robots have no persistent map,
     so region_ids is always [] here, not a gap in this function. SMART
     tier (cleanSchedule2, i/s/j-series) CAN carry a region reference
-    per entry -- see _region_ids_from_schedule2_entry()'s own
+    per entry -- see region_ids_of_entry()'s own
     docstring for why this was previously unused. An empty list means
     "whole house" either way, whether because the tier can't have
     regions at all, or because this specific entry simply doesn't
@@ -493,16 +493,21 @@ def parse_prime_schedule_occurrences(
                     # placement than a wrong one.
                     once_anchor = None
         for roomba_day in schedule_start.day or []:
-            generated = _weekly_occurrences(roomba_day, hour, minute, start, end)
-            if once:
-                # Without an anchor the schedule cannot be placed, and
-                # drawing it at an arbitrary spot is worse than not
-                # drawing it: the server deletes a fired ONCE within
-                # minutes anyway, so an unplaceable one is almost
-                # certainly already spent.
+            if not once:
+                generated = _weekly_occurrences(roomba_day, hour, minute, start, end)
+            elif once_anchor is None:
+                # Without its date it cannot be placed, and the cloud deletes
+                # one that has run within minutes.
+                generated = []
+            else:
+                # The one run is in the week from its date on, wherever [start, end) lies.
+                week = datetime.datetime.combine(once_anchor, datetime.time(), start.tzinfo)
                 generated = [
-                    o for o in generated if o.date() >= once_anchor
-                ][:1] if once_anchor is not None else []
+                    o for o in _weekly_occurrences(
+                        roomba_day, hour, minute, week, week + datetime.timedelta(days=7)
+                    )
+                    if start <= o < end
+                ]
             for occurrence in generated:
                 # THE SCHEDULE ID TRAVELS WITH THE OCCURRENCE. Without
                 # it the calendar cannot give its events a uid, and

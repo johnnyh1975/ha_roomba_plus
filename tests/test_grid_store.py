@@ -30,6 +30,7 @@ from datetime import UTC
 from datetime import datetime
 from datetime import timedelta
 from custom_components.roomba_plus.presence_manager import PresenceManager
+from tests.mission_records import cloud_missions
 
 
 def _make_coordinator(umf_data=None, raw_records=None):
@@ -37,7 +38,7 @@ def _make_coordinator(umf_data=None, raw_records=None):
     coord = IrobotCloudCoordinator.__new__(IrobotCloudCoordinator)
     coord.data = {
         "umf": umf_data or {},
-        "mission_history_raw": raw_records or [],
+        "missions": cloud_missions(raw_records or []),
         "pmaps": [],
     }
     return coord
@@ -451,102 +452,6 @@ class TestHotspots:
         gs._stuck[cell] = {"count": 2, "times": []}
         assert gs.hotspots(threshold=2) != []
         assert gs.hotspots(threshold=3) == []
-
-
-class TestStuckClusters:
-    """v3.2.0 STUCK-HOTSPOT — GridStore.stuck_clusters()."""
-
-    def test_empty_when_no_hotspots(self):
-        gs = GridStore()
-        assert gs.stuck_clusters() == []
-
-    def test_single_isolated_cell_not_a_cluster(self):
-        """A lone hotspot cell with no adjacent hotspot neighbour doesn't
-        meet the min_cluster_size=2 floor."""
-        gs = GridStore()
-        gs._stuck[(10, 10)] = {"count": STUCK_HOTSPOT_THRESHOLD, "times": []}
-        assert gs.stuck_clusters() == []
-
-    def test_two_adjacent_cells_form_a_cluster(self):
-        gs = GridStore()
-        gs._stuck[(10, 10)] = {"count": STUCK_HOTSPOT_THRESHOLD, "times": []}
-        gs._stuck[(11, 10)] = {"count": STUCK_HOTSPOT_THRESHOLD, "times": []}
-        clusters = gs.stuck_clusters()
-        assert len(clusters) == 1
-        assert len(clusters[0]["cells"]) == 2
-
-    def test_diagonal_adjacency_counts(self):
-        """8-connectivity — diagonal neighbours also merge into one cluster."""
-        gs = GridStore()
-        gs._stuck[(10, 10)] = {"count": STUCK_HOTSPOT_THRESHOLD, "times": []}
-        gs._stuck[(11, 11)] = {"count": STUCK_HOTSPOT_THRESHOLD, "times": []}
-        clusters = gs.stuck_clusters()
-        assert len(clusters) == 1
-
-    def test_distant_cells_form_separate_clusters(self):
-        gs = GridStore()
-        gs._stuck[(10, 10)] = {"count": STUCK_HOTSPOT_THRESHOLD, "times": []}
-        gs._stuck[(11, 10)] = {"count": STUCK_HOTSPOT_THRESHOLD, "times": []}
-        gs._stuck[(50, 50)] = {"count": STUCK_HOTSPOT_THRESHOLD, "times": []}
-        gs._stuck[(51, 50)] = {"count": STUCK_HOTSPOT_THRESHOLD, "times": []}
-        clusters = gs.stuck_clusters()
-        assert len(clusters) == 2
-
-    def test_stuck_count_summed_across_cluster(self):
-        gs = GridStore()
-        gs._stuck[(10, 10)] = {"count": 5, "times": []}
-        gs._stuck[(11, 10)] = {"count": 7, "times": []}
-        clusters = gs.stuck_clusters()
-        assert clusters[0]["stuck_count"] == 12
-
-    def test_sorted_by_stuck_count_descending(self):
-        gs = GridStore()
-        gs._stuck[(10, 10)] = {"count": 3, "times": []}
-        gs._stuck[(11, 10)] = {"count": 3, "times": []}
-        gs._stuck[(50, 50)] = {"count": 10, "times": []}
-        gs._stuck[(51, 50)] = {"count": 10, "times": []}
-        clusters = gs.stuck_clusters()
-        assert clusters[0]["stuck_count"] == 20
-        assert clusters[1]["stuck_count"] == 6
-
-    def test_coverage_impact_none_without_surrounding_data(self):
-        gs = GridStore()
-        gs._stuck[(10, 10)] = {"count": STUCK_HOTSPOT_THRESHOLD, "times": []}
-        gs._stuck[(11, 10)] = {"count": STUCK_HOTSPOT_THRESHOLD, "times": []}
-        clusters = gs.stuck_clusters()
-        assert clusters[0]["coverage_impact_pp"] is None
-
-    def test_coverage_impact_negative_when_cluster_under_covered(self):
-        """Cluster cells have low EMA weight, surrounding cells have high
-        weight — the honest, computable "impact" signal."""
-        gs = GridStore()
-        gs._stuck[(10, 10)] = {"count": STUCK_HOTSPOT_THRESHOLD, "times": []}
-        gs._stuck[(11, 10)] = {"count": STUCK_HOTSPOT_THRESHOLD, "times": []}
-        gs._cells[(10, 10)] = 0.1
-        gs._cells[(11, 10)] = 0.1
-        # Surrounding cells well-covered
-        for dx, dy in [(-1, 0), (0, -1), (0, 1), (1, 1), (12, 10), (9, 10)]:
-            gs._cells[(10 + dx, 10 + dy)] = 0.9
-        clusters = gs.stuck_clusters()
-        impact = clusters[0]["coverage_impact_pp"]
-        assert impact is not None
-        assert impact < 0
-
-    def test_custom_min_cluster_size(self):
-        gs = GridStore()
-        gs._stuck[(10, 10)] = {"count": STUCK_HOTSPOT_THRESHOLD, "times": []}
-        assert gs.stuck_clusters(min_cluster_size=1) != []
-        assert gs.stuck_clusters(min_cluster_size=2) == []
-
-    def test_centroid_is_mean_of_member_cells(self):
-        gs = GridStore()
-        gs._stuck[(10, 10)] = {"count": STUCK_HOTSPOT_THRESHOLD, "times": []}
-        gs._stuck[(11, 10)] = {"count": STUCK_HOTSPOT_THRESHOLD, "times": []}
-        clusters = gs.stuck_clusters()
-        x1, y1 = _cell_to_mm(10, 10)
-        x2, y2 = _cell_to_mm(11, 10)
-        assert clusters[0]["x_mm"] == pytest.approx((x1 + x2) / 2)
-        assert clusters[0]["y_mm"] == pytest.approx((y1 + y2) / 2)
 
 
 class TestSeedFromObservedZones:

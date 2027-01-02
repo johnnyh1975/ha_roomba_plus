@@ -145,8 +145,8 @@ Day-aggregated view. Always available — uses local MissionStore, no cloud requ
 | `area_sqft` | float | Yes | Null for 600-series or days with no area data |
 | `result` | string | Never | Dominant result: `error` > `stuck` > `completed` > `cancelled` > `none` |
 | `dirt_density` | float | Yes | Median dirt events/m² for the day. Null without cloud credentials or < 5 records. |
-| `relative_to_baseline` | float | Yes | `dirt_density / p30d_median`. 1.0 = average day; > 1.8 triggers `schedule_suboptimal` Repair Issue. |
-| `room_dirt_index` | object | Yes | Per-room dirtiness relative to household average (1.0 = average). Keys are region IDs. Null until ≥2 rooms indexed. |
+| `relative_to_baseline` | float | Yes | `dirt_density / p30d_median`. 1.0 = average day. |
+| `room_dirt_index` | object | Yes | Dirt of each room of the active map, relative to the average room of that map (1.0 = average). Keys are region IDs. Null until 2 rooms of the map have figures. |
 
 ```bash
 curl -H "Authorization: Bearer <token>" \
@@ -197,7 +197,7 @@ Per-mission unified records. Source is cloud when credentials are configured and
 | `duration_min` | int | `durationM` or `doneM` | `duration_min` |
 | `run_min` | int / null | `runM` | Always null |
 | `area_sqft` | float / null | `sqft` | `area_sqft` |
-| `result` | string | `classified_result` | `result` |
+| `result` | string | From `done`, `done_raw` and `pauseId` | `result` |
 | `initiator` | string | `initiator` | `initiator` |
 | `zones` | array | Injected from local MissionStore | `zones` |
 | `error_code` | int / null | Computed from `pauseId` | `error_code` |
@@ -488,16 +488,21 @@ GET /api/roomba_plus/{entry_id}/schedules
 | `hold` | The pause of all schedules. Classic: the robot's `schedHold`, `source` `presence_manager` or `manual` while it is on, `entity_id` the *Schedule hold* switch. Prime: on while presence-aware scheduling has switched the schedules off (the robot ignores `schedHold`), `entity_id` `null`; after a restart of Home Assistant it shows off until presence-aware scheduling switches them again |
 | `quiet_hours` | Prime: the windows of the quiet-hours sensor. Classic: `[]` |
 | `schedules[].id` | Prime: the schedule id. `classic_legacy`: the weekday (`mon`), one schedule per day. `classic_rooms`: the entry's days, Monday first (`mon-wed-fri`); a second entry on the same days gets `~2`. A Classic id stays when the time changes; it changes with the days, and an entry that loses a day to `replace_day` or a deleted twin changes too: read the list again after a change |
-| `schedules[].rooms` | Empty: the whole home. Ids as `clean_room` and the schedule actions take them: `map/12` for a room, `map/zid_3` for a zone (`kind: "zone"`); `zid_3` when the command names no map. A zone's `name` is the zone's own: on Prime from the zones of the robot's last command, on Classic from the map's zones; `null` where none is known. A Prime room is named from its own map (since 4.9): room numbers repeat across maps |
+| `schedules[].rooms` | Empty: the whole home. Ids as `clean_room` and the schedule actions take them: `map/12` for a room, `map/zid_3` for a zone (`kind: "zone"`); `zid_3` when the command names no map. A zone's `name` is the zone's own: on Prime from the zones of the robot's last command, on Classic from the map's zones; `null` where none is known. A Prime room is named from its own map (since 4.9): room numbers repeat across maps. On `classic_rooms` each room also carries `two_pass` (two cleaning passes; `null` for the robot's own default) and `gentle` (gentle mode, "Careful Drive" in the iRobot app; `null` when the schedule does not say) |
 | `schedules[].mode` | A `cleaning_mode` key when every room shares it, else `null` |
 | `schedules[].next_run` | The next run within a week, for a weekly schedule that is on; else `null` |
 | `schedules[].robot` | Whose the schedule is. Classic: always `own`. Prime: `own` (it names this robot), `household` (it names no robot), `other` (it names another robot), or `null` when that cannot be told (below) |
 | `schedules[].robot_entity` | For an `other` schedule whose robot is set up in Roomba+ too: that robot's vacuum entity. Else `null` |
 
-On `classic_rooms`, entries made in the iRobot app may carry rooms; they
-are shown, but writing rooms to a Classic robot has not been tried, so
-`limits.rooms` is `false`. On Prime the list holds every schedule of the
-household, also those of another robot in it, marked `other`.
+On `classic_rooms`, a schedule's rooms can be written as well as read --
+ordered, each with its own `two_pass` and `gentle` -- so
+`limits.rooms` is `true`. Writing an entry and reading it back were
+confirmed on a j7+, and the command the entry stores was confirmed to
+start a clean there: sent to the robot it cleaned two rooms in order with
+gentle mode on the first, and it ran again when the robot's own
+schedule started it. Settings for single rooms on a Prime schedule are refused, as
+the cloud format has no field for them. On Prime the list holds every
+schedule of the household, also those of another robot in it, marked `other`.
 `update_schedule` and `delete_schedule` refuse an `other` schedule, as do
 edits and deletions in this robot's calendar: it is changed through its
 own robot or in the iRobot app. Such a schedule gets no switch, no

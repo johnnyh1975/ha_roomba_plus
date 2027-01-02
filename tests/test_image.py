@@ -52,6 +52,7 @@ from tests.image_helpers import (
     _renderer,
     _real_entry,
 )
+from tests.mission_records import cloud_missions, record_of
 
 
 def _floor_plan(options=None, *, plan=None, version="v1", pmap_id="map-up"):
@@ -1077,10 +1078,10 @@ def _wire_mission_flow(entity) -> None:
 
 def _record_mission_now(_hass, entry, mission, *_args, **_kwargs) -> None:
     """The record a mission end writes, written at once (map tests)."""
-    entry.runtime_data.mission_store._records.append({
+    entry.runtime_data.mission_store._records.append(record_of({
         "id": f"m_{mission.get('mssnStrtTm') or 0}", "result": "completed",
         "ended_at": dt_util.utcnow().isoformat(),
-    })
+    }))
 
 
 def _map_msg(phase: str, cycle: str | None = None, mssn_strt_tm: int | None = None) -> dict:
@@ -3946,7 +3947,7 @@ def _make_entity_m(
 
     if cloud_coordinator:
         cc = data.cloud_coordinator
-        cc.raw_records = raw_records if raw_records is not None else []
+        cc.missions = cc.cloud_missions = cloud_missions(raw_records if raw_records is not None else [])
         cc.api.get_pmap_umf = AsyncMock(return_value=_MISSION_UMF)
     else:
         data.cloud_coordinator = None
@@ -4109,7 +4110,7 @@ class TestCloudCoverageFallsBackToLocalRenderGracefully:
 
     @pytest.mark.asyncio
     async def test_no_record_has_pmaps_info(self):
-        record_without_pmaps = {**_NEWEST_RECORD, "pmaps_info": []}
+        record_without_pmaps = {**_NEWEST_RECORD, "pmaps_info": [], "pmaps": []}
         entity, data = _make_entity_m(
             vacuum_state=_pose_less_state(),
             has_data=False,
@@ -4260,7 +4261,7 @@ class TestCloudCoverageCaching:
         assert data.cloud_coordinator.api.get_pmap_umf.await_count == 1
 
         newer_record = {**_NEWEST_RECORD, "startTime": _NEWEST_RECORD["startTime"] + 100}
-        data.cloud_coordinator.raw_records = [newer_record]
+        data.cloud_coordinator.missions = data.cloud_coordinator.cloud_missions = cloud_missions([newer_record])
 
         second = await entity.async_image()
 

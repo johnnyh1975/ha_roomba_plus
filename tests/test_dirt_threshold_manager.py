@@ -20,7 +20,6 @@ from custom_components.roomba_plus.dirt_threshold_manager import MIN_GAP_HOURS
 from custom_components.roomba_plus.dirt_threshold_manager import MIN_RECORDS
 from custom_components.roomba_plus.dirt_threshold_manager import TRIGGER_MULTIPLIER_DEFAULT
 from custom_components.roomba_plus.dirt_threshold_manager import DirtThresholdManager
-from custom_components.roomba_plus.dirt_threshold_manager import _compute_dirt_density
 from custom_components.roomba_plus.const import CONF_DEMAND_CLEANING_ENABLED
 from custom_components.roomba_plus.const import CONF_DEMAND_MULTIPLIER
 from custom_components.roomba_plus.models import RoombaData
@@ -30,6 +29,8 @@ from custom_components.roomba_plus.maintenance_store import MaintenanceStore
 from custom_components.roomba_plus.mission_store import MissionStore
 from custom_components.roomba_plus.const import SQFT_TO_M2
 from types import SimpleNamespace
+from custom_components.roomba_plus.mission_record import MissionRecord
+from tests.mission_records import cloud_mission, cloud_missions, record_of
 
 
 def _make_record(dirt: float, sqft: float) -> dict:
@@ -77,10 +78,10 @@ def _mission_rec(
     dirt: int | None = None,
     recharge_min: int | None = None,
     bbrun_hr: int = 100,
-) -> dict:
+) -> MissionRecord:
     import time
     ts = int(time.time()) - 86400  # yesterday
-    return {
+    return record_of({
         "id":           f"m_{ts}",
         "started_at":   datetime.fromtimestamp(ts, tz=UTC).isoformat(),
         "ended_at":     datetime.fromtimestamp(ts + duration_min * 60, tz=UTC).isoformat(),
@@ -93,10 +94,10 @@ def _mission_rec(
         "bbrun_hr":     bbrun_hr,
         "dirt":         dirt,
         "recharge_min": recharge_min,
-    }
+    })
 
 
-def _make_store_with_records(records: list[dict]) -> MissionStore:
+def _make_store_with_records(records: list[MissionRecord]) -> MissionStore:
     store = MissionStore()
     store._records = records
     return store
@@ -114,7 +115,7 @@ def _recent_weekday_ts(weekday: int, weeks_back: int = 1) -> int:
     return int(target.timestamp())
 
 
-def _make_20_normal_records() -> list[dict]:
+def _make_20_normal_records() -> list[MissionRecord]:
     """Create 20 normal mission records with consistent duration and area."""
     return [_mission_rec(duration_min=60, area_sqft=200.0) for _ in range(20)]
 
@@ -124,24 +125,24 @@ class TestComputeDirtDensity:
     def test_basic_calculation(self):
         # 10 dirt events over 100 sqft = 100*0.0929 m² = 9.29 m²
         # density = 10 / 9.29 ≈ 1.076
-        density = _compute_dirt_density({"dirt": 10, "sqft": 100})
+        density = cloud_mission({"dirt": 10, "sqft": 100}).dirt_per_m2
         assert density is not None
         assert abs(density - 10 / (100 * 0.0929)) < 0.001
 
     def test_none_when_dirt_missing(self):
-        assert _compute_dirt_density({"sqft": 100}) is None
+        assert cloud_mission({"sqft": 100}).dirt_per_m2 is None
 
     def test_none_when_sqft_missing(self):
-        assert _compute_dirt_density({"dirt": 10}) is None
+        assert cloud_mission({"dirt": 10}).dirt_per_m2 is None
 
     def test_none_when_sqft_zero(self):
-        assert _compute_dirt_density({"dirt": 10, "sqft": 0}) is None
+        assert cloud_mission({"dirt": 10, "sqft": 0}).dirt_per_m2 is None
 
     def test_none_when_sqft_none(self):
-        assert _compute_dirt_density({"dirt": 10, "sqft": None}) is None
+        assert cloud_mission({"dirt": 10, "sqft": None}).dirt_per_m2 is None
 
     def test_zero_dirt_returns_zero(self):
-        density = _compute_dirt_density({"dirt": 0, "sqft": 100})
+        density = cloud_mission({"dirt": 0, "sqft": 100}).dirt_per_m2
         assert density == 0.0
 
 
@@ -151,33 +152,33 @@ class TestComputeBaseline:
         mgr = _make_manager()
         # 5 records with identical density → median = that density
         recs = _records([(5, 100)] * 5)
-        baseline = mgr.compute_baseline(recs)
+        baseline = mgr.compute_baseline(cloud_missions(recs))
         assert baseline is not None
-        assert abs(baseline - _compute_dirt_density({"dirt": 5, "sqft": 100})) < 0.001
+        assert abs(baseline - cloud_mission({"dirt": 5, "sqft": 100}).dirt_per_m2) < 0.001
 
     def test_none_when_fewer_than_min_records(self):
         mgr = _make_manager()
         recs = _records([(5, 100)] * (MIN_RECORDS - 1))
-        assert mgr.compute_baseline(recs) is None
+        assert mgr.compute_baseline(cloud_missions(recs)) is None
 
     def test_exactly_min_records_returns_value(self):
         mgr = _make_manager()
         recs = _records([(5, 100)] * MIN_RECORDS)
-        assert mgr.compute_baseline(recs) is not None
+        assert mgr.compute_baseline(cloud_missions(recs)) is not None
 
     def test_skips_records_without_dirt_field(self):
         """Records missing dirt/sqft should not count toward MIN_RECORDS."""
         mgr = _make_manager()
         # 4 good + 10 unusable = total 14 records but only 4 valid
         recs = _records([(5, 100)] * 4) + [{"runM": 10}] * 10
-        assert mgr.compute_baseline(recs) is None  # only 4 valid < MIN_RECORDS=5
+        assert mgr.compute_baseline(cloud_missions(recs)) is None  # only 4 valid < MIN_RECORDS=5
 
     def test_median_is_correct_with_odd_count(self):
         mgr = _make_manager()
         # densities: 1, 2, 3, 4, 5 → median = 3 (in density units)
         recs = _records([(d, 107.64) for d in [1, 2, 3, 4, 5]])
         # 107.64 sqft ≈ 10 m² → density = d / 10
-        baseline = mgr.compute_baseline(recs)
+        baseline = mgr.compute_baseline(cloud_missions(recs))
         assert baseline is not None
         assert abs(baseline - 3 / 10) < 0.01
 
@@ -186,13 +187,13 @@ class TestShouldTrigger:
 
     def test_false_when_no_records(self):
         mgr = _make_manager()
-        triggered, _ = mgr.should_trigger([])
+        triggered, _ = mgr.should_trigger(cloud_missions([]))
         assert not triggered
 
     def test_false_when_insufficient_records_for_baseline(self):
         mgr = _make_manager()
         recs = _records([(5, 100)] * (MIN_RECORDS - 1))
-        triggered, reason = mgr.should_trigger(recs)
+        triggered, reason = mgr.should_trigger(cloud_missions(recs))
         assert not triggered
         assert "insufficient" in reason
 
@@ -200,7 +201,7 @@ class TestShouldTrigger:
         mgr = _make_manager()
         # baseline ≈ 1.0 (normalized), current ≈ 1.0 → below threshold of 1.5×
         recs = _records([(5, 100)] * MIN_RECORDS)
-        triggered, _ = mgr.should_trigger(recs)
+        triggered, _ = mgr.should_trigger(cloud_missions(recs))
         assert not triggered
 
     def test_true_when_density_above_threshold(self):
@@ -210,7 +211,7 @@ class TestShouldTrigger:
         # Most recent record with 2× the density
         hot_record = _make_record(10, 100)  # 2× dirt events, same area
         recs = [hot_record] + baseline_recs
-        triggered, reason = mgr.should_trigger(recs)
+        triggered, reason = mgr.should_trigger(cloud_missions(recs))
         assert triggered
         assert "density" in reason
 
@@ -221,7 +222,7 @@ class TestShouldTrigger:
         baseline_recs = _records([(5, 100)] * MIN_RECORDS)
         hot_record = _make_record(10, 100)
         recs = [hot_record] + baseline_recs
-        triggered, reason = mgr.should_trigger(recs)
+        triggered, reason = mgr.should_trigger(cloud_missions(recs))
         assert not triggered
         assert "gap" in reason
 
@@ -232,7 +233,7 @@ class TestShouldTrigger:
         baseline_recs = _records([(5, 100)] * MIN_RECORDS)
         hot_record = _make_record(10, 100)
         recs = [hot_record] + baseline_recs
-        triggered, _ = mgr.should_trigger(recs)
+        triggered, _ = mgr.should_trigger(cloud_missions(recs))
         assert triggered
 
     def test_custom_multiplier_respected(self):
@@ -242,16 +243,16 @@ class TestShouldTrigger:
         hot_record = _make_record(6, 100)
         recs = [hot_record] + baseline_recs
         # With default 1.5× multiplier → should NOT trigger
-        triggered_default, _ = mgr.should_trigger(recs)
+        triggered_default, _ = mgr.should_trigger(cloud_missions(recs))
         # With 1.1× multiplier → SHOULD trigger
-        triggered_low, _ = mgr.should_trigger(recs, multiplier=1.1)
+        triggered_low, _ = mgr.should_trigger(cloud_missions(recs), multiplier=1.1)
         assert not triggered_default
         assert triggered_low
 
     def test_false_when_baseline_zero(self):
         mgr = _make_manager()
         recs = _records([(0, 100)] * MIN_RECORDS)
-        triggered, reason = mgr.should_trigger(recs)
+        triggered, reason = mgr.should_trigger(cloud_missions(recs))
         assert not triggered
         assert "zero" in reason
 
@@ -309,7 +310,7 @@ class TestWeekdayBaseline:
             _cloud_rec(10.0, 100.0, _recent_weekday_ts(weekday=0, weeks_back=i+1))
             for i in range(5)
         ]
-        dtm._update_weekday_baseline(records, weekday=0)
+        dtm._update_weekday_baseline(cloud_missions(records), weekday=0)
         assert 0 in dtm._baseline_by_weekday, f"Baseline not set. Records: {[r['startTime'] for r in records]}"
         assert dtm._baseline_by_weekday[0] > 0
 
@@ -320,7 +321,7 @@ class TestWeekdayBaseline:
             _cloud_rec(10.0, 100.0, _recent_weekday_ts(weekday=0, weeks_back=i+1))
             for i in range(3)
         ]
-        dtm._update_weekday_baseline(records, weekday=0)
+        dtm._update_weekday_baseline(cloud_missions(records), weekday=0)
         assert 0 not in dtm._baseline_by_weekday, "Should not set baseline with < 4 records"
 
     def test_monday_baseline_independent_of_tuesday(self):
@@ -330,7 +331,7 @@ class TestWeekdayBaseline:
             _cloud_rec(20.0, 100.0, _recent_weekday_ts(weekday=0, weeks_back=i+1))
             for i in range(5)
         ]
-        dtm._update_weekday_baseline(monday_records, weekday=0)
+        dtm._update_weekday_baseline(cloud_missions(monday_records), weekday=0)
         assert 0 in dtm._baseline_by_weekday
         assert 1 not in dtm._baseline_by_weekday, "Tuesday must have no baseline"
 
@@ -346,8 +347,8 @@ class TestWeekdayBaseline:
             for i in range(5)
         ]
         all_records = mon_records + tue_records
-        dtm._update_weekday_baseline(all_records, weekday=0)
-        dtm._update_weekday_baseline(all_records, weekday=1)
+        dtm._update_weekday_baseline(cloud_missions(all_records), weekday=0)
+        dtm._update_weekday_baseline(cloud_missions(all_records), weekday=1)
         assert 0 in dtm._baseline_by_weekday
         assert 1 in dtm._baseline_by_weekday
         assert dtm._baseline_by_weekday[0] < dtm._baseline_by_weekday[1]
@@ -380,7 +381,7 @@ class TestWeekdayBaseline:
     def test_empty_records_no_baseline_set(self):
         """Empty record list must not set any weekday baseline."""
         dtm = _make_dtm()
-        dtm._update_weekday_baseline([], weekday=0)
+        dtm._update_weekday_baseline(cloud_missions([]), weekday=0)
         assert not dtm._baseline_by_weekday
 
 
@@ -594,26 +595,26 @@ class TestExplainMissionMethod:
 
     def test_defaults_to_latest(self):
         rec1 = _mission_rec()
-        rec2 = dict(_mission_rec())
-        rec2["id"] = rec1["id"] + "_later"   # distinct id, still "latest" by list order
+        rec2 = _mission_rec()
+        rec2.id = rec1.id + "_later"   # distinct id, still "latest" by list order
         store = _make_store_with_records([rec1, rec2])
         result = store.explain_mission()
-        assert result["mission_id"] == rec2["id"]
+        assert result["mission_id"] == rec2.id
 
     def test_explicit_mission_id(self):
         rec1 = _mission_rec()
-        rec2 = dict(_mission_rec())
-        rec2["id"] = rec1["id"] + "_later"
+        rec2 = _mission_rec()
+        rec2.id = rec1.id + "_later"
         store = _make_store_with_records([rec1, rec2])
-        result = store.explain_mission(rec1["id"])
-        assert result["mission_id"] == rec1["id"]
+        result = store.explain_mission(rec1.id)
+        assert result["mission_id"] == rec1.id
 
     def test_recommendation_matches_reason(self):
         normal = [_mission_rec(duration_min=60, area_sqft=200.0) for _ in range(20)]
-        anomalous = dict(_mission_rec(duration_min=200, area_sqft=30.0))
-        anomalous["id"] = "m_distinct_anomalous"   # avoid same-second id collision with `normal`
+        anomalous = _mission_rec(duration_min=200, area_sqft=30.0)
+        anomalous.id = "m_distinct_anomalous"   # avoid same-second id collision with `normal`
         store = _make_store_with_records(normal + [anomalous])
-        result = store.explain_mission(anomalous["id"])
+        result = store.explain_mission(anomalous.id)
         assert result["anomaly_reason"] == "obstacle_or_blockage"
         assert "cords" in result["recommended_action"] or "furniture" in result["recommended_action"]
 
@@ -633,18 +634,18 @@ class TestFindByIdMissionIdUlid:
     def test_matches_by_local_id(self):
         rec = _mission_rec()
         store = _make_store_with_records([rec])
-        assert store.find_by_id(rec["id"]) is rec
+        assert store.find_by_id(rec.id) is rec
 
     def test_matches_by_cloud_mission_id_ulid(self):
-        rec = dict(_mission_rec())
-        rec["missionId"] = "01HB240BER0YBZEERTM7D3QHT8"
+        rec = _mission_rec()
+        rec.cloud_id = "01HB240BER0YBZEERTM7D3QHT8"
         store = _make_store_with_records([rec])
         found = store.find_by_id("01HB240BER0YBZEERTM7D3QHT8")
         assert found is rec
 
     def test_no_match_returns_none(self):
-        rec = dict(_mission_rec())
-        rec["missionId"] = "01HB240BER0YBZEERTM7D3QHT8"
+        rec = _mission_rec()
+        rec.cloud_id = "01HB240BER0YBZEERTM7D3QHT8"
         store = _make_store_with_records([rec])
         assert store.find_by_id("nonexistent") is None
 
@@ -653,7 +654,7 @@ class TestFindByIdMissionIdUlid:
         lookup for mission_id=None-ish values (defensive: .get() default
         must not coincide with a falsy lookup key in practice)."""
         rec = _mission_rec()
-        assert "missionId" not in rec
+        assert rec.cloud_id is None
         store = _make_store_with_records([rec])
         assert store.find_by_id("") is None
 
@@ -665,10 +666,10 @@ class TestExplainMissionRecordOverride:
 
     def test_record_override_used_directly(self):
         store = _make_store_with_records([])  # empty local store
-        override = {
+        override = record_of({
             "id": "c_1700000000", "duration_min": 42, "area_sqft": 300.0,
             "dirt": 5, "error_code": None,
-        }
+        })
         result = store.explain_mission(record_override=override)
         assert result is not None
         assert result["mission_id"] == "c_1700000000"
@@ -678,17 +679,17 @@ class TestExplainMissionRecordOverride:
         has already done the resolution."""
         rec = _mission_rec()
         store = _make_store_with_records([rec])
-        override = {"id": "c_999", "duration_min": 10, "area_sqft": 50.0,
-                     "dirt": None, "error_code": None}
-        result = store.explain_mission(mission_id=rec["id"], record_override=override)
+        override = record_of({"id": "c_999", "duration_min": 10, "area_sqft": 50.0,
+                     "dirt": None, "error_code": None})
+        result = store.explain_mission(mission_id=rec.id, record_override=override)
         assert result["mission_id"] == "c_999"
 
     def test_record_override_missing_recharge_min_no_crash(self):
         """Cloud-only records never carry recharge_min/npicks_delta —
         explain_mission() must not crash and must treat robot_lifted as
         False (honest 'unknown', not a fabricated value)."""
-        override = {"id": "c_123", "duration_min": 60, "area_sqft": 200.0,
-                     "dirt": 3, "error_code": None}
+        override = record_of({"id": "c_123", "duration_min": 60, "area_sqft": 200.0,
+                     "dirt": 3, "error_code": None})
         store = _make_store_with_records([])
         result = store.explain_mission(record_override=override)
         assert result["robot_lifted"] is False
@@ -726,9 +727,8 @@ def _enabled():
 class TestDirtThresholdBasics:
 
     def test_a_non_positive_area_has_no_density(self):
-        from custom_components.roomba_plus.dirt_threshold_manager import _compute_dirt_density
 
-        assert _compute_dirt_density({"dirt": 5, "sqft": -3}) is None
+        assert cloud_mission({"dirt": 5, "sqft": -3}).dirt_per_m2 is None
 
     def test_the_store_is_created_once(self, hass):
         m = _dtm(hass)
@@ -874,7 +874,7 @@ class TestDemandCleanIsWatched:
         monkeypatch.setattr(m, "should_trigger", lambda *_a, **_k: (True, "dirty"))
         monkeypatch.setattr(m, "gate_blocked", lambda: (False, ""))
         monkeypatch.setattr(m, "async_save", AsyncMock())
-        await m._async_evaluate_inner(MagicMock(raw_records=[]), "e1")
+        await m._async_evaluate_inner(MagicMock(missions=cloud_missions([]), cloud_missions=cloud_missions([])), "e1")
         assert seen == ["demand_clean"]
         roomba.send_command.assert_awaited_once_with("start")
 

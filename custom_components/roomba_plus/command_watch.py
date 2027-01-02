@@ -93,6 +93,34 @@ def mission_status(entry: Any) -> dict[str, Any] | None:
     return None
 
 
+#: Commands that call off a start given before them.
+HALTS = frozenset({"stop", "pause", "dock", "off", "sleep"})
+
+
+def note_halt(entry: Any, command: str) -> None:
+    """Count a stop that Roomba+ sends, so that a start before it is not sent again."""
+    data = getattr(entry, "runtime_data", None)
+    if data is not None and command in HALTS:
+        data.halts += 1
+
+
+def last_command(entry: Any) -> dict[str, Any]:
+    """What a Classic robot says it was told last, by anyone; empty on Prime."""
+    roomba = getattr(getattr(entry, "runtime_data", None), "roomba", None)
+    try:
+        last = roomba_reported_state(roomba).get("lastCommand") if roomba is not None else None
+    except Exception:  # noqa: BLE001 - best effort, as in `mission_status`
+        last = None
+    last = last if isinstance(last, dict) else {}
+    return {key: last.get(key) for key in ("command", "initiator", "time")}
+
+
+def halted_since(entry: Any, before: dict[str, Any]) -> bool:
+    """Whether the robot took a stop since `before`, also one from the app or its buttons."""
+    now = last_command(entry)
+    return now["command"] in HALTS and now != before
+
+
 def cycle_is_open(status: dict[str, Any] | None) -> bool:
     """Whether a mission is open: any cycle but `none` (and not empty)."""
     if not status:
@@ -131,6 +159,10 @@ class FrozenStateDetector:
     """Watches one robot's phase and battery for `run` while charging."""
 
     run_since: float | None = None
+    #: The level when `run` began. It is the last report from the dock, up
+    #: to a quarter of an hour old, and the robot charged on after it, so
+    #: the first report out cleaning can be higher.
+    level_at_start: int | None = None
     lowest_battery: int | None = None
     reported: bool = False
 
@@ -139,12 +171,17 @@ class FrozenStateDetector:
         now = time.time() if now is None else now
         if phase != "run":
             self.run_since = None
+            self.level_at_start = None
             self.lowest_battery = None
             self.reported = False
             return None
         if self.run_since is None:
             self.run_since = now
         if not isinstance(battery, int) or isinstance(battery, bool):
+            return None
+        if self.level_at_start is None:
+            self.level_at_start = battery
+        if self.lowest_battery is None and battery == self.level_at_start:
             return None
         if self.lowest_battery is None or battery < self.lowest_battery:
             self.lowest_battery = battery

@@ -13,6 +13,8 @@ from types import SimpleNamespace
 import pytest
 
 from custom_components.roomba_plus import room_times as rt
+from custom_components.roomba_plus.mission_timeline import ROOM, ZONE, read_timeline
+from tests.mission_records import iso, record_of, records_of
 
 
 def _room(rid, ts, status=0, area=100, pass_area=80):
@@ -53,57 +55,67 @@ class TestCleaningMode:
 
 class TestTimelineRoomSeconds:
     def test_a_room_runs_until_the_next_room_or_drive(self):
-        rec = {"timestamp": 3000, "timeline": {"finEvents": [
+        rec = {"ended_at": iso(3000), "timeline": {"finEvents": [
             {"type": "start", "ts": 0},
             _room("1", 100), _travel(700), _room("2", 760),
         ]}}
-        assert rt.timeline_room_seconds(rec) == {"1": 600.0, "2": 2240.0}
+        assert rt.timeline_room_seconds(record_of(rec)) == {"1": 600.0, "2": 2240.0}
 
     def test_events_newest_first_are_sorted(self):
         """The i3+ fixture lists its events newest first."""
-        rec = {"timestamp": 3000, "timeline": {"finEvents": [
+        rec = {"ended_at": iso(3000), "timeline": {"finEvents": [
             _room("2", 760), _travel(700), _room("1", 100),
         ]}}
-        assert rt.timeline_room_seconds(rec) == {"1": 600.0, "2": 2240.0}
+        assert rt.timeline_room_seconds(record_of(rec)) == {"1": 600.0, "2": 2240.0}
 
     def test_ets_is_not_the_end_of_the_room(self):
         """`ets` is one mission-end value repeated on every event."""
-        rec = {"timestamp": 1000, "timeline": {"finEvents": [_room("1", 100)]}}
-        assert rt.timeline_room_seconds(rec) == {"1": 900.0}
+        rec = {"ended_at": iso(1000), "timeline": {"finEvents": [_room("1", 100)]}}
+        assert rt.timeline_room_seconds(record_of(rec)) == {"1": 900.0}
+
+    def test_a_robot_that_is_stopped_leaves_the_room_when_it_says_so(self):
+        """An i7+ stopped from the app closed its room and stood there for
+        37 seconds until the mission ended; those are not cleaning time."""
+        room = _room("4", 100) | {"ets": 154}
+        rec = record_of({"ended_at": iso(191), "timeline": {"finEvents": [
+            room, {"type": "pause", "ts": 145},
+        ]}})
+        assert rt.timeline_room_seconds(rec) == {"4": 54.0}
+        assert rt.record_region_visits(rec)["4"]["seconds"] == 54.0
 
     def test_passes_over_one_room_add_up(self):
-        rec = {"timestamp": 2000, "timeline": {"finEvents": [
+        rec = {"ended_at": iso(2000), "timeline": {"finEvents": [
             _room("1", 100, status=1), _room("1", 500, status=0), _travel(900),
         ]}}
-        assert rt.timeline_room_seconds(rec) == {"1": 800.0}
+        assert rt.timeline_room_seconds(record_of(rec)) == {"1": 800.0}
 
     def test_only_a_finished_pass_teaches(self):
         """A room closed at a cancelled mission's end (5) is a fraction
         of a room: the learned-figures rule is a finished pass."""
-        rec = {"timestamp": 2000, "timeline": {"finEvents": [_room("1", 100, status=5)]}}
-        assert rt.timeline_room_seconds(rec) == {}
+        rec = {"ended_at": iso(2000), "timeline": {"finEvents": [_room("1", 100, status=5)]}}
+        assert rt.timeline_room_seconds(record_of(rec)) == {}
 
     def test_a_room_only_reached_into_teaches_nothing(self):
-        rec = {"timestamp": 2000, "timeline": {"finEvents": [
+        rec = {"ended_at": iso(2000), "timeline": {"finEvents": [
             _room("3", 100, area=106, pass_area=4), _room("6", 200, area=160, pass_area=97),
         ]}}
-        assert rt.timeline_room_seconds(rec) == {"6": 1800.0}
+        assert rt.timeline_room_seconds(record_of(rec)) == {"6": 1800.0}
 
     def test_implausible_figures_are_dropped(self):
-        rec = {"timestamp": 20000, "timeline": {"finEvents": [
+        rec = {"ended_at": iso(20000), "timeline": {"finEvents": [
             _room("1", 100), _room("2", 110), _travel(200),
         ]}}
-        assert rt.timeline_room_seconds(rec) == {"2": 90.0}
-        rec = {"timestamp": 5 * 3600, "timeline": {"finEvents": [_room("1", 0)]}}
-        assert rt.timeline_room_seconds(rec) == {}
+        assert rt.timeline_room_seconds(record_of(rec)) == {"2": 90.0}
+        rec = {"ended_at": iso(5) * 3600, "timeline": {"finEvents": [_room("1", 0)]}}
+        assert rt.timeline_room_seconds(record_of(rec)) == {}
 
     def test_a_local_record_ends_at_ended_at(self):
-        rec = {"ended_at": "1970-01-01T00:16:40+00:00", "timeline": {"finEvents": [_room("1", 100)]}}
+        rec = record_of({"ended_at": "1970-01-01T00:16:40+00:00", "timeline": {"finEvents": [_room("1", 100)]}})
         assert rt.timeline_room_seconds(rec) == {"1": 900.0}
 
     def test_no_timeline_no_times(self):
-        assert rt.timeline_room_seconds({}) == {}
-        assert rt.timeline_room_seconds({"timeline": {"finEvents": [{"type": "room", "ts": "x"}]}}) == {}
+        assert rt.timeline_room_seconds(record_of({})) == {}
+        assert rt.timeline_room_seconds(record_of({"timeline": {"finEvents": [{"type": "room", "ts": "x"}]}})) == {}
 
 
 class TestReadingTheTimes:
@@ -146,7 +158,7 @@ class TestReadingTheTimes:
 class TestLearning:
     @staticmethod
     def _rec(**extra):
-        return {"id": "m_1", "timestamp": 3000, "timeline": {"finEvents": [
+        return {"id": "m_1", "ended_at": iso(3000), "timeline": {"finEvents": [
             _room("1", 100), _travel(700), _room("2", 760),
         ]}, **extra}
 
@@ -155,35 +167,35 @@ class TestLearning:
         keys: list[str] = []
         rec = self._rec()
         names = {"1": "Office", "2": "Bath"}
-        assert rt.learn_from_records([rec], cache, keys, lambda _r: names, "mop") == (2, 1)
+        assert rt.learn_from_records(records_of([rec]), cache, keys, lambda _r: names, "mop") == (2, 1)
         assert cache["Office|measured|mop"] == 600.0
-        assert rt.learn_from_records([rec], cache, keys, lambda _r: names, "mop") == (0, 0)
+        assert rt.learn_from_records(records_of([rec]), cache, keys, lambda _r: names, "mop") == (0, 0)
         assert cache["Office|measured|mop|count"] == 1.0
         assert keys == ["id:m_1"]
 
     def test_the_start_command_names_the_mode(self):
         cache: dict[str, float] = {}
         rec = self._rec(cmd={"operatingMode": 2})
-        rt.learn_from_records([rec], cache, [], lambda _r: {"1": "O", "2": "B"}, "mop")
+        rt.learn_from_records(records_of([rec]), cache, [], lambda _r: {"1": "O", "2": "B"}, "mop")
         assert "O|measured|vacuum" in cache
 
     def test_a_combo_region_names_the_mode(self):
         cache: dict[str, float] = {}
         rec = self._rec(cmd={"regions": [{"params": {"operatingMode": 4}}]})
-        rt.learn_from_records([rec], cache, [], lambda _r: {"1": "O", "2": "B"}, None)
+        rt.learn_from_records(records_of([rec]), cache, [], lambda _r: {"1": "O", "2": "B"}, None)
         assert "O|measured|mop" in cache
 
     def test_unnamed_rooms_wait_for_the_map(self):
         cache: dict[str, float] = {}
         keys: list[str] = []
         rec = self._rec()
-        assert rt.learn_from_records([rec], cache, keys, lambda _r: {"1": "Office"}, None) == (0, 0)
+        assert rt.learn_from_records(records_of([rec]), cache, keys, lambda _r: {"1": "Office"}, None) == (0, 0)
         assert keys == []
 
     def test_a_record_without_rooms_is_remembered_so_it_is_not_read_again(self):
         keys: list[str] = []
-        rec = {"missionId": "01ABC", "timestamp": 10, "timeline": {"finEvents": [_travel(5)]}}
-        assert rt.learn_from_records([rec], {}, keys, lambda _r: {}, None) == (0, 1)
+        rec = {"missionId": "01ABC", "ended_at": iso(10), "timeline": {"finEvents": [_travel(5)]}}
+        assert rt.learn_from_records(records_of([rec]), {}, keys, lambda _r: {}, None) == (0, 1)
         assert keys == ["missionId:01ABC"]
 
     def test_the_same_mission_under_a_new_record_is_not_counted_twice(self):
@@ -192,23 +204,30 @@ class TestLearning:
         cache: dict[str, float] = {}
         keys: list[str] = []
         names = {"1": "O", "2": "B"}
-        rt.learn_from_records([self._rec(missionId="01X")], cache, keys, lambda _r: names, None)
-        rt.learn_from_records([self._rec(missionId="01X", id="m_other")], cache, keys, lambda _r: names, None)
+        rt.learn_from_records(records_of([self._rec(missionId="01X")]), cache, keys, lambda _r: names, None)
+        rt.learn_from_records(records_of([self._rec(missionId="01X", id="m_other")]), cache, keys, lambda _r: names, None)
         assert cache["O|measured|unknown|count"] == 1.0
 
     def test_the_remembered_missions_are_bounded(self):
         keys = [f"id:{i}" for i in range(rt.MAX_LEARNED_KEYS)]
-        rt.learn_from_records([self._rec(id="new")], {}, keys, lambda _r: {"1": "O", "2": "B"}, None)
+        rt.learn_from_records(records_of([self._rec(id="new")]), {}, keys, lambda _r: {"1": "O", "2": "B"}, None)
         assert len(keys) == rt.MAX_LEARNED_KEYS and keys[-1] == "id:new" and keys[0] == "id:1"
 
     @pytest.mark.parametrize("extra", [
         {"result": "stuck_and_resumed"}, {"result": "cancelled"},
-        {"classified_result": "error"}, {"pauseM": 12},
+        {"result": "error"}, {"pauseM": 12},
     ])
     def test_a_mission_whose_clock_ran_without_cleaning_teaches_nothing(self, extra):
         cache: dict[str, float] = {}
-        assert rt.learn_from_records([self._rec(**extra)], cache, [], lambda _r: {"1": "O", "2": "B"}, None) == (0, 1)
+        assert rt.learn_from_records(records_of([self._rec(**extra)]), cache, [], lambda _r: {"1": "O", "2": "B"}, None) == (0, 1)
         assert cache == {}
+
+    def test_a_pause_of_0_minutes_is_none(self):
+        """The i3+ sends `pauseM: 0` with every normal mission."""
+        cache: dict[str, float] = {}
+        learned = rt.learn_from_records(
+            records_of([self._rec(pauseM=0)]), cache, [], lambda _r: {"1": "O", "2": "B"}, None)
+        assert learned != (0, 1) and cache
 
     def test_a_broken_store_does_not_stop_a_refresh(self):
         assert rt.learn_via(SimpleNamespace()) == (0, 0)
@@ -221,9 +240,9 @@ class TestTheMissionStoreLearns:
         from custom_components.roomba_plus.mission_store import MissionStore
 
         store = MissionStore()
-        rec = {"id": "m_1", "timestamp": 3000, "pmaps_info": [{"pmap_id": "up"}],
+        rec = {"id": "m_1", "ended_at": iso(3000), "pmaps_info": [{"pmap_id": "up"}],
                "timeline": {"finEvents": [_room("1", 100), _travel(700)]}}
-        store._records = [rec]
+        store._records = records_of([rec])
         cache: dict[str, float] = {}
         assert store.learn_room_times(cache, [], {"1": "Kitchen"}, {"up": {"1": "Study"}}, "mop") == (1, 1)
         assert cache == {
@@ -277,25 +296,24 @@ class TestOddInput:
         assert rt.current_cleaning_mode({"lastCommand": {"regions": ["x", {"params": {}}]}}) is None
         assert rt.current_cleaning_mode("junk") is None  # type: ignore[arg-type]
         assert rt.robot_default_mode("junk") is None  # type: ignore[arg-type]
-        assert rt.record_cleaning_mode({"cmd": {"operatingMode": 0}}, "mop") == "mop"
+        assert rt.record_cleaning_mode(record_of({"cmd": {"operatingMode": 0}}), "mop") == "mop"
 
     def test_odd_end_times(self):
-        assert rt._record_end({"ended_at": "not a date"}) is None
-        assert rt._record_end({"ended_at": "2026-01-01T00:00:00"}) == 1767225600.0
-        assert rt._record_end({}) is None
+        assert rt._record_end(record_of({"ended_at": "not a date"})) is None
+        assert rt._record_end(record_of({"ended_at": "2026-01-01T00:00:00"})) == 1767225600.0
+        assert rt._record_end(record_of({})) is None
 
     def test_odd_events_are_skipped(self):
-        rec = {"timestamp": 1000, "timeline": {"finEvents": [
+        rec = {"ended_at": iso(1000), "timeline": {"finEvents": [
             "junk",
             {"type": "room", "ts": 1, "room": "junk"},
             {"type": "room", "ts": 2, "room": {"status": 0}},
             {"type": "room", "ts": 100, "room": {"rid": "1", "status": 0, "area": 100, "passArea": 80}},
         ]}}
-        assert rt.timeline_room_seconds(rec) == {"1": 900.0}
+        assert rt.timeline_room_seconds(record_of(rec)) == {"1": 900.0}
 
     def test_odd_records_are_skipped(self):
-        assert rt.learn_from_records(["junk", {"id": "x"}], {}, [], lambda _r: {}, None) == (0, 0)
-        assert rt.learn_from_records([{"timeline": {}}], {}, [], lambda _r: {}, None) == (0, 0)
+        assert rt.learn_from_records(records_of([{"id": "x"}]), {}, [], lambda _r: {}, None) == (0, 0)
         assert rt.learn_via(SimpleNamespace(learn_room_times=lambda *a: (True, 1))) == (0, 0)
 
     def test_odd_cache_entries_are_ignored(self):
@@ -327,15 +345,15 @@ class TestRegionVisits:
             {"type": "travel", "ts": 1696660945, "ets": 1696662000},
         ]
 
-        visit = region_visits(events, 1696662000)["5"]
+        visit = region_visits(read_timeline({"finEvents": events}), 1696662000, ROOM, ZONE)["5"]
         assert visit["seconds"] == 861.0
         assert visit["ended_at"] == 1696660945.0
 
     def test_the_last_room_ends_at_its_own_ets_else_the_mission_end(self):
         from custom_components.roomba_plus.room_times import region_visits
 
-        with_ets = region_visits([self._room("5", 100, ets=400)], 900)["5"]
-        without = region_visits([self._room("5", 100)], 900)["5"]
+        with_ets = region_visits(read_timeline({"finEvents": [self._room("5", 100, ets=400)]}), 900, ROOM, ZONE)["5"]
+        without = region_visits(read_timeline({"finEvents": [self._room("5", 100)]}), 900, ROOM, ZONE)["5"]
 
         assert with_ets["ended_at"] == 400.0
         assert without["ended_at"] == 900.0
@@ -350,7 +368,7 @@ class TestRegionVisits:
             {"type": "travel", "ts": 700},
         ]
 
-        visit = region_visits(events, 900)["5"]
+        visit = region_visits(read_timeline({"finEvents": events}), 900, ROOM, ZONE)["5"]
         assert visit["seconds"] == 500.0
         assert visit["ended_at"] == 700.0
 
@@ -359,7 +377,7 @@ class TestRegionVisits:
 
         events = [self._room("5", 100), self._room("9", 300, kind="zone")]
 
-        assert region_visits(events, 900)["5"]["ended_at"] == 300.0
+        assert region_visits(read_timeline({"finEvents": events}), 900, ROOM, ZONE)["5"]["ended_at"] == 300.0
 
     def test_an_event_at_the_same_second_does_not_end_the_room(self):
         """The drive is stamped with the room's start second; it is the
@@ -372,18 +390,18 @@ class TestRegionVisits:
             {"type": "travel", "ts": 400},
         ]
 
-        assert region_visits(events, 900)["5"]["seconds"] == 300.0
+        assert region_visits(read_timeline({"finEvents": events}), 900, ROOM, ZONE)["5"]["seconds"] == 300.0
 
     def test_classic_reads_rooms_apart_from_zones_with_the_same_id(self):
         """Room 3 and zone 3 are different places on Classic."""
         from custom_components.roomba_plus.room_times import record_region_visits
 
-        rec = {"ended_at": "2026-09-28T17:00:00+00:00", "timeline": {"finEvents": [
+        rec = record_of({"ended_at": "2026-09-28T17:00:00+00:00", "timeline": {"finEvents": [
             self._room("3", 0),
             {"type": "travel", "ts": 600},
             self._room("3", 700, kind="zone"),
             {"type": "travel", "ts": 900},
-        ]}}
+        ]}})
 
         visit = record_region_visits(rec)["3"]
         assert visit["seconds"] == 600.0
@@ -396,7 +414,7 @@ class TestWhyARoomTaughtNothing:
 
     @staticmethod
     def _rec(*events, **extra):
-        return {"id": "m_1", "timestamp": 20000, "timeline": {"finEvents": list(events)}, **extra}
+        return {"id": "m_1", "ended_at": iso(20000), "timeline": {"finEvents": list(events)}, **extra}
 
     def test_each_reason(self):
         rec = self._rec(
@@ -408,7 +426,7 @@ class TestWhyARoomTaughtNothing:
             _room("6", 2300), _travel(2300 + 4 * 3600),        # too long
             skipped_rids=["5"],
         )
-        rows = {r["room_id"]: (r["accepted"], r["reason"]) for r in rt.room_learning(rec)}
+        rows = {r["room_id"]: (r["accepted"], r["reason"]) for r in rt.room_learning(record_of(rec))}
         assert rows == {
             "1": (True, None),
             "2": (False, "too_short"),
@@ -420,21 +438,21 @@ class TestWhyARoomTaughtNothing:
 
     def test_the_learned_figures_are_the_accepted_rooms(self):
         rec = self._rec(_room("1", 100), _travel(700), _room("2", 760), _travel(780))
-        accepted = {r["room_id"]: r["seconds"] for r in rt.room_learning(rec) if r["accepted"]}
-        assert accepted == {"1": 600.0} == rt.timeline_room_seconds(rec)
+        accepted = {r["room_id"]: r["seconds"] for r in rt.room_learning(record_of(rec)) if r["accepted"]}
+        assert accepted == {"1": 600.0} == rt.timeline_room_seconds(record_of(rec))
 
     @pytest.mark.parametrize(("extra", "reason"), [
         ({"result": "stuck"}, "stuck"), ({"result": "cancelled"}, "cancelled"),
-        ({"classified_result": "error"}, "error"), ({"pauseM": 3}, "paused"),
+        ({"result": "error"}, "error"), ({"pauseM": 3}, "paused"),
     ])
     def test_a_mission_that_teaches_nothing_says_why(self, extra, reason):
         rec = self._rec(_room("1", 100), _travel(700), **extra)
-        assert rt.room_learning(rec) == [
+        assert rt.room_learning(record_of(rec)) == [
             {"room_id": "1", "seconds": 600.0, "accepted": False, "reason": reason},
         ]
 
     def test_no_timeline_nothing(self):
-        assert rt.room_learning({"id": "m_1"}) == []
+        assert rt.room_learning(record_of({"id": "m_1"})) == []
 
     def test_the_prime_form(self):
         visits = {
@@ -476,14 +494,14 @@ class TestTheSpread:
 # ── One mission out of the learning, and back (B10) ─────────────────────────
 
 
-def _mission(mission_id, seconds_by_room, mode=4):
+def _mission(mission_id, seconds_by_room):
     """A cloud record whose rooms took these seconds, in order."""
     events, ts = [], 1000
     for rid, seconds in seconds_by_room.items():
         events.append(_room(rid, ts))
         ts += seconds
-    return {"missionId": mission_id, "id": f"m_{mission_id}", "timestamp": ts,
-            "operatingMode": mode, "timeline": {"finEvents": events}}
+    return {"missionId": mission_id, "id": f"m_{mission_id}", "ended_at": iso(ts),
+            "timeline": {"finEvents": events}}
 
 
 NAMES = {"1": "Office", "2": "Bath"}
@@ -492,7 +510,7 @@ NAMES = {"1": "Office", "2": "Bath"}
 def _learn(records, cache=None, keys=None, runs=None):
     cache = {} if cache is None else cache
     keys = [] if keys is None else keys
-    rt.learn_from_records(records, cache, keys, lambda _r: NAMES, None, runs)
+    rt.learn_from_records(records_of(records), cache, keys, lambda _r: NAMES, None, runs)
     return cache, keys, runs
 
 
@@ -503,7 +521,7 @@ class TestOneMissionOutAndBack:
         without, _, _ = _learn(good)
         cache, _, runs = _learn([*good, outlier], runs=[])
 
-        rooms = rt.set_excluded(cache, runs, rt.mission_keys(outlier), True)
+        rooms = rt.set_excluded(cache, runs, rt.mission_keys(record_of(outlier)), True)
 
         assert cache == pytest.approx(without)
         office = next(r for r in rooms if r["room"] == "Office")
@@ -555,7 +573,7 @@ class TestRunsOfMissionsLearnedBefore:
         records = [_mission("A", {"1": 600, "2": 300}), _mission("B", {"1": 660})]
         cache, keys, _ = _learn(records)
 
-        runs = rt.seed_runs(records, cache, keys, lambda _r: NAMES, None)
+        runs = rt.seed_runs(records_of(records), cache, keys, lambda _r: NAMES, None)
 
         assert sorted((r["mission"], r["room"], r["seconds"]) for r in runs) == [
             ("missionId:A", "Bath", 300.0), ("missionId:A", "Office", 600.0),
@@ -568,21 +586,21 @@ class TestRunsOfMissionsLearnedBefore:
         """More runs found than the mean counts: the records changed since."""
         records = [_mission("A", {"1": 600}), _mission("B", {"1": 660})]
         cache = {"Office|measured|unknown": 630.0}   # one run, from before counts
-        runs = rt.seed_runs(records, cache, ["missionId:A", "missionId:B"],
+        runs = rt.seed_runs(records_of(records), cache, ["missionId:A", "missionId:B"],
                             lambda _r: NAMES, None)
         assert runs == []
 
     def test_only_learned_missions(self):
         records = [_mission("A", {"1": 600}), _mission("B", {"1": 660})]
         cache, keys, _ = _learn(records[:1])
-        runs = rt.seed_runs(records, cache, keys, lambda _r: NAMES, None)
+        runs = rt.seed_runs(records_of(records), cache, keys, lambda _r: NAMES, None)
         assert {r["mission"] for r in runs} == {"missionId:A"}
 
 
 class TestLearnInto:
     class _Store:
         def __init__(self, records):
-            self.records = records
+            self.records = records_of(records)
 
         def learn_room_times(self, cache, keys, names, by_pmap, mode, runs=None):
             return rt.learn_from_records(self.records, cache, keys, lambda _r: names, mode, runs)

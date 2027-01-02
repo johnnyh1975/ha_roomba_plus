@@ -16,6 +16,7 @@ import logging
 import pytest
 
 from tests.conftest import robot_mock
+from tests.mission_records import record_of, records_of
 
 
 def _make_roomba(reported: dict) -> MagicMock:
@@ -544,7 +545,7 @@ class TestPrimeStoreSummary:
         from unittest.mock import MagicMock
 
         store = MagicMock()
-        store.query = MagicMock(return_value=[{"id": "p_a"}, {"id": "p_b"}])
+        store.query = MagicMock(return_value=records_of([{"id": "p_a"}, {"id": "p_b"}]))
 
         result = self._summary(mission_store=store)["mission_store"]
 
@@ -1091,6 +1092,38 @@ class TestTheTimelineShapeIsReported:
 
         assert self._shape(datetime.now(tz=UTC)) == "datetime"
 
+    def test_a_report_of_the_library_names_what_it_holds(self):
+        """It was only the word `MissionTimelineReport`. A drawn area
+        has its corners on the map: no value of an object is shown."""
+        from roombapy_prime.models import MissionTimelineReport
+
+        report = MissionTimelineReport.from_json({
+            "mission_id": "01KZ5SQYY0RE609VYNQKF34W6X",
+            "cmd": {"command": "start"},
+            "finEvents": [
+                {"type": "room", "ts": 1700000000, "room": {"rid": "11", "area": 545}},
+                {"type": "travel"},
+            ],
+        })
+
+        assert self._shape(report) == {
+            "command": "str",
+            "event": [],
+            "fin_events": [
+                {"start_time": "int", "event_type": "str",
+                 "room": {"area": "int", "region_id": "str"}},
+                "…and 1 more",
+            ],
+            "future_events": [],
+            "mission_id": "str",
+        }
+        area = MissionTimelineReport.from_json({
+            "event": [{"type": "poly", "poly": {"poly": [[1.25, 3.5], [2.5, 3.5]]}}],
+        })
+        assert self._shape(area)["event"] == [
+            {"event_type": "str", "polygon": {"poly": "list"}}, "…and 0 more",
+        ]
+
     def test_the_builder_reports_it(self):
         import inspect
 
@@ -1496,16 +1529,25 @@ class TestTheDownloadAnswersTheQuestionsItIsAskedFor:
     asking for a raw dump.
     """
 
-    def test_map_ownership_is_reported(self) -> None:
-        import inspect
+    @pytest.mark.usefixtures("enable_custom_integrations")
+    async def test_map_ownership_is_reported_without_the_other_ids(self, hass, monkeypatch) -> None:
+        import json
 
-        from custom_components.roomba_plus import diagnostics
+        from custom_components.roomba_plus.diagnostics import async_get_config_entry_diagnostics
+        from tests.replay import Replay, smart_map
 
-        source = inspect.getsource(diagnostics)
-
-        assert '"pmap_ownership"' in source
-        assert '"robot_ids": pm.get("robot_ids")' in source
-        assert '"shared": pm.get("shared")' in source
+        other = "FEDCBA9876543210"
+        replay = Replay(hass, monkeypatch)
+        maps = smart_map("map-1", [("1", "Kitchen", 300)])
+        maps[0] |= {"robot_ids": [replay.blid, other], "shared": True}
+        await replay.setup(
+            {"name": "R", "sku": "i755840", "batPct": 100, "cap": {"pose": 1, "pmaps": 4},
+             "pmaps": [{"map-1": "260918T160000"}],
+             "cleanMissionStatus": {"cycle": "none", "phase": "charge", "error": 0, "notReady": 0}},
+            cloud_pmaps=maps)
+        text = json.dumps(await async_get_config_entry_diagnostics(hass, replay.entry), default=str)
+        assert '"robots": ["this one", "another"], "shared": true' in text
+        assert other not in text and replay.blid not in text
 
     def test_mission_telemetry_is_reported_as_a_value(self) -> None:
         """Not as a key name. The value is the whole point -- a name in
@@ -2427,11 +2469,11 @@ class TestAFalseAlignmentSaysWhatItCosts:
             _missions_with_traversals,
         )
 
-        data = SimpleNamespace(mission_store=SimpleNamespace(records=[
+        data = SimpleNamespace(mission_store=SimpleNamespace(records=records_of([
             {"timeline": {"finEvents": [{"type": "traversal"}]}},
             {"timeline": {"finEvents": [{"type": "room"}]}},
             {"timeline": {}},
-        ]))
+        ])))
 
         assert _missions_with_traversals(data) == 1
 
@@ -2473,8 +2515,8 @@ class TestLastMissionRoomEvents:
         stored rooms are the only evidence, and they are shown."""
         from custom_components.roomba_plus.diagnostics import _last_mission_room_events
 
-        rec = {"id": "m_1", "ended_at": "2026-09-21T10:02:01", "result": "completed",
-               "last_cleaned_rooms": ["Soggiorno"], "zones": ["Cucina", "Soggiorno"]}
+        rec = record_of({"id": "m_1", "ended_at": "2026-09-21T10:02:01", "result": "completed",
+               "last_cleaned_rooms": ["Soggiorno"], "zones": ["Cucina", "Soggiorno"]})
         result = _last_mission_room_events(self._data(rec))
 
         assert result["available"] is False
@@ -2493,14 +2535,14 @@ class TestLastMissionRoomEvents:
                                              "passCount": 1, "area": 100,
                                              "passArea": pass_area}}
 
-        rec = {
+        rec = record_of({
             "id": "m_1789975662", "ended_at": "2026-09-21T10:02:01", "result": "completed",
             "last_cleaned_rooms": ["Soggiorno", "Camera da letto", "Cabina Armadio"],
             "timeline": {"finEvents": [
                 room("1", 1, 58),
                 room("20", 0, 90), room("12", 0, 70), room("19", 0, 40),
             ]},
-        }
+        })
         result = _last_mission_room_events(self._data(rec))
 
         assert result["available"] is True
@@ -2783,9 +2825,9 @@ class TestPrimeRecordsWithRoomData:
         from custom_components.roomba_plus.diagnostics import _prime_store_summary
 
         records = [
-            {"id": "p_1", "ended_at": "2026-08-01T10:00:00+00:00", "rooms_cleaned": ["11"]},
-            {"id": "p_2", "ended_at": "2026-08-02T10:00:00+00:00", "rooms_cleaned": []},
-            {"id": "p_3", "ended_at": "2026-08-03T10:00:00+00:00"},
+            record_of({"id": "p_1", "ended_at": "2026-08-01T10:00:00+00:00", "rooms_cleaned": ["11"]}),
+            record_of({"id": "p_2", "ended_at": "2026-08-02T10:00:00+00:00", "rooms_cleaned": []}),
+            record_of({"id": "p_3", "ended_at": "2026-08-03T10:00:00+00:00"}),
         ]
         store = MagicMock()
         store.query.return_value = records
@@ -3247,3 +3289,97 @@ class TestTheBatteryClock:
         assert summary["since_report"] == ["charge"]
         assert summary["charge_rates"] == [0.08, 0.08]
         assert diag._battery_clock_summary(SimpleNamespace()) is None
+
+
+@pytest.mark.asyncio
+async def test_a_prime_download_does_not_name_the_robot(
+    hass, monkeypatch, enable_custom_integrations
+):
+    """The whole file, as it is written: the map of a mission is
+    `<BLID>-<epoch>`, and the last mission stands in it in full."""
+    import json
+
+    from homeassistant.helpers.json import ExtendedJSONEncoder
+
+    from custom_components.roomba_plus.diagnostics import async_get_config_entry_diagnostics
+    from custom_components.roomba_plus.prime_mission_sync import async_sync_prime_missions
+    from tests.replay import PRIME_BLID, PrimeReplay
+
+    now, prime_map = 1798104123, f"{PRIME_BLID}-1700000000"
+    replay = PrimeReplay(hass, monkeypatch)
+    entry = await replay.setup(
+        {"ro-currentstate": {
+            "batPct": 90, "cleanMissionStatus": {"cycle": "none", "phase": "charge", "nMssn": 170},
+        }},
+        history=[{
+            "missionId": "01J", "nMssn": 170, "startTime": now - 3600, "timestamp": now - 600,
+            "done": "ok", "durationM": 50, "runM": 45, "sqft": 200, "robot_id": PRIME_BLID,
+            "cmd": {
+                "command": "start", "p2map_id": prime_map, "robot_id": PRIME_BLID,
+                "regions": [{"region_id": "4", "type": "rid"}],
+            },
+            "pmaps": [{prime_map: "260101T000000"}],
+        }],
+    )
+    try:
+        await async_sync_prime_missions(entry)
+        written = json.dumps(
+            await async_get_config_entry_diagnostics(hass, entry), cls=ExtendedJSONEncoder
+        )
+    finally:
+        await replay.unload()
+    for key in ("latest_record", "latest_record_with_area"):
+        assert f'"{key}": {{' in written, "the mission is in it, as JSON"
+    assert PRIME_BLID not in written
+
+
+def test_no_object_carries_the_robot_past_the_redaction():
+    """Home Assistant writes what is no JSON as its text, after the redaction."""
+    import dataclasses
+
+    from custom_components.roomba_plus.diagnostics import (
+        _redact_secrets_everywhere,
+        _redact_values,
+    )
+
+    @dataclasses.dataclass
+    class Told:
+        map_id: str
+        password: str
+
+    class Text:
+        def __str__(self) -> str:
+            return "map ABC123-1"
+
+    assert _redact_values(
+        _redact_secrets_everywhere([Told("ABC123-1", "x"), Text(), {"ABC123-1": 1}, ("ABC123", 2)]),
+        "ABC123",
+    ) == [
+        {"map_id": "**REDACTED_BLID**-1", "password": "**REDACTED**"},
+        "map **REDACTED_BLID**-1",
+        {"**REDACTED_BLID**-1": 1},
+        ["**REDACTED_BLID**", 2],
+    ]
+
+
+@pytest.mark.parametrize("debug", [False, True])
+async def test_a_prime_robots_last_position_needs_debug_logging(
+    hass, monkeypatch, enable_custom_integrations, caplog, debug,
+):
+    from custom_components.roomba_plus.diagnostics import async_get_config_entry_diagnostics
+    from tests.replay import PrimeReplay
+
+    caplog.set_level(
+        logging.DEBUG if debug else logging.INFO, logger="custom_components.roomba_plus")
+    replay = PrimeReplay(hass, monkeypatch)
+    entry = await replay.setup({"ro-currentstate": {"batPct": 90}})
+    entry.runtime_data.prime_positions.append((3.0, 4.0, 90.0))
+    try:
+        file = await async_get_config_entry_diagnostics(hass, entry)
+    finally:
+        await replay.unload()
+    assert file["trail_points"] == 1
+    if debug:
+        assert list(file["trail_last_point"]) == [3.0, 4.0, 90.0]
+    else:
+        assert "debug logging" in file["trail_last_point"]

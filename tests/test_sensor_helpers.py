@@ -4,12 +4,14 @@ import datetime
 from unittest.mock import MagicMock, patch
 
 
+from custom_components.roomba_plus.mission_store import MissionStore
 from custom_components.roomba_plus.sensor_core import SENSORS
 from custom_components.roomba_plus.sensor_helpers import (
     _parse_netinfo_addr,
     _raw_wifi_floor,
     _raw_wifi_stability,
 )
+from tests.mission_records import archived, cloud_missions, record_of
 
 def _make_entity(mission_status: dict):
     class _FakeEntity:
@@ -176,35 +178,35 @@ class TestWifiFloor:
     def test_returns_lowest_nonempty_bucket(self):
         # [0, 0, 65, 35, 0]: weakest share at 1 bar → floor = 1
         records = [{"wlBars": [0, 0, 65, 35, 0]}]
-        assert _raw_wifi_floor(records) == 1
+        assert _raw_wifi_floor(cloud_missions(records)) == 1
 
     def test_bucket_zero_populated(self):
         # [0, 0, 65, 30, 5]: some time at no bars → floor = 0
         records = [{"wlBars": [0, 0, 65, 30, 5]}]
-        assert _raw_wifi_floor(records) == 0
+        assert _raw_wifi_floor(cloud_missions(records)) == 0
 
     def test_all_strong_signal(self):
         # [60, 40, 0, 0, 0]: only 4 and 3 bars → floor = 3
         records = [{"wlBars": [60, 40, 0, 0, 0]}]
-        assert _raw_wifi_floor(records) == 3
+        assert _raw_wifi_floor(cloud_missions(records)) == 3
 
     def test_returns_none_on_empty_list(self):
-        assert _raw_wifi_floor([]) is None
+        assert _raw_wifi_floor(cloud_missions([])) is None
 
     def test_returns_none_when_wlbars_none(self):
-        assert _raw_wifi_floor([{"wlBars": None}]) is None
+        assert _raw_wifi_floor(cloud_missions([{"wlBars": None}])) is None
 
     def test_returns_none_when_all_zero_histogram(self):
-        assert _raw_wifi_floor([{"wlBars": [0, 0, 0, 0, 0]}]) is None
+        assert _raw_wifi_floor(cloud_missions([{"wlBars": [0, 0, 0, 0, 0]}])) is None
 
     def test_skips_records_without_wlbars(self):
         records = [{"sqft": 100}, {"wlBars": [0, 30, 70, 0, 0]}]
-        assert _raw_wifi_floor(records) == 2
+        assert _raw_wifi_floor(cloud_missions(records)) == 2
 
     def test_must_be_exactly_5_elements(self):
         # Wrong length histogram — skipped
         records = [{"wlBars": [70, 60, 80]}, {"wlBars": [60, 40, 0, 0, 0]}]
-        assert _raw_wifi_floor(records) == 3
+        assert _raw_wifi_floor(cloud_missions(records)) == 3
 
 
 class TestWlBarsIsOrderedStrongestFirst:
@@ -221,7 +223,7 @@ class TestWlBarsIsOrderedStrongestFirst:
     def test_his_missions_read_as_strong_wifi(self):
         from custom_components.roomba_plus.sensor_helpers import _raw_wifi_quality_pct
 
-        value = _raw_wifi_quality_pct([{"wlBars": bars} for bars in self._J9])
+        value = _raw_wifi_quality_pct(cloud_missions([{"wlBars": bars} for bars in self._J9]))
         assert value is not None and 95.0 <= value <= 97.0
 
     def test_the_clouds_own_start_and_end_bars_agree(self):
@@ -257,37 +259,37 @@ class TestWifiStability:
     def test_concentrated_is_low_stdev(self):
         # All readings in bucket 3 → stdev ≈ 0
         records = [{"wlBars": [0, 0, 0, 100, 0]}] * 3
-        val = _raw_wifi_stability(records)
+        val = _raw_wifi_stability(cloud_missions(records))
         assert val is not None and val < 0.1
 
     def test_spread_is_high_stdev(self):
         # Evenly spread across all 5 buckets → high stdev
         records = [{"wlBars": [20, 20, 20, 20, 20]}] * 3
-        val = _raw_wifi_stability(records)
+        val = _raw_wifi_stability(cloud_missions(records))
         assert val is not None and val > 0.5
 
     def test_returns_none_when_fewer_than_3_records(self):
         records = [{"wlBars": [0, 35, 65, 0, 0]}] * 2
-        assert _raw_wifi_stability(records) is None
+        assert _raw_wifi_stability(cloud_missions(records)) is None
 
     def test_returns_none_on_empty_list(self):
-        assert _raw_wifi_stability([]) is None
+        assert _raw_wifi_stability(cloud_missions([])) is None
 
     def test_skips_non_5element_histograms(self):
         # 3-element arrays are invalid — should be skipped
         records = [{"wlBars": [70, 60, 80]}, {"wlBars": [0, 0, 0, 40, 60]}] * 3
-        val = _raw_wifi_stability(records)
+        val = _raw_wifi_stability(cloud_missions(records))
         # Only the valid 5-element records contribute
         assert val is not None
 
     def test_result_is_float(self):
         records = [{"wlBars": [0, 20, 60, 20, 0]}] * 3
-        result = _raw_wifi_stability(records)
+        result = _raw_wifi_stability(cloud_missions(records))
         assert isinstance(result, float)
 
     def test_result_rounded_to_2_decimals(self):
         records = [{"wlBars": [0, 20, 60, 20, 0]}] * 3
-        result = _raw_wifi_stability(records)
+        result = _raw_wifi_stability(cloud_missions(records))
         assert result == round(result, 2)
 
 
@@ -690,10 +692,10 @@ class TestLastMissionTeamId:
         return _last_mission_team_id(_FakeStore())
 
     def test_returns_team_id_when_present(self):
-        assert self._team_id({"id": "m_1", "team_id": "IplhZn-R"}) == "IplhZn-R"
+        assert self._team_id(record_of({"id": "m_1", "team_id": "IplhZn-R"})) == "IplhZn-R"
 
     def test_returns_none_when_team_id_absent_from_record(self):
-        assert self._team_id({"id": "m_1"}) is None
+        assert self._team_id(record_of({"id": "m_1"})) is None
 
     def test_returns_none_when_no_mission_history(self):
         assert self._team_id(None) is None
@@ -823,6 +825,11 @@ class TestMissionElapsedValue:
         assert _mission_elapsed_value(e) is None
 
     RUNNING = {"cycle": "clean", "phase": "run"}
+
+    def test_a_start_in_1970_is_no_elapsed_time(self):
+        """A 405 whose clock was not set (#438)."""
+        e = _FakeEntity({"cleanMissionStatus": {**self.RUNNING, "mssnStrtTm": 1449472}})
+        assert _mission_elapsed_value(e) is None
 
     def test_recent_start_returns_positive(self):
         ts = int(time.time()) - 300  # 5 minutes ago
@@ -1060,13 +1067,13 @@ class TestTimeHelpers:
 
     def test_a_naive_start_time_is_read_as_utc(self):
         store = MagicMock()
-        store.latest.return_value = {"started_at": "2026-09-21T07:00:00"}
+        store.latest.return_value = record_of({"started_at": "2026-09-21T07:00:00"})
         value = sh._mission_store_last_started_at(_ent(mission_store=store))
         assert value.tzinfo is not None and value.hour == 7
 
     def test_an_unparseable_start_time_is_none(self):
         store = MagicMock()
-        store.latest.return_value = {"started_at": object()}
+        store.latest.return_value = record_of({"started_at": object()})
         assert sh._mission_store_last_started_at(_ent(mission_store=store)) is None
 
     def test_no_last_error_time_is_none(self):
@@ -1120,6 +1127,21 @@ class TestStoreBackedHelpers:
         store = MagicMock()
         store.presence_windows.return_value = []
         assert sh._presence_utilisation(_ent(mission_store=store), 14) is None
+
+    def test_a_clean_that_got_stuck_and_went_on_says_how_long_a_clean_takes(self):
+        """The missions figure counts it as finished, this one did not. One
+        without a known duration counted as 0 minutes."""
+        store = MissionStore()
+        now = dt_util.utcnow()
+        for n, (result, minutes) in enumerate([
+            ("completed", 20), ("stuck_and_resumed", 100), ("completed", None), ("stuck", 500),
+        ]):
+            store.append_validated(record_of({
+                "id": f"m_{n}", "started_at": (now - datetime.timedelta(days=n + 1)).isoformat(),
+                "ended_at": now.isoformat(), "result": result, "duration_min": minutes,
+            }))
+        assert sh._clean_minutes(store) == 60
+        assert sh._clean_minutes(MissionStore()) == 45
 
     def test_too_few_windows_give_no_likely_window(self):
         store = MagicMock()
@@ -1254,17 +1276,17 @@ class TestAMissionTheArchiveHasNoRecordOf:
         now = dt_util.utcnow()
         archive = MagicMock()
         archive.record_count = 1
-        archive.all_derived_oldest_first.return_value = [
+        archive.latest = archived(
             {"end_ts": (now - datetime.timedelta(hours=archived_hours_ago)).isoformat()}
-        ]
+        )
         mission_store = MissionStore()
         for n, (hours_ago, source) in enumerate(local):
-            record = {
+            record = record_of({
                 "id": f"m{n}",
                 "ended_at": (now - datetime.timedelta(hours=hours_ago)).isoformat(),
-            }
+            })
             if source:
-                record["source"] = source
+                record.source = source
             assert mission_store.append_validated(record)
         entry = MagicMock()
         entry.entry_id = "0123456789ABCDEF"
@@ -1324,7 +1346,7 @@ class TestAMissionTheArchiveHasNoRecordOf:
 
         store = MissionStore()
         ended = dt_util.utcnow() - datetime.timedelta(hours=60)
-        assert store.append_validated({"id": "m0", "ended_at": ended.isoformat()})
+        assert store.append_validated(record_of({"id": "m0", "ended_at": ended.isoformat()}))
         assert _first_unreported_end(store, None) == ended
 
     def test_the_status_names_the_mission_not_the_credentials(self):

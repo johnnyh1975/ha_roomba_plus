@@ -20,4 +20,5 @@ Coding assistant used (fine either way): yes / no
 - [ ] Nothing taken from the iRobot apps, no texts or images (rule 8)
 - [ ] No passwords or tokens in log lines (rule 6)
 - [ ] If texts changed: in `strings.json` and all eight translations (rule 7)
-- [ ] No version bump in `manifest.json` and no new file in `release-notes/` (rule 9)
+- [ ] If people see the change: it follows the UX standard (`CONTRIBUTING.md`), with texts or pictures before and after
+- [ ] No version bump in `manifest.json` and no new file in `release-notes/` (rule 10)

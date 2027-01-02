@@ -1559,6 +1559,35 @@ class TestRoomsReview49Round2Code:
         assert written.options.start.hour == 10
         assert "regions" not in written.options.commands[0]
 
+    @pytest.mark.parametrize(("title", "name"), [(None, "Weekdays"), ("Mornings", "Mornings")])
+    @pytest.mark.asyncio
+    async def test_a_calendar_edit_without_a_title_keeps_the_name(self, hass, monkeypatch, title, name):
+        from dataclasses import replace
+
+        schedule = _options("S")
+        schedule = replace(schedule, options=replace(schedule.options, name="Weekdays"))
+        entry, robot = _entry(None)
+        monkeypatch.setattr(pss, "_read_containers_or_error", AsyncMock(return_value=[("c1", [schedule])]))
+        monkeypatch.setattr(pss, "_refresh", AsyncMock())
+        await pss.async_update_schedule_from_calendar(
+            hass, entry, "S", name=title, weekday=1, hour=10, minute=0,
+            frequency="WEEKLY", room_ids=[], note="",
+        )
+        assert robot.update_schedules.await_args.args[2][0].options.name == name
+
+    @pytest.mark.asyncio
+    async def test_a_calendar_edit_without_a_frequency_keeps_the_schedule_s(self, hass, monkeypatch):
+        schedule = _options("S")
+        entry, robot = _entry(None)
+        monkeypatch.setattr(pss, "_read_containers_or_error", AsyncMock(return_value=[("c1", [schedule])]))
+        monkeypatch.setattr(pss, "_refresh", AsyncMock())
+        await pss.async_update_schedule_from_calendar(
+            hass, entry, "S", name="x", weekday=1, hour=10, minute=0,
+            frequency="", room_ids=[], note="",
+        )
+        written = robot.update_schedules.await_args.args[2][0].options
+        assert written.frequency == schedule.options.frequency
+
 
 @pytest.mark.parametrize("schema", [pss._CREATE_SCHEMA, pss._UPDATE_SCHEMA])
 def test_at_least_one_day(schema):
@@ -1703,3 +1732,25 @@ class TestARoomAddedTakesTheSchedulesSettings:
         )
         (region,) = options.commands[0]["regions"]
         assert region["params"]["operatingMode"] == 2
+
+
+class TestPrimeRefusesRoomPasses:
+    """Review S4: a Prime schedule has no field for per-room passes or
+    gentle mode, so create/update refuse them rather than drop them."""
+
+    def test_room_passes_on_a_prime_target_is_refused(self) -> None:
+        call = SimpleNamespace(data={
+            "entity_id": "switch.x", "days": ["mon"], "time": dt.time(9, 0),
+            "room_passes": [{"name": "Kitchen", "two_pass": True}],
+        })
+        with pytest.raises(ServiceValidationError) as err:
+            pss._refuse_room_passes_on_prime(call)
+        assert err.value.translation_key == "schedule_room_passes_cloud_only"
+
+    def test_without_room_passes_nothing_is_refused(self) -> None:
+        assert pss._refuse_room_passes_on_prime(
+            SimpleNamespace(data={"entity_id": "switch.x", "days": ["mon"]})
+        ) is None
+        assert pss._refuse_room_passes_on_prime(
+            SimpleNamespace(data={"entity_id": "switch.x", "room_passes": []})
+        ) is None

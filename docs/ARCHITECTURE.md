@@ -218,6 +218,40 @@ robot of a Prime household a schedule belongs to.
 
 ---
 
+## One shape of a mission
+
+**Applies to the code, all robots.** A mission reaches Roomba+ from the end of a Classic mission, the
+iRobot cloud's history, the Prime history, and the stored file or an import. Each makes a
+`MissionRecord` (`mission_record.py`), and whoever reads a mission reads its attributes. None means
+that nothing is known, never zero.
+
+- **The attributes have one name, the stored file keeps its keys.** `nMssn` is `number`, `pauseM`
+  (Classic) and `paused_min` (Prime) are both `paused_min`. The file, the REST answers and the export
+  still hold the old keys, so an older version can read the file.
+- **A stored value that does not fit is kept, not read.** A key from a later version or a text where a
+  number belongs goes to `unread` and is written back as it came. An entry without an id is left out,
+  with a warning in the log.
+- **The names iRobot's cloud uses are read in one place** for Classic, `mission_from_history()`
+  (`mission_archive.py`). The cloud coordinator offers the result as `cloud_missions`, what the cloud
+  gave, and `missions`, what figures are worked out from: the same, or while the cloud gives none, the
+  stored missions it completed earlier.
+- **The archives hold the same record.** The Classic one (`mission_archive.py`) keeps each cloud
+  mission under the keys its file always had (`from_archive`, `to_archive`), with the cloud's timeline as
+  it came. A new reader takes what it needs from the timeline. The only extracts stored beside it are
+  `rooms_completed` and `room_visits`; missions archived before 4.9.3 have nothing else.
+- **What happened in a mission is read in one place**, `mission_timeline.py`. `MissionRecord.events` is
+  the timeline as `TimelineEvent`s, oldest first; a Prime history and the live report of a Prime robot
+  go through the same `read_timeline()`. roombapy-prime knows the names of the fields, this module what
+  they mean. A `RegionReport` answers what a reader asks of a room: `finished` (learned and measured
+  figures), `cleaned` (the room history), `closed` (is the mission over), `pass_done`, `skipped`.
+  `visits()` says from when to when the robot was in a room, by one rule, `visit_end()`.
+- **A figure over many missions is worked out in one place**, `mission_statistics.py`: rates, totals,
+  speed, dirt, trends, the last error, missions per charge, what is usual. Classic hands it the missions
+  of the cloud's history, Prime those of the mission store. `MissionRecord.finished` says whether the
+  robot finished a mission; a mission that got stuck and went on did.
+
+---
+
 ## The pose pipeline (900-series)
 
 A 900-series robot keeps no map of its own: it reports a position stream and forgets everything at

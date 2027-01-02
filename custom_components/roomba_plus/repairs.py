@@ -27,19 +27,16 @@ from homeassistant.components.repairs import RepairsFlow
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    # ANNOTATION-ONLY, and it was a string with a noqa before. The name
-    # appeared as `"RoombaConfigEntry"` at two call sites with a comment
-    # blaming a ruff scope limitation -- but nothing imported it at all,
-    # so the annotation named something that did not exist in this
-    # module and mypy read it as undefined.
-    from .models import RoombaConfigEntry
+    from .models import RoombaConfigEntry, RoombaData
 
 
 from homeassistant.config_entries import SOURCE_IGNORE
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.storage import Store
+from homeassistant.helpers.translation import async_get_translations
 from homeassistant.util import dt as dt_util
 
 from . import capabilities
@@ -51,10 +48,10 @@ from .const import (
     EVENT_MAP_RETRAIN_IN_PROGRESS,
     EVENT_MISSION_ANOMALY,
     EVENT_MIXED_SCHEDULE,
-    EVENT_SCHEDULE_SUBOPTIMAL,
     EVENT_STUCK_PATTERN,
     MAP_RETRAIN_STUCK_MINUTES,
     MAP_RETRAIN_WARN_MINUTES,
+    SIGNAL_MAP_IMAGES_UPDATED,
     get_localized_error_entry,
 )
 from .care_guides import (
@@ -72,6 +69,7 @@ from .maintenance_store import MaintenanceStore
 from .parts_catalog import help_url_for
 from .robot_log import robot_logger
 from .reported_state import roomba_reported_state
+from .room_seg_store import area_field, area_number
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -192,15 +190,46 @@ async def async_create_fix_flow(
         entry = entries[0] if entries else None
         return SmartZoneNamingRepairFlow(entry)
 
+    if issue_id.startswith(_AREA_NAMING_PREFIX):
+        entry = hass.config_entries.async_get_entry(issue_id[len(_AREA_NAMING_PREFIX):])
+        return AreaNamingRepairFlow(entry)
+
     # Generic fallback for unknown issues.
     return ConfirmRepairFlow()
+
+
+#: "New rooms detected" on a robot without a map of its own (image.py).
+_AREA_NAMING_PREFIX = "zones_need_naming_"
+
+
+class _FixFlow(RepairsFlow):
+    """A repair dialog of one form.
+
+    Home Assistant opens it with the notice's id as the input, which each
+    form took for its answer: the maintenance and the area dialog closed
+    as "repaired" before anyone saw them.
+    """
+
+    async def async_step_init(
+        self, user_input: dict[str, Any] | None = None
+    ) -> data_entry_flow.FlowResult:
+        """The form, empty when it opens."""
+        if user_input is not None and "issue_id" in user_input:
+            user_input = None
+        return await self._async_form(user_input)
+
+    async def _async_form(
+        self, user_input: dict[str, Any] | None = None
+    ) -> data_entry_flow.FlowResult:
+        """Show the form, or act on what was entered."""
+        raise NotImplementedError
 
 
 #: Above this many zones, a field each is a worse form than one box.
 _MAX_ZONE_FIELDS = 15
 
 
-class SmartZoneNamingRepairFlow(RepairsFlow):
+class SmartZoneNamingRepairFlow(_FixFlow):
     """Fix flow for naming newly discovered Smart Map zones.
 
     step_id is always "init" — HA repair frontend requirement.
@@ -209,7 +238,7 @@ class SmartZoneNamingRepairFlow(RepairsFlow):
     def __init__(self, config_entry: Any) -> None:
         self._config_entry = config_entry
 
-    async def async_step_init(
+    async def _async_form(
         self, user_input: dict[str, Any] | None = None
     ) -> data_entry_flow.FlowResult:
         """Show zone naming form or process submitted names."""
@@ -474,15 +503,92 @@ class SmartZoneNamingRepairFlow(RepairsFlow):
         ir.async_delete_issue(self.hass, DOMAIN, "smart_zones_need_naming")
 
 
-class ConfirmRepairFlow(RepairsFlow):
+class AreaNamingRepairFlow(_FixFlow):
+    """Name the new rooms of a robot without a map of its own.
+
+    The same form as Configure -> Rooms & zones: the map with the numbers
+    and a field per room. The notice said "open the settings", and its
+    button only closed it.
+    """
+
+    def __init__(self, config_entry: Any) -> None:
+        self._config_entry = config_entry
+
+    async def _async_form(
+        self, user_input: dict[str, Any] | None = None
+    ) -> data_entry_flow.FlowResult:
+        """Show the map and the fields, or save the names."""
+        entry = self._config_entry
+        store = getattr(getattr(entry, "runtime_data", None), "room_seg_store", None)
+        if entry is None:
+            # The robot was removed.
+            return self.async_create_entry(data={})
+        if store is None:
+            # Not loaded: the rooms are not known, so the notice stays.
+            return self.async_abort(reason="naming_needs_map")
+        unnamed = store.unconfirmed_rooms
+        if not unnamed:
+            # Named meanwhile: nothing left to do.
+            return self.async_create_entry(data={})
+
+        if user_input is not None:
+            for room in unnamed:
+                if name := str(user_input.get(area_field(room.id), "")).strip():
+                    store.rename_room(room.id, name)
+            await store.async_save(self.hass, entry.entry_id)
+            async_dispatcher_send(
+                self.hass, SIGNAL_MAP_IMAGES_UPDATED.format(entry.entry_id)
+            )
+            return self.async_create_entry(data={})
+
+        # Late: naming_map imports the API views, which import the
+        # coordinators, which import this module.
+        from .naming_map import naming_map_markdown
+
+        picture = naming_map_markdown(self.hass, entry)
+        if picture is None:
+            # An abort keeps the notice.
+            return self.async_abort(reason="naming_needs_map")
+        return self.async_show_form(
+            step_id="init",
+            data_schema=vol.Schema(
+                {
+                    # The number inside the field: a repair dialog shows no
+                    # label for a field strings.json does not name.
+                    vol.Optional(
+                        area_field(room.id), default=room.name or vol.UNDEFINED,
+                    ): selector.TextSelector(
+                        selector.TextSelectorConfig(prefix=f"{area_number(room.id)}:")
+                    )
+                    for room in unnamed
+                }
+            ),
+            description_placeholders={
+                "map": picture,
+                "robot": entry.title or "this robot",
+                "zone_ids": ", ".join(area_number(room.id) for room in unnamed),
+            },
+        )
+
+
+class ConfirmRepairFlow(_FixFlow):
     """Generic confirm-only fix flow for issues with no form."""
 
-    async def async_step_init(
+    async def _async_form(
         self, user_input: dict[str, Any] | None = None
     ) -> data_entry_flow.FlowResult:
         if user_input is not None:
             return self.async_create_entry(data={})
         return self.async_show_form(step_id="init")
+
+
+async def _button_names(hass: HomeAssistant, keys: list[str]) -> str:
+    """The names of these buttons in Home Assistant's language, for a text
+    that asks to press them. A name that cannot be read is its key."""
+    table = await async_get_translations(hass, hass.config.language, "entity", {DOMAIN})
+    return ", ".join(
+        table.get(f"component.{DOMAIN}.entity.button.{key}.name", key) for key in keys
+    )
 
 
 # ── F4d -- bbrun.hr firmware reset detection ──────────────────────────────────
@@ -531,7 +637,10 @@ async def async_check_bbrun_reset(
         is_persistent=False,
         severity=ir.IssueSeverity.WARNING,
         translation_key="maintenance_baselines_reset",
-        translation_placeholders={"name": config_entry.title, "parts": parts_str},
+        translation_placeholders={
+            "name": config_entry.title,
+            "parts": await _button_names(hass, [f"reset_{part}" for part in affected]),
+        },
     )
 
 
@@ -593,7 +702,7 @@ async def async_check_furniture_change(
     by this suppression — it always reflects GridStore's true current
     state (see its docstring for why).
     """
-    data = entry.runtime_data
+    data: RoombaData = entry.runtime_data
     gs = getattr(data, "grid_store", None)
     if gs is None:
         return
@@ -753,7 +862,7 @@ async def async_check_battery_contact_issue(
     depends on nChatters/nKnockoffs/nAborts fields some firmware versions
     don't report at all (see that function's gate-debug log).
     """
-    data = config_entry.runtime_data
+    data: RoombaData = config_entry.runtime_data
     state = data.roomba_reported_state()
     batpct = state.get("batPct")
     phase = (state.get("cleanMissionStatus") or {}).get("phase", "")
@@ -859,7 +968,7 @@ async def async_check_mixed_schedule(
     configuration observation, not something broken. Fires once per
     sustained occurrence via _fire_once(); see its docstring.
     """
-    data = entry.runtime_data
+    data: RoombaData = entry.runtime_data
     store = data.mission_store
     if store is None:
         return
@@ -869,8 +978,8 @@ async def async_check_mixed_schedule(
         return
 
     total = len(records)
-    schedule_count = sum(1 for r in records if r.get("initiator") == "schedule")
-    app_count = sum(1 for r in records if r.get("initiator") in ("rmtApp", "localApp"))
+    schedule_count = sum(1 for r in records if r.initiator == "schedule")
+    app_count = sum(1 for r in records if r.initiator in ("rmtApp", "localApp"))
 
     schedule_pct = schedule_count / total * 100
     app_pct = app_count / total * 100
@@ -938,7 +1047,7 @@ async def async_check_observed_zones(
 
     Does not re-fire if the issue is already present or dismissed.
     """
-    data = entry.runtime_data
+    data: RoombaData = entry.runtime_data
 
     if data.cloud_coordinator is None:
         return
@@ -1009,36 +1118,22 @@ async def async_check_error_recurrence(
     async_check_cancellation_recurrence — these were previously invisible to
     this check entirely, since it only ever looked at `error_code`.
     """
-    data = entry.runtime_data
+    data: RoombaData = entry.runtime_data
     archive = getattr(data, "mission_archive", None)
     ms = data.mission_store
 
     error_counts: dict[int, int] = {}
-    records: list[dict[str, Any]] = []
-    newest_first = False
-
-    if archive is not None:
-        archive_records = archive.recent_derived(days=30)
-        if archive_records:
-            records = archive_records
-            newest_first = True
-
-    if not records:
-        if ms is None:
-            return
-        records = ms.query(days=30)
-        newest_first = False
-
-    if newest_first:
-        for r in records:
-            code = r.get("pause_id")
-            if code:
-                error_counts[code] = error_counts.get(code, 0) + 1
-    else:
-        for r in records:
-            code = r.get("error_code")
-            if code:
-                error_counts[code] = error_counts.get(code, 0) + 1
+    from_archive = False
+    stored = list(ms.query(days=30)) if ms is not None else []
+    missions = stored
+    if archive is not None and (archived := archive.recent(days=30)):
+        missions = archived
+        from_archive = True
+    elif ms is None:
+        return
+    for mission in missions:
+        if code := mission.error_code:
+            error_counts[code] = error_counts.get(code, 0) + 1
 
     worst_code = max(error_counts, key=lambda c: error_counts[c], default=None)
     if worst_code is None or error_counts[worst_code] < 3:
@@ -1061,20 +1156,18 @@ async def async_check_error_recurrence(
     action = catalogue_entry.get("action", "")
     help_url = help_url_for(data, worst_code, prime=prime)
 
-    # Most recent record with this error code. ARC1's recent_derived() is
-    # newest-first already; MissionStore.query() is oldest-first, so it
-    # still needs reversing — same as before this change.
-    key = "pause_id" if newest_first else "error_code"
-    ordered = records if newest_first else reversed(records)
-    recent = next((r for r in ordered if r.get(key) == worst_code), {})
-    phase_at_error = recent.get("phase_at_error") or "unknown"
+    # The newest stored mission with this error code says in which phase
+    # and where. The archive knows neither, so what it counted stays
+    # "unknown" (F8b).
+    recent = None if from_archive else next(
+        (r for r in reversed(stored) if r.error_code == worst_code), None
+    )
+    phase_at_error = (recent.phase_at_error if recent is not None else None) or "unknown"
 
-    # Room name from UmfAligner when aligned. error_position_mm is a
-    # MissionStore-only field (F8b) — ARC1 records never have it, so this
-    # naturally degrades to "unknown location" for archive-sourced data.
+    # Room name from UmfAligner when aligned.
     room_name: str = "unknown location"
     aligner = data.umf_aligner
-    pos     = recent.get("error_position_mm")
+    pos     = recent.error_position_mm if recent is not None else None
     if aligner and aligner.aligned and isinstance(pos, dict):
         # The stored position is in the firmware's axis order; the
         # aligner works in the maps' frame (4.2.20). Unswapped, the room
@@ -1138,25 +1231,20 @@ async def async_check_cancellation_recurrence(
     Fires once per sustained occurrence via _fire_once() — re-arms below
     the 3-in-30-days threshold, same as error_recurrence.
     """
-    data = entry.runtime_data
+    data: RoombaData = entry.runtime_data
     archive = getattr(data, "mission_archive", None)
     ms = data.mission_store
 
-    records: list[dict[str, Any]] = []
-    if archive is not None:
-        archive_records = archive.recent_derived(days=30)
-        if archive_records:
-            records = archive_records
-
-    if not records:
-        if ms is None:
-            return
-        records = ms.query(days=30)
+    if archive is not None and (archived := archive.recent(days=30)):
+        missions = archived
+    elif ms is not None:
+        missions = list(ms.query(days=30))
+    else:
+        return
 
     counts: dict[str, int] = {}
-    for r in records:
-        result = r.get("result")
-        if result in ("cancelled", "cancelled_by_user"):
+    for mission in missions:
+        if (result := mission.result) in ("cancelled", "cancelled_by_user"):
             counts[result] = counts.get(result, 0) + 1
 
     total = sum(counts.values())
@@ -1178,91 +1266,6 @@ async def async_check_cancellation_recurrence(
             "other_count": other,
         },
     )
-
-
-async def async_check_schedule_optimisation(
-    hass: HomeAssistant,
-    config_entry: "RoombaConfigEntry",
-) -> None:
-    """F12c — fire schedule_suboptimal event when high-dirt days lack a
-    scheduled clean.
-
-    v3.5.0 Repairs redesign: demoted from Repair Issue to event — a
-    scheduling nudge, not something broken.
-
-    Fires once per sustained occurrence via _fire_once() when ≥ 2
-    consecutive weekdays have relative_to_baseline > 1.8 and no clean was
-    recorded on those days by the schedule.
-
-    Gate: PresenceManager active + cloud records + baseline established.
-    """
-    data = config_entry.runtime_data
-    if data.presence_manager is None:
-        return
-    if not data.has_cloud or data.cloud_coordinator is None:
-        return
-    if data.mission_store is None:
-        return
-
-    import statistics as _stat
-    from datetime import timedelta
-
-    # P4: per-day dirt density now cached on coordinator; read directly.
-    daily_density = data.cloud_coordinator.daily_dirt_density
-    if len(daily_density) < 5:
-        return
-    baseline = _stat.median(daily_density.values())
-    if not baseline:
-        return
-
-    THRESHOLD = 1.8   # relative_to_baseline trigger level
-    MIN_CONSECUTIVE = 2
-
-    # Build set of days with a completed clean in last 30 days
-    by_day = data.mission_store.query_by_day(30)
-    clean_days: set[Any] = {
-        day for day, summary in by_day.items()
-        if summary.completed > 0
-    }
-
-    # Bug B fix: use HA timezone so day strings match daily_density keys
-    # (which use dt_util.as_local after the P4 fix) and clean_days
-    # (which use dt_util.as_local via query_by_day).
-    today = dt_util.now().date()
-    consecutive_high_no_clean = 0
-    trigger_days: list[str] = []
-
-    for offset in range(1, 31):
-        day = today - timedelta(days=offset)
-        # P4: use cached coordinator density, not summary.dirt_density
-        day_density = daily_density.get(day.isoformat())
-        if day_density is None:
-            consecutive_high_no_clean = 0
-            trigger_days = []
-            continue
-        relative = day_density / baseline
-        if relative > THRESHOLD and day not in clean_days:
-            consecutive_high_no_clean += 1
-            trigger_days.append(day.isoformat())
-        else:
-            consecutive_high_no_clean = 0
-            trigger_days = []
-
-        if consecutive_high_no_clean >= MIN_CONSECUTIVE:
-            _fire_once(
-                hass, config_entry.entry_id, "schedule_suboptimal",
-                EVENT_SCHEDULE_SUBOPTIMAL,
-                {
-                    "entry_id": config_entry.entry_id,
-                    "name": config_entry.title,
-                    "days": list(reversed(trigger_days[:MIN_CONSECUTIVE])),
-                    "threshold": THRESHOLD,
-                },
-            )
-            return
-
-    # No trigger — re-arm for the next occurrence
-    _disarm(config_entry.entry_id, "schedule_suboptimal")
 
 
 # ── L7 (v2.7.0) — Stuck pattern time-correlation ─────────────────────────────
@@ -1290,7 +1293,7 @@ async def async_check_stuck_pattern(
     total stucks in that cell. Event is per config-entry so multi-robot
     households surface each robot independently.
     """
-    data = config_entry.runtime_data
+    data: RoombaData = config_entry.runtime_data
     gs = data.grid_store
     if gs is None:
         # No grid store says nothing about the pattern: leave the latch.
@@ -1371,7 +1374,7 @@ async def async_check_mission_anomaly(
     consecutive missions are anomalous; re-arms once missions return to
     normal.
     """
-    data = config_entry.runtime_data
+    data: RoombaData = config_entry.runtime_data
     if data.mission_store is None:
         return
 
@@ -1482,7 +1485,7 @@ async def async_check_dock_health(
     issue's text. The raw bbchg.smberr count remains visible in
     diagnostics.
     """
-    data = config_entry.runtime_data
+    data: RoombaData = config_entry.runtime_data
     vacuum_state = data.roomba_reported_state()  # v2.9.0 — was data.vacuum (AttributeError: no such attribute on RoombaData)
     bbchg = vacuum_state.get("bbchg", {}) or {}
 
@@ -1850,7 +1853,7 @@ def async_sync_maintenance_issues(
         ir.async_delete_issue(hass, DOMAIN, issue_id)
 
 
-class MaintenanceRepairFlow(RepairsFlow):
+class MaintenanceRepairFlow(_FixFlow):
     """Fix flow for both maintenance issues: one choice, then done.
 
     Overdue part: replaced, only cleaned (and asked again in a week),
@@ -1911,7 +1914,7 @@ class MaintenanceRepairFlow(RepairsFlow):
         can_clean = item is not None and tracker.can_mark_cleaned(item)
         return [c for c in OVERDUE_CHOICES if c != "cleaned" or can_clean]
 
-    async def async_step_init(
+    async def _async_form(
         self, user_input: dict[str, Any] | None = None
     ) -> data_entry_flow.FlowResult:
         tracker = self._tracker()

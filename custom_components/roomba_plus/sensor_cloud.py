@@ -9,7 +9,6 @@ No behaviour change vs. v3.3.1.
 """
 from __future__ import annotations
 
-import datetime
 
 from collections import Counter
 from collections.abc import Callable
@@ -32,12 +31,14 @@ from homeassistant.core import callback
 from homeassistant.helpers.typing import StateType
 
 from homeassistant.util import dt as dt_util
-from .const import (
-    SQFT_TO_M2,
-)
+from . import mission_statistics
+from .const import SQFT_TO_M2, get_localized_error_entry
 from .entity import IRobotEntity
+from .mission_archive import MissionArchive
+from .mission_record import MissionRecord
+from .mission_store import MissionStore
 from .models import RoombaConfigEntry
-from .cloud_coordinator import IrobotCloudCoordinator, first_known
+from .cloud_coordinator import IrobotCloudCoordinator
 from .sensor_helpers import (
     _raw_wifi_floor,
     _raw_wifi_quality_pct,
@@ -126,313 +127,68 @@ CLOUD_HISTORY_SENSORS: tuple[CloudHistorySensorDescription, ...] = (
 )
 
 
-# ── v2.0 Cloud sensors from raw records ──────────────────────────────────────
+# ── Figures over the last 30 days ──────────────────────────────────────
 #
-# These sensors consume mission_history_raw — the per-mission list stored by
-# the coordinator since v2.0. The window is the API fetch window (~30 days).
+# These sensors read the coordinator's `missions`. The window is the API fetch
+# window (~30 days).
 #
 # Unlike the lifetime sensors above, these are window-relative: they reflect
 # the last ~30 days, not all-time totals.
 
 
 
-# ── F5 — Performance intelligence (RoombaSensor + consolidated functions) ───
-# SC1 (v3.0): _raw_dirt_density_attrs, _make_coverage_pct_fn removed — only
-# used by the now-deactivated CLOUD_RAW_SENSORS descriptors.
-# The functions below are KEPT because they are also used by the consolidated
-# replacement sensors (cleaning_performance, event_counts_30d).
-
-def _raw_completion_rate(records: list[dict[str, Any]]) -> StateType:
-    """Return completion rate (%) across the API window records."""
+def performance_attributes(
+    records: list[MissionRecord], store: MissionStore | None
+) -> dict[str, Any]:
+    """What "Cleaning performance" shows beside its state: speed, the two
+    trends and the size of the newest mission from `records`, the streak
+    from the store."""
     if not records:
-        return None
-    completed = sum(1 for r in records if r.get("classified_result") == "completed")
-    return round(completed / len(records) * 100, 1)
-
-
-def _raw_recharges(records: list[dict[str, Any]]) -> StateType:
-    """Return total mid-mission recharges across the API window."""
-    if not records:
-        return None
-    return sum(int(r.get("chrgs", 0) or 0) for r in records)
-
-
-def _raw_evacuations(records: list[dict[str, Any]]) -> StateType:
-    """Return total Clean Base evacuations across the API window."""
-    if not records:
-        return None
-    return sum(int(r.get("evacs", 0) or 0) for r in records)
-
-
-def _raw_dirt_events(records: list[dict[str, Any]]) -> StateType:
-    """Return total dirt detection events across the API window."""
-    if not records:
-        return None
-    return sum(int(r.get("dirt", 0) or 0) for r in records)
-
-
-def _cloud_last_error_record(records: list[dict[str, Any]]) -> dict[str, Any] | None:
-    """Newest failed/stuck record within the entity's 30-day framing.
-
-    `records` is a count-based API window (ClassicRestClient.get_mission_history),
-    not itself bounded to 30 days, so a candidate older than
-    event_counts_30d's own framing is skipped rather than surfaced as if it
-    were recent. Shared by state, timestamp and catalogue attributes so the
-    three never disagree about which error (if any) is current.
-    """
-    cutoff = dt_util.utcnow() - datetime.timedelta(days=30)
-    for r in records:
-        classified = r.get("classified_result", "")
-        if not (classified.startswith("error_") or classified == "stuck"):
-            continue
-        ts = r.get("timestamp")
-        if ts:
-            error_time = datetime.datetime.fromtimestamp(
-                int(ts), tz=datetime.timezone.utc
-            )
-            if error_time < cutoff:
-                continue
-        return r
-    return None
-
-
-def _raw_cloud_last_error_code(records: list[dict[str, Any]]) -> StateType:
-    """Return the pauseId from the most recent failed mission record."""
-    r = _cloud_last_error_record(records)
-    if r is None:
-        return None
-    pause_id = int(r.get("pauseId", 0) or 0)
-    return pause_id if pause_id > 0 else None
-
-
-def _raw_cloud_last_error_time(records: list[dict[str, Any]]) -> datetime.datetime | None:
-    """Return the end timestamp of the most recent failed mission as a datetime."""
-    r = _cloud_last_error_record(records)
-    if r is None:
-        return None
-    ts = r.get("timestamp")
-    if not ts:
-        return None
-    return datetime.datetime.fromtimestamp(int(ts), tz=datetime.timezone.utc)
-
-
-def _raw_cloud_last_error_attrs(records: list[dict[str, Any]]) -> dict[str, Any]:
-    """Label, description and action for the most recent cloud error.
-
-    The Classic cloud's mission history, so the Classic chain
-    (const.get_localized_error_entry), in English like the rest of
-    this sensor's attributes."""
-    from .const import get_localized_error_entry
-    r = _cloud_last_error_record(records)
-    if r is None:
         return {}
-    pause_id = int(r.get("pauseId", 0) or 0)
-    catalogue = get_localized_error_entry(pause_id, "en", prime=False) if pause_id else {}
-    return {
-        "error_code": pause_id or None,
-        "label": catalogue.get("label", ""),
-        "description": catalogue.get("description", ""),
-        "action": catalogue.get("action", ""),
-        "source": "cloud_pauseId",
+    speed_trend, dirt_trend = (
+        mission_statistics.cleaning_speed_trend(records), mission_statistics.dirt_trend(records)
+    )
+    attrs: dict[str, Any] = {
+        "speed_m2_per_min": mission_statistics.cleaning_speed(records),
+        "trend": speed_trend,
+        "dirt_trend": dirt_trend,
+        "dirt_cause": mission_statistics.dirt_cause(dirt_trend, speed_trend),
     }
+    if store is not None:
+        newest = next((r.sqft for r in records if r.sqft and r.sqft > 0), None)
+        usual = store.p75_area(60)
+        if newest is not None and usual:
+            attrs["coverage_pct"] = round(float(newest) / usual * 100, 1)
+        attrs["clean_streak"] = store.clean_streak()
+    return {name: value for name, value in attrs.items() if value is not None}
 
 
-import statistics as _statistics
+def error_attributes(error: MissionRecord | None, *, prime: bool) -> dict[str, Any]:
+    """When the last error of "Event counts" was and what it means, in
+    English like the sensor's other attributes."""
+    if error is None:
+        return {}
+    code = error.error_code
+    label = get_localized_error_entry(code, "en", prime=prime).get("label") if code else None
+    attrs = {"error_time": mission_statistics.ended_at_utc(error), "error_label": label}
+    return {name: value for name, value in attrs.items() if value}
 
 
-def _raw_cleaning_speed(records: list[dict[str, Any]]) -> StateType:
-    """F5a — median cleaning speed (m²/min) across the API window.
-
-    Cloud API returns sqft — converted to m² (× SQFT_TO_M2) for consistency
-    with all other area sensors in Roomba+.
-    Uses runM (clean time excl. recharge) preferred over durationM.
-    Skips records missing either field or with zero time.
-    """
-    speeds = []
-    for r in records:
-        sqft = r.get("sqft")
-        run_m = first_known(r, "runM", "durationM")
-        if sqft is not None and run_m and float(run_m) > 0:
-            m2_per_min = float(sqft) * SQFT_TO_M2 / float(run_m)
-            speeds.append(m2_per_min)
-    if not speeds:
-        return None
-    return round(_statistics.median(speeds), 2)
+def known_counts(**counts: int | None) -> dict[str, Any]:
+    """The counts the missions gave: one they did not is left out, not 0."""
+    return {name: count for name, count in counts.items() if count is not None}
 
 
-def _raw_dirt_density(records: list[dict[str, Any]]) -> StateType:
-    """F5b — median dirt events per m² across the API window.
-
-    Cloud API returns sqft — converted to m² (÷ SQFT_TO_M2) for consistency.
-    Rising values indicate a dirtier floor OR worn brushes (debris not
-    captured, sensor re-fires).  The cause attribute distinguishes them.
-    """
-    densities = []
-    for r in records:
-        dirt = r.get("dirt")
-        sqft = r.get("sqft")
-        if dirt is not None and sqft and float(sqft) > 0:
-            m2 = float(sqft) * SQFT_TO_M2
-            densities.append(float(dirt) / m2)
-    if not densities:
-        return None
-    return round(_statistics.median(densities), 3)
-
-
-#: A break this long, and how many cleans after it, the trends leave out.
-_LONG_BREAK_SEC = 7 * 86400
-_CATCH_UP_CLEANS = 3
-
-
-def _without_catch_up_cleans(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """`records` (newest first) without the first cleans after a long break:
-    they clear an abnormally dirty floor, which is no trend.
-
-    Newest first, the cleans after a break stand before it in the list.
-    A record without a time is kept and ends no break.
-    """
-    left_out: set[int] = set()
-    newer_ts: float | None = None
-    for i, record in enumerate(records):
-        ts_raw = record.get("startTime") or record.get("timestamp")
-        if not ts_raw:
-            continue
-        ts = float(ts_raw)
-        if newer_ts is not None and newer_ts - ts > _LONG_BREAK_SEC:
-            left_out.update(range(max(0, i - _CATCH_UP_CLEANS), i))
-        newer_ts = ts
-    return [r for i, r in enumerate(records) if i not in left_out]
-
-
-def _raw_dirt_density_trend(records: list[dict[str, Any]]) -> StateType:
-    """Dirt density trend: rising / stable / falling / unknown.
-
-    THE INPUT `_classify_dirt_cause` WAS WAITING FOR. That classifier
-    was written before this existed, so it could not be called at all --
-    it needs a direction and this module produced only a per-record
-    density.
-
-    Deliberately the same shape as `_raw_cleaning_speed_trend`: median
-    of the 5 most recent against the previous 10, a 10% threshold, and
-    the same gap filter. Those numbers were judged once for the speed
-    trend; inventing different ones here would mean two windows
-    disagreeing about the same history, and the pair is compared against
-    each other.
-
-    Records must be newest-first (cloud API order), as there.
-    """
-    filtered: list[float] = []
-    for r in _without_catch_up_cleans(records):
-        # Same formula as `_raw_dirt_density`, inline: a shared helper
-        # for five lines would be a third place to keep in step.
-        dirt = r.get("dirt")
-        sqft = r.get("sqft")
-        if dirt is not None and sqft and float(sqft) > 0:
-            filtered.append(float(dirt) / (float(sqft) * SQFT_TO_M2))
-
-    if len(filtered) < 6:
-        return "unknown"
-    recent = _statistics.median(filtered[:5])
-    older = _statistics.median(filtered[5:min(15, len(filtered))])
-    if older == 0:
-        return "unknown"
-    delta = (recent - older) / older
-    if delta > 0.10:
-        return "rising"
-    if delta < -0.10:
-        return "falling"
-    return "stable"
-
-
-def _classify_dirt_cause(dirt_trend: str, speed_trend: str) -> str:
-    """Classify the most probable cause of rising dirt density.
-
-    **UNCALLED, AND IT CANNOT BE CALLED YET.** It needs a dirt TREND and
-    this module produces only a dirt DENSITY (`_raw_dirt_density`) --
-    one number per record, with nothing computing a direction over
-    time. The speed half exists (`_raw_cleaning_speed_trend`) and is
-    already surfaced as an attribute.
-
-    So this is half a feature rather than a disconnected one: the logic
-    was written before the input it needs. Building the missing trend is
-    a real change with its own judgement calls (window length, how many
-    records make a direction), not a wiring fix.
-
-    Kept because the classification itself is the hard part and is
-    sound: rising dirt with declining speed is debris the brush is not
-    picking up, and rising dirt with steady speed is a dirty floor.
-    That distinction is worth having when somebody builds the trend.
-
-    F5b — 3-signal classification eliminating threshold-based guessing:
-      brush_wear  — debris not captured, sensor re-fires (rising dirt + declining speed)
-      floor_dirty — robot working harder but keeping up (rising dirt + stable/rising speed)
-    """
-    if dirt_trend == "rising" and speed_trend == "declining":
-        return "brush_wear"
-    if dirt_trend == "rising" and speed_trend in ("stable", "rising", "unknown"):
-        return "floor_dirty"
-    return "unknown"
-
-
-def _raw_recharge_fraction(records: list[dict[str, Any]]) -> StateType:
-    """F5c — median recharge fraction (chrgM / durationM) across window.
-
-    Uses the cloud `chrgM` field (minutes recharging mid-mission) divided by
-    `durationM` (total mission minutes), expressed as a percentage.
-
-    Note: The `recharge_min` key from F4e (local MissionStore accumulation) is
-    structurally read as a fallback, but `raw_records` are cloud-only and will
-    never contain it at runtime. The fallback is retained for future use if
-    local records are ever merged into `raw_records` at the coordinator level.
-    Rising values indicate battery degradation or a home too large for one charge.
-    """
-    fractions = []
-    for r in records:
-        # A mission without a recharge says 0, which is a figure (#343):
-        # dropped, only the missions that recharged were left to count.
-        chrg_m = first_known(r, "chrgM", "recharge_min")
-        dur_m  = first_known(r, "durationM", "duration_min")
-        if chrg_m is not None and dur_m and float(dur_m) > 0:
-            fractions.append(float(chrg_m) / float(dur_m) * 100)
-    if not fractions:
-        return None
-    return round(_statistics.median(fractions), 1)
-
-
-def _raw_cleaning_speed_trend(records: list[dict[str, Any]]) -> StateType:
-    """F5e — cleaning speed trend: improving / stable / declining / unknown.
-
-    Compares median of 5 most-recent vs previous 10 records.
-    Gap filter: excludes the first 3 missions after a >7-day gap — they are
-    catching-up cleans on an abnormally dirty floor and would produce false
-    'declining' signals.
-
-    Records must be newest-first (cloud API order). Local MissionStore records
-    are oldest-first — do not pass them directly to this function.
-    """
-    # Build speed series newest-first (records are already newest-first)
-    filtered = []
-    for r in _without_catch_up_cleans(records):
-        sqft = r.get("sqft")
-        run_m = first_known(r, "runM", "durationM")
-        if sqft is not None and run_m and float(run_m) > 0:
-            filtered.append(float(sqft) / float(run_m))
-
-    if len(filtered) < 6:
-        return "unknown"
-
-    recent = _statistics.median(filtered[:5])
-    older  = _statistics.median(filtered[5:min(15, len(filtered))])
-    if older == 0:
-        return "unknown"
-    delta = (recent - older) / older
-    if delta > 0.10:
-        return "improving"
-    if delta < -0.10:
-        return "declining"
-    return "stable"
-
-
+def per_charge_attributes(records: list[MissionRecord]) -> dict[str, Any]:
+    """What "Missions – Per charge" shows beside its state."""
+    figures = mission_statistics.per_charge(records)
+    if figures is None:
+        return {}
+    return {
+        "missions_30d": figures.missions,
+        "mid_mission_recharges_30d": figures.recharges,
+        "single_charge_pct": figures.without_recharge_pct,
+    }
 
 
 class CloudHistorySensor(IRobotEntity, SensorEntity):
@@ -551,17 +307,6 @@ class _ConsolidatedCloudSensor(IRobotEntity, SensorEntity):
             and self._coordinator.data is not None
         )
 
-    def _cache_and_check_f6a(self, trend_value: str | None) -> None:
-        """Cache cleaning_speed_trend_value.
-
-        B1/B2 (v3.0.0): migrated from the deactivated
-        CloudRawSensor(key="cleaning_speed_trend").native_value side-effect.
-        v3.5.0: the performance_degradation Repair Issue was removed (the
-        cleaning_speed_trend sensor already surfaces this signal), so this
-        now only maintains the cached value other code reads.
-        """
-        data = self._config_entry.runtime_data
-        data.cleaning_speed_trend_value = trend_value
 
 class RoombaCleaningPerformanceSensor(_ConsolidatedCloudSensor):
     """SC1 — Cleaning performance: completion rate + speed + trend + streak.
@@ -587,60 +332,15 @@ class RoombaCleaningPerformanceSensor(_ConsolidatedCloudSensor):
 
     @property
     def native_value(self) -> StateType:
-        return _raw_completion_rate(self._coordinator.raw_records)
+        return mission_statistics.completion_rate(self._coordinator.missions)
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        records = self._coordinator.raw_records
-        attrs: dict[str, Any] = {}
+        records = self._coordinator.missions
+        attrs = performance_attributes(records, self._config_entry.runtime_data.mission_store)
         if records:
-            speed = _raw_cleaning_speed(records)
-            if speed is not None:
-                attrs["speed_m2_per_min"] = speed
-            trend = _raw_cleaning_speed_trend(records)
-            if trend is not None:
-                attrs["trend"] = trend
-
-            # WHY THE FLOOR IS GETTING DIRTIER, which one trend alone
-            # cannot say.
-            #
-            # Rising dirt with DECLINING speed is debris the brush is
-            # not picking up -- the sensor re-fires on the same mess and
-            # the robot slows down carrying it. Rising dirt with steady
-            # speed is a floor that is genuinely dirtier.
-            #
-            # `_classify_dirt_cause` has held that distinction since
-            # v3.2 and could never be called: it needs a dirt TREND and
-            # this module produced only a per-record density. Both halves
-            # exist now.
-            dirt_trend = _raw_dirt_density_trend(records)
-            if dirt_trend is not None:
-                attrs["dirt_trend"] = dirt_trend
-                if dirt_trend == "rising" and trend is not None:
-                    attrs["dirt_cause"] = _classify_dirt_cause(
-                        str(dirt_trend), str(trend)
-                    )
-            # B1/B2-PRE — cache cleaning_speed_trend_value for F6a Repair and
-            # RobotHealthSensor Signal 3.  Migrated from the now-deactivated
-            # CloudRawSensor(key="cleaning_speed_trend") side-effect.
-            # Idempotent: the F6a check is scheduled only when the trend changes.
-            self._cache_and_check_f6a(
-                str(trend) if trend is not None else None
-            )
-            # Coverage: most-recent sqft vs 60-day p75 baseline
-            ms = self._config_entry.runtime_data.mission_store
-            if ms is not None:
-                recent_sqft = next(
-                    (r["sqft"] for r in records if r.get("sqft") and r["sqft"] > 0), None
-                )
-                p75 = ms.p75_area(60)
-                if recent_sqft is not None and p75 and p75 > 0:
-                    attrs["coverage_pct"] = round(float(recent_sqft) / p75 * 100, 1)
-            # Clean streak from local MissionStore
-            if ms is not None:
-                streak = ms.clean_streak()
-                if streak is not None:
-                    attrs["clean_streak"] = streak
+            # The robot health score reads it.
+            self._config_entry.runtime_data.cleaning_speed_trend_value = attrs["trend"]
         return attrs
 
 
@@ -690,30 +390,14 @@ class RoombaCleaningAnalytics30dSensor(_ConsolidatedCloudSensor):
         mn = stats.get("min")
         if hr is not None and mn is not None:
             attrs["time_h"] = round((hr * 60 + mn) / 60, 1)
-        records = self._coordinator.raw_records
+        records = self._coordinator.missions
         if records:
-            dd = _raw_dirt_density(records)
+            dd = mission_statistics.dirt_density(records)
             if dd is not None:
                 attrs["dirt_density"] = dd
-            rf = _raw_recharge_fraction(records)
+            rf = mission_statistics.recharge_share(records)
             if rf is not None:
                 attrs["recharge_pct"] = rf
-            # A SECOND COPY of the dirt-density median lived here and was
-            # removed with the first (this session). Both fed
-            # recharge_fraction_value and dirt_density_rising, which
-            # nothing has read since v3.5.0 removed the Repair Issues
-            # they existed for.
-            #
-            # Note the shape of the mistake: the work had already been
-            # MIGRATED once ("Migrated from the now-deactivated
-            # CloudRawSensor side-effects") -- someone deactivated the
-            # original, carefully moved the computation to a new home,
-            # and nobody asked whether anything still consumed the
-            # result. Migrating dead code preserves it more effectively
-            # than leaving it alone would have.
-            #
-            # dirt_density and recharge_pct are still exposed as
-            # attributes above; only the unread caching is gone.
         return attrs
 
 
@@ -748,15 +432,15 @@ class RoombaWifiHealthSensor(_ConsolidatedCloudSensor):
 
     @property
     def native_value(self) -> StateType:
-        return _raw_wifi_quality_pct(self._coordinator.raw_records)
+        return _raw_wifi_quality_pct(self._coordinator.missions)
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         attrs: dict[str, Any] = {}
-        stab = _raw_wifi_stability(self._coordinator.raw_records)
+        stab = _raw_wifi_stability(self._coordinator.missions)
         if stab is not None:
             attrs["stability_pct"] = stab
-        floor = _raw_wifi_floor(self._coordinator.raw_records)
+        floor = _raw_wifi_floor(self._coordinator.missions)
         if floor is not None:
             attrs["weakest_bucket_observed"] = floor
         return attrs
@@ -784,30 +468,22 @@ class RoombaEventCounts30dSensor(_ConsolidatedCloudSensor):
 
     @property
     def native_value(self) -> StateType:
-        return _raw_cloud_last_error_code(self._coordinator.raw_records)
+        error = mission_statistics.last_error(self._coordinator.missions)
+        return error.error_code if error is not None else None
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        records = self._coordinator.raw_records
-        attrs: dict[str, Any] = {}
+        records = self._coordinator.missions
         if not records:
-            return attrs
-        recharges = _raw_recharges(records)
-        if recharges is not None:
-            attrs["recharges"] = recharges
-        evacs = _raw_evacuations(records)
-        if evacs is not None:
-            attrs["evacuations"] = evacs
-        dirt = _raw_dirt_events(records)
-        if dirt is not None:
-            attrs["dirt_events"] = dirt
-        err_time = _raw_cloud_last_error_time(records)
-        if err_time is not None:
-            attrs["error_time"] = err_time.isoformat()
-        err_attrs = _raw_cloud_last_error_attrs(records)
-        if err_attrs.get("label"):
-            attrs["error_label"] = err_attrs["label"]
-        return attrs
+            return {}
+        return {
+            **known_counts(
+                recharges=mission_statistics.recharges(records),
+                evacuations=mission_statistics.evacuations(records),
+                dirt_events=mission_statistics.dirt_events(records),
+            ),
+            **error_attributes(mission_statistics.last_error(records), prime=False),
+        }
 
 
 # ── L8 (v2.7.0) — Composite robot health score ────────────────────────────────
@@ -871,7 +547,7 @@ class RoombaRobotHealthSensor(IRobotEntity, SensorEntity):
             gs.edge_coverage_ratio() if gs is not None else None
         )
 
-        # Signal 3: cleaning speed trend (cached by _cache_and_check_f6a)
+        # Signal 3: cleaning speed trend (kept by RoombaCleaningPerformanceSensor)
         trend = data.cleaning_speed_trend_value
 
         # Signal 4: consecutive anomalous missions (L3)
@@ -881,7 +557,7 @@ class RoombaRobotHealthSensor(IRobotEntity, SensorEntity):
         from .mission_store import MissionStore as _MS
         stuck_count = sum(
             1 for r in records_30d
-            if r.get("result") in _MS.STUCK_RESULTS
+            if r.result in _MS.STUCK_RESULTS
         )
         stuck_rate = stuck_count / len(records_30d) if records_30d else None
 
@@ -1043,8 +719,11 @@ class _ArchiveSensor(_ConsolidatedCloudSensor):
     """
 
     @property
-    def _archive(self) -> Any:
-        return getattr(self._config_entry.runtime_data, "mission_archive", None)
+    def _archive(self) -> MissionArchive | None:
+        archive: MissionArchive | None = getattr(
+            self._config_entry.runtime_data, "mission_archive", None
+        )
+        return archive
 
     @property
     def available(self) -> bool:
@@ -1057,7 +736,7 @@ class _ArchiveSensor(_ConsolidatedCloudSensor):
 
 
 class RoombaWifiLastChannelSensor(_ArchiveSensor):
-    """BAT-ARCH -- Most recent WiFi channel from archive Layer 1."""
+    """BAT-ARCH -- Most recent WiFi channel from the archive."""
 
     entity_description = SensorEntityDescription(
         key="wifi_last_channel",
@@ -1076,18 +755,18 @@ class RoombaWifiLastChannelSensor(_ArchiveSensor):
         arc = self._archive
         if arc is None:
             return None
-        latest = arc.latest_derived(1)
-        return latest[0].get("wifi_channel") if latest else None
+        latest = arc.latest
+        return latest.wifi_channel if latest is not None else None
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         arc = self._archive
         if arc is None:
             return {}
-        latest = arc.latest_derived(1)
-        if not latest:
+        latest = arc.latest
+        if latest is None:
             return {}
-        band = _channel_to_band(latest[0].get("wifi_channel"))
+        band = _channel_to_band(latest.wifi_channel)
         return {"band": band} if band else {}
 
 
@@ -1155,29 +834,14 @@ class RoombaMissionsPerChargeSensor(_ArchiveSensor):
         self._attr_unique_id = f"{self.robot_unique_id}_missions_per_charge"
 
     @property
-    def native_value(self) -> Any:
-        arc = self._archive
-        if arc is None:
-            return None
-        recent = arc.recent_derived(30)
-        if not recent:
-            return None
-        total_recharges = sum(int(r.get("recharge_count") or 0) for r in recent)
-        return round(len(recent) / max(1, 1 + total_recharges), 2)
+    def _recent(self) -> list[MissionRecord]:
+        return self._archive.recent(30) if self._archive is not None else []
+
+    @property
+    def native_value(self) -> StateType:
+        figures = mission_statistics.per_charge(self._recent)
+        return figures.missions_per_charge if figures is not None else None
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        arc = self._archive
-        if arc is None:
-            return {}
-        recent = arc.recent_derived(30)
-        if not recent:
-            return {}
-        total = len(recent)
-        total_recharges = sum(int(r.get("recharge_count") or 0) for r in recent)
-        no_recharge = sum(1 for r in recent if not r.get("recharge_count"))
-        return {
-            "missions_30d": total,
-            "mid_mission_recharges_30d": total_recharges,
-            "single_charge_pct": round(no_recharge / total * 100, 1) if total else None,
-        }
+        return per_charge_attributes(self._recent)

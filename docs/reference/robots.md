@@ -52,6 +52,7 @@ protocol does not give the data. Where that is so, the reason is in
 |---|---|---|
 | [Status, controls, errors, debug capture](status-and-controls.md) | ✓ | ✓ |
 | Child lock, eco charge · gentle mode | ✓ · ✓ | ✓ · — (not among the Prime settings) |
+| [Gentle mode per room](../guides/clean-rooms.md) in `clean_room` and schedules | ✓ | — (no known field for it) |
 | [`clean_room`, `vacuum.clean_area`, Smart Start](../guides/clean-rooms.md) | ✓ | ✓ |
 | [Skipping the current room](../guides/clean-rooms.md#skipping-the-current-room) | ✓ (button and command) | command only |
 | [Naming rooms, zone management](../guides/clean-rooms.md#naming-rooms-and-areas) | ✓ | rooms and zones come from the maps (map and zone selects) |
@@ -75,7 +76,7 @@ protocol does not give the data. Where that is so, the reason is in
 | `get_rooms`, `get_missions`, `get_mission`, `plan_clean` | ✓ | ✓ |
 | [Starts that wait for the battery](../guides/scripts-and-assist.md#start-a-room-only-once-the-battery-covers-it) | ✓ | ✓ |
 | [*Ready for a new mission*](../guides/scripts-and-assist.md#when-the-robot-will-take-the-next-mission), [the cloud's report of a mission](../guides/scripts-and-assist.md#when-the-cloud-has-reported-a-mission) | ✓ | — (built on the local connection and Classic's cloud report) |
-| [Schedule actions](../guides/schedules.md#changing-schedules-from-a-script-or-a-dashboard) | ✓ (weekly, one cleaning per day, no rooms) | ✓ |
+| [Schedule actions](../guides/schedules.md#changing-schedules-from-a-script-or-a-dashboard) | ✓ (weekly, no name; rooms on Smart Map robots) | ✓ |
 | Learning reasons, estimate quality, battery per mission | ✓ | ✓ (battery only for missions seen running) |
 | Area last vacuumed / mopped, pause timeout, shipped blueprints | ✓ | ✓ |
 | [Cloud stream times](status-and-controls.md#cloud-stream-times) | — (one local connection, `mqtt_stale`) | ✓ |

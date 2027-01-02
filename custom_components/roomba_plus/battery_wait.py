@@ -25,7 +25,7 @@ import math
 import statistics
 import time
 from datetime import datetime, timedelta
-from typing import Any, Final, NamedTuple
+from typing import TYPE_CHECKING, Any, Final, NamedTuple
 
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
@@ -33,11 +33,15 @@ from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import async_track_state_change_event, async_track_time_interval
 from homeassistant.util import dt as dt_util
 
+from .mission_record import MissionRecord
 from .battery_estimate import estimated_level
 from .command_watch import mission_status
 from .const import DOMAIN, EVENT_START_TIMEOUT, EVENT_START_WAITING
 from .mission_handoff import WAITING_DOCK
 from .robot_log import robot_logger
+
+if TYPE_CHECKING:
+    from .mission_store import MissionStore
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -64,20 +68,20 @@ CHECK_EVERY: Final = timedelta(seconds=30)
 AFTER_START: Final = "start"
 
 
-def _usable(record: dict[str, Any], *, recharged: bool = False) -> bool:
+def _usable(record: MissionRecord, *, recharged: bool = False) -> bool:
     """A mission to learn from. `recharged`: one that recharged on the
     way counts too, with the use its legs add up to (mission_battery,
     4.9.0rc4) -- for what a room or the home needs, not for the use per
     minute, whose minutes hold the charge."""
-    used = record.get("battery_used_pct")
-    minutes = record.get("duration_min")
+    used = record.battery_used_pct
+    minutes = record.duration_min
     return (
         isinstance(used, (int, float)) and not isinstance(used, bool) and used > 0
         and isinstance(minutes, (int, float)) and minutes >= MIN_MINUTES
-        and (recharged or not record.get("battery_recharged"))
-        and (recharged or not record.get("recharge_min"))
-        and not record.get("skipped_rooms")
-        and record.get("result") in ("completed", "stuck_and_resumed")
+        and (recharged or not record.battery_recharged)
+        and (recharged or not record.recharge_min)
+        and not record.skipped_rooms
+        and record.finished
     )
 
 
@@ -95,48 +99,48 @@ class Room(NamedTuple):
     name: str
 
 
-def _alone(record: dict[str, Any], room: Room) -> bool:
+def _alone(record: MissionRecord, room: Room) -> bool:
     """Whether `record` cleaned `room` and nothing else."""
-    if record.get("scope") != "rooms":
+    if record.scope != "rooms":
         return False
-    ids = [str(i) for i in record.get("requested_region_ids") or []]
+    ids = [str(i) for i in record.requested_region_ids or []]
     if ids:
         return room.region_id is not None and ids == [room.region_id]
-    zones = [str(z).casefold() for z in record.get("zones") or []]
+    zones = [str(z).casefold() for z in record.zones or []]
     return zones == [room.name.casefold()]
 
 
-def room_use(records: Iterable[dict[str, Any]], room: Room) -> float | None:
+def room_use(records: Iterable[MissionRecord], room: Room) -> float | None:
     """The battery `room` used in its last one-room missions: a median."""
     used = [
-        float(r["battery_used_pct"]) for r in records
+        float(r.battery_used_pct or 0) for r in records
         if _usable(r, recharged=True) and _alone(r, room)
     ][-RECENT:]
     return statistics.median(used) if used else None
 
 
-def robot_rate(records: Iterable[dict[str, Any]]) -> float | None:
+def robot_rate(records: Iterable[MissionRecord]) -> float | None:
     """The robot's battery use per minute over its last missions."""
     usable = [r for r in records if _usable(r)][-ROBOT_RECENT:]
-    minutes = sum(float(r["duration_min"]) for r in usable)
+    minutes = sum(float(r.duration_min or 0) for r in usable)
     if not minutes:
         return None
-    return sum(float(r["battery_used_pct"]) for r in usable) / minutes
+    return sum(float(r.battery_used_pct or 0) for r in usable) / minutes
 
 
-def whole_home_use(records: Iterable[dict[str, Any]]) -> float | None:
+def whole_home_use(records: Iterable[MissionRecord]) -> float | None:
     """What the robot's last whole-home missions used: a median."""
     used = [
-        float(r["battery_used_pct"]) for r in records
-        if _usable(r, recharged=True) and r.get("scope") == "whole_home"
+        float(r.battery_used_pct or 0) for r in records
+        if _usable(r, recharged=True) and r.scope == "whole_home"
         # A spot clean is no whole home either (review of C11, C4).
-        and float(r["duration_min"]) >= WHOLE_HOME_MIN_MINUTES
+        and float(r.duration_min or 0) >= WHOLE_HOME_MIN_MINUTES
     ][-RECENT:]
     return statistics.median(used) if used else None
 
 
 def needed_battery(
-    records: list[dict[str, Any]], rooms: list[Room] | None,
+    records: list[MissionRecord], rooms: list[Room] | None,
     estimate_min: Callable[[Room], float | None],
 ) -> int | None:
     """`auto`: the battery to start these rooms with (None for the whole
@@ -269,8 +273,8 @@ class BatteryWait:
         """The level now: carried forward from the last report (4.9.0,
         battery_estimate.py), else the one reported."""
         data = self._entry.runtime_data
-        store = getattr(data, "mission_store", None)
-        records = [r for r in getattr(store, "records", None) or [] if isinstance(r, dict)]
+        store: MissionStore | None = getattr(data, "mission_store", None)
+        records = list(store.records) if store is not None else []
         estimate = estimated_level(data, time.time(), robot_rate(records))
         if estimate is not None:
             return estimate

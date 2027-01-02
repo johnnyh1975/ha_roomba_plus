@@ -9,6 +9,7 @@ from __future__ import annotations
 
 
 
+from dataclasses import replace
 import asyncio
 from collections import defaultdict
 from datetime import datetime
@@ -21,12 +22,14 @@ from unittest.mock import patch
 import pytest
 import tests.conftest
 from custom_components.roomba_plus.robot_profile_store import RobotProfileStore
+from custom_components.roomba_plus.room_dirt import RoomDirt
 from custom_components.roomba_plus.sensor import SENSORS
 from custom_components.roomba_plus.button import COMMAND_BUTTONS
 from custom_components.roomba_plus.mission_timer_store import MissionTimerStore
 from custom_components.roomba_plus.maintenance_store import MaintenanceStore
 from custom_components.roomba_plus.mission_archive import MissionArchive
 from custom_components.roomba_plus.mission_store import MissionStore
+from tests.mission_records import archive_of, iso, record_of, records_of
 
 
 SQFT_TO_M2 = 0.092903  # from const.py
@@ -50,36 +53,6 @@ def _rps(coverage_baseline=None, coverage_mission_count=0) -> RobotProfileStore:
     return rps
 
 
-def _make_archive(
-    records: list[dict],
-    initial_load_done: bool = True,
-) -> MissionArchive:
-    """Build a MissionArchive with pre-populated derived records."""
-    archive = MissionArchive()
-    # Insert oldest-first so newest ends up at index 0 (archive is newest-first)
-    for rec in records:
-        archive._derived.insert(0, rec)
-        n = rec.get("nMssn")
-        if n:
-            archive._archived_nmssns.add(int(n))
-            if int(n) > archive._last_nMssn:
-                archive._last_nMssn = int(n)
-    archive._initial_load_done = initial_load_done
-    return archive
-
-
-def _derived(
-    n_mssn: int,
-    rooms: dict | None = None,
-) -> dict:
-    """Build a minimal derived record for testing."""
-    return {
-        "nMssn": n_mssn,
-        "result": "completed",
-        "rooms_completed": rooms or {},
-    }
-
-
 def _make_rps() -> RobotProfileStore:
     return RobotProfileStore()
 
@@ -89,42 +62,6 @@ def _make_hass_v280_l5_arc() -> MagicMock:
 
 
 class TestRobotProfileStore:
-
-    def test_update_room_dirt_index_first_observation(self):
-        """First observation seeds the EMA directly."""
-        rps = RobotProfileStore()
-        rps.update_room_dirt_index("19", pass_count=2, area_m2=10.0)
-        assert "19" in rps.room_dirt_index
-        assert abs(rps.room_dirt_index["19"] - 0.2) < 0.001
-
-    def test_update_room_dirt_index_ema(self):
-        """Subsequent observations apply EMA (α=0.2)."""
-        rps = RobotProfileStore()
-        rps.update_room_dirt_index("19", pass_count=2, area_m2=10.0)   # seed → 0.2
-        rps.update_room_dirt_index("19", pass_count=4, area_m2=10.0)   # 0.2 × 0.2 + 0.8 × 0.4 → 0.36
-        result = rps.room_dirt_index["19"]
-        assert abs(result - 0.24) < 0.01  # α=0.2*0.4 + 0.8*0.2 = 0.24
-
-    def test_update_room_dirt_index_zero_area_skipped(self):
-        """Zero area rooms are silently skipped."""
-        rps = RobotProfileStore()
-        rps.update_room_dirt_index("19", pass_count=2, area_m2=0.0)
-        assert "19" not in rps.room_dirt_index
-
-    def test_room_dirt_relative_single_room_empty(self):
-        """Fewer than 2 rooms → empty dict (no relative baseline possible)."""
-        rps = RobotProfileStore()
-        rps.update_room_dirt_index("19", pass_count=2, area_m2=10.0)
-        assert rps.room_dirt_relative() == {}
-
-    def test_room_dirt_relative_two_rooms(self):
-        """Two rooms: relative scores sum to 2.0 (both around 1.0)."""
-        rps = RobotProfileStore()
-        rps.update_room_dirt_index("19", pass_count=2, area_m2=10.0)  # 0.2
-        rps.update_room_dirt_index("21", pass_count=4, area_m2=10.0)  # 0.4
-        rel = rps.room_dirt_relative()
-        assert set(rel.keys()) == {"19", "21"}
-        assert abs(sum(rel.values()) - 2.0) < 0.01
 
     def test_update_coverage_baseline_initial(self):
         """First call seeds the baseline."""
@@ -159,7 +96,7 @@ class TestRobotProfileStore:
     async def test_async_reset_clears_all_fields(self):
         """reset() wipes every learned field and saves."""
         rps = RobotProfileStore()
-        rps.update_room_dirt_index("19", 2, 10.0)
+        rps.room_dirt = RoomDirt.from_dict({"MAP": {"19": {"index": 0.2, "counted_until": 1.0}}})
         rps.update_coverage_baseline(0.8)
         rps.learned_filter_hours = 60.0
 
@@ -167,7 +104,7 @@ class TestRobotProfileStore:
         with patch.object(rps, "async_save", new_callable=AsyncMock) as mock_save:
             await rps.async_reset(hass, "entry123")
 
-        assert rps.room_dirt_index == {}
+        assert not rps.room_dirt
         assert rps.coverage_baseline is None
         assert rps.learned_filter_hours is None
         mock_save.assert_awaited_once()
@@ -176,7 +113,7 @@ class TestRobotProfileStore:
     async def test_load_save_roundtrip(self):
         """Data survives a save→load cycle."""
         rps = RobotProfileStore()
-        rps.update_room_dirt_index("19", 2, 10.0)
+        rps.room_dirt = RoomDirt.from_dict({"MAP": {"19": {"index": 0.2, "counted_until": 1.0}}})
         rps.update_coverage_baseline(0.75)
         rps.learned_filter_hours = 50.0
 
@@ -201,7 +138,7 @@ class TestRobotProfileStore:
             rps2 = RobotProfileStore()
             await rps2.async_load(hass, "entry123")
 
-        assert abs(rps2.room_dirt_index.get("19", 0) - rps.room_dirt_index["19"]) < 0.001
+        assert rps2.room_dirt.to_dict() == rps.room_dirt.to_dict() != {}
         assert rps2.coverage_baseline == 0.75
         assert rps2.learned_filter_hours == 50.0
 
@@ -267,9 +204,9 @@ class TestTheMissionsFixedTime:
             {"type": "travel", "ts": 700, "travel": {"dest": "room"}},
             {"type": "room", "ts": 760, "room": {"rid": "2", "status": 0, "area": 100, "passArea": 80}},
         ]}
-        rooms = {"timestamp": 3000, "scope": "rooms", "result": "completed", "duration_min": 50,
+        rooms = {"ended_at": iso(3000), "scope": "rooms", "result": "completed", "duration_min": 50,
                  "timeline": timeline}
-        whole = [{"scope": "whole_home", "result": "completed", "duration_min": m, "recharge_min": r}
+        whole = [record_of({"scope": "whole_home", "result": "completed", "duration_min": m, "recharge_min": r})
                  for m, r in ((134, None), (219, 85), (140, None))]
         return [rooms, *whole]
 
@@ -284,7 +221,7 @@ class TestTheMissionsFixedTime:
             return dict(saved)
 
         rps = RobotProfileStore()
-        assert rps.update_mission_stats(self._records()) is True
+        assert rps.update_mission_stats(records_of(self._records())) is True
         assert (rps.mission_overhead_sec, rps.whole_home_mean_sec) == (160.0, 136 * 60)
         store_mock = MagicMock(async_save=save, async_load=load)
         with patch("custom_components.roomba_plus.robot_profile_store.Store",
@@ -318,8 +255,8 @@ class TestTheMissionsFixedTime:
 
     def test_a_month_without_a_timeline_unlearns_nothing(self):
         rps = RobotProfileStore()
-        rps.update_mission_stats(self._records())
-        assert rps.update_mission_stats([]) is False
+        rps.update_mission_stats(records_of(self._records()))
+        assert rps.update_mission_stats(records_of([])) is False
         assert rps.mission_overhead_sec == 160.0
 
 
@@ -624,30 +561,6 @@ class TestComputeHealthScore:
         assert score_ready is not None
         # With perfect nav signal included, ready score should be ≥ no-baseline score
         assert score_ready >= score_no_baseline
-
-
-class TestAllDerivedOldestFirst:
-    def test_reverses_newest_first_order(self):
-        archive = _make_archive([
-            _derived(1),
-            _derived(2),
-            _derived(3),
-        ])
-        # Archive stores newest at index 0: [3, 2, 1]
-        assert archive._derived[0]["nMssn"] == 3
-        # oldest_first should return [1, 2, 3]
-        oldest = archive.all_derived_oldest_first()
-        assert [r["nMssn"] for r in oldest] == [1, 2, 3]
-
-    def test_empty_archive(self):
-        archive = MissionArchive()
-        assert archive.all_derived_oldest_first() == []
-
-    def test_single_record(self):
-        archive = _make_archive([_derived(5)])
-        result = archive.all_derived_oldest_first()
-        assert len(result) == 1
-        assert result[0]["nMssn"] == 5
 
 
 # ═══════════════════════════════════════════════════════════════════════
@@ -1007,7 +920,7 @@ class TestMapTrainingButton:
 
 # ═══════════════════════════════════════════════════════════════════════
 # Merged from test_wear_intelligence.py (TEST-REORG, v2.9.1) — L4 Wear
-# Intelligence: MissionStore.wear_data() and wear_rate_since_reset().
+# Intelligence: MissionStore.wear_rate_since_reset().
 # ═══════════════════════════════════════════════════════════════════════
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
@@ -1032,7 +945,7 @@ def _make_unique_id(days_ago):
 def _make_record(days_ago: float = 0, bbrun_hr: int = 100) -> dict:
     started = _iso(days_ago, hour=8)
     ended = _iso(days_ago, hour=9)
-    return {
+    return record_of({
         "id": _make_unique_id(days_ago),
         "started_at": started,
         "ended_at": ended,
@@ -1043,7 +956,7 @@ def _make_record(days_ago: float = 0, bbrun_hr: int = 100) -> dict:
         "zones": [],
         "error_code": None,
         "bbrun_hr": bbrun_hr,
-    }
+    })
 
 
 def _store_with(*records) -> MissionStore:
@@ -1051,68 +964,6 @@ def _store_with(*records) -> MissionStore:
     for r in records:
         store._records.append(r)
     return store
-
-
-# ── wear_data() ───────────────────────────────────────────────────────────────
-
-class TestWearData:
-    def test_empty_when_no_records(self):
-        store = MissionStore()
-        assert store.wear_data(30) == []
-
-    def test_single_day_single_record(self):
-        store = _store_with(_make_record(days_ago=1, bbrun_hr=50))
-        result = store.wear_data(30)
-        assert len(result) == 1
-        assert result[0]["bbrun_hr"] == 50
-
-    def test_multiple_records_same_day_keeps_highest_bbrun_hr(self):
-        store = _store_with(
-            _make_record(days_ago=1, bbrun_hr=80),
-            _make_record(days_ago=1, bbrun_hr=120),
-            _make_record(days_ago=1, bbrun_hr=95),
-        )
-        result = store.wear_data(30)
-        assert len(result) == 1
-        assert result[0]["bbrun_hr"] == 120
-
-    def test_multiple_days_sorted_ascending(self):
-        store = _store_with(
-            _make_record(days_ago=3, bbrun_hr=30),
-            _make_record(days_ago=1, bbrun_hr=50),
-            _make_record(days_ago=2, bbrun_hr=40),
-        )
-        result = store.wear_data(30)
-        assert len(result) == 3
-        hrs = [r["bbrun_hr"] for r in result]
-        assert hrs == sorted(hrs)
-
-    def test_filters_by_days_parameter(self):
-        store = _store_with(
-            _make_record(days_ago=2, bbrun_hr=40),
-            _make_record(days_ago=10, bbrun_hr=80),
-        )
-        result = store.wear_data(5)
-        assert len(result) == 1
-        assert result[0]["bbrun_hr"] == 40
-
-    def test_returns_list_never_none(self):
-        store = MissionStore()
-        result = store.wear_data(30)
-        assert isinstance(result, list)
-
-    def test_record_without_bbrun_hr_excluded(self):
-        store = MissionStore()
-        r = _make_record(days_ago=1, bbrun_hr=50)
-        del r["bbrun_hr"]
-        store._records.append(r)
-        assert store.wear_data(30) == []
-
-    def test_date_field_is_iso_string(self):
-        store = _store_with(_make_record(days_ago=1, bbrun_hr=50))
-        result = store.wear_data(30)
-        # Should be parseable as a date
-        date.fromisoformat(result[0]["date"])
 
 
 # ── wear_rate_since_reset() ───────────────────────────────────────────────────
@@ -1191,24 +1042,9 @@ class TestWearRateSinceReset:
             assert isinstance(result, float)
 
 
-# ── Integration: wear_data + wear_rate_since_reset ───────────────────────────
+# ── wear_rate_since_reset without records ────────────────────────────────────
 
 class TestWearIntegration:
-    def test_wear_data_feeds_into_rate_calculation(self):
-        """wear_data provides the time-series; wear_rate_since_reset computes the scalar."""
-        store = _store_with(
-            _make_record(days_ago=5, bbrun_hr=50),
-            _make_record(days_ago=4, bbrun_hr=51),
-            _make_record(days_ago=3, bbrun_hr=52),
-        )
-        data = store.wear_data(30)
-        assert len(data) == 3
-        # Reset at day 5 with hr=50 → current hr=52 over ~5 days
-        reset_at = _iso(days_ago=5)
-        rate = store.wear_rate_since_reset(50, reset_at, 52)
-        assert rate is not None
-        assert rate == pytest.approx(0.4, abs=0.1)
-
     def test_empty_store_returns_none_rate(self):
         store = MissionStore()
         reset_at = _iso(days_ago=10)
@@ -1223,7 +1059,7 @@ class TestRobotProfileStoreCorruptionResilience:
     """Stress-test (real-store bug-hunt): async_load must survive a corrupted
     or hand-edited persisted store without raising — degrade to defaults.
 
-    Found via field-data stress test: baseline_by_weekday / room_dirt_index
+    Found via field-data stress test: baseline_by_weekday / room_dirt
     set to null (or a non-dict) made .items() raise AttributeError, which the
     original except (TypeError, ValueError, KeyError) did not catch.
     """
@@ -1246,22 +1082,26 @@ class TestRobotProfileStoreCorruptionResilience:
         return rps
 
     def test_null_baseline_by_weekday(self):
-        rps = self._load_with({"baseline_by_weekday": None, "room_dirt_index": None})
+        rps = self._load_with({"baseline_by_weekday": None, "room_dirt": None})
         assert rps.baseline_by_weekday == {}
-        assert rps.room_dirt_index == {}
+        assert not rps.room_dirt
+
+    def test_the_dirt_figures_of_before_4_9_3_are_learned_anew(self):
+        """They counted one mission at every refresh and knew no map."""
+        assert not self._load_with({"room_dirt_index": {"19": 1.5}}).room_dirt
 
     def test_wrong_type_baseline(self):
         rps = self._load_with({
             "baseline_by_weekday": ["not", "a", "dict"],
-            "room_dirt_index": "also wrong",
+            "room_dirt": "also wrong",
         })
         assert rps.baseline_by_weekday == {}
-        assert rps.room_dirt_index == {}
+        assert not rps.room_dirt
 
     def test_all_null_payload(self):
         keys = [
             "learned_filter_hours", "learned_brush_hours", "baseline_by_weekday",
-            "room_dirt_index", "mission_duration_mean", "mission_area_mean",
+            "room_dirt", "mission_duration_mean", "mission_area_mean",
             "coverage_baseline",
         ]
         rps = self._load_with({k: None for k in keys})
@@ -2087,123 +1927,6 @@ class TestDockThetaBaseline:
 # ─────────────────────────────────────────────────────────────────────────────
 # v3.3.0 DIRT-VEL — per-room dirt accumulation velocity
 # ─────────────────────────────────────────────────────────────────────────────
-
-class TestDirtVelocity:
-    """v3.3.0 DIRT-VEL — velocity = observed density / days since the
-    previous cleaning of that room, EMA-smoothed; same-day guard; additive
-    persistence (old dumps lack the fields)."""
-
-    def test_velocity_computed_and_ema_smoothed(self, monkeypatch):
-        from custom_components.roomba_plus.robot_profile_store import (
-            _ROOM_DIRT_EMA_ALPHA,
-        )
-        rps = RobotProfileStore()
-        t = {"now": 1_000_000.0}
-        monkeypatch.setattr(
-            "custom_components.roomba_plus.robot_profile_store.time.time",
-            lambda: t["now"],
-        )
-        # First cleaning: establishes the timestamp, no velocity yet
-        rps.update_room_dirt_index("7", pass_count=20, area_m2=10.0)
-        assert rps.dirt_accumulation_rate() == {}
-        # Second cleaning 2 days later, density 3.0 → velocity 1.5/day
-        t["now"] += 2 * 86400
-        rps.update_room_dirt_index("7", pass_count=30, area_m2=10.0)
-        assert rps.dirt_accumulation_rate()["7"] == pytest.approx(1.5)
-        # Third cleaning 1 day later, density 4.0 → raw 4.0/day, EMA-smoothed
-        t["now"] += 1 * 86400
-        rps.update_room_dirt_index("7", pass_count=40, area_m2=10.0)
-        expected = _ROOM_DIRT_EMA_ALPHA * 4.0 + (1 - _ROOM_DIRT_EMA_ALPHA) * 1.5
-        assert rps.dirt_accumulation_rate()["7"] == pytest.approx(expected, abs=1e-3)
-
-    def test_same_day_guard_skips_velocity_sample(self, monkeypatch):
-        rps = RobotProfileStore()
-        t = {"now": 1_000_000.0}
-        monkeypatch.setattr(
-            "custom_components.roomba_plus.robot_profile_store.time.time",
-            lambda: t["now"],
-        )
-        rps.update_room_dirt_index("7", pass_count=20, area_m2=10.0)
-        # Demand clean 2 h after the scheduled run — no velocity blow-up
-        t["now"] += 2 * 3600
-        rps.update_room_dirt_index("7", pass_count=5, area_m2=10.0)
-        assert rps.dirt_accumulation_rate() == {}
-        # Timestamp still advanced: next sample measures from the LAST clean
-        t["now"] += 1 * 86400
-        rps.update_room_dirt_index("7", pass_count=10, area_m2=10.0)
-        assert rps.dirt_accumulation_rate()["7"] == pytest.approx(1.0)
-
-    @pytest.mark.asyncio
-    async def test_persistence_roundtrip_and_old_dump_compat(self):
-        rps = RobotProfileStore()
-        rps.room_dirt_velocity = {"7": 1.5}
-        rps.room_dirt_last_ts = {"7": 1_000_000.0}
-        rps.room_dirt_index = {"7": 3.0}
-
-        saved_data: dict = {}
-
-        async def mock_save_fn(data: dict) -> None:
-            saved_data.update(data)
-
-        async def mock_load_fn() -> dict:
-            return saved_data
-
-        store_mock = MagicMock()
-        store_mock.async_save = mock_save_fn
-        store_mock.async_load = mock_load_fn
-        hass = MagicMock()
-        with patch(
-            "custom_components.roomba_plus.robot_profile_store.Store",
-            return_value=store_mock,
-        ):
-            await rps.async_save(hass, "entry123")
-            fresh = RobotProfileStore()
-            await fresh.async_load(hass, "entry123")
-        assert fresh.room_dirt_velocity == {"7": 1.5}
-        assert fresh.room_dirt_last_ts == {"7": 1_000_000.0}
-
-        # Old dump predating DIRT-VEL: fields absent → empty, no raise
-        for k in ("room_dirt_velocity", "room_dirt_last_ts"):
-            saved_data.pop(k)
-        older = RobotProfileStore()
-        with patch(
-            "custom_components.roomba_plus.robot_profile_store.Store",
-            return_value=store_mock,
-        ):
-            await older.async_load(hass, "entry123")
-        assert older.room_dirt_velocity == {}
-        assert older.room_dirt_last_ts == {}
-        assert older.room_dirt_index == {"7": 3.0}
-
-
-class TestSuggestedCleaningInterval:
-    """v3.3.0 ROOM-SCHED self-calibration — suggested interval =
-    household-median target density / room velocity; clamped 1–14 days;
-    recommendation only (never part of the overdue rule)."""
-
-    def test_suggestion_from_median_and_velocity(self):
-        rps = RobotProfileStore()
-        rps.room_dirt_index = {"7": 3.0, "9": 1.0}   # median = 2.0
-        rps.room_dirt_velocity = {"7": 2.0, "9": 0.25}
-        s = rps.suggested_cleaning_interval_days()
-        assert s["7"] == pytest.approx(1.0)   # 2.0/2.0
-        assert s["9"] == pytest.approx(8.0)   # 2.0/0.25
-        # Clamps: extreme velocity → floor 1d; near-zero → ceiling 14d
-        rps.room_dirt_velocity = {"7": 50.0, "9": 0.01}
-        s = rps.suggested_cleaning_interval_days()
-        assert s["7"] == 1.0 and s["9"] == 14.0
-
-    def test_guards_insufficient_context(self):
-        rps = RobotProfileStore()
-        # Fewer than 2 indexed rooms → no median context → empty
-        rps.room_dirt_index = {"7": 3.0}
-        rps.room_dirt_velocity = {"7": 2.0}
-        assert rps.suggested_cleaning_interval_days() == {}
-        # Zero/negative velocity entries are skipped, not divided by
-        rps.room_dirt_index = {"7": 3.0, "9": 1.0}
-        rps.room_dirt_velocity = {"7": 0.0, "9": 1.0}
-        assert list(rps.suggested_cleaning_interval_days()) == ["9"]
-
 
 # ─────────────────────────────────────────────────────────────────────────────
 # v3.3.0 CROSS-CORR — snapshot pairing + Pearson gates

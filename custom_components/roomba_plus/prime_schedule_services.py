@@ -85,6 +85,18 @@ _ROOM_REF = vol.Any(
 
 _ROOMS = vol.All(cv.ensure_list, [_ROOM_REF])
 
+#: Per-room options for a room-targeted schedule, the `clean_room`
+#: `room_passes` shape: a list of `{name, two_pass, gentle}`, matched to
+#: the scheduled rooms by name. For the Classic `cleanSchedule2` writer
+#: (classic_schedule_actions); a Prime schedule refuses them.
+_ROOM_PASSES = vol.All(cv.ensure_list, [
+    vol.Schema({
+        vol.Required("name"): cv.string,
+        vol.Optional("two_pass"): cv.boolean,
+        vol.Optional("gentle"): cv.boolean,
+    })
+])
+
 #: At least one weekday (review K5): an empty list wrote nothing and was
 #: answered with another schedule.
 _DAYS = vol.All(cv.ensure_list, [vol.In(_WEEKDAYS)], vol.Length(min=1))
@@ -96,6 +108,7 @@ _CREATE_SCHEMA = vol.Schema({
     vol.Required("time"): cv.time,
     vol.Optional("frequency", default="WEEKLY"): _FREQUENCY,
     vol.Optional("rooms"): _ROOMS,
+    vol.Optional("room_passes"): _ROOM_PASSES,
     vol.Optional("pad_wetness"): vol.All(vol.Coerce(int), vol.Range(min=1, max=3)),
     vol.Optional("enabled", default=True): cv.boolean,
     vol.Optional("replace_day", default=False): cv.boolean,
@@ -110,6 +123,7 @@ _UPDATE_SCHEMA = vol.Schema({
     vol.Optional("time"): cv.time,
     vol.Optional("frequency"): _FREQUENCY,
     vol.Optional("rooms"): _ROOMS,
+    vol.Optional("room_passes"): _ROOM_PASSES,
     vol.Optional("pad_wetness"): vol.All(vol.Coerce(int), vol.Range(min=1, max=3)),
     vol.Optional("enabled"): cv.boolean,
     vol.Optional("replace_day", default=False): cv.boolean,
@@ -802,7 +816,6 @@ async def async_update_schedule_from_calendar(
     data = config_entry.runtime_data
     call_data = {
         "entity_id": "",  # supplied below; _prime_entry_for is bypassed
-        "name": name,
         # THE WHOLE DAY LIST, NOT THE EDITED OCCURRENCE'S DAY.
         #
         # Home Assistant hands us one occurrence. @DaRealGuGu edited the
@@ -815,9 +828,12 @@ async def async_update_schedule_from_calendar(
         # list IS recurrence. Only an explicit rrule may replace it.
         "days": [_WEEKDAY_TO_WIRE[weekday]],  # replaced below once target is known
         "time": _time(hour=hour, minute=minute),
-        "frequency": frequency,
         "operating_mode": operating_mode,
     }
+    # Empty when neither the edit nor the stored schedule names one: the
+    # schedule keeps its own.
+    if frequency:
+        call_data["frequency"] = frequency
     # ONLY WHEN THERE ARE ROOMS. The key's presence is what triggers the
     # room rewrite, so setting it to None asked _resolve_rooms to
     # iterate nothing -- the create path already only sets it when
@@ -1113,6 +1129,20 @@ def _classic_target(hass: HomeAssistant, entity_id: str) -> Any:
     return None if prime else config_entry
 
 
+def _refuse_room_passes_on_prime(call: ServiceCall) -> None:
+    """Per-room passes and gentle mode reach the robot only through the
+    Classic `cleanSchedule2` writer; a Prime schedule has no field for
+    them, so accepting them would drop them in silence (review S4)."""
+    if call.data.get("room_passes"):
+        raise ServiceValidationError(
+            "Rooms with their own settings (room_passes: two_pass / gentle) "
+            "only work on a locally connected (Classic) robot; the cloud "
+            "schedule has no field for them.",
+            translation_domain=DOMAIN,
+            translation_key="schedule_room_passes_cloud_only",
+        )
+
+
 def async_register_schedule_services(hass: HomeAssistant) -> None:
     """Registered from async_register_services(), removed with the rest.
 
@@ -1126,11 +1156,13 @@ def async_register_schedule_services(hass: HomeAssistant) -> None:
     async def handle_create(call: ServiceCall) -> dict[str, Any]:
         if (classic := _classic(call)) is not None:
             return await classic_schedule_actions.async_create(hass, classic, dict(call.data))
+        _refuse_room_passes_on_prime(call)
         return await _async_create(hass, call)
 
     async def handle_update(call: ServiceCall) -> dict[str, Any]:
         if (classic := _classic(call)) is not None:
             return await classic_schedule_actions.async_update(hass, classic, dict(call.data))
+        _refuse_room_passes_on_prime(call)
         return await _async_update(hass, call)
 
     async def handle_delete(call: ServiceCall) -> dict[str, Any]:

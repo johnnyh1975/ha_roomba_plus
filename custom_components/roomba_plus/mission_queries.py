@@ -17,11 +17,12 @@ holds, so a call is cheap and works with the account offline.
 from __future__ import annotations
 
 import datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
+from .mission_record import MissionRecord
 from .area_resolver import async_room_area_fields
 from .battery_wait import Room, needed_battery
 from .estimate_quality import mission_estimate_error, room_quality
@@ -31,6 +32,9 @@ from .models import ConnectionType, prime_names_by_map, prime_names_for_history
 from .prime_coordinator import prime_reported_state
 from .room_times import current_cleaning_mode, robot_default_mode, room_learning
 from .zone_naming import classic_region_names
+
+if TYPE_CHECKING:
+    from .mission_store import MissionStore
 
 #: The mission fields every answer carries, in this order.
 _SUMMARY_FIELDS = (
@@ -166,38 +170,39 @@ def _names_for(data: Any, map_id: str | None) -> dict[str, str]:
     return names
 
 
-def mission_summary(data: Any, record: dict[str, Any]) -> dict[str, Any]:
+def mission_summary(data: Any, record: MissionRecord) -> dict[str, Any]:
     """One stored mission, in the shape every answer uses."""
-    out: dict[str, Any] = {key: record.get(key) for key in _SUMMARY_FIELDS}
+    out: dict[str, Any] = {key: getattr(record, key) for key in _SUMMARY_FIELDS}
     outcome = mission_outcome(record) or {}
     out["type"] = outcome.get("type")
     for key in ("requested_rooms", "skipped_rooms", "missed_rooms"):
         out[key] = named_rooms(data, record, list(outcome.get(key) or []))
     # Classic records keep room names; Prime records region ids.
-    if record.get("last_cleaned_rooms"):
-        out["cleaned_rooms"] = [str(r) for r in record["last_cleaned_rooms"]]
+    if record.last_cleaned_rooms:
+        out["cleaned_rooms"] = [str(r) for r in record.last_cleaned_rooms]
     else:
-        names = _names_for(data, record.get("requested_map_id"))
+        names = _names_for(data, record.requested_map_id)
         out["cleaned_rooms"] = [
-            names.get(str(r), str(r)) for r in record.get("rooms_cleaned") or []
+            names.get(str(r), str(r)) for r in record.rooms_cleaned or []
         ]
-    out["rooms_source"] = record.get("rooms_source")
-    out["battery_used_pct"] = record.get("battery_used_pct")
-    out["estimated_duration_min"] = record.get("estimated_duration_min")
+    out["rooms_source"] = record.rooms_source
+    out["battery_used_pct"] = record.battery_used_pct
+    out["estimated_duration_min"] = record.estimated_duration_min
     return out
 
 
-def mission_detail(data: Any, record: dict[str, Any]) -> dict[str, Any]:
+def mission_detail(data: Any, record: MissionRecord) -> dict[str, Any]:
     """mission_summary() plus the battery and what the run taught (B9, B12)."""
     out = mission_summary(data, record)
     for key in (
         "battery_start_pct", "battery_end_pct", "battery_recharged",
-        "battery_used_pct_per_m2", "recharge_min", "nMssn",
+        "battery_used_pct_per_m2", "recharge_min",
     ):
-        out[key] = record.get(key)
-    learning = record.get("room_learning")
+        out[key] = getattr(record, key)
+    out["nMssn"] = record.number
+    learning = record.room_learning
     rows = [dict(r) for r in learning] if isinstance(learning, list) else room_learning(record)
-    names = _names_for(data, record.get("requested_map_id"))
+    names = _names_for(data, record.requested_map_id)
     for row in rows:
         if "room" not in row:
             row["room"] = names.get(str(row.get("room_id")), row.get("room_id"))
@@ -217,17 +222,15 @@ def missions_of(
     data: Any, *, limit: int = 20, days: int | None = None
 ) -> list[dict[str, Any]]:
     """The newest stored missions first, at most `limit`, within `days`."""
-    store = getattr(data, "mission_store", None)
-    records = list(getattr(store, "records", None) or [])
+    store: MissionStore | None = getattr(data, "mission_store", None)
+    records = list(store.records) if store is not None else []
     since = (
         dt_util.utcnow() - datetime.timedelta(days=days) if days is not None else None
     )
     out: list[dict[str, Any]] = []
     for record in reversed(records):
-        if not isinstance(record, dict):
-            continue
         if since is not None:
-            ended = dt_util.parse_datetime(str(record.get("ended_at") or ""))
+            ended = dt_util.parse_datetime(str(record.ended_at or ""))
             if ended is None or ended < since:
                 continue
         out.append(mission_summary(data, record))
@@ -236,13 +239,13 @@ def missions_of(
     return out
 
 
-def find_mission(data: Any, mission_id: str | None) -> dict[str, Any] | None:
+def find_mission(data: Any, mission_id: str | None) -> MissionRecord | None:
     """A stored mission by id, or the newest one."""
-    store = getattr(data, "mission_store", None)
-    records = [r for r in getattr(store, "records", None) or [] if isinstance(r, dict)]
+    store: MissionStore | None = getattr(data, "mission_store", None)
+    records = list(store.records) if store is not None else []
     if mission_id is None:
         return records[-1] if records else None
-    return next((r for r in reversed(records) if r.get("id") == mission_id), None)
+    return next((r for r in reversed(records) if r.id == mission_id), None)
 
 
 def plan_clean(
@@ -272,8 +275,8 @@ def plan_clean(
     now = dt_util.utcnow()
     known = {r["name"].casefold(): (r, known_as) for r, known_as in _rooms_known_as(hass, entry)}
     keys: list[Room] = []
-    store = getattr(data, "mission_store", None)
-    past = mission_estimate_error(getattr(store, "records", None) or [])
+    store: MissionStore | None = getattr(data, "mission_store", None)
+    past = mission_estimate_error(store.records if store is not None else [])
     planned: list[dict[str, Any]] = []
     unknown: list[str] = []
     total: float | None
@@ -316,7 +319,7 @@ def plan_clean(
         sec = estimates.get(room.name)
         return sec / 60 if isinstance(sec, (int, float)) and sec else None
 
-    records = [r for r in getattr(store, "records", None) or [] if isinstance(r, dict)]
+    records = list(store.records) if store is not None else []
     battery_needed = (
         None if unknown or (rooms and not keys)
         else needed_battery(records, keys or None, _minutes)

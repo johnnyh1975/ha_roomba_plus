@@ -31,6 +31,7 @@ from custom_components.roomba_plus.const import DOMAIN
 import inspect
 from homeassistant.components.select import SelectEntity
 from custom_components.roomba_plus.entity import IRobotEntity
+from tests.mission_records import cloud_missions
 
 
 def _mission_sensor(cycle="none", phase=""):
@@ -1077,8 +1078,8 @@ def _make_history_coordinator(history: dict):
     """Return a fake coordinator whose data contains mission_history."""
     coordinator = MagicMock()
     coordinator.last_update_success = True
-    coordinator.data = {"mission_history": history, "pmaps": [], "mission_history_raw": []}
-    coordinator.raw_records = []
+    coordinator.data = {"mission_history": history, "pmaps": [], "missions": []}
+    coordinator.missions = coordinator.cloud_missions = cloud_missions([])
     return coordinator
 
 
@@ -1288,8 +1289,8 @@ def _make_history_coordinator_v2(history: dict):
     """Return a fake coordinator whose data contains mission_history."""
     coordinator = MagicMock()
     coordinator.last_update_success = True
-    coordinator.data = {"mission_history": history, "pmaps": [], "mission_history_raw": []}
-    coordinator.raw_records = []
+    coordinator.data = {"mission_history": history, "pmaps": [], "missions": []}
+    coordinator.missions = coordinator.cloud_missions = cloud_missions([])
     return coordinator
 
 

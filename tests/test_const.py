@@ -40,6 +40,7 @@ from homeassistant.const import Platform
 from custom_components.roomba_plus.const import PRIME_PLATFORMS
 from custom_components.roomba_plus.models import ConnectionType
 import json
+from tests.mission_records import cloud_missions, record_of
 
 
 __make_record_seq = 0
@@ -62,7 +63,7 @@ def _make_unique_id(days_ago):
 
 
 def _make_record(days_ago=0, result="completed", area_sqft=400.0, zones=None):
-    return {
+    return record_of({
         "id": _make_unique_id(days_ago),
         "started_at": _iso(days_ago),
         "ended_at": _iso(days_ago),
@@ -73,13 +74,13 @@ def _make_record(days_ago=0, result="completed", area_sqft=400.0, zones=None):
         "zones": zones or [],
         "error_code": None,
         "bbrun_hr": 100,
-    }
+    })
 
 
 async def _store_with(*records) -> MissionStore:
     store = MissionStore()
     for r in records:
-        await store.async_append(r)
+        await store.async_append(record_of(r))
     return store
 
 
@@ -948,65 +949,6 @@ def _room(rid, status, pass_area=None):
     return {"type": "room", "room": room}
 
 
-_PKG = pathlib.Path("custom_components/roomba_plus")
-
-
-#: Every function that reads a room event's status, and which question it
-#: asks. A new reader has to be placed here, which makes it a decision.
-FINISHED = {
-    ("callbacks.py", "_async_update_robot_profile_store"),  # learned area/time
-    ("mission_store.py", "record_room_coverage"),          # measurement
-    ("room_times.py", "_timeline_rooms"),                  # learned room times (4.6.0: with reasons)
-    ("mission_archive.py", "_parse_derived"),               # completed/interrupted split
-    ("mission_archive.py", "_parse_timeline"),              # done/enter/interrupted split
-}
-
-
-#: The end gate asks "is the mission over?" -- a room event closed at
-#: mission end (5, 6) proves that as well as a finished room (0).
-CLOSED_AT_END = {
-    ("callbacks.py", "_cloud_confirms_all_rooms_done"),
-}
-
-
-#: Stuck recovery asks "did the robot work on after being stuck?" -- a pass
-#: finished after the stuck (0, 1); a 5 or 6 closed at mission end does not.
-#: Since 4.4.0 the rule lives in mission_rules.recovered_after_stuck(), which both
-#: the mission end and the cloud merge call (test_mission_rules.py).
-PASS_DONE: set[tuple[str, str]] = {
-    # Skipped, unless a pass was finished there before (4.9.1, Card I35).
-    ("prime_mission_sync.py", "_skipped_rooms"),
-}
-
-
-CLEANED = {
-    ("mission_store.py", "_timeline_cleaned_rids"),         # room history (the rids of it)
-    ("mission_store.py", "record_region_ids"),              # per-region last cleaned
-    ("diagnostics.py", "_last_mission_room_events"),        # shows both
-    ("room_times.py", "region_visits"),                     # room history: Prime rooms, per-room end (4.2.21)
-}
-
-
-def _users() -> dict[tuple[str, str], set[str]]:
-    found: dict[tuple[str, str], set[str]] = {}
-    for f in _PKG.glob("*.py"):
-        # The status sets live in const, the rules that read them in
-        # mission_rules; the question is where everything else reads them.
-        if f.name in ("const.py", "mission_rules.py"):
-            continue
-        tree = ast.parse(f.read_text(encoding="utf-8"))
-        for fn in ast.walk(tree):
-            if not isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                continue
-            namen = {n.id for n in ast.walk(fn) if isinstance(n, ast.Name)}
-            genutzt = namen & {"ROOM_EVENT_DONE_STATUSES", "room_event_was_cleaned",
-                               "ROOM_EVENT_CLOSED_AT_END_STATUSES", "ROOM_EVENT_PASS_DONE_STATUSES"}
-            if genutzt:
-                # innermost function only
-                key = (f.name, fn.name)
-                found.setdefault(key, set()).update(genutzt)
-    # drop outer functions that merely contain a classified inner one
-    return found
 
 
 class TestThonnosKitchen:
@@ -1019,7 +961,7 @@ class TestThonnosKitchen:
         from custom_components.roomba_plus.mission_store import MissionStore
 
         store = MissionStore()
-        store._records.append({
+        store._records.append(record_of({
             "id": "m_1789975662",
             "started_at": "2026-09-21T07:27:42+00:00",
             "ended_at": "2026-09-21T10:02:01+00:00",
@@ -1027,7 +969,7 @@ class TestThonnosKitchen:
                 _room("1", 1, 58), _room("20", 0, 90),
                 _room("12", 0, 70), _room("19", 0, 40),
             ]},
-        })
+        }))
         names = {"1": "Cucina", "20": "Soggiorno", "12": "Camera da letto",
                  "19": "Cabina Armadio"}
 
@@ -1051,10 +993,10 @@ class TestTheEndGateStillRequiresAFinishedPass:
         ms = _MissionState()
         ms.mission_start_ts = 1789975662
         entry = MagicMock()
-        entry.runtime_data.cloud_coordinator.raw_records = [{
+        entry.runtime_data.cloud_coordinator.missions = entry.runtime_data.cloud_coordinator.cloud_missions = cloud_missions([{
             "startTime": 1789975662,
             "timeline": {"finEvents": [_room("1", 1, 58), _room("20", 0, 90)]},
-        }]
+        }])
 
         assert _cloud_confirms_all_rooms_done(ms, entry, ["1", "20"]) is False
 
@@ -1067,10 +1009,10 @@ class TestTheEndGateStillRequiresAFinishedPass:
         ms = _MissionState()
         ms.mission_start_ts = 1789975662
         entry = MagicMock()
-        entry.runtime_data.cloud_coordinator.raw_records = [{
+        entry.runtime_data.cloud_coordinator.missions = entry.runtime_data.cloud_coordinator.cloud_missions = cloud_missions([{
             "startTime": 1789975662,
             "timeline": {"finEvents": [_room("1", 0, 58), _room("20", 0, 90)]},
-        }]
+        }])
 
         assert _cloud_confirms_all_rooms_done(ms, entry, ["1", "20"]) is True
 
@@ -1087,10 +1029,10 @@ class TestTheEndGateStillRequiresAFinishedPass:
         ms = _MissionState()
         ms.mission_start_ts = 1789975662
         entry = MagicMock()
-        entry.runtime_data.cloud_coordinator.raw_records = [{
+        entry.runtime_data.cloud_coordinator.missions = entry.runtime_data.cloud_coordinator.cloud_missions = cloud_missions([{
             "startTime": 1789975662,
             "timeline": {"finEvents": [_room("1", skipped, 3), _room("20", 0, 90)]},
-        }]
+        }])
 
         assert _cloud_confirms_all_rooms_done(ms, entry, ["1", "20"]) is True
 
@@ -1108,54 +1050,16 @@ class TestTheEndGateStillRequiresAFinishedPass:
         ms = _MissionState()
         ms.mission_start_ts = 1789975662
         entry = MagicMock()
-        entry.runtime_data.cloud_coordinator.raw_records = [{
+        entry.runtime_data.cloud_coordinator.missions = entry.runtime_data.cloud_coordinator.cloud_missions = cloud_missions([{
             "startTime": 1789975662,
             "timeline": {"finEvents": [_room("1", 0, 58), _room("20", closing, 40)]},
-        }]
+        }])
 
         assert _cloud_confirms_all_rooms_done(ms, entry, ["1", "20"]) is True
 
 
-class TestEveryReaderIsDeliberatelyPlaced:
-
-    def test_finished_sites_use_the_finished_rule_only(self):
-        users = _users()
-        for key in FINISHED:
-            assert users.get(key) == {"ROOM_EVENT_DONE_STATUSES"}, (
-                f"{key} must count only a finished pass; it uses {users.get(key)}"
-            )
-
-    def test_the_end_gate_uses_the_closed_at_end_rule_only(self):
-        users = _users()
-        for key in CLOSED_AT_END:
-            assert users.get(key) == {"ROOM_EVENT_CLOSED_AT_END_STATUSES"}, users.get(key)
-
-    def test_stuck_recovery_uses_the_pass_done_rule_only(self):
-        users = _users()
-        for key in PASS_DONE:
-            assert users.get(key) == {"ROOM_EVENT_PASS_DONE_STATUSES"}, users.get(key)
-
-
-    def test_cleaned_sites_use_the_cleaned_rule(self):
-        users = _users()
-        for key in CLEANED:
-            assert "room_event_was_cleaned" in users.get(key, set()), (
-                f"{key} is room history and must use room_event_was_cleaned"
-            )
-
-    def test_no_reader_is_unclassified(self):
-        """A new place reading room status must choose a question."""
-        users = _users()
-        klassifiziert = FINISHED | CLEANED | CLOSED_AT_END | PASS_DONE
-        # Enclosing functions that only contain a classified inner function
-        # (make_mission_callback around the end-gate helpers) are not readers.
-        offen = sorted(k for k in users if k not in klassifiziert
-                       and not k[1].startswith("make_"))
-        assert not offen, f"unclassified readers of room status: {offen}"
-
-
 class TestTheDirtIndexDividesByRoomSize:
-    """`update_room_dirt_index` divides passes by the ROOM's area. Both the
+    """The dirt index divides passes by the ROOM's area. Both the
     live path and the archive seeding used `totalArea or area`. Since the
     firmware writes `totalArea` only from the second pass on, that gave the
     room size for a one-pass room and the covered union for a two-pass
@@ -1175,36 +1079,36 @@ class TestTheDirtIndexDividesByRoomSize:
             _async_update_robot_profile_store,
         )
         from custom_components.roomba_plus.const import SQFT_TO_M2
+        from custom_components.roomba_plus.robot_profile_store import RobotProfileStore
         from tests.test_callbacks import _make_callback_env
 
         hass, entry, _rec, mission_store = _make_callback_env()
-        rps = MagicMock()
-        rps.update_mission_stats.return_value = False
-        rps.finalize_correlation.return_value = False
+        entry.runtime_data.cloud_coordinator = None
+        rps = RobotProfileStore()
         rps.async_save = AsyncMock()
-        mission_store.query.return_value = [{
+        mission_store.query.return_value = [record_of({
             "id": "m_1", "started_at": "2026-09-21T07:00:00+00:00",
+            "ended_at": "2026-09-21T08:00:00+00:00",
             "timeline": {"finEvents": [{"type": "room", "room": dict(self.TWO_PASSES)}]},
-        }]
+        })]
 
         hass.loop.run_until_complete(
             _async_update_robot_profile_store(hass, entry, mission_store, rps)
         )
 
-        rid, passes, area_m2 = rps.update_room_dirt_index.call_args.args
-        assert (rid, passes) == ("19", 2)
-        assert area_m2 == pytest.approx(72 * SQFT_TO_M2)
+        assert rps.room_dirt.to_dict()[""]["19"]["index"] == pytest.approx(
+            2 / (72 * SQFT_TO_M2)
+        )
 
     def test_the_archive_seeds_with_the_room_size(self):
-        from custom_components.roomba_plus.mission_archive import MissionArchive
+        from custom_components.roomba_plus.mission_archive import mission_from_history
 
-        arc = MissionArchive.__new__(MissionArchive)
-        derived = arc._parse_derived({
+        derived = mission_from_history({
             "nMssn": 1, "done": "ok",
             "timeline": {"finEvents": [{"type": "room", "room": dict(self.TWO_PASSES)}]},
         })
 
-        assert derived["rooms_completed"]["19"]["area"] == pytest.approx(72.0)
+        assert derived.rooms_completed["19"]["area"] == pytest.approx(72.0)
 
 
 # ── formerly tests/test_prime_platform_coverage.py ────────────────────

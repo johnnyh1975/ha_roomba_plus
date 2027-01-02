@@ -58,6 +58,14 @@ def _decided(key: str, before: Any) -> Any:
     if path == "C6.send_command" and parts[1] == "regions_without_map" and parts[2] == "none":
         return "refused: ServiceValidationError"
     # E1: no change -- HA areas keep one pass, auto off (v2.6.5).
+    # Room schedules (4.9.3): an explicit per-region pass turns noAutoPasses
+    # on for that region. Off (the robot cleaning by room size) the robot
+    # picks the passes itself and ignores twoPass, so a chosen one or two
+    # passes silently stayed automatic when the robot's own passes were
+    # automatic. two_pass_per_room gives every region an explicit pass.
+    if path == "C1.clean_rooms" and parts[1] == "two_pass_per_room":
+        for region in _regions(after):
+            region["params"]["noAutoPasses"] = True
     # E3: the Smart Map zone button sends the select's mode.
     if path == "C3.zone_button" and key.endswith("select_mop"):
         for region in _regions(after):
@@ -167,6 +175,16 @@ class TestClassicRegionStart:
         assert region["params"]["swScrub"] == 0
         assert region["params"]["padWetness"] == {"disposable": 3, "reusable": 3}
 
+    def test_gentle_mode_per_region(self):
+        """Gentle mode is the per-region `gentleMode` field: 1 on, 0 off
+        (like swScrub), and absent for a room that did not set it."""
+        regions = self._start(
+            [("1", "rid"), ("2", "rid"), ("3", "rid")], gentle=[True, False, None],
+        )["regions"]
+        assert regions[0]["params"]["gentleMode"] == 1
+        assert regions[1]["params"]["gentleMode"] == 0
+        assert "gentleMode" not in regions[2]["params"]
+
     def test_passes_are_the_callers_else_the_robots(self):
         regions = self._start(
             [("1", "rid"), ("2", "rid")], robot_two_pass=True, robot_no_auto_passes=True,
@@ -174,6 +192,20 @@ class TestClassicRegionStart:
         )["regions"]
         assert [r["params"]["twoPass"] for r in regions] == [False, True]
         assert all(r["params"]["noAutoPasses"] is True for r in regions)
+
+    def test_an_explicit_pass_turns_noautopasses_on_for_that_region(self):
+        """A chosen "one pass" or "two passes" only takes with noAutoPasses
+        on; off (the robot cleaning by room size) the robot ignores twoPass.
+        So an explicit pass turns it on, even when the robot's own setting is
+        automatic -- otherwise "one pass" silently stayed automatic. A region
+        with no explicit pass keeps the robot's setting."""
+        regions = self._start(
+            [("1", "rid"), ("2", "rid"), ("3", "rid")],
+            robot_two_pass=False, robot_no_auto_passes=False,
+            two_pass=[False, True, None],
+        )["regions"]
+        assert [r["params"]["noAutoPasses"] for r in regions] == [True, True, False]
+        assert [r["params"]["twoPass"] for r in regions] == [False, True, False]
 
     def test_unordered(self):
         assert self._start([("1", "rid")], ordered=False)["ordered"] == 0

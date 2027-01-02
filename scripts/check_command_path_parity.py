@@ -127,8 +127,8 @@ BUILD_ACCEPTED: dict[tuple[str, str], str] = {
         "mission record has for the region (C11)",
     ("services.py::_async_smart_start_now", "send_simple_command"):
         "inside async_send_watched; raise_if_not_delivered checks the result",
-    ("services.py::async_handle_auto_clean_dirty_rooms", "send_simple_command"):
-        "inside async_send_watched; raise_if_not_delivered checks the result",
+    ("services.py::_send_simple", "send_simple_command"):
+        "for auto_clean_dirty_rooms, inside async_send_watched; raise_if_not_delivered checks the result",
     ("blocking_manager.py::BlockingManager._do_start", "send_simple_command"):
         "a timer start: a missing acknowledgement is logged, not raised",
     ("vacuum.py::IRobotVacuum._async_send_skip", "send_simple_command"):

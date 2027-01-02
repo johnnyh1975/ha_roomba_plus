@@ -13,16 +13,17 @@ import pytest
 
 from custom_components.roomba_plus import mission_store as ms
 from custom_components.roomba_plus.mission_store import MissionStore
+from tests.mission_records import record_of
 
 
 def _prime(rec_id: str, seconds: float, *, rid: str = "11", day: int = 1) -> dict:
-    return {
+    return record_of({
         "id": rec_id,
         "ended_at": f"2026-09-{day:02d}T10:00:00+00:00",
         "rooms_cleaned": [rid],
         "room_ended_at": {rid: f"2026-09-{day:02d}T09:40:00+00:00"},
         "room_durations_sec": {rid: seconds},
-    }
+    })
 
 
 def _store(*records: dict) -> MissionStore:
@@ -67,7 +68,7 @@ class TestHowLongARoomUsuallyTakes:
 
     def test_absent_when_no_clean_has_a_time(self) -> None:
         rec = _prime("a", 600)
-        rec.pop("room_durations_sec")
+        rec.room_durations_sec = None
         attrs = _sensor(_store(rec)).extra_state_attributes
 
         assert "typical_duration_min" not in attrs
@@ -101,13 +102,13 @@ class TestOnePassForEveryRoom:
         store = _store(_prime("a", 600))
         assert store.region_last_cleaned_details()["11"]["seconds"] == 600
 
-        store._records[0]["room_durations_sec"] = {"11": 120}
+        store._records[0].room_durations_sec = {"11": 120}
         await store.async_save(None, "E1")
 
         assert store.region_last_cleaned_details()["11"]["seconds"] == 120
 
     def test_filled_in_room_data_is_seen_at_once(self) -> None:
-        bare = {"id": "a", "ended_at": "2026-09-01T10:00:00+00:00"}
+        bare = record_of({"id": "a", "ended_at": "2026-09-01T10:00:00+00:00"})
         store = _store(bare)
         assert store.region_last_cleaned_details() == {}
 
@@ -120,7 +121,7 @@ class TestOnePassForEveryRoom:
         clock = [1000.0]
         monkeypatch.setattr(ms.time, "monotonic", lambda: clock[0])
         store.region_last_cleaned_details()
-        store._records[0]["room_durations_sec"] = {"11": 120}
+        store._records[0].room_durations_sec = {"11": 120}
 
         clock[0] += ms.REGION_INDEX_TTL_S + 0.1
 
