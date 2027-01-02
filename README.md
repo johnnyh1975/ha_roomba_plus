@@ -1,7 +1,7 @@
 # Roomba+ for Home Assistant
 
 [![Marketplace](https://img.shields.io/badge/Marketplace%20%2F%20HACS-Default-blue.svg)](https://github.com/hacs/default)
-[![Version](https://img.shields.io/badge/Version-4.9.3b4-brightgreen.svg)](https://github.com/johnnyh1975/ha_roomba_plus/releases)
+[![Version](https://img.shields.io/badge/Version-4.9.4b1-brightgreen.svg)](https://github.com/johnnyh1975/ha_roomba_plus/releases)
 [![HA Version](https://img.shields.io/badge/HA-2025.5%2B-blue.svg)](https://www.home-assistant.io/)
 [![Quality Scale](https://img.shields.io/badge/Quality%20Scale-Platinum-blueviolet.svg)](https://www.home-assistant.io/docs/quality_scale/)
 [![Local Push](https://img.shields.io/badge/IoT%20Class-Local%20Push-green.svg)](https://www.home-assistant.io/blog/2016/02/12/classifying-the-internet-of-things/)
@@ -197,13 +197,14 @@ Step by step, with pictures: **[Getting started](docs/getting-started.md)**. In 
 - **Rooms one after another**: *Ready for a new mission* says when a Classic robot will take
   the next command.
 - **Schedules from a script on every robot**: create, change and delete them on Classic too,
-  and read them all in one shape over the REST API.
+  and read them all in one shape over the REST API. On i-, s- and j-series robots a
+  schedule can clean single rooms.
 - **Better time estimates**: from the robot's own runs, with the time outside the rooms.
 - **Missions that survive a restart** of Home Assistant and a recharge in the middle.
 - **Suction and pad wetness for one run** on Prime, and a cloud connection that stays up.
 - Built on **roombapy-prime 1.2.0**.
 
-Details: release notes [4.9.0](release-notes/v4.9.0.md), [4.9.1](release-notes/v4.9.1.md) and [4.9.2](release-notes/v4.9.2.md) · [upgrade notes](docs/UPGRADING.md#v490--from-v48x).
+Details: release notes [4.9.0](release-notes/v4.9.0.md), [4.9.1](release-notes/v4.9.1.md), [4.9.2](release-notes/v4.9.2.md) and [4.9.3](release-notes/v4.9.3.md) · [upgrade notes](docs/UPGRADING.md#v490--from-v48x).
 
 ## V4/Prime robots
 
