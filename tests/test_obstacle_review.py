@@ -168,7 +168,7 @@ class TestTheReviewIsFetchedAfterTheMission:
         await _minutes_later(hass, 3)
 
         assert checker.latest == {"status": "completed"}
-        assert checker.last_error == "CloudError"
+        assert checker.last_error == "RoombaError"
         checker.stop()
 
     @pytest.mark.asyncio
