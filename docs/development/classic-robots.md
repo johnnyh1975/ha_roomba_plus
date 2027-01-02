@@ -324,8 +324,8 @@ is still possible; which bit means what is not known.
 ## One connection, two objects
 
 A Classic robot takes only one local connection. Roomba+ makes it with roombapy and keeps the client in `roomba` of its runtime data.
-Over the same client works the robot object of roombapy-prime, `classic_robot`, out of a `Home` without an account. It never connects or
-disconnects itself.
+Over the same client works the robot object of roombapy-prime, `classic_robot`, out of a `Home`. It never connects or
+disconnects itself. The `Home` has the iRobot account as soon as Roomba+ has logged in, for the names of rooms and the version of the map.
 
 | What | Through |
 |---|---|
@@ -333,6 +333,6 @@ disconnects itself.
 | state, commands, settings | `roomba` |
 
 **Applies to:** every robot on the local network. The object is there from the end of the setup to the unload. A robot that sleeps in its
-dock has no connection, so whoever uses the object wakes it first, as `async_edit` does.
+dock has no connection, so whoever uses the object wakes it first, as `_robot_of` does.
 
-**Code:** `async_add_robot` in [`classic_home.py`](../../custom_components/roomba_plus/classic_home.py), `async_edit` in [`classic_schedule_actions.py`](../../custom_components/roomba_plus/classic_schedule_actions.py).
+**Code:** `async_add_robot`, `async_classic_robot` in [`classic_home.py`](../../custom_components/roomba_plus/classic_home.py), `_robot_of` in [`schedule_actions.py`](../../custom_components/roomba_plus/schedule_actions.py).

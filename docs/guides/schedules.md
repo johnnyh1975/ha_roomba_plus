@@ -12,9 +12,14 @@ The robot's schedule as a calendar, schedules that wait until everyone is out, c
 
 `calendar.{name}_schedule` (`calendar.{name}_prime_schedule` on a Prime robot set up before 4.8) shows the robot's cleaning schedule as recurring Home Assistant calendar events. An empty calendar means no schedule is set. Each event lasts a fixed 60 minutes: iRobot's schedule carries a start time only, never a duration.
 
-**You can write to it on every generation**: create, move or delete a cleaning in the calendar and it reaches the robot. A write replaces the robot's whole list, so entries Roomba+ does not understand are carried through untouched, and a 21st entry raises an error rather than losing one. Room names in the events come from every map on the account, not only the one drawn.
+**You can write to it on every generation**: create, move or delete a cleaning in the calendar and it reaches the robot. A write replaces the robot's whole list, so entries Roomba+ does not understand are carried through untouched, and a 21st entry raises an error rather than losing one.
 
-**On a Classic robot** an event is one day of one stored cleaning. Moving it keeps its rooms and their settings, and leaves the other days and the other cleanings of that day alone. To choose rooms, name them in a new event or change its title, such as "Cleaning: Kitchen"; the bare title "Cleaning" is the whole home. A second cleaning on a day has to be at least three hours from the first; a 900-series or older has one cleaning a day, so an event on a day that is taken is refused.
+- **Without a repeat rule it cleans once.** An i-, s- or j-series robot keeps a weekday and no date, so that day has to be within the next week. A 900-series or older repeats every cleaning weekly.
+- **Rooms and zones:** name them in the title, the description or the location, such as "Cleaning: Kitchen". Another title, such as "Morning", cleans the whole home in a new event and leaves the rooms of an existing one alone. The bare title "Cleaning" is the whole home in both. Robots without a Smart Map, such as the 900-series, clean the whole home only.
+- **How it repeats:** every week, and on Prime also every two weeks or monthly. Anything else is refused.
+- **Two cleanings on a day** have to be three hours apart on an i-, s- or j-series. A 900-series or older has one a day, so an event on a day that is taken is refused.
+
+**What an event stands for.** On a Classic robot it is one day of a stored cleaning: moving it leaves the other days alone. On Prime it is the whole schedule: a new time counts for all its days, and the title becomes its name.
 
 ## Changing schedules from a script or a dashboard
 
@@ -24,19 +29,33 @@ The robot's schedule as a calendar, schedules that wait until everyone is out, c
 
 | Action | What it does |
 |---|---|
-| `roomba_plus.create_schedule` | adds a schedule: days, time, optional rooms (both generations, with per-room passes and gentle mode on Classic), and on Prime also frequency, name and pad wetness |
+| `roomba_plus.create_schedule` | adds a schedule: days, time, how often, and the rooms with their settings |
 | `roomba_plus.update_schedule` | changes one; only the fields you fill in change |
 | `roomba_plus.delete_schedule` | removes one |
 
 On Prime, each schedule has a switch to turn it on and off, and it is the target of an update or delete; by `schedule_id` the actions reach the schedules the REST list shows, never quiet hours. On Classic, the robot is the target, with the schedule's `schedule_id` as `GET /api/roomba_plus/{entry_id}/schedules` lists it ([REST API](../API.md)): on a 900-series or older the weekday, such as `mon`; on an i-, s- or j-series the entry's days, such as `mon-wed-fri`. The robot works on Prime too.
 
-**A Classic robot stores less.** One cleaning per day, weekly, with rooms (i-, s- and j-series) but no frequency, name or pad wetness; on a 900-series or older, no rooms either, and a day is on or absent, so a call with three days makes three schedules. What the robot cannot store is refused with a message rather than stored differently. A one-time schedule already on an i-, s- or j-series is shown once, at its next start, and stays one-time when you change its days, time or rooms; `frequency: weekly` makes it repeat. Roomba+ itself creates weekly ones only. A day another schedule already cleans on is refused too, unless the call says `replace_day: true`, which takes that day out of the other schedule, or `allow_same_day: true`, which adds a second cleaning beside it. A second cleaning on a day works on the i-, s- and j-series (the `cleanSchedule2` format), as the iRobot app allows, so long as the two are at least three hours apart, as the firmware wants; closer than that is refused, also when only the time of a day they already share changes, and a 900-series or older keeps one cleaning a day whatever the flag says. Changes on one robot go one at a time, the calendar's included.
+**The actions are the same for every robot.** What a robot cannot store is refused with a message rather than stored differently:
+
+| | 900-series and older | i-, s-, j-series | Prime |
+|---|---|---|---|
+| rooms and zones, with their passes | no | yes | yes |
+| how often | weekly | weekly, once | weekly, once, every two weeks, monthly |
+| several cleanings a day | no | three hours apart | yes |
+| off, but kept | no | yes | yes |
+| gentle mode of a room | no | yes | no |
+| pad wetness | no | robots that mop | robots that mop |
+| a name | no | no | yes |
+
+On a 900-series or older each day is a schedule of its own, so a call with three days makes three.
+
+**A day that another schedule already cleans on:** `replace_day: true` takes the day out of the other schedule. `allow_same_day: true` adds a second cleaning beside it. With neither, a Classic robot refuses the day, and a Prime robot cleans twice. Two cleanings that are too close are refused, also when only the time of a day they already share changes. Changes on one robot go one at a time, the calendar's included.
 
 ### Rooms in a schedule
 
-**Applies to:** Prime and Classic
+**Applies to:** i-, s- and j-series with a Smart Map · Prime. A robot without a Smart Map, such as the 900-series, knows neither rooms nor zones and cleans the whole home.
 
-**On Classic**, name the rooms (by name, by slug, or by id as the REST list shows it) and they are cleaned in the order given. Settings for single rooms go in `room_passes`, each `{name, two_pass, gentle}` — a room's own passes (`two_pass: false` is one pass, also on a robot set to automatic passes) and gentle mode ("Careful Drive" in the iRobot app) — named like the rooms themselves; an option for a room that the schedule does not clean is refused. Updating the rooms keeps the options of a room that stays unless the call names new ones for it, and `rooms: []` turns the schedule back into a whole-home clean.
+Name the rooms, and they are cleaned in the order given. Settings for single rooms go in `room_passes`, each `{name, two_pass, gentle}`: a room's own passes (`two_pass: false` is one pass, also on a robot set to automatic passes) and, on a Classic robot, gentle mode ("Careful Drive" in the iRobot app).
 
 ```yaml
 action: roomba_plus.create_schedule
@@ -49,31 +68,15 @@ data:
   room_passes:
     - name: Kitchen
       two_pass: true
-      gentle: true
 ```
 
-`room_passes` needs `rooms` in the same call. The robot needs a Smart Map, and Roomba+ the room names from your iRobot account.
+`room_passes` and `pad_wetness` need `rooms` in the same call. On a Classic robot, Roomba+ needs the room names from your iRobot account or under Configure.
 
-The rest of this section describes a Prime schedule.
+**Naming a room.** By name, or by id as the REST list shows it (`map/12`, `map/zid_3`). The ids are also on the *Select room or zone* as `segment_id`. A name is looked up on the schedule's own map first. It means a room, or a zone where no room has that name. The rooms of one schedule are on one map.
 
-**Naming a room.** By name, or by id as the REST list shows it (`map/12`, `map/zid_3`). The ids are also on the *Select room or zone* as `segment_id`.
+**Changing the rooms.** A room that stays keeps its settings, unless the call names new ones. An added room is cleaned like the schedule's first room, and a zone like its first zone. In a new schedule a room is cleaned as in your other schedules that have it.
 
-- A name is looked up on the schedule's own map first. It means a room, or a zone where no room has that name.
-- A bare number takes the type it has in the schedule.
-- An id on another map than the schedule's is refused.
-
-**One schedule, one map.** What a schedule can hold depends on what it cleans now:
-
-| The schedule | Rooms you give it | No rooms (`[]`) |
-|---|---|---|
-| cleans rooms | must be on its map | refused: it is not turned into a whole-home schedule here |
-| cleans the whole home | refused | stays the whole home |
-| is new | needs an existing schedule with rooms on that map to start from; without one, create it in the iRobot app first | is made from a whole-home schedule |
-
-- A new schedule that says nothing about rooms keeps the rooms of the schedule it is made from.
-- In the calendar, rooms named in the event of a whole-home schedule are left out, so the event can still be moved.
-
-**How an added room is cleaned.** Like the schedule's first room (mode, suction, passes and wetness), and a zone like its first zone. A room it already cleans keeps its own settings. If the schedule has no room of that kind, the settings come from another schedule that has it, if any.
+**The whole home.** `rooms: []` turns a schedule with rooms into one for the whole home, and a new schedule without `rooms` is one. On Prime this needs one schedule for the whole home that was made in the iRobot app, because the app's form for it is not known otherwise. Without one the action says so.
 
 ### Several robots in one household
 
@@ -83,8 +86,7 @@ The REST list marks each schedule's robot.
 
 - **A schedule that names a robot belongs to that robot.** Its switch, its calendar events and its part in *Next clean* are there, if the robot is set up in Roomba+. Another robot does not show it and cannot change or delete it, in the calendar either.
 - **A schedule that names no robot is the household's** and stays on every robot.
-- **Until a schedule names this robot**, or once its last one is deleted, every schedule shows on it and can be changed.
-- A new schedule is made only from this robot's schedules or the household's.
+- **Until a schedule names this robot**, or once its last one is deleted, every schedule shows on it. Only those that name this robot or none can be changed here.
 
 ### What the actions return, and what an update leaves alone
 

@@ -217,9 +217,9 @@ corrected in one was missed in the next. The open mission is kept across a resta
 | `battery_wait.py` | What `min_battery: auto` waits for, and the start that waits (both generations) |
 | `mission_estimate.py` | The time outside the rooms, and how long the whole home takes (both generations) |
 
-Schedules have one shape for both generations (`schedules.py`). The actions write them through
-`classic_schedule_actions.py` or the Prime coordinator, and `schedule_ownership.py` decides which
-robot of a Prime household a schedule belongs to.
+Schedules have one shape for both generations (`schedules.py`). The actions and the calendar
+write them through `schedule_actions.py`, the same way for every robot, and `schedule_ownership.py` decides
+which robot of a Prime household a schedule belongs to.
 
 ---
 

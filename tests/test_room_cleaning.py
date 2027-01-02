@@ -3511,7 +3511,7 @@ class TestPrimeAvailableRooms:
                     RoomMetadataEntry(room_id="z1", name="Rug", region_type=RegionType.ZID)])}
         b = _prime(versions=_vers("m1", "m2"), metadata=meta)
         b._current_map_id = AsyncMock(return_value=current)
-        monkeypatch.setattr(rc, "_maps_to_offer", AsyncMock(side_effect=lambda _s, ids: ids))
+        monkeypatch.setattr(rc, "_maps_to_offer", AsyncMock(side_effect=lambda _s, ids, _on_map: ids))
         b._config_entry.runtime_data.prime_room_names = {}
         return b
 

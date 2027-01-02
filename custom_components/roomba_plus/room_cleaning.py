@@ -211,13 +211,17 @@ def classic_segment_ids(cloud: IrobotCloudCoordinator, saved_ids: Iterable[str])
     return ids
 
 
-async def _maps_to_offer(backend: Any, all_map_ids: list[str]) -> list[str]:
-    """The maps whose rooms are offered.
+async def _maps_to_offer(
+    backend: Any, all_map_ids: list[str], on_map: str | None = None
+) -> list[str]:
+    """The maps whose rooms are offered: `on_map` alone, if it is one of them.
 
     Why: docs/development/room-commands.md#only-the-map-the-robot-is-on-is-offered
     """
     if len(all_map_ids) <= 1:
         return all_map_ids
+    if on_map in all_map_ids:
+        return [on_map]
 
     chosen = loaded_data(getattr(backend, "_config_entry", None))
     chosen_id = chosen.prime_selected_map_id if chosen is not None else None
@@ -246,8 +250,9 @@ class RoomCleaningBackend(ABC):
     _config_entry: RoombaConfigEntry | None
 
     @abstractmethod
-    async def available_rooms(self) -> dict[str, str]:
-        """Name to id, by the names people see."""
+    async def available_rooms(self, on_map: str | None = None) -> dict[str, str]:
+        """Name to id, by the names people see. `on_map` asks a Prime robot for the rooms of
+        another map than the one it is on. A Classic robot offers all its maps."""
 
     async def map_names(self) -> dict[str, str]:
         """Map id to name; empty where the backend has none."""
@@ -297,10 +302,7 @@ class RoomCleaningBackend(ABC):
         smart_scrub: list[bool | None] | None = None,
         pad_wetness: list[int | None] | None = None,
         gentle: list[bool | None] | None = None,
-        #: Return the command instead of sending it, for schedules. Classic only; the
-        #: other returns None and sends nothing.
-        build_only: bool = False,
-    ) -> dict[str, Any] | None:
+    ) -> None:
         """Send the robot to these rooms. `ordered`: in this order.
 
         The lists have a value per room; None leaves it to the select or the robot. What a robot has no field for is left out.
@@ -505,7 +507,7 @@ class PrimeRoomCleaning(RoomCleaningBackend):
                 ids.append(rid)
         return ids
 
-    async def available_rooms(self) -> dict[str, str]:
+    async def available_rooms(self, on_map: str | None = None) -> dict[str, str]:
         """Name to `<map>/<id>`, zones as `<map>/zid_<id>`.
 
         Why: docs/development/room-commands.md#only-the-map-the-robot-is-on-is-offered
@@ -521,7 +523,7 @@ class PrimeRoomCleaning(RoomCleaningBackend):
 
         seen_map_ids: list[str] = []
         for p2map_id in await _maps_to_offer(
-            self, await self._all_map_ids()
+            self, await self._all_map_ids(), on_map
         ):
             seen_map_ids.append(p2map_id)
             try:
@@ -926,12 +928,7 @@ class PrimeRoomCleaning(RoomCleaningBackend):
         smart_scrub: list[bool | None] | None = None,
         pad_wetness: list[int | None] | None = None,
         gentle: list[bool | None] | None = None,
-        build_only: bool = False,
-    ) -> dict[str, Any] | None:
-        if build_only:
-            # Prime schedules are built in prime_schedule_services.py.
-            return None
-
+    ) -> None:
         self._raise_if_map_updating()
 
         # Why: docs/development/room-commands.md#one-command-goes-to-one-map
@@ -1247,7 +1244,7 @@ class ClassicRoomCleaning(RoomCleaningBackend):
             return {}
         return {cloud_map.id: cloud_map.name or cloud_map.id for cloud_map in cloud_maps(cloud.data)}
 
-    async def available_rooms(self) -> dict[str, str]:
+    async def available_rooms(self, on_map: str | None = None) -> dict[str, str]:
         coordinator = self._data.cloud_coordinator
         # Also notes each region's map, which clean_rooms() needs. Works without an
         # account, from the names stored.
@@ -1401,9 +1398,8 @@ class ClassicRoomCleaning(RoomCleaningBackend):
         smart_scrub: list[bool | None] | None = None,
         pad_wetness: list[int | None] | None = None,
         gentle: list[bool | None] | None = None,
-        build_only: bool = False,
-    ) -> dict[str, Any] | None:
-        """Send the robot to these rooms, or return the command with `build_only`.
+    ) -> None:
+        """Send the robot to these rooms.
 
         Suction has no field on Classic and is left out.
         Why: docs/development/room-commands.md#one-command-goes-to-one-map
@@ -1461,7 +1457,7 @@ class ClassicRoomCleaning(RoomCleaningBackend):
             )
         # Why: docs/development/room-commands.md#the-wrong-floor-is-a-warning-not-a-refusal
         _on_map, _is_live = await self.where_the_robot_is()
-        if not build_only and _on_map and pmap_id and _on_map != pmap_id:
+        if _on_map and pmap_id and _on_map != pmap_id:
             _LOGGER.warning(
                 "roomba_plus: cleaning map %s, but %s was last sent to "
                 "map %s and should be standing there. Sending anyway -- "
@@ -1501,8 +1497,6 @@ class ClassicRoomCleaning(RoomCleaningBackend):
             pad_wetness=pad_wetness,
             gentle=gentle,
         )
-        if build_only:
-            return params
         user_pmapv_id = params.get("user_pmapv_id", "")
         _LOGGER.info(
             "clean_room: %s → regions=%s pmap=%s pmapv=%s",
@@ -1515,8 +1509,6 @@ class ClassicRoomCleaning(RoomCleaningBackend):
             self._config_entry, "start (regions)",
             params,
         )
-        return None
-
 
     def _maps_of_saved_zone_data(self) -> list[str]:
         """The maps the names stored in Roomba+ belong to."""

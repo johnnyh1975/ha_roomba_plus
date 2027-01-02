@@ -48,7 +48,6 @@ DEPRECATED = frozenset({
         ("get_favorites", (), ()),
         ("get_favorites_raw", (), ()),
         ("get_schedules_raw", ("h1",), ("h1",)),
-        ("copy_schedule", ("one", "edit"), ("one", "edit")),
         ("get_dnd_settings", ("h1",), ("h1",)),
         ("get_clean_score_raw", ("MAP-1",), ("MAP-1",)),
     ],
@@ -144,9 +143,9 @@ async def test_writes_to_one_household_wait_for_each_other(logins):
             schedule_id=schedule_id, household_schedule_id="C1", household_id="HH")
 
     _, changed = await asyncio.gather(
-        home.rest.remove_schedule(of("S1")),
+        home.rest.edit_schedule(of("S1"), lambda now: replace(now, name="First")),
         other.edit_schedule(of("S2"), lambda now: replace(now, enabled=False)),
     )
 
-    assert home.enabled == {"S2": False, "S3": True}
+    assert (home.enabled, home.options("S1")["name"]) == ({"S1": True, "S2": False, "S3": True}, "First")
     assert (changed.schedule_id, changed.options.enabled) == ("S2", False)

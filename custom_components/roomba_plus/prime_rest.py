@@ -33,8 +33,13 @@ _VERSIONS_KEPT = 16
 _HOUSEHOLD_LOCKS: WeakValueDictionary[str | None, asyncio.Lock] = WeakValueDictionary()
 
 
-def _household_lock(schedule: Schedule) -> asyncio.Lock:
-    return _HOUSEHOLD_LOCKS.setdefault(schedule.household_id, asyncio.Lock())
+def household_lock(data: RoombaData) -> asyncio.Lock:
+    """Held from reading the schedules to writing them. A Classic robot has its own."""
+    return _lock_of(data.prime_household_id or data.blid)
+
+
+def _lock_of(household_id: str | None) -> asyncio.Lock:
+    return _HOUSEHOLD_LOCKS.setdefault(household_id, asyncio.Lock())
 
 
 def as_sent(schedule: Schedule) -> HouseholdSchedule:
@@ -100,23 +105,13 @@ class PrimeRest:
     async def get_schedules_raw(self, household_id: str) -> Any:
         return await self._client.get_schedules_raw(household_id)
 
-    async def copy_schedule(
-        self, schedule: Schedule, edit: Callable[[ScheduleOptions], ScheduleOptions]
-    ) -> Schedule:
-        """Adds one made by `edit` from this one. Returns it with its ids."""
-        return await self._client.copy_schedule(schedule, edit)
-
     async def edit_schedule(
         self, schedule: Schedule, edit: Callable[[ScheduleOptions], ScheduleOptions]
     ) -> HouseholdSchedule:
         """`edit` gets the schedule as it is now. Nothing is sent when it raises. Returns the
         schedule as it was sent."""
-        async with _household_lock(schedule):
+        async with _lock_of(schedule.household_id):
             return as_sent(await self._client.edit_schedule(schedule, edit))
-
-    async def remove_schedule(self, schedule: Schedule) -> None:
-        async with _household_lock(schedule):
-            await self._client.remove_schedule(schedule)
 
     async def get_dnd_settings(self, household_id: str) -> DNDStatusResponse:
         return await self._client.get_dnd_settings(household_id)

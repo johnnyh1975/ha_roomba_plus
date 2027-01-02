@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from roombapy_prime import Home
+from roombapy_prime import ClassicRobot, CloudAccount, Home
 
 from .const import model_number
 from .models import MapCapability, RoombaData
@@ -22,5 +22,20 @@ async def async_add_robot(data: RoombaData, client: RoombaClient, name: str) -> 
     sku = model_number(roomba_reported_state(client)) or (
         "i" if data.map_capability is MapCapability.SMART else "R"
     )
-    data.home = Home()
+    # The account knows the names of its rooms and the newest version of its maps.
+    data.home = Home(_account_of(data))
     data.classic_robot = await data.home.add_local(client=client, sku=sku, name=name)
+
+
+def _account_of(data: RoombaData) -> CloudAccount | None:
+    return data.cloud_coordinator.account if data.cloud_coordinator is not None else None
+
+
+async def async_classic_robot(data: RoombaData) -> ClassicRobot | None:
+    """The robot, with the account as soon as there is one: the first login can come later than
+    the robot."""
+    before, client = data.home, data.roomba
+    if before and client and not before.has_account and _account_of(data):
+        await async_add_robot(data, client, data.classic_robot.name if data.classic_robot else "")
+        await before.close()
+    return data.classic_robot

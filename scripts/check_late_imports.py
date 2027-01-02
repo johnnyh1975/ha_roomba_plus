@@ -111,24 +111,15 @@ NON_CYCLE_REASONS: dict[str, str] = {
         "a real cycle: prime_schedule_switch imports back into the presence "
         "chain, so this one cannot move to module level"
     ),
-    "calendar -> calendar_rooms": (
-        "Prime-only path inside a module shared by both generations -- a "
-        "Classic robot's calendar never edits schedules, because nothing "
-        "writes cleanSchedule2 yet"
+    "services -> schedule_actions": (
+        "IT DOES AVOID A CYCLE, a transitive one this check cannot see: "
+        "schedule_actions imports prime_schedule_switch, which leads back here "
+        "through the package"
     ),
-    "calendar -> prime_schedule_services": "as calendar -> calendar_rooms",
     "__init__ -> prime_mission_sync": (
         "Prime-only, and scheduled as a task rather than awaited -- pulling it "
         "in at module level would load the Prime history path on every Classic "
         "setup as well"
-    ),
-    "services -> prime_schedule_services": (
-        "IT DOES AVOID A CYCLE -- a transitive one this check cannot see. "
-        "prime_schedule_services imports prime_schedule_switch, which imports "
-        "from the package __init__, which imports services. Moving it to the "
-        "top turned the whole suite into 32 collection errors. The check only "
-        "looks for a DIRECT back-import, which is worth knowing before "
-        "trusting its verdict on the next entry"
     ),
     "prime_coordinator -> prime_schedule_switch": (
         "the schedule parsing lives with the switches, and this module is "

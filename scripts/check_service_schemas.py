@@ -43,7 +43,7 @@ SERVICES_YAML = COMPONENT / "services.yaml"
 #: which is the check being blind, not the code being broken.
 REGISTERING_MODULES = [
     COMPONENT / "services.py",
-    COMPONENT / "prime_schedule_services.py",
+    COMPONENT / "schedule_actions.py",
     COMPONENT / "__init__.py",
 ]
 
@@ -118,18 +118,24 @@ def _schema_field_names(
     # vol.Schema({...}) / vol.All(vol.Schema({...}), ...) / cv.… wrappers
     for arg in node.args:
         if isinstance(arg, ast.Dict):
-            return _dict_keys(arg, constants)
+            return _dict_keys(arg, constants, named)
         nested = _schema_field_names(arg, constants, named)
         if nested is not None:
             return nested
     return None
 
 
-def _dict_keys(node: ast.Dict, constants: dict[str, str]) -> set[str]:
+def _dict_keys(
+    node: ast.Dict, constants: dict[str, str], named: dict[str, ast.expr]
+) -> set[str]:
     """The field names of a schema dict, resolving marker calls."""
     out: set[str] = set()
-    for key in node.keys:
+    for key, value in zip(node.keys, node.values, strict=True):
         if key is None:
+            # `**_FIELDS`: what several actions take.
+            shared = named.get(getattr(value, "id", ""))
+            if isinstance(shared, ast.Dict):
+                out |= _dict_keys(shared, constants, named)
             continue
         # vol.Optional("x") / vol.Required(ATTR_X)
         if isinstance(key, ast.Call) and key.args:

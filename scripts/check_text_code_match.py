@@ -35,6 +35,10 @@ ROOT = Path(__file__).resolve().parent.parent
 CC = ROOT / "custom_components" / "roomba_plus"
 
 
+#: `_error("key", "English text", placeholder=value)` of a module that raises many.
+ERROR_HELPER = "_error"
+
+
 def placeholders(text: str) -> set[str]:
     return {name for _, name, _, _ in string.Formatter().parse(text) if name}
 
@@ -76,6 +80,10 @@ def shown_by(source: str) -> list[tuple[int, str, set[str] | None, set[str] | No
         if not isinstance(node, ast.Call):
             continue
         name = getattr(node.func, "attr", None) or getattr(node.func, "id", "")
+        if name == ERROR_HELPER and node.args:
+            found.append((node.lineno, "exceptions", _strings(node.args[0]),
+                          {kw.arg for kw in node.keywords if kw.arg}))
+            continue
         if name == "async_create_issue":
             section = "issues"
         elif name.endswith(("Error", "Failed", "NotReady")):

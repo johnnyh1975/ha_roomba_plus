@@ -2760,7 +2760,7 @@
     },
     "create_schedule": {
       "name": "Créer un programme",
-      "description": "Crée un programme de nettoyage sur le robot, qui fonctionne sans Home Assistant. Sur Prime, il faut déjà au moins un programme dans le foyer. Un robot Classic enregistre un nettoyage hebdomadaire par jour, sans nom, et avec des pièces seulement s'il conserve une Smart Map.",
+      "description": "Crée un programme de nettoyage sur le robot, qui fonctionne sans Home Assistant. Un robot sans Smart Map enregistre par jour un nettoyage hebdomadaire de toute la maison. Seul le programme d'un robot Prime a un nom.",
       "fields": {
         "name": {
           "name": "Nom",
@@ -2776,15 +2776,15 @@
         },
         "frequency": {
           "name": "Fréquence",
-          "description": "Hebdomadaire, toutes les deux semaines, mensuel ou une fois : un programme unique est supprimé par le cloud après son exécution. Robot Classic : chaque semaine uniquement."
+          "description": "Hebdomadaire, toutes les deux semaines, mensuel ou une fois : un programme unique est supprimé par le cloud après son exécution. Robot Classic avec Smart Map : chaque semaine ou une fois. Sans : chaque semaine uniquement."
         },
         "rooms": {
           "name": "Pièces",
-          "description": "Noms de pièces, ou identifiants comme map1/12, dans l'ordre de nettoyage. Une liste vide : toute la maison. Sur Prime, un nouveau programme a besoin comme base d'un programme de toute la maison."
+          "description": "Noms de pièces, ou identifiants comme map1/12, dans l'ordre de nettoyage. Une liste vide : toute la maison ; un robot Prime a besoin pour cela d'un programme de toute la maison créé dans l'application iRobot. Uniquement les robots qui conservent une carte des pièces."
         },
         "pad_wetness": {
           "name": "Humidité du patin",
-          "description": "1 à 3, par pièce. Remplace le réglage du robot pour ce programme. Prime uniquement."
+          "description": "1 à 3, pour chaque pièce du programme. Remplace le réglage du robot. Uniquement les robots qui indiquent l'humidité de la lingette."
         },
         "enabled": {
           "name": "Activé",
@@ -2792,7 +2792,7 @@
         },
         "replace_day": {
           "name": "Remplacer le jour",
-          "description": "Sur un robot Classic, reprendre un jour où un autre programme nettoie déjà. Sans cela, ce jour est refusé."
+          "description": "Reprendre un jour où un autre programme nettoie déjà. Sans cela, un robot Classic refuse ce jour et un robot Prime nettoie deux fois."
         },
         "allow_same_day": {
           "name": "Autoriser le même jour",
@@ -2800,7 +2800,7 @@
         },
         "room_passes": {
           "name": "Pièces avec leurs propres réglages",
-          "description": "Réglages de certaines pièces, par nom : two_pass (deux passages) et gentle (mode doux). Les pièces doivent aussi figurer dans rooms. Robots connectés en local (Classic) uniquement."
+          "description": "Réglages de certaines pièces, par nom : two_pass (deux passages) et gentle (mode doux, robots Classic uniquement). Les pièces doivent aussi figurer dans rooms."
         }
       }
     },
@@ -2826,15 +2826,15 @@
         },
         "frequency": {
           "name": "Fréquence",
-          "description": "Hebdomadaire, toutes les deux semaines, mensuel ou une fois. Robot Classic : chaque semaine uniquement."
+          "description": "Hebdomadaire, toutes les deux semaines, mensuel ou une fois. Robot Classic avec Smart Map : chaque semaine ou une fois. Sans : chaque semaine uniquement."
         },
         "rooms": {
           "name": "Pièces",
-          "description": "Noms de pièces, ou identifiants comme map1/12, dans l'ordre de nettoyage. Une liste vide : toute la maison. Sur Prime, seulement pour un programme qui la nettoie déjà en entier."
+          "description": "Noms de pièces, ou identifiants comme map1/12, dans l'ordre de nettoyage. Une liste vide : toute la maison ; un robot Prime a besoin pour cela d'un programme de toute la maison créé dans l'application iRobot. Uniquement les robots qui conservent une carte des pièces."
         },
         "pad_wetness": {
           "name": "Humidité du patin",
-          "description": "1 à 3, pour chaque pièce du programme. Prime uniquement."
+          "description": "1 à 3, pour chaque pièce du programme. Remplace le réglage du robot. Uniquement les robots qui indiquent l'humidité de la lingette."
         },
         "enabled": {
           "name": "Activé",
@@ -2842,7 +2842,7 @@
         },
         "replace_day": {
           "name": "Remplacer le jour",
-          "description": "Sur un robot Classic, reprendre un jour où un autre programme nettoie déjà. Sans cela, ce jour est refusé."
+          "description": "Reprendre un jour où un autre programme nettoie déjà. Sans cela, un robot Classic refuse ce jour et un robot Prime nettoie deux fois."
         },
         "allow_same_day": {
           "name": "Autoriser le même jour",
@@ -2850,7 +2850,7 @@
         },
         "room_passes": {
           "name": "Pièces avec leurs propres réglages",
-          "description": "Réglages de certaines pièces, par nom : two_pass (deux passages) et gentle (mode doux). Les pièces doivent aussi figurer dans rooms. Robots connectés en local (Classic) uniquement."
+          "description": "Réglages de certaines pièces, par nom : two_pass (deux passages) et gentle (mode doux, robots Classic uniquement). Les pièces doivent aussi figurer dans rooms."
         }
       }
     },
@@ -3017,12 +3017,6 @@
     "parts_unreadable": {
       "message": "Impossible de lire les consommables depuis le cloud iRobot : {error}"
     },
-    "not_a_roomba_plus_entity": {
-      "message": "{entity_id} n'est pas une entité Roomba+."
-    },
-    "not_a_prime_robot": {
-      "message": "{entity_id} n'est pas un robot cloud (V4/Prime). Ces actions gèrent les programmations du cloud iRobot et en nécessitent un."
-    },
     "not_a_schedule_switch": {
       "message": "{entity_id} n'est pas un interrupteur de programmation. Ciblez l'interrupteur propre à la programmation."
     },
@@ -3030,10 +3024,7 @@
       "message": "Pièce(s) inconnue(s) : {rooms}. Pièces connues : {known}."
     },
     "no_schedule_template": {
-      "message": "Ce foyer n'a aucune programmation existante à reprendre. Créez-en d'abord une dans l'application iRobot : le cloud refuse les programmations créées de zéro."
-    },
-    "schedule_gone": {
-      "message": "Cette programmation n'existe plus sur le robot ; elle a peut-être été supprimée dans l'application iRobot. Rechargez l'intégration pour vous mettre à jour."
+      "message": "Un robot Prime n'accepte un programme pour toute la maison que comme copie d'un autre. Créez-en d'abord un dans l'application iRobot, ou indiquez les pièces."
     },
     "schedule_id_gone": {
       "message": "La programmation {schedule_id} n'existe plus sur le robot."
@@ -3052,9 +3043,6 @@
     },
     "schedule_other_robot": {
       "message": "Le programme {schedule_id} appartient à un autre robot. Modifiez-le depuis ce robot ou dans l'app iRobot."
-    },
-    "schedule_time_required": {
-      "message": "Une heure est requise, car la programmation servant de modèle n'en a pas."
     },
     "schedule_changed_meanwhile": {
       "message": "La programmation {schedule_id} a disparu pendant sa modification ; une autre application l'a probablement supprimée. Rien n'a été enregistré."
@@ -3282,7 +3270,7 @@
       "message": "Un autre programme nettoie déjà ces jours : {days}. Utilisez replace_day pour les reprendre, ou allow_same_day pour ajouter un nettoyage à côté."
     },
     "schedule_too_close": {
-      "message": "Un autre nettoyage est à moins de {hours} h ces jours : {days}. Les nettoyages du même jour doivent être espacés d'au moins autant."
+      "message": "Un autre nettoyage commence à moins de {hours} h de celui-ci. Les nettoyages du même jour doivent être espacés d'au moins autant."
     },
     "schedule_too_many": {
       "message": "Ce robot garde au plus {max} programmes."
@@ -3296,20 +3284,14 @@
     "schedule_only_weekly": {
       "message": "Le programme de ce robot se répète uniquement chaque semaine."
     },
+    "schedule_date_too_far": {
+      "message": "Ce robot retient un jour de la semaine et aucune date. Il ne peut donc nettoyer une seule fois que dans les sept prochains jours. Choisissez un jour plus proche, ou répétez le nettoyage chaque semaine."
+    },
     "schedule_cannot_be_off": {
       "message": "Sur ce robot, un jour est soit actif, soit absent : laissez ce jour de côté ou supprimez le programme."
     },
     "schedule_rooms_two_maps": {
       "message": "Un programme nettoie les pièces d'une seule carte ; ces pièces sont sur plusieurs."
-    },
-    "schedule_rooms_whole_home": {
-      "message": "Ce programme nettoie toute la maison et ne prend pas de pièces ici. Créez d'abord un programme avec des pièces dans l'app iRobot."
-    },
-    "schedule_whole_home_unsupported": {
-      "message": "Un programme qui nettoie toute la maison se crée dans l'app iRobot ; ici, un programme avec des pièces garde des pièces."
-    },
-    "schedule_rooms_other_map": {
-      "message": "Ces pièces sont sur une autre carte que le programme. Créez d'abord un programme avec des pièces de cette carte dans l'app iRobot."
     },
     "min_battery_unknown": {
       "message": "{entity_id} n'a pas de missions terminées indiquant ce dont ces pièces ont besoin, ni d'estimation de durée pour elles ; indiquez min_battery en pourcentage."
@@ -3321,13 +3303,13 @@
       "message": "Roomba+ ne connaît aucune pièce de ce robot et ne peut donc pas mettre de pièces dans un programme. Si le robot sait nettoyer des pièces séparément, ajoutez votre compte iRobot ou nommez les pièces sous Configurer."
     },
     "schedule_room_passes_without_rooms": {
-      "message": "Les pièces avec leurs propres réglages (room_passes) ne vont qu'avec rooms : indiquez-y aussi les pièces."
+      "message": "Les réglages des pièces (room_passes, pad_wetness) ne vont qu'avec rooms : indiquez-y aussi les pièces."
     },
     "schedule_room_passes_unknown_room": {
       "message": "Cette pièce a ses propres réglages (room_passes) mais n'est pas dans le programme : {room}."
     },
-    "schedule_room_passes_cloud_only": {
-      "message": "Les pièces avec leurs propres réglages (room_passes : two_pass / gentle) ne fonctionnent que sur un robot connecté en local (Classic). Le programme de ce robot est dans le cloud, qui n'a aucun champ pour elles."
+    "schedule_gentle_classic_only": {
+      "message": "Seul un robot connecté en local (Classic) a un mode doux pour une pièce. Retirez gentle de room_passes."
     },
     "regions_need_numbers": {
       "message": "Un démarrage accepte les régions par leur numéro, mais a reçu : {regions}. Pour des noms, utilisez l’action roomba_plus.clean_room."

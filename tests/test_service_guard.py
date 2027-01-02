@@ -185,7 +185,7 @@ class TestEveryActionTakesAnyTarget:
         from homeassistant.exceptions import ServiceValidationError
 
         from custom_components.roomba_plus.const import DOMAIN
-        from custom_components.roomba_plus.prime_schedule_services import (
+        from custom_components.roomba_plus.schedule_actions import (
             async_register_schedule_services,
         )
         from custom_components.roomba_plus.services import async_register_services

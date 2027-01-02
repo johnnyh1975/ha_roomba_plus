@@ -32,10 +32,12 @@ class SchedulingRobot(FakeClassicRobot):
 
     def __init__(
         self, blid: str = BLID, schedule: dict[str, Any] | None = None, *, store: Any = None,
-        answers: bool = True, online: bool = True, delay: float = 0.0,
+        answers: bool = True, online: bool = True, delay: float = 0.0, state: dict[str, Any] | None = None,
     ) -> None:
         super().__init__(blid)
         self.schedule = schedule or {}
+        #: What it reports beside its schedule. Only the i, s and j series keep a list of entries.
+        self.state = {"sku": "i755840" if "cleanSchedule2" in self.schedule else "R980040", **(state or {})}
         self.store = store
         self.answers = answers
         self.online = online
@@ -69,7 +71,7 @@ async def data_of(robot: SchedulingRobot | None, **fields: Any) -> RoombaData:
     client = RoombaClient("192.0.2.10", robot.blid, "password")
     robot.attach(client)
     robot.report({
-        "batPct": 100, "cleanMissionStatus": {"cycle": "none", "phase": "charge"}, **robot.schedule,
+        "batPct": 100, "cleanMissionStatus": {"cycle": "none", "phase": "charge"}, **robot.state, **robot.schedule,
     })
     data = runtime_data(roomba=client, **fields)
     await async_add_robot(data, client, "Robbie")

@@ -2760,7 +2760,7 @@
     },
     "create_schedule": {
       "name": "Utwórz harmonogram",
-      "description": "Tworzy harmonogram sprzątania na robocie, który działa bez Home Assistant. Na Prime w gospodarstwie musi już być co najmniej jeden harmonogram. Robot Classic przechowuje jedno cotygodniowe sprzątanie na dzień, bez nazwy, a z pomieszczeniami tylko wtedy, gdy zapisuje Smart Map.",
+      "description": "Tworzy harmonogram sprzątania na robocie, który działa bez Home Assistant. Robot bez Smart Map przechowuje na dzień jedno cotygodniowe sprzątanie całego domu. Nazwę ma tylko harmonogram robota Prime.",
       "fields": {
         "name": {
           "name": "Nazwa",
@@ -2776,15 +2776,15 @@
         },
         "frequency": {
           "name": "Częstotliwość",
-          "description": "Co tydzień, co dwa tygodnie, co miesiąc lub raz: jednorazowy harmonogram chmura usuwa po wykonaniu. Robot Classic: tylko co tydzień."
+          "description": "Co tydzień, co dwa tygodnie, co miesiąc lub raz: jednorazowy harmonogram chmura usuwa po wykonaniu. Robot Classic ze Smart Map: co tydzień lub raz. Bez niej: tylko co tydzień."
         },
         "rooms": {
           "name": "Pomieszczenia",
-          "description": "Nazwy pomieszczeń lub identyfikatory jak map1/12, w kolejności sprzątania. Pusta lista: cały dom. Na Prime nowy harmonogram wymaga istniejącego harmonogramu dla całego domu jako podstawy."
+          "description": "Nazwy pomieszczeń lub identyfikatory jak map1/12, w kolejności sprzątania. Pusta lista: cały dom; robot Prime potrzebuje do tego harmonogramu dla całego domu z aplikacji iRobot. Tylko roboty, które zapisują mapę pomieszczeń."
         },
         "pad_wetness": {
           "name": "Wilgotność nakładki",
-          "description": "Od 1 do 3, na pomieszczenie. Zastępuje ustawienie robota dla tego harmonogramu. Tylko Prime."
+          "description": "Od 1 do 3, dla każdego pomieszczenia harmonogramu. Zastępuje ustawienie robota. Tylko roboty, które zgłaszają wilgotność nakładki."
         },
         "enabled": {
           "name": "Włączony",
@@ -2792,7 +2792,7 @@
         },
         "replace_day": {
           "name": "Zastąp dzień",
-          "description": "Na robocie Classic przejmij dzień, w którym sprząta już inny harmonogram. Bez tego taki dzień jest odrzucany."
+          "description": "Przejmij dzień, w którym sprząta już inny harmonogram. Bez tego robot Classic odrzuca taki dzień, a robot Prime sprząta dwa razy."
         },
         "allow_same_day": {
           "name": "Zezwól na ten sam dzień",
@@ -2800,7 +2800,7 @@
         },
         "room_passes": {
           "name": "Pomieszczenia z własnymi ustawieniami",
-          "description": "Ustawienia pojedynczych pomieszczeń, według nazwy: two_pass (dwa przejazdy) i gentle (tryb delikatny). Pomieszczenia muszą być też w rooms. Tylko roboty połączone lokalnie (Classic)."
+          "description": "Ustawienia pojedynczych pomieszczeń, według nazwy: two_pass (dwa przejazdy) i gentle (tryb delikatny, tylko roboty Classic). Pomieszczenia muszą być też w rooms."
         }
       }
     },
@@ -2826,15 +2826,15 @@
         },
         "frequency": {
           "name": "Częstotliwość",
-          "description": "Co tydzień, co dwa tygodnie, co miesiąc lub raz. Robot Classic: tylko co tydzień."
+          "description": "Co tydzień, co dwa tygodnie, co miesiąc lub raz. Robot Classic ze Smart Map: co tydzień lub raz. Bez niej: tylko co tydzień."
         },
         "rooms": {
           "name": "Pomieszczenia",
-          "description": "Nazwy pomieszczeń lub identyfikatory jak map1/12, w kolejności sprzątania. Pusta lista: cały dom. Na Prime tylko w harmonogramie, który już sprząta cały dom."
+          "description": "Nazwy pomieszczeń lub identyfikatory jak map1/12, w kolejności sprzątania. Pusta lista: cały dom; robot Prime potrzebuje do tego harmonogramu dla całego domu z aplikacji iRobot. Tylko roboty, które zapisują mapę pomieszczeń."
         },
         "pad_wetness": {
           "name": "Wilgotność nakładki",
-          "description": "Od 1 do 3, dla każdego pomieszczenia harmonogramu. Tylko Prime."
+          "description": "Od 1 do 3, dla każdego pomieszczenia harmonogramu. Zastępuje ustawienie robota. Tylko roboty, które zgłaszają wilgotność nakładki."
         },
         "enabled": {
           "name": "Włączony",
@@ -2842,7 +2842,7 @@
         },
         "replace_day": {
           "name": "Zastąp dzień",
-          "description": "Na robocie Classic przejmij dzień, w którym sprząta już inny harmonogram. Bez tego taki dzień jest odrzucany."
+          "description": "Przejmij dzień, w którym sprząta już inny harmonogram. Bez tego robot Classic odrzuca taki dzień, a robot Prime sprząta dwa razy."
         },
         "allow_same_day": {
           "name": "Zezwól na ten sam dzień",
@@ -2850,7 +2850,7 @@
         },
         "room_passes": {
           "name": "Pomieszczenia z własnymi ustawieniami",
-          "description": "Ustawienia pojedynczych pomieszczeń, według nazwy: two_pass (dwa przejazdy) i gentle (tryb delikatny). Pomieszczenia muszą być też w rooms. Tylko roboty połączone lokalnie (Classic)."
+          "description": "Ustawienia pojedynczych pomieszczeń, według nazwy: two_pass (dwa przejazdy) i gentle (tryb delikatny, tylko roboty Classic). Pomieszczenia muszą być też w rooms."
         }
       }
     },
@@ -3017,12 +3017,6 @@
     "parts_unreadable": {
       "message": "Nie udało się odczytać materiałów eksploatacyjnych z chmury iRobot: {error}"
     },
-    "not_a_roomba_plus_entity": {
-      "message": "{entity_id} nie jest encją Roomba+."
-    },
-    "not_a_prime_robot": {
-      "message": "{entity_id} nie jest robotem chmurowym (V4/Prime). Te akcje zarządzają harmonogramami w chmurze iRobot i go wymagają."
-    },
     "not_a_schedule_switch": {
       "message": "{entity_id} nie jest przełącznikiem harmonogramu. Wybierz przełącznik danego harmonogramu."
     },
@@ -3030,10 +3024,7 @@
       "message": "Nieznane pomieszczenia: {rooms}. Znane pomieszczenia: {known}."
     },
     "no_schedule_template": {
-      "message": "To gospodarstwo nie ma harmonogramu, na którym można się oprzeć. Najpierw utwórz go w aplikacji iRobot — chmura odrzuca harmonogramy tworzone od zera."
-    },
-    "schedule_gone": {
-      "message": "Ten harmonogram już nie istnieje w robocie — mógł zostać usunięty w aplikacji iRobot. Przeładuj integrację, aby zsynchronizować stan."
+      "message": "Robot Prime przyjmuje harmonogram dla całego domu tylko jako kopię innego. Najpierw utwórz taki w aplikacji iRobot albo podaj pomieszczenia."
     },
     "schedule_id_gone": {
       "message": "Harmonogram {schedule_id} już nie istnieje w robocie."
@@ -3052,9 +3043,6 @@
     },
     "schedule_other_robot": {
       "message": "Harmonogram {schedule_id} należy do innego robota. Zmień go przez tamtego robota lub w aplikacji iRobot."
-    },
-    "schedule_time_required": {
-      "message": "Wymagana jest godzina, ponieważ harmonogram użyty jako szablon jej nie zawiera."
     },
     "schedule_changed_meanwhile": {
       "message": "Harmonogram {schedule_id} zniknął podczas zmiany — prawdopodobnie usunęła go inna aplikacja. Nic nie zostało zapisane."
@@ -3282,7 +3270,7 @@
       "message": "W te dni sprząta już inny harmonogram: {days}. Użyj replace_day, aby je przejąć, lub allow_same_day, aby dodać obok nich sprzątanie."
     },
     "schedule_too_close": {
-      "message": "W te dni inne sprzątanie jest w ciągu {hours} h: {days}. Sprzątania tego samego dnia muszą dzielić co najmniej tyle."
+      "message": "Inne sprzątanie zaczyna się w ciągu {hours} h od tego. Sprzątania tego samego dnia musi dzielić co najmniej tyle."
     },
     "schedule_too_many": {
       "message": "Ten robot przechowuje najwyżej {max} harmonogramów."
@@ -3296,20 +3284,14 @@
     "schedule_only_weekly": {
       "message": "Harmonogram tego robota powtarza się tylko co tydzień."
     },
+    "schedule_date_too_far": {
+      "message": "Ten robot zapamiętuje dzień tygodnia, a nie datę, więc jednorazowo może sprzątać tylko w ciągu najbliższych siedmiu dni. Wybierz wcześniejszy dzień albo ustaw powtarzanie co tydzień."
+    },
     "schedule_cannot_be_off": {
       "message": "Na tym robocie dzień jest włączony albo go nie ma: pomiń ten dzień lub usuń harmonogram."
     },
     "schedule_rooms_two_maps": {
       "message": "Harmonogram sprząta pomieszczenia jednej mapy; te pomieszczenia leżą na kilku."
-    },
-    "schedule_rooms_whole_home": {
-      "message": "Ten harmonogram sprząta cały dom i nie przyjmuje tu pomieszczeń. Najpierw utwórz w aplikacji iRobot harmonogram z pomieszczeniami."
-    },
-    "schedule_whole_home_unsupported": {
-      "message": "Harmonogram sprzątający cały dom tworzy się w aplikacji iRobot; tutaj harmonogram z pomieszczeniami zachowuje pomieszczenia."
-    },
-    "schedule_rooms_other_map": {
-      "message": "Te pomieszczenia leżą na innej mapie niż harmonogram. Najpierw utwórz w aplikacji iRobot harmonogram z pomieszczeniami tej mapy."
     },
     "min_battery_unknown": {
       "message": "{entity_id} nie ma zakończonych misji, z których wynika, czego potrzebują te pomieszczenia, ani szacunku czasu dla nich; podaj min_battery w procentach."
@@ -3321,13 +3303,13 @@
       "message": "Roomba+ nie zna żadnych pomieszczeń tego robota, więc nie może dodać pomieszczeń do harmonogramu. Jeśli robot potrafi sprzątać pojedyncze pomieszczenia, dodaj w Konfiguruj konto iRobot lub nazwij tam pomieszczenia."
     },
     "schedule_room_passes_without_rooms": {
-      "message": "Pomieszczenia z własnymi ustawieniami (room_passes) działają tylko razem z rooms: podaj pomieszczenia także tam."
+      "message": "Ustawienia pomieszczeń (room_passes, pad_wetness) działają tylko razem z rooms: podaj pomieszczenia także tam."
     },
     "schedule_room_passes_unknown_room": {
       "message": "To pomieszczenie ma własne ustawienia (room_passes), ale nie ma go w harmonogramie: {room}."
     },
-    "schedule_room_passes_cloud_only": {
-      "message": "Pomieszczenia z własnymi ustawieniami (room_passes: two_pass / gentle) działają tylko w robocie połączonym lokalnie (Classic). Harmonogram tego robota jest w chmurze, która nie ma dla nich pola."
+    "schedule_gentle_classic_only": {
+      "message": "Tylko robot połączony lokalnie (Classic) ma tryb delikatny dla pomieszczenia. Usuń gentle z room_passes."
     },
     "regions_need_numbers": {
       "message": "Start przyjmuje regiony według numeru, a otrzymał: {regions}. Do nazw użyj akcji roomba_plus.clean_room."

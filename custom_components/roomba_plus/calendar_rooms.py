@@ -78,13 +78,3 @@ def match_rooms(text: str, room_names: dict[str, str]) -> list[str]:
             break
 
     return [rid for _position, rid in sorted(found)]
-
-
-def describe_match(
-    room_ids: list[str], room_names: dict[str, str]
-) -> str:
-    """What was understood, for the event; without rooms the text for everywhere."""
-    if not room_ids:
-        return "Cleans the whole home."
-    names = [room_names.get(rid) or rid for rid in room_ids]
-    return "Cleans: " + ", ".join(names)

@@ -471,7 +471,8 @@ GET /api/roomba_plus/{entry_id}/schedules
     {"id": "0123456789ABCDEF", "enabled": true, "name": "Kitchen, weekday mornings",
      "days": ["mon", "tue", "wed", "thu", "fri"], "time": "09:00",
      "frequency": "weekly",
-     "rooms": [{"id": "map1/12", "name": "Kitchen", "kind": "room"}],
+     "rooms": [{"id": "map1/12", "two_pass": false, "gentle": null,
+                "name": "Kitchen", "kind": "room"}],
      "mode": "vacuum_and_mop", "pad_wetness": 2,
      "switch": "switch.robot_schedule_<schedule id>",
      "next_run": "2026-12-07T09:00:00+01:00",
@@ -483,26 +484,25 @@ GET /api/roomba_plus/{entry_id}/schedules
 | Field | Meaning |
 |---|---|
 | `format` | `classic_legacy` (`cleanSchedule`, 900-series and older), `classic_rooms` (`cleanSchedule2`), `prime`, or `none` when the robot reports no schedule |
-| `can_create`, `cannot_create_reason` | Whether `create_schedule` can add one here; the reason is a key: `no_robot_schedule`, or on Prime `no_template` (the household has no schedule to derive one from) |
+| `can_create`, `cannot_create_reason` | Whether `create_schedule` can add one here; the reason is a key: `no_robot_schedule`. Always `true` on Prime |
 | `limits` | What this format stores. `one_per_day`: a day holds one cleaning, and a day another schedule holds is refused unless the action says `replace_day` or, where `same_day_gap_h` is a number, `allow_same_day`. `same_day_gap_h`: the hours two cleanings on one day must be apart for `allow_same_day` (`3` on `classic_rooms`); `null`: the flag does nothing here. `enabled`: a schedule can be off and kept; a legacy day is on or absent |
 | `hold` | The pause of all schedules. Classic: the robot's `schedHold`, `source` `presence_manager` or `manual` while it is on, `entity_id` the *Schedule hold* switch. Prime: on while presence-aware scheduling has switched the schedules off (the robot ignores `schedHold`), `entity_id` `null`; after a restart of Home Assistant it shows off until presence-aware scheduling switches them again |
 | `quiet_hours` | Prime: the windows of the quiet-hours sensor. Classic: `[]` |
 | `schedules[].id` | Prime: the schedule id. `classic_legacy`: the weekday (`mon`), one schedule per day. `classic_rooms`: the entry's days, Monday first (`mon-wed-fri`); a second entry on the same days gets `~2`. A Classic id stays when the time changes; it changes with the days, and an entry that loses a day to `replace_day` or a deleted twin changes too: read the list again after a change |
-| `schedules[].rooms` | Empty: the whole home. Ids as `clean_room` and the schedule actions take them: `map/12` for a room, `map/zid_3` for a zone (`kind: "zone"`); `zid_3` when the command names no map. A zone's `name` is the zone's own: on Prime from the zones of the robot's last command, on Classic from the map's zones; `null` where none is known. A Prime room is named from its own map (since 4.9): room numbers repeat across maps. On `classic_rooms` each room also carries `two_pass` (two cleaning passes; `null` for the robot's own default) and `gentle` (gentle mode, "Careful Drive" in the iRobot app; `null` when the schedule does not say) |
+| `schedules[].rooms` | Empty: the whole home. Ids as `clean_room` and the schedule actions take them: `map/12` for a room, `map/zid_3` for a zone (`kind: "zone"`); `zid_3` when the command names no map. A zone's `name` is the zone's own: on Prime from the zones of the robot's last command, on Classic from the map's zones; `null` where none is known. A Prime room is named from its own map (since 4.9): room numbers repeat across maps. Each room also carries `two_pass` (two cleaning passes; `null` for the robot's own default) and `gentle` (gentle mode, "Careful Drive" in the iRobot app; `null` when the schedule does not say, and always on Prime) |
 | `schedules[].frequency` | `weekly`, `bi_weekly`, `monthly` or `once`. On `classic_rooms` `weekly` or `once`: a one-time schedule made elsewhere is listed, `limits.frequency` says what can be created |
 | `schedules[].mode` | A `cleaning_mode` key when every room shares it, else `null` |
 | `schedules[].next_run` | The next run within a week, for a weekly or one-time schedule that is on; else `null` |
 | `schedules[].robot` | Whose the schedule is. Classic: always `own`. Prime: `own` (it names this robot), `household` (it names no robot), `other` (it names another robot), or `null` when that cannot be told (below) |
 | `schedules[].robot_entity` | For an `other` schedule whose robot is set up in Roomba+ too: that robot's vacuum entity. Else `null` |
 
-On `classic_rooms`, a schedule's rooms can be written as well as read --
-ordered, each with its own `two_pass` and `gentle` -- so
-`limits.rooms` is `true`. Writing an entry and reading it back were
+Where `limits.rooms` is `true`, a schedule's rooms can be written as well as read:
+ordered, each with its own `two_pass` and, on `classic_rooms`, `gentle`. Writing an entry and reading it back were
 confirmed on a j7+, and the command the entry stores was confirmed to
 start a clean there: sent to the robot it cleaned two rooms in order with
 gentle mode on the first, and it ran again when the robot's own
-schedule started it. Settings for single rooms on a Prime schedule are refused, as
-the cloud format has no field for them. On Prime the list holds every
+schedule started it. On Prime `two_pass` of a room can be written too, `gentle`
+cannot: the cloud format has no known field for it. On Prime the list holds every
 schedule of the household, also those of another robot in it, marked `other`.
 `update_schedule` and `delete_schedule` refuse an `other` schedule, as do
 edits and deletions in this robot's calendar: it is changed through its
@@ -511,8 +511,8 @@ calendar event and no part in `next_clean` on this robot.
 
 A Prime schedule names its robot by an id. Roomba+ tells `own` from
 `other` once a schedule names this robot, which shows the ids are robot
-ids. Until then every schedule that names a robot is `null`, shows on
-this robot and can be changed as before. A schedule that names no robot
+ids. Until then every schedule that names a robot is `null` and shows on
+this robot, but is changed only through the robot it names. A schedule that names no robot
 is the household's, and stays changeable from each of its robots.
 
 `404` for an unknown entry, `503` while the robot is starting: on

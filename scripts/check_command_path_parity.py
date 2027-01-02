@@ -117,9 +117,6 @@ BUILD_ACCEPTED: dict[tuple[str, str], str] = {
     ("vacuum.py::IRobotVacuum._classic_skip_command", "region dict"):
         "the skip resends the plan minus the current room; its own rules "
         "and field evidence (KONZEPT_4_7_BEFEHLSBAU, section 7)",
-    ("prime_schedule_services.py::_resolve_rooms", "region dict"):
-        "regions of a schedule, saved through copy_schedule; the robot "
-        "starts it, Roomba+ sends no start",
     ("prime_commands.py::_send_confirmed", "send_simple_command"):
         "the Prime send point: checks the broker's acknowledgement",
     ("services.py::_async_smart_start_now", "send_simple_command"):

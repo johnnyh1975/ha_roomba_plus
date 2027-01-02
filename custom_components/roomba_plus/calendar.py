@@ -5,6 +5,7 @@ Why: docs/development/schedules.md#the-calendar
 from __future__ import annotations
 
 import logging
+from dataclasses import replace
 from typing import Any
 
 from homeassistant.components.calendar import (
@@ -20,7 +21,6 @@ import datetime as dt_stdlib
 
 from .expected_errors import log_unexpected
 from .mission_status import MissionStatus
-from .prime_coordinator import prime_region_names_from_command
 from .calendar_modes import match_mode
 from .care_guides import context_for
 from .const import (
@@ -31,17 +31,17 @@ from .const import (
     DOMAIN,
 )
 from .structural_failures import record_failure, record_success
-from . import classic_calendar_events
+from . import schedule_actions
 from .entity import IRobotEntity
 from .todo import MaintenanceWording
 from .models import ConnectionType, RoombaConfigEntry, prime_names_by_map
 from .schedule_ownership import this_robots
-from .schedules import classic_room_name
+from .schedule_rooms import async_named_in
+from .schedules import MODE_KEYS, classic_room_name, command_map
 from .schedule_parser import (
     DEFAULT_EVENT_DURATION,
     parse_schedule_occurrences_with_regions,
     parse_prime_schedule_occurrences,
-    schedule_key,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -132,33 +132,65 @@ def _is_once(occurrence: tuple[Any, ...]) -> bool:
 
 
 def _classic_uid(start: dt_stdlib.datetime, region_ids: list[str]) -> str:
-    """A Classic occurrence's identity, see `classic_calendar_events`."""
+    """A Classic occurrence's identity, see `schedule_actions.event_uid`."""
     local = dt_util.as_local(start)
-    return classic_calendar_events.event_uid(
-        (local.weekday() + 1) % 7, local.hour, local.minute, region_ids
-    )
+    return schedule_actions.event_uid(local.weekday(), local.time(), region_ids)
 
 
-def _robot_days(rrule: Any) -> list[int]:
-    """The rule's days as the robot counts them, Sunday first."""
-    return sorted({(d + 1) % 7 for d in _weekdays_from_rrule(rrule) or []})
+#: The rules a robot can store. All others are refused.
+#: Why: docs/development/schedules.md#what-a-robot-cannot-store-is-refused
+_RRULE_TO_FREQUENCY: dict[str, str] = {
+    "FREQ=WEEKLY": "WEEKLY",
+    "FREQ=WEEKLY;INTERVAL=2": "BI_WEEKLY",
+    "FREQ=MONTHLY": "MONTHLY",
+}
 
 
-def _frequency_word(rrule: str | None) -> str | None:
-    """The FREQ of an RRULE, for the formats that only do weekly."""
+def _frequency_of(rrule: Any) -> str | None:
+    """The robot's frequency for a rule, None without one. What no robot can store is refused."""
     if not rrule:
         return None
-    for chunk in str(rrule).replace("RRULE:", "").split(";"):
-        key, _, value = chunk.partition("=")
-        if key.strip().upper() == "FREQ":
-            return value.strip().upper()
-    return None
+    parts = [part.strip() for part in str(rrule).upper().removeprefix("RRULE:").split(";")]
+    # The weekday comes from the start time.
+    rule = ";".join(
+        part for part in parts if part and part != "INTERVAL=1" and not part.startswith("BYDAY="))
+    if (frequency := _RRULE_TO_FREQUENCY.get(rule)) is None:
+        raise ServiceValidationError(
+            f"A robot cannot express '{rrule}'.", translation_domain=DOMAIN,
+            translation_key="rrule_not_supported", translation_placeholders={"rrule": str(rrule)},
+        )
+    return frequency
 
 
-class RoombaScheduleCalendar(IRobotEntity, CalendarEntity):
-    """A Classic robot's schedule, readable and writable.
+def _weekdays_from_rrule(rrule: Any) -> list[int] | None:
+    """Python weekdays from a rule's BYDAY, or None when it names none."""
+    parts = str(rrule or "").upper().removeprefix("RRULE:").split(";")
+    named = next((part[len("BYDAY="):] for part in parts if part.startswith("BYDAY=")), "")
+    days = {token.strip()[-2:] for token in named.split(",")}
+    return [day for day, name in enumerate(_RRULE_DAYS) if name in days] or None
 
-    What the robot cannot store is refused.
+
+def _event_of(event: dict[str, Any]) -> schedule_actions.Event:
+    """When an event of Home Assistant's dialog cleans. Its text is read in `_cleaning_in`."""
+    start = event.get("dtstart")
+    if start is None:
+        raise ServiceValidationError(
+            "A start time is required.", translation_domain=DOMAIN, translation_key="start_time_required")
+    if not isinstance(start, dt_stdlib.datetime):
+        raise ServiceValidationError(
+            "All-day events cannot become schedules -- a robot needs a "
+            "time of day to start at.", translation_domain=DOMAIN, translation_key="all_day_not_schedulable"
+        )
+    local = dt_util.as_local(start)
+    rule = event.get("rrule")
+    return schedule_actions.Event(
+        on=local.date(), start=local.time().replace(second=0, microsecond=0),
+        days=_weekdays_from_rrule(rule), frequency=_frequency_of(rule))
+
+
+class _ScheduleCalendar(IRobotEntity, CalendarEntity):
+    """A robot's schedule, readable and writable. What the robot cannot store is refused.
+
     Why: docs/development/schedules.md#what-a-robot-cannot-store-is-refused
     """
 
@@ -168,39 +200,43 @@ class RoombaScheduleCalendar(IRobotEntity, CalendarEntity):
         | CalendarEntityFeature.UPDATE_EVENT
         | CalendarEntityFeature.DELETE_EVENT
     )
+    #: Whether an event is a whole schedule, and not one day of it.
+    _whole_schedule: bool
 
     def __init__(self, roomba: Any, blid: str, config_entry: RoombaConfigEntry) -> None:
-        super().__init__(roomba, blid, config_entry)
-        self._attr_unique_id = f"{self.robot_unique_id}_schedule"
+        super().__init__(roomba=roomba, blid=blid, config_entry=config_entry)
+        self._config_entry = config_entry
 
-    def _weekday_of(self, event: dict[str, Any]) -> tuple[int, int, int]:
-        """A calendar event as (robot weekday, hour, minute).
+    async def _title_of(self, uid: str) -> str:
+        """The title that the event has now, by its id. Empty when it is not known."""
+        raise NotImplementedError
 
-        Python counts from Monday, the robot from Sunday.
+    def _map_of(self, uid: str | None) -> str | None:
+        """The map that the schedule behind an event cleans."""
+        return None
+
+    async def _cleaning_in(
+        self, event: schedule_actions.Event, given: dict[str, Any], uid: str | None = None
+    ) -> schedule_actions.Event:
+        """With the rooms, the mode and the name that the text of the event says.
+
+        No field is labelled for rooms, and "Location" looks like it. An edited event comes back
+        whole: what we wrote ourselves says nothing new.
         """
-        start = event.get("dtstart")
-        if start is None:
-            raise ServiceValidationError("A start time is required.", translation_domain=DOMAIN, translation_key="start_time_required")
-        if not isinstance(start, dt_stdlib.datetime):
-            raise ServiceValidationError(
-                "All-day events cannot become schedules -- a robot needs a "
-                "time of day to start at.", translation_domain=DOMAIN, translation_key="all_day_not_schedulable"
-            )
-        local = dt_util.as_local(start)
-        return (local.weekday() + 1) % 7, local.hour, local.minute
-
-    def _check_robot_and_frequency(self, rrule: Any) -> None:
-        """Before anything is resolved: a schedule to write to, and weekly."""
-        if schedule_key(self.vacuum_state or {}) is None:
-            raise ServiceValidationError(
-                "This robot does not report a schedule, so there is nothing "
-                "to write to.", translation_domain=DOMAIN, translation_key="no_robot_schedule"
-            )
-        if _frequency_word(rrule) not in (None, "WEEKLY"):
-            raise ServiceValidationError(
-                "This robot's schedule only repeats weekly.",
-                translation_domain=DOMAIN, translation_key="schedule_only_weekly",
-            )
+        title = str(given.get("summary") or "").strip()
+        rest = [str(given.get(key) or "") for key in ("description", "location")]
+        rest = ["" if text.strip() == _EVENT_DESCRIPTION else text for text in rest]
+        now = "" if uid is None else await self._title_of(uid)
+        if uid is not None and not any(rest) and title in ("", now):
+            return event
+        if uid is not None and title == _EVENT_SUMMARY and not any(rest):
+            return replace(event, rooms=[])
+        text = " ".join([title, *rest])
+        return replace(
+            event, name=title if title not in ("", now) else None,
+            mode=MODE_KEYS.get(match_mode(text) or 0),
+            rooms=await async_named_in(
+                self.hass, self._config_entry, title, text, self._map_of(uid)))
 
     def _say_if_unconfirmed(self, confirmed: bool) -> None:
         if not confirmed:
@@ -210,17 +246,13 @@ class RoombaScheduleCalendar(IRobotEntity, CalendarEntity):
             )
 
     async def async_create_event(self, **kwargs: Any) -> None:
-        """Adds a weekly cleaning, of the rooms the event names."""
-        self._check_robot_and_frequency(kwargs.get("rrule"))
-        weekday, hour, minute = self._weekday_of(kwargs)
-        text = " ".join(str(kwargs.get(k) or "") for k in ("summary", "description", "location"))
-        rooms = await classic_calendar_events.rooms_in(
-            self.hass, self._config_entry, str(kwargs.get("summary") or ""), text
-        )
-        self._say_if_unconfirmed(await classic_calendar_events.async_create(
-            self.hass, self._config_entry, hour=hour, minute=minute, rooms=rooms,
-            days=_robot_days(kwargs.get("rrule")) or [weekday],
-        ))
+        """A cleaning from Home Assistant's own dialog: once, or as its rule says.
+
+        Why: docs/development/schedules.md#an-event-is-made-from-the-schedule-every-time
+        """
+        event = await self._cleaning_in(_event_of(kwargs), kwargs)
+        self._say_if_unconfirmed(
+            await schedule_actions.async_create_event(self.hass, self._config_entry, event))
 
     async def async_update_event(
         self,
@@ -229,35 +261,24 @@ class RoombaScheduleCalendar(IRobotEntity, CalendarEntity):
         recurrence_id: str | None = None,
         recurrence_range: str | None = None,
     ) -> None:
-        """Changes the day, time or rooms of one event.
+        """The days, time, rooms or name of an event changed. BYDAY wins over the start date:
+        "repeat on" can be changed without it.
 
-        BYDAY WINS WHEN PRESENT: "repeat on" can be changed without the
-        start date, and the start date alone would put the day back.
+        Why: docs/development/schedules.md#an-edit-is-about-the-whole-schedule
         """
         if recurrence_range == "THISEVENT":
             raise ServiceValidationError(
                 "A robot schedule has no single occurrence to change -- every "
-                "run comes from the same weekly entry.", translation_domain=DOMAIN, translation_key="schedule_occurrence_not_editable"
+                "run comes from the same rule.", translation_domain=DOMAIN,
+                translation_key="schedule_occurrence_not_editable",
             )
-        self._check_robot_and_frequency(event.get("rrule"))
-        weekday, hour, minute = self._weekday_of(event)
-        self._say_if_unconfirmed(await classic_calendar_events.async_move(
-            self.hass, self._config_entry, uid, hour=hour, minute=minute,
-            days=_robot_days(event.get("rrule")) or [weekday],
-            weekly=bool(event.get("rrule")),
-            rooms=await self._rooms_changed_to(uid, event),
-        ))
-
-    async def _rooms_changed_to(self, uid: str, event: dict[str, Any]) -> list[str] | None:
-        """The rooms a new title names: None keeps the stored ones, as any
-        other title does; the bare "Cleaning" is the whole home."""
-        summary = str(event.get("summary") or "").strip()
-        stored = [rid for rid in uid.partition("-")[2].partition("-")[2].partition("-")[2].split(",") if rid]
-        if not summary or summary == _event_summary(self._zone_labels(stored)):
-            return None
-        if summary == _EVENT_SUMMARY:
-            return []
-        return await classic_calendar_events.rooms_in(self.hass, self._config_entry, summary, summary)
+        change = (
+            schedule_actions.async_change_event if self._whole_schedule
+            else schedule_actions.async_move_day
+        )
+        self._say_if_unconfirmed(await change(
+            self.hass, self._config_entry, uid,
+            await self._cleaning_in(_event_of(event), event, uid)))
 
     async def async_delete_event(
         self,
@@ -265,10 +286,27 @@ class RoombaScheduleCalendar(IRobotEntity, CalendarEntity):
         recurrence_id: str | None = None,
         recurrence_range: str | None = None,
     ) -> None:
-        """Takes the event's day out of its schedule."""
-        self._say_if_unconfirmed(
-            await classic_calendar_events.async_remove(self._config_entry, uid)
-        )
+        """Deletes what the event stands for. "This one" and "all" are the same: a robot knows no
+        single occurrence."""
+        self._say_if_unconfirmed(await schedule_actions.async_remove_event(
+            self.hass, self._config_entry, uid, whole=self._whole_schedule))
+
+
+class RoombaScheduleCalendar(_ScheduleCalendar):
+    """A Classic robot's schedule. An event is one day of one schedule.
+
+    Why: docs/development/schedules.md#an-event-is-one-day-of-one-entry
+    """
+
+    _whole_schedule = False
+
+    def __init__(self, roomba: Any, blid: str, config_entry: RoombaConfigEntry) -> None:
+        super().__init__(roomba, blid, config_entry)
+        self._attr_unique_id = f"{self.robot_unique_id}_schedule"
+
+    async def _title_of(self, uid: str) -> str:
+        rooms = uid.split("-", 3)[-1]
+        return _event_summary(self._zone_labels([rid for rid in rooms.split(",") if rid]))
 
     def _zone_labels(self, region_ids: list[str]) -> list[str]:
         """The rooms of an entry, named as GET /schedules names them: alias, then the account's
@@ -328,44 +366,16 @@ class RoombaScheduleCalendar(IRobotEntity, CalendarEntity):
         return "cleanSchedule2" in new_state or "cleanSchedule" in new_state
 
 
-#: The rules a robot can store. All others are refused.
-#: Why: docs/development/schedules.md#what-a-robot-cannot-store-is-refused
-_RRULE_TO_FREQUENCY: dict[str, str] = {
-    "FREQ=WEEKLY": "WEEKLY",
-    "FREQ=WEEKLY;INTERVAL=2": "BI_WEEKLY",
-    "FREQ=MONTHLY": "MONTHLY",
-}
-
-
-def _weekdays_from_rrule(rrule: Any) -> list[int] | None:
-    """Python weekdays from a rule's BYDAY, or None when it names none."""
-    if not rrule:
-        return None
-    text = str(rrule).upper()
-    for part in text.split(";"):
-        if not part.startswith("BYDAY="):
-            continue
-        order = {"MO": 0, "TU": 1, "WE": 2, "TH": 3, "FR": 4, "SA": 5, "SU": 6}
-        days = [
-            order[token.strip()[-2:]]
-            for token in part[len("BYDAY="):].split(",")
-            if token.strip()[-2:] in order
-        ]
-        return days or None
-    return None
-
-
-class PrimeScheduleCalendar(IRobotEntity, CalendarEntity):
+class PrimeScheduleCalendar(_ScheduleCalendar):
     """A Prime robot's schedules, from what the schedule coordinator has read.
 
     Why: docs/development/schedules.md#the-prime-calendar-follows-two-coordinators
     """
 
-    _attr_translation_key = "schedule"
+    _whole_schedule = True
 
     def __init__(self, blid: str, config_entry: RoombaConfigEntry) -> None:
-        IRobotEntity.__init__(self, roomba=None, blid=blid, config_entry=config_entry)
-        self._config_entry = config_entry
+        super().__init__(None, blid, config_entry)
         self._attr_unique_id = f"{self.robot_unique_id}_prime_schedule"
         #: What `parse_prime_schedule_occurrences` returned last.
         self._cached_occurrences: list[
@@ -453,56 +463,36 @@ class PrimeScheduleCalendar(IRobotEntity, CalendarEntity):
         }
         return found if len({key.rsplit("/", 1)[0] for key in found}) > 1 else {}
 
-    def _zones_with_map(self) -> set[str]:
-        """`<map>/<region>` of the regions known to be zones: by the
-        commands of the stored schedules, else as the maps were read."""
-        from .prime_schedule_services import _regions_of, command_map  # noqa: PLC0415
-
+    def _map_of(self, uid: str | None) -> str | None:
         coordinator = self._config_entry.runtime_data.prime_schedule_coordinator
-        stored: dict[tuple[str | None, str], Any] = {}
-        for _cid, schedules in (coordinator.data if coordinator is not None else None) or []:
-            for schedule in schedules:
-                for command in schedule.options.commands:
-                    for region in _regions_of(command):
-                        key = (command_map(command), str(region.get("region_id")))
-                        stored.setdefault(key, region.get("type"))
-        rooms = (coordinator.room_names_by_map if coordinator is not None else None) or {}
-        zone_ids = {
-            str(z) for z in self._config_entry.options.get("discovered_zone_ids") or ()
-        }
-
-        def is_zone(map_id: str, rid: str) -> bool:
-            for key in ((map_id, rid), (None, rid)):  # some commands name no map
-                if key in stored:
-                    return bool(stored[key] == "zid")
-            return rid in zone_ids and rid not in (rooms.get(map_id) or {})
-
-        return {
-            key for key in self._names_with_map() if is_zone(*key.rsplit("/", 1))
-        }
+        commands = (
+            command
+            for _cid, schedules in (coordinator.data if coordinator is not None else None) or []
+            for schedule in schedules
+            if uid and schedule.schedule_id == uid
+            for command in schedule.options.commands
+        )
+        return next((found for command in commands if (found := command_map(command))), None)
 
     def _labels(
         self, names: dict[str, str], region_ids: list[str], schedule_id: str | None
     ) -> list[str]:
         """The names of a schedule's regions, on the map it cleans."""
-        from .prime_schedule_services import command_map  # noqa: PLC0415
-
-        coordinator = self._config_entry.runtime_data.prime_schedule_coordinator
-        on_map = next(
-            (
-                found
-                for _cid, schedules in (coordinator.data if coordinator is not None else None) or []
-                for schedule in schedules
-                if schedule_id and schedule.schedule_id == schedule_id
-                for command in schedule.options.commands
-                if (found := command_map(command))
-            ),
-            None,
-        )
+        on_map = self._map_of(schedule_id)
         return [
             names.get(f"{on_map}/{rid}") or names.get(rid) or f"Zone {rid}"
             for rid in region_ids
         ]
+
+    async def _title_of(self, uid: str) -> str:
+        now = dt_util.now()
+        # A monthly one may have gone by this month.
+        found = await self._fetch_occurrences(
+            now - DEFAULT_EVENT_DURATION, now + dt_stdlib.timedelta(days=366))
+        one = next((one for one in found if _uid_of(one) == uid), None)
+        if one is None:
+            return ""
+        return _event_summary(self._labels(self._fetch_room_names(), one[2], uid), _mode_of(one))
 
     async def _fetch_occurrences(
         self, start: dt_stdlib.datetime, end: dt_stdlib.datetime,
@@ -580,224 +570,6 @@ class PrimeScheduleCalendar(IRobotEntity, CalendarEntity):
             return end
         return start + dt_util.dt.timedelta(seconds=seconds)
 
-    _attr_supported_features = (
-        CalendarEntityFeature.CREATE_EVENT
-        | CalendarEntityFeature.UPDATE_EVENT
-        | CalendarEntityFeature.DELETE_EVENT
-    )
-
-    async def async_create_event(self, **kwargs: Any) -> None:
-        """A schedule from Home Assistant's own dialog. Rooms and mode come from the text.
-
-        Why: docs/development/schedules.md#an-event-is-made-from-the-schedule-every-time
-        """
-        from .calendar_rooms import (  # noqa: PLC0415
-            AmbiguousRoomError,
-            describe_match,
-            match_rooms,
-        )
-        from .prime_schedule_services import async_create_schedule_from_calendar  # noqa: PLC0415
-
-        start = kwargs.get("dtstart")
-        if start is None:
-            raise ServiceValidationError("A start time is required.", translation_domain=DOMAIN, translation_key="start_time_required")
-        if not isinstance(start, dt_stdlib.datetime):
-            raise ServiceValidationError(
-                "All-day events cannot become schedules -- a robot needs a "
-                "time of day to start at.", translation_domain=DOMAIN, translation_key="all_day_not_schedulable"
-            )
-
-        frequency = self._frequency_from_rrule(kwargs.get("rrule"))
-        local_start = dt_util.as_local(start)
-        summary = kwargs.get("summary") or ""
-
-        try:
-            # No field is labelled for rooms, and "Location" looks like it.
-            text = " ".join(
-                str(kwargs.get(k) or "")
-                for k in ("summary", "description", "location")
-            )
-            room_ids = match_rooms(text, self._room_names())
-
-            # Else it would get the rooms of the schedule it is made from.
-            # Why: docs/development/schedules.md#an-event-is-made-from-the-schedule-every-time
-            if text.strip() and not room_ids:
-                raise ServiceValidationError(
-                    translation_domain=DOMAIN,
-                    translation_key="calendar_room_not_found",
-                    translation_placeholders={
-                        "text": text.strip()[:80],
-                        "known": ", ".join(
-                            sorted(self._room_names().values())
-                        )[:200] or "none",
-                    },
-                )
-        except AmbiguousRoomError as err:
-            raise ServiceValidationError(str(err), translation_domain=DOMAIN, translation_key="schedule_change_rejected", translation_placeholders={"reason": str(err)}) from err
-
-        await async_create_schedule_from_calendar(
-            self.hass,
-            self._config_entry,
-            name=summary or None,
-            # The robot counts from Sunday, Python from Monday.
-            weekday=(local_start.weekday() + 1) % 7,
-            hour=local_start.hour,
-            minute=local_start.minute,
-            frequency=frequency,
-            room_ids=room_ids,
-            note=describe_match(room_ids, self._room_names()),
-            on_date=local_start.date(),
-            # None keeps the mode of the schedule it is made from.
-            operating_mode=match_mode(text),
-        )
-
-    async def async_update_event(
-        self,
-        uid: str,
-        event: dict[str, Any],
-        recurrence_id: str | None = None,
-        recurrence_range: str | None = None,
-    ) -> None:
-        """The schedule rewritten from an edited event. A single occurrence cannot be edited.
-
-        Why: docs/development/schedules.md#an-edit-is-about-the-whole-schedule
-        """
-        from .calendar_rooms import (  # noqa: PLC0415
-            AmbiguousRoomError,
-            describe_match,
-            match_rooms,
-        )
-        from .prime_schedule_services import (  # noqa: PLC0415
-            async_update_schedule_from_calendar,
-        )
-
-        if recurrence_range == "THISEVENT":
-            raise ServiceValidationError(
-                "A robot schedule has no single occurrence to change -- every "
-                "run comes from the same rule. Choose to edit all events, or "
-                "delete this schedule and create another.", translation_domain=DOMAIN, translation_key="schedule_occurrence_not_editable"
-            )
-
-        start = event.get("dtstart")
-        if start is None:
-            raise ServiceValidationError("A start time is required.", translation_domain=DOMAIN, translation_key="start_time_required")
-        if not isinstance(start, dt_stdlib.datetime):
-            raise ServiceValidationError(
-                "All-day events cannot become schedules -- a robot needs a "
-                "time of day to start at.", translation_domain=DOMAIN, translation_key="all_day_not_schedulable"
-            )
-
-        # No rule in an edit means: keep what the schedule has.
-        # Why: docs/development/schedules.md#an-edit-is-about-the-whole-schedule
-        explicit_days = _robot_days(event.get("rrule")) or None
-        if event.get("rrule"):
-            frequency = self._frequency_from_rrule(event.get("rrule"))
-        else:
-            frequency = self._existing_frequency(uid) or ""
-        local_start = dt_util.as_local(start)
-        summary = event.get("summary") or ""
-        text = " ".join(
-            str(event.get(k) or "")
-            for k in ("summary", "description", "location")
-        )
-        try:
-            room_ids = match_rooms(text, self._room_names())
-        except AmbiguousRoomError as err:
-            raise ServiceValidationError(str(err), translation_domain=DOMAIN, translation_key="schedule_change_rejected", translation_placeholders={"reason": str(err)}) from err
-
-        await async_update_schedule_from_calendar(
-            self.hass,
-            self._config_entry,
-            uid,
-            name=summary or None,
-            explicit_days=explicit_days,
-            # The robot counts from Sunday, Python from Monday.
-            weekday=(local_start.weekday() + 1) % 7,
-            hour=local_start.hour,
-            minute=local_start.minute,
-            frequency=frequency,
-            room_ids=room_ids,
-            note=describe_match(room_ids, self._room_names()),
-            on_date=local_start.date(),
-            # None keeps the mode it has.
-            operating_mode=match_mode(text),
-        )
-
-    async def async_delete_event(
-        self, uid: str, recurrence_id: str | None = None, recurrence_range: str | None = None
-    ) -> None:
-        """Delete the schedule behind an event. "This one" and "all" are the same: a robot knows
-        no single occurrence.
-        """
-        from .prime_schedule_services import async_delete_schedule_by_id  # noqa: PLC0415
-
-        await async_delete_schedule_by_id(self.hass, self._config_entry, uid)
-
-    def _existing_frequency(self, uid: str | None) -> str | None:
-        """The frequency the schedule has. None tells the action to leave it alone."""
-        coordinator = self._config_entry.runtime_data.prime_schedule_coordinator
-        for _container_id, container in (coordinator.data if coordinator is not None else None) or []:
-            for schedule in container or []:
-                if schedule.schedule_id == uid:
-                    return schedule.options.frequency
-        return None
-
-    @staticmethod
-    def _frequency_from_rrule(rrule: str | None) -> str:
-        """The robot's frequency for a rule. No rule means once; what it cannot store is refused.
-
-        Why: docs/development/schedules.md#what-a-robot-cannot-store-is-refused
-        """
-        if not rrule:
-            return "ONCE"
-        normalised = ";".join(
-            part.strip().upper() for part in str(rrule).split(";") if part.strip()
-        )
-        # The weekday comes from the start time.
-        normalised = ";".join(
-            p for p in normalised.split(";") if not p.startswith("BYDAY=")
-        )
-        frequency = _RRULE_TO_FREQUENCY.get(normalised)
-        if frequency is None:
-            raise ServiceValidationError(
-                f"This robot cannot express '{rrule}'. It supports weekly, "
-                "every two weeks, monthly, and one-off schedules. For anything "
-                "else, use the roomba_plus.create_schedule action.", translation_domain=DOMAIN, translation_key="rrule_not_supported", translation_placeholders={"rrule": str(rrule)}
-            )
-        return frequency
-
-    def _room_names(self) -> dict[str, str]:
-        coordinator = self._config_entry.runtime_data.prime_schedule_coordinator
-        names = coordinator.room_names if coordinator is not None else None
-        merged: dict[str, str] = dict(names) if isinstance(names, dict) else {}
-
-        # Zones too. On the same name a room wins.
-        both = self._config_entry.runtime_data.prime_room_names
-        if isinstance(both, dict):
-            merged = {**both, **merged}
-
-        # The names above come with a drawn map. These are there without one.
-        merged = {
-            **prime_region_names_from_command(
-                self._config_entry.runtime_data
-            ),
-            **merged,
-        }
-
-        # A number that is two rooms goes by its map, and a zone as a zone.
-        # Why: docs/development/schedules.md#what-a-room-in-a-schedule-can-be-called
-        with_map = self._names_with_map()
-        zones = self._zones_with_map()
-        for rid in list(merged):
-            here = {
-                f"{k[:-len(rid)]}zid_{rid}" if k in zones else k: n
-                for k, n in with_map.items() if k.rsplit("/", 1)[1] == rid
-            }
-            if len(set(here.values())) > 1:
-                del merged[rid]
-                merged.update(here)
-        return merged
-
     def _robot_has_stopped(self) -> bool:
         """Whether the robot is seen to be done: a resting phase and no cycle. Unknown is no.
 
@@ -830,7 +602,7 @@ class PrimeScheduleCalendar(IRobotEntity, CalendarEntity):
             chosen = min(ongoing, key=lambda o: o[0])
             start, end, region_ids = chosen[0], chosen[1], chosen[2]
             return _to_calendar_event(
-                start, end, self._zone_labels(region_ids),
+                start, end, self._zone_labels(region_ids, _uid_of(chosen)),
                 uid=_uid_of(chosen), mode=_mode_of(chosen), once=_is_once(chosen),
             )
         future = [o for o in self._cached_occurrences if o[0] > now]

@@ -2760,7 +2760,7 @@
     },
     "create_schedule": {
       "name": "Zeitplan anlegen",
-      "description": "Legt auf dem Roboter einen Reinigungszeitplan an, der auch ohne Home Assistant läuft. Auf Prime braucht es bereits mindestens einen Zeitplan im Haushalt. Ein Classic-Roboter speichert eine wöchentliche Reinigung je Tag, ohne Namen, und mit Räumen nur, wenn er eine Smart Map speichert.",
+      "description": "Legt auf dem Roboter einen Reinigungszeitplan an, der auch ohne Home Assistant läuft. Ein Roboter ohne Smart Map speichert je Tag eine wöchentliche Reinigung des ganzen Zuhauses. Einen Namen hat nur der Zeitplan eines Prime-Roboters.",
       "fields": {
         "name": {
           "name": "Name",
@@ -2776,15 +2776,15 @@
         },
         "frequency": {
           "name": "Häufigkeit",
-          "description": "Wöchentlich, alle zwei Wochen, monatlich oder einmal: ein einmaliger Zeitplan wird nach dem Lauf von der Cloud gelöscht. Classic-Roboter: nur wöchentlich."
+          "description": "Wöchentlich, alle zwei Wochen, monatlich oder einmal: ein einmaliger Zeitplan wird nach dem Lauf von der Cloud gelöscht. Classic-Roboter mit Smart Map: wöchentlich oder einmal. Ohne: nur wöchentlich."
         },
         "rooms": {
           "name": "Räume",
-          "description": "Raumnamen oder Raum-IDs wie map1/12, in Reinigungsreihenfolge. Eine leere Liste: das ganze Zuhause. Auf Prime braucht ein neuer Zeitplan dafür einen vorhandenen für das ganze Zuhause als Vorlage."
+          "description": "Raumnamen oder Raum-IDs wie map1/12, in Reinigungsreihenfolge. Eine leere Liste: das ganze Zuhause; ein Prime-Roboter braucht dafür einen Zeitplan für das ganze Zuhause aus der iRobot-App. Nur Roboter, die eine Karte mit Räumen speichern."
         },
         "pad_wetness": {
           "name": "Pad-Feuchtigkeit",
-          "description": "1 bis 3, je Raum. Ersetzt für diesen Zeitplan die Einstellung des Roboters. Nur Prime."
+          "description": "1 bis 3, für jeden Raum des Zeitplans. Ersetzt die Einstellung des Roboters. Nur Roboter, die eine Padfeuchte melden."
         },
         "enabled": {
           "name": "Aktiv",
@@ -2792,7 +2792,7 @@
         },
         "replace_day": {
           "name": "Tag ersetzen",
-          "description": "Auf einem Classic-Roboter einen Tag übernehmen, an dem schon ein anderer Zeitplan reinigt. Ohne das wird ein solcher Tag abgelehnt."
+          "description": "Einen Tag übernehmen, an dem schon ein anderer Zeitplan reinigt. Ohne das lehnt ein Classic-Roboter einen solchen Tag ab, und ein Prime-Roboter reinigt zweimal."
         },
         "allow_same_day": {
           "name": "Gleicher Tag erlaubt",
@@ -2800,7 +2800,7 @@
         },
         "room_passes": {
           "name": "Räume mit eigenen Einstellungen",
-          "description": "Einstellungen für einzelne Räume, nach Namen: two_pass (zwei Reinigungsdurchgänge) und gentle (sanfter Modus). Die Räume müssen auch in rooms stehen. Nur lokal verbundene (Classic-)Roboter."
+          "description": "Einstellungen für einzelne Räume, nach Namen: two_pass (zwei Reinigungsdurchgänge) und gentle (sanfter Modus, nur Classic-Roboter). Die Räume müssen auch in rooms stehen."
         }
       }
     },
@@ -2826,15 +2826,15 @@
         },
         "frequency": {
           "name": "Häufigkeit",
-          "description": "Wöchentlich, alle zwei Wochen, monatlich oder einmal. Classic-Roboter: nur wöchentlich."
+          "description": "Wöchentlich, alle zwei Wochen, monatlich oder einmal. Classic-Roboter mit Smart Map: wöchentlich oder einmal. Ohne: nur wöchentlich."
         },
         "rooms": {
           "name": "Räume",
-          "description": "Raumnamen oder Raum-IDs wie map1/12, in Reinigungsreihenfolge. Eine leere Liste: das ganze Zuhause. Auf Prime nur bei einem Zeitplan, der es schon reinigt."
+          "description": "Raumnamen oder Raum-IDs wie map1/12, in Reinigungsreihenfolge. Eine leere Liste: das ganze Zuhause; ein Prime-Roboter braucht dafür einen Zeitplan für das ganze Zuhause aus der iRobot-App. Nur Roboter, die eine Karte mit Räumen speichern."
         },
         "pad_wetness": {
           "name": "Pad-Feuchtigkeit",
-          "description": "1 bis 3, für jeden Raum des Zeitplans. Nur Prime."
+          "description": "1 bis 3, für jeden Raum des Zeitplans. Ersetzt die Einstellung des Roboters. Nur Roboter, die eine Padfeuchte melden."
         },
         "enabled": {
           "name": "Aktiv",
@@ -2842,7 +2842,7 @@
         },
         "replace_day": {
           "name": "Tag ersetzen",
-          "description": "Auf einem Classic-Roboter einen Tag übernehmen, an dem schon ein anderer Zeitplan reinigt. Ohne das wird ein solcher Tag abgelehnt."
+          "description": "Einen Tag übernehmen, an dem schon ein anderer Zeitplan reinigt. Ohne das lehnt ein Classic-Roboter einen solchen Tag ab, und ein Prime-Roboter reinigt zweimal."
         },
         "allow_same_day": {
           "name": "Gleicher Tag erlaubt",
@@ -2850,7 +2850,7 @@
         },
         "room_passes": {
           "name": "Räume mit eigenen Einstellungen",
-          "description": "Einstellungen für einzelne Räume, nach Namen: two_pass (zwei Reinigungsdurchgänge) und gentle (sanfter Modus). Die Räume müssen auch in rooms stehen. Nur lokal verbundene (Classic-)Roboter."
+          "description": "Einstellungen für einzelne Räume, nach Namen: two_pass (zwei Reinigungsdurchgänge) und gentle (sanfter Modus, nur Classic-Roboter). Die Räume müssen auch in rooms stehen."
         }
       }
     },
@@ -3017,12 +3017,6 @@
     "parts_unreadable": {
       "message": "Die Verschleißteile ließen sich nicht aus der iRobot-Cloud lesen: {error}"
     },
-    "not_a_roomba_plus_entity": {
-      "message": "{entity_id} ist keine Roomba+-Entität."
-    },
-    "not_a_prime_robot": {
-      "message": "{entity_id} ist kein Cloud-Roboter (V4/Prime). Diese Aktionen verwalten Zeitpläne in der iRobot-Cloud und brauchen einen solchen."
-    },
     "not_a_schedule_switch": {
       "message": "{entity_id} ist kein Zeitplan-Schalter. Wähle den Schalter des jeweiligen Zeitplans."
     },
@@ -3030,10 +3024,7 @@
       "message": "Unbekannte Räume: {rooms}. Bekannte Räume: {known}."
     },
     "no_schedule_template": {
-      "message": "Dieser Haushalt hat keinen vorhandenen Zeitplan als Vorlage. Lege zuerst einen in der iRobot-App an — die Cloud lehnt von Grund auf erstellte Zeitpläne ab."
-    },
-    "schedule_gone": {
-      "message": "Dieser Zeitplan existiert auf dem Roboter nicht mehr — vielleicht wurde er in der iRobot-App gelöscht. Lade die Integration neu, um den Stand abzugleichen."
+      "message": "Ein Prime-Roboter nimmt einen Zeitplan für das ganze Zuhause nur als Kopie eines anderen an. Lege zuerst einen in der iRobot-App an oder nenne die Räume."
     },
     "schedule_id_gone": {
       "message": "Zeitplan {schedule_id} existiert auf dem Roboter nicht mehr."
@@ -3052,9 +3043,6 @@
     },
     "schedule_other_robot": {
       "message": "Zeitplan {schedule_id} gehört einem anderen Roboter. Ändere ihn über diesen Roboter oder in der iRobot-App."
-    },
-    "schedule_time_required": {
-      "message": "Eine Uhrzeit ist erforderlich, weil der als Vorlage genutzte Zeitplan keine enthält."
     },
     "schedule_changed_meanwhile": {
       "message": "Zeitplan {schedule_id} ist während der Änderung verschwunden — vermutlich hat eine andere App ihn gelöscht. Es wurde nichts geschrieben."
@@ -3282,7 +3270,7 @@
       "message": "An diesen Tagen reinigt schon ein anderer Zeitplan: {days}. Setze replace_day, um sie zu übernehmen, oder allow_same_day, um eine Reinigung daneben hinzuzufügen."
     },
     "schedule_too_close": {
-      "message": "An diesen Tagen reinigt schon eine Reinigung innerhalb von {hours} h: {days}. Reinigungen am selben Tag müssen mindestens so weit auseinanderliegen."
+      "message": "Eine andere Reinigung beginnt innerhalb von {hours} h vor oder nach dieser. Reinigungen am selben Tag müssen mindestens so weit auseinanderliegen."
     },
     "schedule_too_many": {
       "message": "Dieser Roboter speichert höchstens {max} Zeitpläne."
@@ -3296,20 +3284,14 @@
     "schedule_only_weekly": {
       "message": "Der Zeitplan dieses Roboters wiederholt sich nur wöchentlich."
     },
+    "schedule_date_too_far": {
+      "message": "Dieser Roboter merkt sich einen Wochentag und kein Datum. Einmalig reinigen kann er deshalb nur in den nächsten sieben Tagen. Wähle einen früheren Tag oder lass die Reinigung wöchentlich wiederholen."
+    },
     "schedule_cannot_be_off": {
       "message": "Bei diesem Roboter ist ein Tag entweder an oder nicht da: Lass den Tag weg oder lösche den Zeitplan."
     },
     "schedule_rooms_two_maps": {
       "message": "Ein Zeitplan reinigt die Räume einer Karte; diese Räume liegen auf mehreren."
-    },
-    "schedule_rooms_whole_home": {
-      "message": "Dieser Zeitplan reinigt das ganze Zuhause und nimmt hier keine Räume an. Lege zuerst in der iRobot-App einen Zeitplan mit Räumen an."
-    },
-    "schedule_whole_home_unsupported": {
-      "message": "Einen Zeitplan für das ganze Zuhause legst du in der iRobot-App an; hier behält ein Zeitplan mit Räumen seine Räume."
-    },
-    "schedule_rooms_other_map": {
-      "message": "Diese Räume liegen auf einer anderen Karte als der Zeitplan. Lege zuerst in der iRobot-App einen Zeitplan mit Räumen dieser Karte an."
     },
     "min_battery_unknown": {
       "message": "{entity_id} hat keine abgeschlossenen Missionen, aus denen hervorgeht, was diese Räume brauchen, und keine Zeitschätzung für sie; gib min_battery als Prozentzahl an."
@@ -3321,13 +3303,13 @@
       "message": "Roomba+ kennt keine Räume dieses Roboters und kann deshalb keine Räume in einen Zeitplan aufnehmen. Wenn der Roboter einzelne Räume reinigen kann, füge unter Konfigurieren dein iRobot-Konto hinzu oder benenne dort die Räume."
     },
     "schedule_room_passes_without_rooms": {
-      "message": "Räume mit eigenen Einstellungen (room_passes) gehen nur zusammen mit rooms: Gib die Räume auch dort an."
+      "message": "Einstellungen für Räume (room_passes, pad_wetness) gehen nur zusammen mit rooms: Gib die Räume auch dort an."
     },
     "schedule_room_passes_unknown_room": {
       "message": "Dieser Raum hat eigene Einstellungen (room_passes), ist aber nicht im Zeitplan: {room}."
     },
-    "schedule_room_passes_cloud_only": {
-      "message": "Räume mit eigenen Einstellungen (room_passes: two_pass / gentle) gehen nur bei einem lokal verbundenen (Classic-)Roboter. Der Zeitplan dieses Roboters liegt in der Cloud, die kein Feld dafür hat."
+    "schedule_gentle_classic_only": {
+      "message": "Nur ein lokal verbundener (Classic-)Roboter hat einen sanften Modus für einen Raum. Lass gentle in room_passes weg."
     },
     "regions_need_numbers": {
       "message": "Ein Start nimmt Bereiche mit ihrer Nummer an, erhielt aber: {regions}. Für Namen nutze die Aktion roomba_plus.clean_room."

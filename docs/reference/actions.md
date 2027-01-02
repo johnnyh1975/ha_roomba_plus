@@ -149,7 +149,7 @@ No fields.
 
 ## `roomba_plus.create_schedule`
 
-**Create schedule.** Creates a cleaning schedule on the robot, so it runs without Home Assistant. On Prime it needs at least one schedule in the household already. A Classic robot stores one weekly cleaning per day, without a name, and with rooms only if it keeps a Smart Map.
+**Create schedule.** Creates a cleaning schedule on the robot, so it runs without Home Assistant. A robot without a Smart Map holds one weekly cleaning of the whole home per day. Only a Prime robot's schedule has a name.
 
 Returns data when you ask for it with `response_variable`.
 
@@ -160,12 +160,12 @@ Target: a Roomba+ vacuum.
 | `name` |  | **Name.** A label of your choice; the iRobot app cannot rename schedules. Prime only. | `Kitchen, weekday mornings` |
 | `days` | Yes | **Days.** Weekdays the schedule runs on. |  |
 | `time` | Yes | **Time.** When the mission starts, in the robot's time zone. |  |
-| `frequency` |  | **Frequency.** Weekly, every two weeks, monthly or once: a one-off schedule is deleted by the cloud after it ran. A Classic robot: weekly only. |  |
-| `rooms` |  | **Rooms.** Room names, or room IDs such as map1/12, in cleaning order. An empty list: the whole home. On Prime, a new one needs a whole-home schedule to start from. | `["Kitchen", "Hallway"]` |
-| `room_passes` |  | **Rooms with their own settings.** Settings for single rooms, by name: two_pass (two cleaning passes) and gentle (gentle mode). The rooms must be in rooms too. Locally connected (Classic) robots only. | `[{"name": "Kitchen", "two_pass": true}, {"name": "Hallway"}]` |
-| `pad_wetness` |  | **Pad wetness.** 1 to 3, per room. Overrides the robot's own setting for this schedule. Prime only. |  |
+| `frequency` |  | **Frequency.** Weekly, every two weeks, monthly or once: a one-off schedule is deleted by the cloud after it ran. A Classic robot with a Smart Map: weekly or once. Without one: weekly only. |  |
+| `rooms` |  | **Rooms.** Room names, or room IDs such as map1/12, in cleaning order. An empty list: the whole home; a Prime robot needs a whole-home schedule from the iRobot app for that. Only robots that keep a map of rooms. | `["Kitchen", "Hallway"]` |
+| `room_passes` |  | **Rooms with their own settings.** Settings for single rooms, by name: two_pass (two cleaning passes) and gentle (gentle mode, Classic robots only). The rooms must be in rooms too. | `[{"name": "Kitchen", "two_pass": true}, {"name": "Hallway"}]` |
+| `pad_wetness` |  | **Pad wetness.** 1 to 3, for every room of the schedule. Overrides the robot's own setting. Only robots that report a pad wetness. |  |
 | `enabled` |  | **Enabled.** Create it switched on, or off to switch it on later. |  |
-| `replace_day` |  | **Replace day.** On a Classic robot, take over a day another schedule already cleans on. Without it, such a day is refused. |  |
+| `replace_day` |  | **Replace day.** Take over a day another schedule already cleans on. Without it, a Classic robot refuses such a day and a Prime robot cleans twice. |  |
 | `allow_same_day` |  | **Allow same day.** Allow a second clean on a day with another schedule, at least three hours apart. i-, s- and j-series only; older robots hold one clean a day and ignore this. |  |
 
 ## `roomba_plus.debug_capture_get`
@@ -475,12 +475,12 @@ Target: a Roomba+ switch or vacuum.
 | `name` |  | **Name.** A new label. Prime only. |  |
 | `days` |  | **Days.** Replaces the weekdays. |  |
 | `time` |  | **Time.** A new start time. |  |
-| `frequency` |  | **Frequency.** Weekly, every two weeks, monthly or once. A Classic robot: weekly only. |  |
-| `rooms` |  | **Rooms.** Room names, or room IDs such as map1/12, in cleaning order. An empty list: the whole home. On Prime, only for a schedule that already cleans it. | `["Kitchen", "Hallway"]` |
-| `room_passes` |  | **Rooms with their own settings.** Settings for single rooms, by name: two_pass (two cleaning passes) and gentle (gentle mode). The rooms must be in rooms too. Locally connected (Classic) robots only. | `[{"name": "Kitchen", "two_pass": true}, {"name": "Hallway"}]` |
-| `pad_wetness` |  | **Pad wetness.** 1 to 3, for every room of the schedule. Prime only. |  |
+| `frequency` |  | **Frequency.** Weekly, every two weeks, monthly or once. A Classic robot with a Smart Map: weekly or once. Without one: weekly only. |  |
+| `rooms` |  | **Rooms.** Room names, or room IDs such as map1/12, in cleaning order. An empty list: the whole home; a Prime robot needs a whole-home schedule from the iRobot app for that. Only robots that keep a map of rooms. | `["Kitchen", "Hallway"]` |
+| `room_passes` |  | **Rooms with their own settings.** Settings for single rooms, by name: two_pass (two cleaning passes) and gentle (gentle mode, Classic robots only). The rooms must be in rooms too. | `[{"name": "Kitchen", "two_pass": true}, {"name": "Hallway"}]` |
+| `pad_wetness` |  | **Pad wetness.** 1 to 3, for every room of the schedule. Overrides the robot's own setting. Only robots that report a pad wetness. |  |
 | `enabled` |  | **Enabled.** Switch the schedule on or off. |  |
-| `replace_day` |  | **Replace day.** On a Classic robot, take over a day another schedule already cleans on. Without it, such a day is refused. |  |
+| `replace_day` |  | **Replace day.** Take over a day another schedule already cleans on. Without it, a Classic robot refuses such a day and a Prime robot cleans twice. |  |
 | `allow_same_day` |  | **Allow same day.** Allow a second clean on a day with another schedule, at least three hours apart. i-, s- and j-series only; older robots hold one clean a day and ignore this. |  |
 
 ---

@@ -85,7 +85,7 @@ jobs:
 
       # Until the next release of it: schedules of Classic (#220) and Prime robots (#221).
       - name: Install the commit of roombapy-prime that Roomba+ needs
-        run: uv pip install --system --no-deps "roombapy-prime @ git+https://github.com/johnnyh1975/roombapy-prime@f96143b3152f82f9d1ce87d974187dfeb203de0f"
+        run: uv pip install --system --no-deps "roombapy-prime @ git+https://github.com/johnnyh1975/roombapy-prime@f1d99e576ca75fdc2f7e6b603804cb10c0478c6d"
 
       # mypy.ini runs --strict with no disabled error codes. The two
       # per-module exemptions are for Home Assistant itself and are

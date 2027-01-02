@@ -11,12 +11,18 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from freezegun import freeze_time
 import datetime as dt
+import asyncio
 from types import SimpleNamespace
 from homeassistant.exceptions import ServiceValidationError
-from custom_components.roomba_plus import calendar as cal
+from homeassistant.util import dt as dt_util
+from hypothesis import given, strategies as st
+from roombapy_prime.models import Schedule
+from custom_components.roomba_plus import calendar as cal, schedule_actions
 from tests.classic_schedules import SchedulingRobot, data_of, quick_robot  # noqa: F401
 from tests.clients import classic_client, prime_client
 from tests.runtime_data import runtime_data
+from tests.prime_household import SchedulingPrime, prime_schedule
+from tests.replay import Replay, smart_map
 from tests.robot_maps import rooms_of
 
 
@@ -737,122 +743,6 @@ class TestAFailedReadDoesNotCostTheCalendarEntity:
         cal.async_write_ha_state.assert_called_once()
 
 
-class TestCalendarEventsCanBeEdited:
-    """With UPDATE_EVENT the dialog has a save button. An edit replaces the event,
-    because the dialog hands back all of it, with the title and description written
-    there the last time."""
-
-    def _calendar(self, rooms=None):
-        import datetime as dt_stdlib
-        from unittest.mock import AsyncMock, MagicMock
-
-        from custom_components.roomba_plus.calendar import PrimeScheduleCalendar
-
-        cal = built(PrimeScheduleCalendar)
-        cal.hass = hass_mock()
-        cal._config_entry = make_entry()
-        cal._room_names = lambda: (
-            {"13": "Küche", "10": "Flur"} if rooms is None else rooms
-        )
-        cal._sent = AsyncMock()
-        del dt_stdlib
-        return cal
-
-    async def _update(self, cal, event, uid="S1", **kwargs):
-        from unittest.mock import patch
-
-        from custom_components.roomba_plus import prime_schedule_services as svc
-
-        with patch.object(
-            svc, "async_update_schedule_from_calendar", cal._sent
-        ):
-            await cal.async_update_event(uid, event, **kwargs)
-
-    def _event(self, **kwargs):
-        import datetime as dt
-
-        base = {
-            "summary": "Küche, Flur",
-            "dtstart": dt.datetime(2026, 8, 4, 9, 30, tzinfo=dt.UTC),
-            "rrule": "FREQ=WEEKLY",
-        }
-        base.update(kwargs)
-        return base
-
-    def test_the_entity_advertises_editing(self):
-        from homeassistant.components.calendar import CalendarEntityFeature
-
-
-        # A cached_property, so neither a plain attribute nor one with
-        # `.fget` -- read it off an instance.
-        features = self._calendar().supported_features
-
-        assert features & CalendarEntityFeature.UPDATE_EVENT
-        assert features & CalendarEntityFeature.CREATE_EVENT
-        assert features & CalendarEntityFeature.DELETE_EVENT
-
-    @pytest.mark.asyncio
-    async def test_rooms_survive_a_time_change(self):
-        """The failure mode this design exists to avoid: a user who
-        changes only the hour must not silently lose their rooms."""
-        cal = self._calendar()
-
-        await self._update(cal, self._event())
-
-        assert cal._sent.await_args.kwargs["room_ids"] == ["13", "10"]
-
-    @pytest.mark.asyncio
-    async def test_rooms_are_read_from_the_description_too(self):
-        cal = self._calendar()
-
-        await self._update(cal, self._event(summary="Morning", description="Flur"))
-
-        assert cal._sent.await_args.kwargs["room_ids"] == ["10"]
-
-    @pytest.mark.asyncio
-    async def test_the_new_time_is_passed_through(self):
-        cal = self._calendar()
-
-        await self._update(cal, self._event())
-
-        kwargs = cal._sent.await_args.kwargs
-        assert (kwargs["hour"], kwargs["minute"]) == (9, 30)
-
-    @pytest.mark.asyncio
-    async def test_editing_one_occurrence_is_refused(self):
-        """A robot schedule has no notion of "this one only": every run
-        comes from the same rule. Applying such an edit to all of them
-        would change days the user did not choose."""
-        from homeassistant.exceptions import ServiceValidationError
-
-        cal = self._calendar()
-
-        with pytest.raises(ServiceValidationError, match="single occurrence"):
-            await self._update(cal, self._event(), recurrence_range="THISEVENT")
-        cal._sent.assert_not_awaited()
-
-    @pytest.mark.asyncio
-    async def test_an_unsupported_recurrence_is_refused(self):
-        from homeassistant.exceptions import ServiceValidationError
-
-        cal = self._calendar()
-
-        with pytest.raises(ServiceValidationError):
-            await self._update(cal, self._event(rrule="FREQ=DAILY"))
-        cal._sent.assert_not_awaited()
-
-    @pytest.mark.asyncio
-    async def test_an_all_day_edit_is_refused(self):
-        import datetime as dt
-
-        from homeassistant.exceptions import ServiceValidationError
-
-        cal = self._calendar()
-
-        with pytest.raises(ServiceValidationError):
-            await self._update(cal, self._event(dtstart=dt.date(2026, 8, 4)))
-
-
 class TestTheEventShowsWhatWasUnderstood:
     """Events are made anew from the schedule on every read, so what was typed as
     "kuche und flur" comes back as "Küche, Flur". The user sees what was understood,
@@ -874,31 +764,16 @@ class TestTheEventShowsWhatWasUnderstood:
         assert "Küche" in event.summary
         assert "Flur" in event.summary
 
-    def test_typed_text_and_canonical_text_give_the_same_rooms(self):
-        """The round trip that editing depends on."""
-        from custom_components.roomba_plus.calendar_rooms import (
-            describe_match,
-            match_rooms,
-        )
+    def test_the_title_an_event_shows_names_the_same_rooms_again(self):
+        """Saving an event without a change must not change its rooms."""
+        from custom_components.roomba_plus.calendar import _to_calendar_event
+        from custom_components.roomba_plus.calendar_rooms import match_rooms
 
+        start = dt_util.now()
         typed = match_rooms("kuche und flur", self._ROOMS)
-        canonical = describe_match(typed, self._ROOMS)
+        shown = _to_calendar_event(start, start, [self._ROOMS[rid] for rid in typed]).summary
 
-        assert match_rooms(canonical, self._ROOMS) == typed
-
-    def test_a_whole_house_schedule_stays_whole_house(self):
-        """Nothing recognised must not become something recognised on
-        the way back."""
-        from custom_components.roomba_plus.calendar_rooms import (
-            describe_match,
-            match_rooms,
-        )
-
-        empty = match_rooms("Tuesday clean", self._ROOMS)
-        canonical = describe_match(empty, self._ROOMS)
-
-        assert empty == []
-        assert match_rooms(canonical, self._ROOMS) == []
+        assert len(typed) == 2 and match_rooms(shown, self._ROOMS) == typed
 
 
 class TestTheCalendarFollowsTheRobotNotOnlyTheSchedule:
@@ -1141,39 +1016,6 @@ class TestTheCalendarViewIsActuallyFilled:
         assert len(events) == 4
 
 
-class TestAnEditThatSaysNothingAboutRecurrenceKeepsIt:
-    """The edit dialog sends only what the user changed. An edit without `rrule` keeps
-    the recurrence; `_frequency_from_rrule(None)` means ONCE, which is right for a new
-    event only."""
-
-    def _calendar(self, existing="WEEKLY"):
-        from types import SimpleNamespace
-
-        from custom_components.roomba_plus.calendar import PrimeScheduleCalendar
-
-        cal = built(PrimeScheduleCalendar)
-        schedule = SimpleNamespace(
-            schedule_id="S1",
-            options=SimpleNamespace(frequency=existing),
-        )
-        entry = make_entry()
-        entry.runtime_data = runtime_data(
-            prime_schedule_coordinator=SimpleNamespace(
-                data=[("C1", [schedule])]
-            )
-        )
-        cal._config_entry = entry
-        return cal
-
-    def test_an_edit_without_an_rrule_reports_the_existing_frequency(self):
-        assert self._calendar("WEEKLY")._existing_frequency("S1") == "WEEKLY"
-
-    def test_an_unknown_schedule_reports_nothing(self):
-        """None tells the service to leave the field alone, which is what
-        an edit that never mentioned recurrence should do."""
-        assert self._calendar()._existing_frequency("SOMETHING_ELSE") is None
-
-
 class TestCalendarSummariesUseEveryNameSource:
     """Summaries take a room's name from the schedule coordinator first and from the
     map bundle where that has none, so a room is not "Zone 10" in the calendar and
@@ -1205,87 +1047,6 @@ class TestCalendarSummariesUseEveryNameSource:
         names = {f.name for f in dataclasses.fields(RoombaData)}
 
         assert "prime_room_names" in names
-
-
-class TestTheWeekdayBasisMatchesTheWire:
-    """`datetime.weekday()` counts from Monday, the robot's table from Sunday (`sun:
-    0, mon: 1`). A raw value puts a Monday entry on Sunday."""
-
-    def test_the_wire_table_still_starts_at_sunday(self):
-        """If this ever changes, the conversion below is wrong rather
-        than the call sites."""
-        from custom_components.roomba_plus.prime_schedule_services import (
-            _WEEKDAYS,
-        )
-
-        assert _WEEKDAYS["sun"] == 0
-        assert _WEEKDAYS["mon"] == 1
-
-    def test_monday_converts_to_the_wire_value_for_monday(self):
-        import datetime
-
-        from custom_components.roomba_plus.prime_schedule_services import (
-            _WEEKDAYS,
-        )
-
-        monday = datetime.datetime(2026, 8, 17)      # a Monday
-        assert monday.weekday() == 0
-
-        assert (monday.weekday() + 1) % 7 == _WEEKDAYS["mon"]
-
-    def test_sunday_wraps_to_zero(self):
-        import datetime
-
-        from custom_components.roomba_plus.prime_schedule_services import (
-            _WEEKDAYS,
-        )
-
-        sunday = datetime.datetime(2026, 8, 16)
-        assert sunday.weekday() == 6
-
-        assert (sunday.weekday() + 1) % 7 == _WEEKDAYS["sun"]
-
-
-class TestZonesCanBeNamedInACalendarEvent:
-    """A zone can be named in an event too. Zones are in the bundle's `cleanZones` and
-    so in `prime_room_names`, not in the schedule coordinator's `room_names`. An
-    unknown name takes over no other schedule's target."""
-
-    @staticmethod
-    def _entity(coordinator_rooms, runtime_names):
-        from types import SimpleNamespace
-
-        from custom_components.roomba_plus.calendar import (
-            PrimeScheduleCalendar,
-        )
-
-        entity = built(PrimeScheduleCalendar)
-        entry = make_entry()
-        entry.runtime_data = runtime_data(
-            prime_schedule_coordinator=SimpleNamespace(
-                room_names=coordinator_rooms, room_names_by_map={}, data=[],
-            ),
-            prime_room_names=runtime_names,
-        )
-        entity._config_entry = entry
-        return entity
-
-    def test_a_zone_is_in_the_name_list(self):
-        entity = self._entity({"16": "Kitchen"}, {"z4": "Office"})
-
-        assert entity._room_names() == {"16": "Kitchen", "z4": "Office"}
-
-    def test_a_room_wins_a_name_collision(self):
-        """A schedule targets rooms natively, so on a shared name the
-        room is the safer answer."""
-        entity = self._entity({"16": "Den"}, {"16": "Something else"})
-
-        assert entity._room_names()["16"] == "Den"
-
-    def test_missing_runtime_names_are_harmless(self):
-        entity = self._entity({"16": "Kitchen"}, None)
-
-        assert entity._room_names() == {"16": "Kitchen"}
 
 
 class TestBydayIsReadOnAnEdit:
@@ -1396,23 +1157,6 @@ def _at(day: int, hour: int = 9) -> dt.datetime:
     return base + dt.timedelta(days=(day - base.weekday()) % 7)
 
 
-def _prime(rooms=None):
-    c = built(cal.PrimeScheduleCalendar)
-    c._config_entry = make_entry()
-    c.hass = hass_mock()
-    c._room_names = lambda: dict(rooms or {"3": "Kitchen", "5": "Hall"})
-    c._existing_frequency = lambda uid: "WEEKLY"
-    return c
-
-
-class TestFrequencyWord:
-
-    def test_no_rule_and_no_freq_are_none(self):
-        assert cal._frequency_word(None) is None
-        assert cal._frequency_word("INTERVAL=2") is None
-        assert cal._frequency_word("RRULE:FREQ=weekly;BYDAY=MO") == "WEEKLY"
-
-
 @pytest.mark.usefixtures("quick_robot")
 class TestClassicCalendarRefusals:
 
@@ -1473,131 +1217,6 @@ class TestClassicCalendarWrites:
         await (await _classic(robot)).async_create_event(dtstart=_at(0), summary="Morning")
         assert len(robot.sent) == 1
         assert "has not reported the schedule the calendar sent" in caplog.text
-
-class TestPrimeCalendarCreate:
-
-    @pytest.mark.asyncio
-    async def test_a_named_room_becomes_a_room_schedule(self, monkeypatch):
-        from custom_components.roomba_plus import prime_schedule_services as pss
-
-        create = AsyncMock()
-        monkeypatch.setattr(pss, "async_create_schedule_from_calendar", create)
-        await _prime().async_create_event(dtstart=_at(0), summary="Kitchen", rrule="FREQ=WEEKLY")
-        kw = create.await_args.kwargs
-        assert kw["room_ids"] == ["3"]
-        assert (kw["hour"], kw["minute"]) == (9, 30)
-        # #71: the robot counts from Sunday. A Monday must arrive as 1, not 0.
-        assert kw["weekday"] == 1
-
-    @pytest.mark.asyncio
-    async def test_text_naming_no_room_is_refused_not_turned_into_a_whole_house_run(self, monkeypatch):
-        """A typo must not quietly schedule the whole house."""
-        from custom_components.roomba_plus import prime_schedule_services as pss
-
-        create = AsyncMock()
-        monkeypatch.setattr(pss, "async_create_schedule_from_calendar", create)
-        with pytest.raises(ServiceValidationError) as exc:
-            await _prime().async_create_event(dtstart=_at(0), summary="Kitchn")
-        assert exc.value.translation_key == "calendar_room_not_found"
-        create.assert_not_awaited()
-
-    @pytest.mark.asyncio
-    async def test_an_ambiguous_room_is_refused(self, monkeypatch):
-        from custom_components.roomba_plus import prime_schedule_services as pss
-
-        monkeypatch.setattr(pss, "async_create_schedule_from_calendar", AsyncMock())
-        with pytest.raises(ServiceValidationError):
-            await _prime({"3": "Bedroom", "4": "Bedroom"}).async_create_event(
-                dtstart=_at(0), summary="Bedroom")
-
-    @pytest.mark.parametrize("kwargs,text", [({}, "start time"),
-                                             ({"dtstart": dt.date(2026, 9, 21)}, "All-day")])
-    @pytest.mark.asyncio
-    async def test_no_time_of_day_is_refused(self, kwargs, text):
-        with pytest.raises(ServiceValidationError, match=text):
-            await _prime().async_create_event(summary="Kitchen", **kwargs)
-
-
-class TestPrimeCalendarUpdateAndDelete:
-
-    @pytest.mark.asyncio
-    async def test_without_a_new_rule_the_existing_frequency_is_kept(self, monkeypatch):
-        from custom_components.roomba_plus import prime_schedule_services as pss
-
-        update = AsyncMock()
-        monkeypatch.setattr(pss, "async_update_schedule_from_calendar", update)
-        await _prime().async_update_event("s1", {"dtstart": _at(0), "summary": "Hall"})
-        kw = update.await_args.kwargs
-        assert kw["frequency"] == "WEEKLY"
-        assert kw["room_ids"] == ["5"]
-        assert kw["name"] == "Hall"
-        assert kw["weekday"] == 1, "a Monday: the robot counts from Sunday"
-        assert kw["explicit_days"] is None
-
-    @pytest.mark.asyncio
-    async def test_a_one_time_cleaning_has_no_rule_and_moves_with_its_date(self, monkeypatch):
-        """With a weekly rule, a client that sends it back made it weekly."""
-        from roombapy_prime.models.schedules_dnd import HouseholdSchedule
-
-        from custom_components.roomba_plus import prime_schedule_services as pss
-
-        day = _at(0)
-        schedule = HouseholdSchedule.from_json({"schedule_id": "s1", "options": {
-            "enabled": True, "frequency": "ONCE", "start": {"day": [1], "hour": 9, "min": 30},
-            "after": {"year": day.year, "month": day.month, "dayOfMonth": day.day},
-        }})
-        calendar = _make_prime_calendar(schedule_containers=[("C1", [schedule])])
-        (event,) = await calendar.async_get_events(
-            hass_mock(), day - dt.timedelta(days=1), day + dt.timedelta(days=30))
-        assert (event.start, event.rrule) == (day, None)
-
-        update = AsyncMock()
-        monkeypatch.setattr(pss, "async_update_schedule_from_calendar", update)
-        later = day + dt.timedelta(days=14)
-        await calendar.async_update_event("s1", {"dtstart": later, "summary": event.summary})
-        kw = update.await_args.kwargs
-        assert (kw["frequency"], kw["on_date"]) == ("ONCE", later.date())
-
-    @pytest.mark.asyncio
-    async def test_the_days_of_a_new_rule_are_passed_on(self, monkeypatch):
-        """@chairstacker (#71): an entry could not be moved to another day."""
-        from custom_components.roomba_plus import prime_schedule_services as pss
-
-        update = AsyncMock()
-        monkeypatch.setattr(pss, "async_update_schedule_from_calendar", update)
-        await _prime().async_update_event(
-            "s1", {"dtstart": _at(0), "summary": "Hall", "rrule": "FREQ=WEEKLY;BYDAY=WE"})
-        assert update.await_args.kwargs["explicit_days"] == [3], "as the robot counts"
-
-    @pytest.mark.asyncio
-    async def test_update_refuses_what_create_refuses(self, monkeypatch):
-        from custom_components.roomba_plus import prime_schedule_services as pss
-
-        monkeypatch.setattr(pss, "async_update_schedule_from_calendar", AsyncMock())
-        c = _prime({"3": "Bedroom", "4": "Bedroom"})
-        with pytest.raises(ServiceValidationError, match="single occurrence"):
-            await c.async_update_event("s1", {"dtstart": _at(0)}, recurrence_range="THISEVENT")
-        with pytest.raises(ServiceValidationError, match="start time"):
-            await c.async_update_event("s1", {})
-        with pytest.raises(ServiceValidationError, match="All-day"):
-            await c.async_update_event("s1", {"dtstart": dt.date(2026, 9, 21)})
-        with pytest.raises(ServiceValidationError):
-            await c.async_update_event("s1", {"dtstart": _at(0), "summary": "Bedroom"})
-
-    @pytest.mark.asyncio
-    async def test_delete_goes_to_the_schedule_service(self, monkeypatch):
-        from custom_components.roomba_plus import prime_schedule_services as pss
-
-        delete = AsyncMock()
-        monkeypatch.setattr(pss, "async_delete_schedule_by_id", delete)
-        await _prime().async_delete_event("s1")
-        assert delete.await_args.args[2] == "s1"
-
-    def test_no_rule_means_once_and_an_unsupported_rule_is_refused(self):
-        assert cal.PrimeScheduleCalendar._frequency_from_rrule(None) == "ONCE"
-        with pytest.raises(ServiceValidationError, match="cannot express"):
-            cal.PrimeScheduleCalendar._frequency_from_rrule("FREQ=HOURLY")
-
 
 class TestTheMaintenanceCalendar:
     """4.5.0 (E13, K): read-only, all-day due dates, on its own option."""
@@ -1698,39 +1317,6 @@ class TestTheMaintenanceCalendar:
         load.assert_awaited_once()
 
 
-@pytest.mark.usefixtures("quick_robot")
-class TestTheCalendarWritesInTurnWithTheActions:
-    """Review 4.9.0b1, K2 and V4: the calendar and the schedule actions
-    share one lock per robot. Without it a calendar edit and an action at
-    the same time read the same schedule, and the later write lost the
-    earlier one."""
-
-    @pytest.mark.parametrize("edit", ["create", "delete"])
-    @pytest.mark.asyncio
-    async def test_a_calendar_change_and_an_action_both_stay(self, hass, edit):
-        import asyncio
-
-        from custom_components.roomba_plus import classic_schedule_actions as csa
-
-        robot = SchedulingRobot(schedule={"cleanSchedule2": [
-            {"enabled": True, "type": 0, "start": {"day": [6], "hour": 10, "min": 0},
-             "cmd": {"command": "start"}},
-        ]}, delay=0.02)
-        data = await data_of(robot)
-        entry = make_entry(options={}, title="Robbie", runtime_data=data)
-        # Through its constructor (review R5): it reads the robot's state.
-        c = cal.RoombaScheduleCalendar(data.roomba, "BLID", entry)
-        change = (
-            c.async_create_event(dtstart=_at(1), summary="x") if edit == "create"
-            else c.async_delete_event("weekday-6-1000-")
-        )
-        await asyncio.gather(
-            change, csa.async_create(hass, entry, {"days": ["thu"], "time": dt.time(9, 0)}),
-        )
-        days = [e["start"]["day"] for e in robot.stored()]
-        assert sorted(days) == ([[2], [4], [6]] if edit == "create" else [[4]])
-
-
 class TestSchedulesOnTwoFloors:
     """#321: a schedule names its map, and room 10 is a room of each."""
 
@@ -1757,35 +1343,6 @@ class TestSchedulesOnTwoFloors:
         entry = make_entry(runtime_data=data)
         return PrimeScheduleCalendar("0123456789ABCDEF", entry)
 
-    @pytest.mark.parametrize("typed", ["map", "wrapped", "no map", False])
-    async def test_a_zone_schedule_moved_in_the_calendar_stays_a_zone(self, typed):
-        """Review of 4.9.1b8: number 100 is a zone on both floors, and
-        moving the zone's schedule made it the room 100."""
-        from custom_components.roomba_plus.calendar_rooms import match_rooms
-        from custom_components.roomba_plus.prime_schedule_services import _resolve_rooms
-
-        calendar = self._calendar()
-        data = calendar._config_entry.runtime_data
-        data.prime_room_names_by_map["M1"]["100"] = "Mat"
-        calendar._config_entry.options = {} if typed else {"discovered_zone_ids": ["100"]}
-        own = data.prime_schedule_coordinator.data[0][1][1].options.commands
-        if typed:
-            own[0]["regions"] = [{"region_id": "100", "type": "zid"}]
-            # Some metadata lists zones among the rooms.
-            data.prime_schedule_coordinator.room_names_by_map["M2"]["100"] = "Rug"
-        if typed == "wrapped":
-            own[0] = {"command": own[0]}
-        if typed == "no map":
-            del own[0]["p2map_id"]
-        ids = match_rooms("Rug", calendar._room_names())
-        assert ids == ["M2/zid_100"]
-        regions, on_map = _resolve_rooms(
-            calendar._config_entry, ids, data.prime_schedule_coordinator.data)
-        assert (on_map, [(r["region_id"], r["type"]) for r in regions]) == (
-            "M2", [("100", "zid")])
-        # A room both floors have stays a room.
-        assert match_rooms("Master Bedroom", calendar._room_names()) == ["M2/10"]
-
     async def test_an_event_names_the_rooms_of_its_own_map(self):
         calendar = self._calendar()
         calendar._cached_room_names = calendar._fetch_room_names()
@@ -1793,6 +1350,350 @@ class TestSchedulesOnTwoFloors:
         assert calendar._zone_labels(["10"], "s2") == ["Master Bedroom"]
         assert calendar._zone_labels(["10", "99"], None) == ["Master Bedroom", "Zone 99"]
 
-    def test_a_typed_name_means_the_room_that_has_it(self):
-        assert self._calendar()._room_names() == {
-            "M1/10": "Dining Room", "M2/10": "Master Bedroom", "12": "Kitchen", "100": "Rug"}
+
+# ── Events that are made, changed and deleted, from the dialog to what the robot gets
+
+@pytest.fixture
+async def prime(hass):
+    """The calendar of a Prime robot with the Kitchen on Mondays at nine, and the robot."""
+    robot = SchedulingPrime()
+    await robot.refresh()
+    c = cal.PrimeScheduleCalendar("BLID", robot.entry)
+    c.hass = hass
+    return c, robot
+
+
+def _plan(day, hour, *rooms, **options):
+    """A Classic entry. `day`: as the robot counts, 0 is Sunday."""
+    cmd = {"command": "start"}
+    if rooms:
+        cmd |= {"ordered": 1, "pmap_id": "map-1", "user_pmapv_id": "v", "regions": [
+            {"region_id": r, "type": "rid", "params": {"twoPass": True}} for r in rooms]}
+    return {"enabled": True, "type": 0, "start": {"day": day, "hour": hour, "min": 0}, "cmd": cmd, **options}
+
+
+KITCHEN = _plan([1, 3, 5], 9, "1")          # Monday, Wednesday, Friday
+HALL = _plan([1], 15, "2")                  # Monday afternoon
+SMART = {"sku": "i755840", "cap": {"pose": 1, "pmaps": 4}, "pmaps": [{"map-1": "260918T160000"}]}
+EPHEMERAL = {"sku": "R980040", "cap": {"pose": 1}, "cleanSchedule": {
+    "cycle": ["none", "start", "none", "start", "none", "none", "none"],
+    "h": [0, 9, 0, 9, 0, 0, 0], "m": [0] * 7}}
+
+
+@pytest.fixture
+def classic(hass, monkeypatch, quick_robot, enable_custom_integrations):  # noqa: F811
+    """Sets up a Classic robot with this schedule, and gives its calendar and what was sent."""
+    async def _set_up(schedule=None, robot=SMART):
+        replay = Replay(hass, monkeypatch)
+        fake = SchedulingRobot(replay.blid)
+        state = {"name": "R", "batPct": 100, **robot,
+                 "cleanMissionStatus": {"cycle": "none", "phase": "charge", "error": 0, "notReady": 0}}
+        rooms = None
+        if schedule is not None:
+            state["cleanSchedule2"] = schedule
+            rooms = smart_map("map-1", [("1", "Kitchen", 300), ("2", "Hall", 300)])
+        await replay.setup(state, robot=fake, platforms=("calendar",), cloud_pmaps=rooms)
+        (entity_id,) = [e for e in hass.states.async_entity_ids("calendar") if "schedule" in e]
+        return hass.data["calendar"].get_entity(entity_id), fake.sent
+    return _set_up
+
+
+async def _event(hass, calendar, weekday, hour):
+    """The event on a Python weekday, Monday 0."""
+    now = dt_util.now().replace(hour=0, minute=0) + dt.timedelta(days=1)
+    (found,) = [e for e in await calendar.async_get_events(hass, now, now + dt.timedelta(days=7))
+                if (e.start.weekday(), e.start.hour) == (weekday, hour)]
+    return found
+
+
+def _edited(event, **changes):
+    """An event as the dialog sends it back: whole, with what we wrote ourselves."""
+    return {"dtstart": event.start, "dtend": event.end, "summary": event.summary,
+            "description": event.description, **({"rrule": event.rrule} if event.rrule else {}), **changes}
+
+
+class TestWhatAnEventSays:
+
+    @pytest.mark.parametrize(("rule", "often"), [
+        (None, None), ("", None), ("RRULE:FREQ=weekly;BYDAY=MO", "WEEKLY"), ("FREQ=WEEKLY;INTERVAL=1", "WEEKLY"),
+        ("FREQ=WEEKLY;INTERVAL=2;BYDAY=TU", "BI_WEEKLY"), ("FREQ=MONTHLY", "MONTHLY"),
+    ])
+    def test_a_rule_is_one_of_the_robots_frequencies(self, rule, often):
+        assert cal._frequency_of(rule) == often
+
+    @pytest.mark.parametrize("rule", [
+        "FREQ=DAILY", "FREQ=HOURLY", "INTERVAL=2", "FREQ=WEEKLY;COUNT=3", "FREQ=WEEKLY;INTERVAL=3",
+        "FREQ=WEEKLY;UNTIL=20270201"])
+    def test_a_rule_that_no_robot_can_store_is_refused(self, rule):
+        with pytest.raises(ServiceValidationError, match="cannot express"):
+            cal._frequency_of(rule)
+
+    @pytest.mark.parametrize(("start", "text"), [
+        ({}, "start time"), ({"dtstart": dt.date(2026, 9, 21)}, "All-day")])
+    async def test_no_time_of_day_is_refused(self, prime, start, text):
+        c, robot = prime
+        with pytest.raises(ServiceValidationError, match=text):
+            await c.async_create_event(summary="Kitchen", **start)
+        with pytest.raises(ServiceValidationError, match=text):
+            await c.async_update_event("S1", start)
+        assert robot.home.writes == []
+
+
+class TestPrimeEvents:
+    """An event stands for the whole schedule."""
+
+    async def test_a_new_event_cleans_the_rooms_it_names(self, hass, prime):
+        c, robot = prime
+        await c.async_create_event(
+            dtstart=_at(4, 7), summary="Before work", description="hall, mop", rrule="FREQ=WEEKLY;BYDAY=TU,FR")
+        assert robot.planned()[1] == ([2, 5], 7, [("rid", "7", None)])
+        (made,) = robot.home.created
+        assert (made["name"], made["frequency"]) == ("Before work", "WEEKLY")
+        assert made["commands"][0]["command"]["regions"][0]["params"]["operatingMode"] == 4
+
+    async def test_without_a_rule_it_cleans_once_on_its_date(self, prime):
+        c, robot = prime
+        day = _at(2) + dt.timedelta(days=14)
+        await c.async_create_event(dtstart=day, summary="Cleaning: Sofa")
+        (made,) = robot.home.created
+        assert (made["frequency"], made["after"]["dayOfMonth"]) == ("ONCE", day.day)
+        assert robot.planned()[1][2][0][:2] == ("zid", "3")
+
+    async def test_a_room_that_is_none_is_refused(self, prime):
+        """A typo must not plan the whole home."""
+        c, robot = prime
+        with pytest.raises(ServiceValidationError) as refused:
+            await c.async_create_event(dtstart=_at(0), summary="Cleaning: Kitchn")
+        assert refused.value.translation_key == "calendar_room_not_found" and not robot.home.writes
+
+    async def test_another_time_changes_nothing_else(self, hass, prime):
+        c, robot = prime
+        event = await _event(hass, c, 0, 9)
+        assert (event.uid, event.summary) == ("S1", "Cleaning (vacuum): Kitchen")
+        before = robot.home.options("S1")
+        await c.async_update_event("S1", _edited(event, dtstart=event.start.replace(hour=11)))
+        assert robot.home.options("S1") == {**before, "start": {"day": [1], "hour": 11, "min": 0}}
+
+    async def test_it_moves_with_its_date_or_with_its_rule(self, hass, prime):
+        """An entry could not be moved to another day."""
+        c, robot = prime
+        event = await _event(hass, c, 0, 9)
+        await c.async_update_event("S1", _edited(
+            event, dtstart=event.start + dt.timedelta(days=2), rrule="FREQ=WEEKLY"))
+        assert robot.planned()[0][0] == [3]
+        await c.async_update_event("S1", _edited(event, rrule="FREQ=WEEKLY;BYDAY=FR,SA"))
+        assert robot.planned()[0][0] == [5, 6]
+        # Several days say nothing about which one was moved.
+        await c.async_update_event("S1", _edited(event, rrule="FREQ=WEEKLY"))
+        assert robot.planned()[0][0] == [5, 6]
+
+    @pytest.mark.parametrize(("title", "rooms", "name"), [
+        ("Cleaning: Hall, Sofa", [("rid", "7"), ("zid", "3")], "Cleaning: Hall, Sofa"),
+        ("Before lunch", [("rid", "12")], "Before lunch"),
+        ("", [("rid", "12")], "Mine"),
+    ])
+    async def test_a_new_title_can_change_the_rooms(self, hass, prime, title, rooms, name):
+        c, robot = prime
+        event = await _event(hass, c, 0, 9)
+        await c.async_update_event("S1", _edited(event, summary=title))
+        assert [one[:2] for one in robot.planned()[0][2]] == rooms
+        assert robot.home.options("S1")["name"] == name
+
+    async def test_a_one_time_cleaning_has_no_rule_and_moves_with_its_date(self, hass):
+        """With a weekly rule, a client that sends it back made it weekly."""
+        day = _at(0)
+        robot = SchedulingPrime(prime_schedule("S1", 1, 9, "12", frequency="ONCE", after={
+            "year": day.year, "month": day.month, "dayOfMonth": day.day}))
+        await robot.refresh()
+        c = cal.PrimeScheduleCalendar("BLID", robot.entry)
+        c.hass = hass
+        (event,) = await c.async_get_events(hass, day - dt.timedelta(days=1), day + dt.timedelta(days=30))
+        assert event.rrule is None
+        later = event.start + dt.timedelta(days=15)
+        await c.async_update_event("S1", _edited(event, dtstart=later))
+        kept = robot.home.options("S1")
+        assert (kept["frequency"], kept["start"]["day"]) == ("ONCE", [2])
+        assert (kept["after"]["month"], kept["after"]["dayOfMonth"]) == (later.month, later.day)
+
+    async def test_one_occurrence_cannot_be_changed(self, prime):
+        """Applied to all of them it would change days nobody chose."""
+        c, robot = prime
+        with pytest.raises(ServiceValidationError, match="single occurrence"):
+            await c.async_update_event("S1", {"dtstart": _at(0)}, recurrence_range="THISEVENT")
+        assert robot.home.writes == []
+
+    async def test_an_event_is_deleted(self, prime):
+        c, robot = prime
+        await c.async_delete_event("S1")
+        assert robot.planned() == []
+
+
+class TestClassicEvents:
+    """An event stands for one day of a schedule."""
+
+    async def test_moving_one_keeps_its_rooms_and_the_others(self, hass, classic):
+        calendar, sent = await classic([KITCHEN, HALL])
+        event = await _event(hass, calendar, 0, 9)
+        assert event.summary == "Cleaning: Kitchen"
+        await calendar.async_update_event(event.uid, _edited(event, dtstart=event.start.replace(hour=10)))
+        assert [value for _key, value in sent] == [[
+            {**KITCHEN, "start": {"day": [3, 5], "hour": 9, "min": 0}},
+            {**KITCHEN, "start": {"day": [1], "hour": 10, "min": 0}},
+            HALL,
+        ]]
+
+    async def test_repeat_on_another_day_wins_over_the_start_date(self, hass, classic):
+        calendar, sent = await classic([HALL])
+        event = await _event(hass, calendar, 0, 15)
+        await calendar.async_update_event(event.uid, _edited(event, rrule="FREQ=WEEKLY;BYDAY=TU,TH"))
+        assert [value for _key, value in sent] == [[{**HALL, "start": {"day": [2, 4], "hour": 15, "min": 0}}]]
+
+    @pytest.mark.parametrize(("title", "regions"), [
+        ("Cleaning: Hall", ["2"]), ("Cleaning", []), ("Before lunch", ["1"])])
+    async def test_a_new_title_can_change_the_rooms(self, hass, classic, title, regions):
+        calendar, sent = await classic([_plan([1], 9, "1")])
+        event = await _event(hass, calendar, 0, 9)
+        await calendar.async_update_event(event.uid, _edited(
+            event, summary=title, dtstart=event.start.replace(hour=10)))
+        ((stored,),) = [sent[-1][1]]
+        assert stored["start"]["hour"] == 10
+        assert [r["region_id"] for r in stored["cmd"].get("regions", [])] == regions
+
+    async def test_too_close_to_another_clean_is_refused(self, hass, classic):
+        calendar, sent = await classic([KITCHEN, HALL])
+        event = await _event(hass, calendar, 0, 9)
+        with pytest.raises(ServiceValidationError) as refused:
+            await calendar.async_update_event(event.uid, _edited(event, dtstart=event.start.replace(hour=14)))
+        assert refused.value.translation_key == "schedule_too_close" and not sent
+
+    @pytest.mark.parametrize(("rrule", "stored"), [(None, 1), ("FREQ=WEEKLY;BYDAY=MO", 0)])
+    async def test_a_one_time_cleaning_is_one_event_without_a_rule(self, hass, classic, rrule, stored):
+        """An edit keeps it a one-time one unless a rule is set."""
+        calendar, sent = await classic([_plan([1], 9, "1", type=1)])
+        now = dt_util.now()
+        (event,) = await calendar.async_get_events(
+            hass, now - dt.timedelta(days=30), now + dt.timedelta(days=30))
+        assert event.rrule is None
+        assert calendar.event.rrule is None
+        await calendar.async_update_event(
+            event.uid, _edited(event, dtstart=event.start.replace(hour=10), rrule=rrule))
+        assert [(e["type"], e["start"]["hour"]) for e in sent[0][1]] == [(stored, 10)]
+
+    async def test_deleting_one_of_two_on_a_day_keeps_the_other(self, hass, classic):
+        calendar, sent = await classic([KITCHEN, HALL])
+        await calendar.async_delete_event((await _event(hass, calendar, 0, 9)).uid)
+        assert [value for _key, value in sent] == [
+            [{**KITCHEN, "start": {"day": [3, 5], "hour": 9, "min": 0}}, HALL]]
+
+    async def test_an_event_that_is_gone_is_refused(self, classic):
+        calendar, sent = await classic([KITCHEN])
+        for uid in ("weekday-1-0800-1", "weekday-7-0900-1", "hh_abc_s_AE3C"):
+            for change in (calendar.async_delete_event(uid),
+                           calendar.async_update_event(uid, {"dtstart": dt_util.now()})):
+                with pytest.raises(ServiceValidationError) as refused:
+                    await change
+                assert refused.value.translation_key == "schedule_entry_unknown"
+        assert not sent
+
+    @pytest.mark.parametrize(("title", "regions"), [("Cleaning: Kitchen", ["1"]), ("Morning", [])])
+    async def test_a_new_event_cleans_the_rooms_it_names(self, hass, classic, title, regions):
+        calendar, sent = await classic([HALL])
+        monday = (await _event(hass, calendar, 0, 15)).start
+        await calendar.async_create_event(
+            dtstart=monday.replace(hour=9), dtend=monday, summary=title, rrule="FREQ=WEEKLY;BYDAY=MO,WE")
+        kept, new = sent[0][1]
+        assert kept == HALL and new["start"] == {"day": [1, 3], "hour": 9, "min": 0}
+        assert [r["region_id"] for r in new["cmd"].get("regions", [])] == regions
+
+    async def test_without_a_rule_it_cleans_once_in_the_coming_week(self, classic, monkeypatch):
+        """The robot keeps a weekday and no date."""
+        calendar, sent = await classic([])
+        # The library asks the real clock whether the day is over.
+        monkeypatch.undo()
+        day = dt_util.now().replace(hour=9, minute=0) + dt.timedelta(days=3)
+        with pytest.raises(ServiceValidationError) as refused:
+            await calendar.async_create_event(dtstart=day + dt.timedelta(days=7), summary="Kitchen")
+        assert refused.value.translation_key == "schedule_date_too_far" and not sent
+        await calendar.async_create_event(dtstart=day, summary="Kitchen")
+        ((new,),) = [sent[0][1]]
+        assert (new["type"], new["start"]["day"]) == (1, [(day.weekday() + 1) % 7])
+
+    async def test_a_rule_that_is_not_weekly_is_refused(self, hass, classic):
+        calendar, sent = await classic([KITCHEN])
+        event = await _event(hass, calendar, 0, 9)
+        for rule in ("FREQ=MONTHLY", "FREQ=WEEKLY;INTERVAL=2"):
+            with pytest.raises(ServiceValidationError) as refused:
+                await calendar.async_create_event(dtstart=event.start, summary="x", rrule=rule)
+            assert refused.value.translation_key == "schedule_only_weekly"
+            with pytest.raises(ServiceValidationError):
+                await calendar.async_update_event(event.uid, _edited(event, rrule=rule))
+        assert not sent
+
+    async def test_a_change_and_an_action_at_once_both_stay(self, hass, classic):
+        calendar, sent = await classic([KITCHEN, HALL])
+        event = await _event(hass, calendar, 0, 15)
+        await asyncio.gather(
+            calendar.async_delete_event(event.uid),
+            schedule_actions.async_create(
+                hass, calendar._config_entry, {"days": ["sat"], "time": dt.time(9, 0)}))
+        assert [one["start"]["day"] for one in sent[-1][1]] == [[1, 3, 5], [6]]
+
+
+class TestEventsOfARobotWithoutRooms:
+    """`cleanSchedule` of a 900 series: one cleaning a day, Monday and Wednesday at nine."""
+
+    async def test_one_moves(self, hass, classic):
+        calendar, sent = await classic(robot=EPHEMERAL)
+        event = await _event(hass, calendar, 0, 9)
+        await calendar.async_update_event(event.uid, _edited(event, rrule="FREQ=WEEKLY;BYDAY=FR"))
+        assert [d for d, on in enumerate(sent[0][1]["cycle"]) if on == "start"] == [3, 5]
+        assert sent[0][1]["h"][5] == 9
+
+    async def test_a_day_that_is_taken_is_not_overwritten(self, hass, classic):
+        calendar, sent = await classic(robot=EPHEMERAL)
+        event = await _event(hass, calendar, 0, 9)
+        wednesday = (await _event(hass, calendar, 2, 9)).start.replace(hour=11)
+        with pytest.raises(ServiceValidationError) as refused:
+            await calendar.async_update_event(event.uid, _edited(event, rrule="FREQ=WEEKLY;BYDAY=WE"))
+        assert refused.value.translation_key == "schedule_day_taken"
+        with pytest.raises(ServiceValidationError):
+            await calendar.async_create_event(dtstart=wednesday, summary="Morning")
+        assert not sent
+
+    async def test_one_is_deleted(self, hass, classic):
+        calendar, sent = await classic(robot=EPHEMERAL)
+        await calendar.async_delete_event((await _event(hass, calendar, 0, 9)).uid)
+        assert [d for d, on in enumerate(sent[0][1]["cycle"]) if on == "start"] == [3]
+
+    async def test_it_names_no_rooms_and_repeats_weekly(self, hass, classic):
+        """It knows neither rooms and zones nor a cleaning that happens once."""
+        calendar, sent = await classic(robot=EPHEMERAL)
+        friday = (await _event(hass, calendar, 0, 9)).start + dt.timedelta(days=4)
+        with pytest.raises(ServiceValidationError) as refused:
+            await calendar.async_create_event(dtstart=friday, summary="Cleaning: Kitchen")
+        assert refused.value.translation_key == "calendar_room_not_found" and not sent
+        await calendar.async_create_event(dtstart=friday, summary="Kitchen")
+        assert [d for d, on in enumerate(sent[0][1]["cycle"]) if on == "start"] == [1, 3, 5]
+
+
+@given(st.integers(0, 6), st.integers(0, 23), st.integers(0, 59),
+       st.lists(st.from_regex(r"[0-9]{1,3}", fullmatch=True)))
+def test_an_events_identity_finds_its_schedule(day, hour, minute, rooms):
+    def _stored(at):
+        return Schedule(weekdays=[day], start=dt.time(at, minute), enabled=True,
+                        stored=_plan([(day + 1) % 7], at, *rooms))
+
+    uid = schedule_actions.event_uid(day, dt.time(hour, minute), rooms)
+    assert schedule_actions._day_of([_stored((hour + 1) % 24), _stored(hour)], uid) == (1, day)
+
+
+async def test_an_event_of_today_counts_in_home_assistants_time_zone(prime):
+    """The computer may run in UTC, where this hour is over."""
+    c, robot = prime
+    before = dt_util.get_default_time_zone()
+    dt_util.set_default_time_zone(dt.timezone(dt.timedelta(hours=-12)))
+    try:
+        await c.async_create_event(dtstart=dt_util.now() + dt.timedelta(minutes=2), summary="Hall")
+    finally:
+        dt_util.set_default_time_zone(before)
+    assert robot.home.created[0]["frequency"] == "ONCE"

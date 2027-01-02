@@ -2907,7 +2907,7 @@ def async_register_services(hass: HomeAssistant) -> None:
     Why: docs/development/actions.md#a-field-stands-in-three-places
     """
     # Late import: it leads back here through the package.
-    from .prime_schedule_services import (  # noqa: PLC0415
+    from .schedule_actions import (  # noqa: PLC0415
         async_register_schedule_services,
     )
 

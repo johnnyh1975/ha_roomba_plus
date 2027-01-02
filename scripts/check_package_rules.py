@@ -597,7 +597,7 @@ def actions_go_through_the_guard(modules: Modules) -> list[str]:
     return [f"{name}:{node.lineno}: registered without the check"
             for name, node in _nodes(modules, ast.Call)
             if ast.unparse(node.func) == "hass.services.async_register"
-            and name in {"services.py", "prime_schedule_services.py"}]
+            and name in {"services.py", "schedule_actions.py"}]
 
 
 def promised_answers_are_given(modules: Modules) -> list[str]:

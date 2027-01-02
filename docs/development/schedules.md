@@ -21,12 +21,11 @@ What a robot can store, whose a schedule is, and how the calendar, the switches,
 | To change … | Function | Tests |
 |---|---|---|
 | the list a dashboard reads | `schedules_payload` in [`schedules.py`](../../custom_components/roomba_plus/schedules.py) | `TestThePayload` in [`test_schedules.py`](../../tests/test_schedules.py) |
-| what a Classic robot is sent | `async_edit` in [`classic_schedule_actions.py`](../../custom_components/roomba_plus/classic_schedule_actions.py); the message itself is made by [roombapy-prime](https://github.com/johnnyh1975/roombapy-prime/blob/main/docs/protocol/settings.md#several-schedules-of-a-classic-robot-at-once) | `TestOneWriteAtATime`, `TestTheAnswerIsWhatTheRobotStored` in [`test_classic_schedule_actions.py`](../../tests/test_classic_schedule_actions.py) |
-| the actions on Classic | `async_create`, `async_update` in [`classic_schedule_actions.py`](../../custom_components/roomba_plus/classic_schedule_actions.py) | `TestCreate`, `TestUpdate`, `TestRoomSchedules` in [`test_classic_schedule_actions.py`](../../tests/test_classic_schedule_actions.py) |
-| the actions on Prime | `_reshaped_options`, `_resolve_rooms` in [`prime_schedule_services.py`](../../custom_components/roomba_plus/prime_schedule_services.py) | `TestReshapedOptions`, `TestResolveRooms` in [`test_prime_schedule_services.py`](../../tests/test_prime_schedule_services.py) |
+| the actions, and what a robot is sent | `async_create`, `async_update`, `async_delete` in [`schedule_actions.py`](../../custom_components/roomba_plus/schedule_actions.py); the message itself is made by [roombapy-prime](https://github.com/johnnyh1975/roombapy-prime/blob/main/docs/protocol/settings.md#add-or-delete-a-schedule) | `TestRoomsOnEitherRobot`, `TestCreate`, `TestUpdate` in [`test_schedule_actions.py`](../../tests/test_schedule_actions.py) |
+| which room a name or id is | `async_find` in [`schedule_rooms.py`](../../custom_components/roomba_plus/schedule_rooms.py) | [`test_schedule_rooms.py`](../../tests/test_schedule_rooms.py) |
 | the switches | `build_prime_schedule_switches`, `_schedule_label` in [`prime_schedule_switch.py`](../../custom_components/roomba_plus/prime_schedule_switch.py) | `TestTogglingASchedule`, `TestSwitchLabelsTellSchedulesApart` in [`test_prime_schedule_switch.py`](../../tests/test_prime_schedule_switch.py) |
 | when a cleaning is shown | `parse_schedule_occurrences`, `parse_prime_schedule_occurrences` in [`schedule_parser.py`](../../custom_components/roomba_plus/schedule_parser.py) | [`test_schedule_parser.py`](../../tests/test_schedule_parser.py) |
-| what an edit in the calendar does | `async_update_event` in [`calendar.py`](../../custom_components/roomba_plus/calendar.py), `_days_for_update` | `TestCalendarEventsCanBeEdited`, `TestBydayIsReadOnAnEdit` in [`test_calendar.py`](../../tests/test_calendar.py); Classic: [`test_classic_calendar_events.py`](../../tests/test_classic_calendar_events.py) |
+| what an event in the calendar does | `_ScheduleCalendar` in [`calendar.py`](../../custom_components/roomba_plus/calendar.py); `async_change_event`, `async_move_day` in [`schedule_actions.py`](../../custom_components/roomba_plus/schedule_actions.py) | `TestPrimeEvents`, `TestClassicEvents`, `TestEventsOfARobotWithoutRooms` in [`test_calendar.py`](../../tests/test_calendar.py) |
 | presence | `_set_schedules_paused` in [`presence_manager.py`](../../custom_components/roomba_plus/presence_manager.py) | `TestPrimePausesSchedulesInsteadOfHolding`, `TestRobotUnreachable` in [`test_presence_manager.py`](../../tests/test_presence_manager.py) |
 
 ## Three formats
@@ -40,7 +39,12 @@ What a robot can store, whose a schedule is, and how the calendar, the switches,
 | cleanings a day | one | several, three hours apart | several |
 | rooms | no | yes | yes |
 | off, but kept | no | yes | yes |
-| name, frequency, pad wetness | no | no | yes |
+| once | no | yes, within a week | yes, on a date |
+| every two weeks, monthly | no | no | yes |
+| name | no | no | yes |
+| passes of a room | no | yes | yes |
+| gentle mode of a room | no | yes | no known field |
+| pad wetness | no | on a robot that mops | on a robot that mops |
 
 All count the days from Sunday, which is 0. Python counts from Monday.
 
@@ -61,9 +65,10 @@ in type: `cleanSchedule` is an object, `cleanSchedule2` a list. A robot refuses 
 A schedule stored a little differently sends the robot out at a time or into a room nobody chose. So what the format lacks is refused,
 with a message of its own. The same goes for recurrences: "every third Tuesday" is not made weekly.
 
-`LIMITS` tells a dashboard beforehand what the robot can store.
+`schedule_limits` tells a dashboard beforehand what the robot can store. Rooms and zones are for a robot that keeps a map of them, which is a
+`SmartRobot` of roombapy-prime. Another one has no call that takes rooms.
 
-**Code:** `_check_robot_and_frequency` in [`calendar.py`](../../custom_components/roomba_plus/calendar.py), `_refuse_what_it_cannot_hold` in [`classic_schedule_actions.py`](../../custom_components/roomba_plus/classic_schedule_actions.py), `_frequency_from_rrule` in [`calendar.py`](../../custom_components/roomba_plus/calendar.py).
+**Code:** `schedule_limits` in [`schedules.py`](../../custom_components/roomba_plus/schedules.py), `_refuse_what_it_cannot_hold` in [`schedule_actions.py`](../../custom_components/roomba_plus/schedule_actions.py), `_frequency_of` in [`calendar.py`](../../custom_components/roomba_plus/calendar.py).
 
 ### What `cleanSchedule2` demands
 
@@ -84,7 +89,7 @@ everybody has to ask it.
 
 **Seen on:** the error texts in the firmware (lewis, ruby); `cmdStr` on an S9+ (#296).
 
-**Code:** `SCHEDULE2_MAX_ENTRIES` in [`classic_schedule_actions.py`](../../custom_components/roomba_plus/classic_schedule_actions.py), `schedule2_command` in [`schedule_parser.py`](../../custom_components/roomba_plus/schedule_parser.py).
+**Code:** `SCHEDULES_MAX` in [`schedule_actions.py`](../../custom_components/roomba_plus/schedule_actions.py), `schedule2_command` in [`schedule_parser.py`](../../custom_components/roomba_plus/schedule_parser.py).
 
 ### `type` says weekly or once
 
@@ -95,9 +100,9 @@ everybody has to ask it.
 A one-time entry has a weekday and no date. So its cleaning is the first that fits from now on, and the calendar shows it once, without a
 rule. For an hour after its start it stays where it is, as [the event may still run](#an-event-ends-when-the-robot-does).
 
-Roomba+ makes weekly entries only. A one-time entry made elsewhere stays one when its days, time or rooms change, and becomes weekly when the
-change asks for it: `frequency: weekly`, or a rule in the calendar. An edit in the calendar takes the weekday of the new date, not the
-date: a cleaning moved by more than a week runs in the week ahead.
+`frequency: once`, or an event without a rule, makes one. It stays one when its days, time or rooms change, and becomes weekly when the
+change asks for it: `frequency: weekly`, or a rule in the calendar. An event more than six days ahead is refused, as it would run in the
+week ahead.
 
 **Not confirmed:** nobody has recorded an entry with `type` 1, nor whether the robot deletes one after it ran or switches it off. An entry
 that stays on would show again a week later.
@@ -107,9 +112,20 @@ form of the command.
 
 **Tried before:** reading `type` as the form of the command. A one-time cleaning showed in every week.
 
-**Code:** `is_one_time`, `one_time_start` in [`schedule_parser.py`](../../custom_components/roomba_plus/schedule_parser.py), `async_update` in [`classic_schedule_actions.py`](../../custom_components/roomba_plus/classic_schedule_actions.py).
+**Code:** `is_one_time`, `one_time_start` in [`schedule_parser.py`](../../custom_components/roomba_plus/schedule_parser.py), `refuse_far` in [`schedule_actions.py`](../../custom_components/roomba_plus/schedule_actions.py).
 
 ## Writing
+
+### One way for every robot
+
+roombapy-prime knows how each robot keeps a schedule. Roomba+ makes the same call for all of them: `add_schedule`, `change_schedule` and
+`remove_schedule` of the robot object. What is left for Roomba+ is what the library cannot know: names and ids of its own, refusals in the
+user's language, the day that is taken, and the answer.
+
+Where a robot cannot do something, `schedule_limits` says so, and nothing else asks for the generation. A difference belongs in the library,
+not here.
+
+**Code:** `async_create`, `_change` in [`schedule_actions.py`](../../custom_components/roomba_plus/schedule_actions.py).
 
 ### A write replaces everything
 
@@ -124,18 +140,15 @@ left out is deleted. So every write reads, changes one thing and sends all of it
 3. **What Roomba+ does not understand is passed on unchanged.** An entry without days stays where it is.
 4. **An entry for several days loses only the day in question.**
 
-A Prime schedule is therefore changed only with `edit_schedule` and `remove_schedule` of `PrimeRest`. They take its ids and
-give the change the schedule as the cloud has it at that moment. `schedule_to_change` makes the one from the ids.
-
-A Classic schedule is changed only with `async_edit`. It hands a function all schedules of the robot, in its order, and sends what the
-function returns. Rules are checked in that function, because only there the schedules are the ones that the write replaces. What needs
-time, such as looking up rooms, comes before. Both formats take the same way: on `cleanSchedule` each day is a schedule of its own.
+The library reads the schedules again in each of its calls, and looks for the one to change by its ids or by what it was. On `cleanSchedule`
+each day is a schedule of its own. `household_lock` holds from the reading that Roomba+ checks to the write. A switch of a Prime schedule
+needs no robot and goes through `edit_schedule` of `PrimeRest`, under the same lock.
 
 The days of a `Schedule` of roombapy-prime count from Monday, which is 0. Everywhere else here they count from Sunday.
 
 **Seen on:** two switches turned off at once, of which one came back on.
 
-**Code:** `async_edit`, `without_days` in [`classic_schedule_actions.py`](../../custom_components/roomba_plus/classic_schedule_actions.py), `_household_lock`, `edit_schedule`, `remove_schedule` in [`prime_rest.py`](../../custom_components/roomba_plus/prime_rest.py), `schedule_to_change` in [`prime_schedule_switch.py`](../../custom_components/roomba_plus/prime_schedule_switch.py).
+**Code:** `_target`, `_sent` in [`schedule_actions.py`](../../custom_components/roomba_plus/schedule_actions.py), `household_lock`, `edit_schedule` in [`prime_rest.py`](../../custom_components/roomba_plus/prime_rest.py), `schedule_to_change` in [`prime_schedule_switch.py`](../../custom_components/roomba_plus/prime_schedule_switch.py).
 
 ### The answer is what the robot stored
 
@@ -143,20 +156,23 @@ A Classic robot has ten seconds to report the schedule, a Prime one is read agai
 order differs. If nothing comes, the answer is what was sent, with `confirmed: false`. The fresh state goes to the coordinator, so that
 switches, calendar and "Next clean" show it at once and not up to 15 minutes later.
 
-**Code:** `async_edit`, `_answer` in [`classic_schedule_actions.py`](../../custom_components/roomba_plus/classic_schedule_actions.py), `_read_back` in [`prime_schedule_services.py`](../../custom_components/roomba_plus/prime_schedule_services.py).
+**Code:** `_answer`, `_shown` in [`schedule_actions.py`](../../custom_components/roomba_plus/schedule_actions.py).
 
 ### No day is taken silently
 
-**Applies to:** Classic.
+**Applies to:** all robots; on Prime only `replace_day`.
 
-A day another schedule holds is refused. `replace_day` takes it out of the other one, `allow_same_day` puts a second cleaning
-beside it, three hours apart at least, as the app and the firmware have it. If both are given, `replace_day` wins.
+A day another schedule holds is refused on Classic. `replace_day` takes it out of the other one, `allow_same_day` puts a second cleaning
+beside it, three hours apart at least, as the app and the firmware have it. If both are given, `replace_day` wins. A Prime robot takes
+several cleanings a day, so there a second one is put beside the first without asking.
 
 Only what the call brings together is checked: all shared days when the time changes, else the days gained. Two cleanings the app
 put close together can still be switched off.
 
 The calendar has no place to ask. There, a second cleaning is put beside the first, if they are three hours apart. A robot with one
 cleaning a day refuses it.
+
+**Code:** `_refuse_a_taken_day` in [`schedule_actions.py`](../../custom_components/roomba_plus/schedule_actions.py). The three hours are checked by roombapy-prime.
 
 ### An event is one day of one entry
 
@@ -166,58 +182,51 @@ An entry for three weekdays shows as three events. `event_uid` names an event by
 list, which may change in between. An edit takes that day out of the entry and writes a copy of it with the new day and time, so
 that rooms and settings stay, and other entries of the day too.
 
-**Code:** `async_move`, `async_remove` in [`classic_calendar_events.py`](../../custom_components/roomba_plus/classic_calendar_events.py).
+**Code:** `async_move_day`, `async_remove_event`, `event_uid` in [`schedule_actions.py`](../../custom_components/roomba_plus/schedule_actions.py).
 
-**Code:** `refuse_too_close`, `async_update` in [`classic_schedule_actions.py`](../../custom_components/roomba_plus/classic_schedule_actions.py).
+### The whole home on Prime needs a schedule to start from
 
-### A new Prime schedule starts from an existing one
+Rooms are named by their ids, and that form is recorded. What the app writes for the whole home is not. So roombapy-prime copies the command
+of a schedule for the whole home that the app made. Without one it refuses, and Roomba+ says what to do.
 
-The cloud answers a schedule built from nothing with an error. So a new one takes the options of an existing schedule and changes them. The
-first that fits is used, the robot's own before the household's. Never one of another robot, whose id would be copied, and never quiet hours, whose
-end would be copied. A household without a schedule has to make its first in the app.
+**Seen on:** Prime account of a tester: three rounds of create, change and delete, with rooms.
 
-`schedule_id`, `created_time` and `is_smart_clean_fav` are given by the cloud and left out, not sent as null.
-
-`copy_schedule()` of roombapy-prime does this: it reads the existing one again right before, and keeps what neither side knows.
-
-**Seen on:** Prime account of a tester: three rounds of create, change and delete.
-
-**Code:** `schedule_templates` in [`schedules.py`](../../custom_components/roomba_plus/schedules.py), `_async_create_from_template` in [`prime_schedule_services.py`](../../custom_components/roomba_plus/prime_schedule_services.py).
+**Code:** `_no_pattern` in [`schedule_actions.py`](../../custom_components/roomba_plus/schedule_actions.py).
 
 ### An update keeps what nobody named
 
-This is about rooms above all. A room that stays keeps its settings as a whole, also those Roomba+ does not know. On Classic, what the call
-says about passes and gentle mode is laid over them. Rooms are compared by type and number on the same map, since
+This is about rooms above all. A room that stays keeps its settings as a whole, also those Roomba+ does not know. What the call says about
+passes, gentle mode and pad wetness is laid over them. Rooms are compared by type and number on the same map, since
 [zone 3 is not room 3](room-commands.md).
 
-| `rooms` in the call | Classic | Prime |
-|---|---|---|
-| left out | the rooms stay | the rooms stay |
-| `[]` | becomes a whole-home clean | refused if it has rooms: an empty list was never tried against the cloud |
-| rooms, in a whole-home schedule | becomes one for these rooms | refused: its command has no place for them |
-| rooms of two maps | refused | refused |
+| `rooms` in the call | What happens |
+|---|---|
+| left out | the rooms stay |
+| `[]` | becomes a whole-home clean; on Prime that needs [one to start from](#the-whole-home-on-prime-needs-a-schedule-to-start-from) |
+| rooms, in a whole-home schedule | becomes one for these rooms |
+| rooms of two maps | refused |
 
-On Prime a new room takes the settings of the schedule's first room, and a zone those of its first zone. A kitchen added to a
-mopping schedule is mopped.
+A room added to a schedule is cleaned like its first room, and a zone like its first zone. A kitchen added to a mopping schedule is mopped. In a
+new schedule, a room is cleaned as in the first of the robot's schedules that has it, else as the robot is set.
 
-**Code:** `Rooms` in [`classic_schedule_actions.py`](../../custom_components/roomba_plus/classic_schedule_actions.py), `_resolve_rooms`, `_check_room_commands` in [`prime_schedule_services.py`](../../custom_components/roomba_plus/prime_schedule_services.py).
+**Code:** `_cleaning`, `_as_elsewhere` in [`schedule_actions.py`](../../custom_components/roomba_plus/schedule_actions.py).
 
 ### What a room in a schedule can be called
 
-**Applies to:** Prime.
+**Applies to:** robots that keep a map of rooms.
 
 In this order:
 
-1. a name on the schedule's own map, a room before a zone
-2. a name on another map: refused as a room of another map, not taken as the number here
-3. an id as the list gives it: `map/12`, `map/zid_3`, `zid_3`
-4. a bare number: the type it has in this schedule, else in the household's others, else a room. For a new schedule, the type in the
-   one it starts from does not count
+1. a name, on the schedule's own map first, a room before a zone
+2. an id that the schedule has: `map/12`, `map/zid_3`, `zid_3` or a bare number, a room before a zone
+3. an id that the robot has
 
-**Tried before:** every bare number as a room. The calendar passes zones as numbers, and moving a zone's schedule made it one for the room
+A bare number needs to be known: in the schedule, or on the map the robot uses now. Ids of two maps in one call are refused.
+
+**Tried before:** every bare number as a room. The calendar passed zones as numbers, and moving a zone's schedule made it one for the room
 of that number.
 
-**Code:** `_resolve_rooms` in [`prime_schedule_services.py`](../../custom_components/roomba_plus/prime_schedule_services.py).
+**Code:** `async_find`, `_by_id` in [`schedule_rooms.py`](../../custom_components/roomba_plus/schedule_rooms.py).
 
 ## Whose a schedule is
 
@@ -228,12 +237,14 @@ the id Roomba+ knows is not confirmed for every household. So there are two ques
 
 | Question | Function | Used by |
 |---|---|---|
-| may it be another robot's? | `schedule_owner` | presence, templates for new schedules |
-| is it, provably? | `of_another_robot` | switches, calendar, "Next clean", the list, the refusal of the actions |
+| may it be another robot's? | `schedule_owner` | presence |
+| is it, provably? | `of_another_robot` | switches, calendar, "Next clean", the list |
 
 The second is answered yes only when some schedule names this robot, because then the ids are comparable. To hide a robot's own
-schedules would be worse than to show another's. As all that show a schedule ask the same question as the actions, a schedule that is shown can
-be changed.
+schedules would be worse than to show another's.
+
+The actions and the calendar change only what roombapy-prime lists for the robot: schedules that name it, and those that name none. Another one is
+refused as another robot's.
 
 Deleted schedules do not count, quiet hours do.
 
@@ -241,7 +252,7 @@ Deleted schedules do not count, quiet hours do.
 
 ### Quiet hours arrive among the schedules
 
-Quiet hours have an `end`, a cleaning has none. That is the only mark. They get no switch, no event and are no template: a switch would write
+Quiet hours have an `end`, a cleaning has none. That is the only mark. They get no switch and no event, and no action changes them: a switch would write
 the household's quiet hours from what Roomba+ had read. For the same reason a schedule whose `enabled` was not sent is left out. Not sent is
 not off.
 
@@ -278,21 +289,28 @@ from the schedule's id and never changes.
 
 ### An event is made from the schedule every time
 
-Nothing the user types in an event is kept. The text is searched for rooms and a mode, those go into the schedule, and the event is written anew from
-it. So a misreading is visible where it was typed, and an event that is only moved keeps its rooms, because its text gives the same
-rooms again.
+The text of an event is searched for rooms and a mode, those go into the schedule, and the event is written anew from it. So a misreading is
+visible where it was typed. On Prime a title of one's own becomes the name of the schedule, which the app shows nowhere.
 
 | Read from the text | How |
 |---|---|
-| rooms and zones | title, description and location, against the names of all maps. No match in a text is refused: the new schedule would get the rooms of the one it starts from |
+| rooms and zones | title, description and location, against the names of the schedule's map, or of all maps for a new one |
 | mode | a list of words in eight languages. "then" between two verbs means one after the other. No word leaves the mode as it is |
 | pad wetness | not read: a number in a sentence is a guess |
+
+| The title | A new event | An edited event |
+|---|---|---|
+| names rooms | cleans these | cleans these from now on |
+| is the one Roomba+ wrote | | says nothing: only what else changed is written |
+| "Cleaning" | the whole home | the whole home from now on |
+| an ordinary one, such as "Morning" | the whole home | the rooms stay |
+| names something after a colon that is no room | refused, as a typo must not clean the whole home | refused |
 
 The end time is ignored, as a schedule has none.
 
 **Seen on:** #71: every event a user made became "Cleaning: Kitchen".
 
-**Code:** `async_create_event` in [`calendar.py`](../../custom_components/roomba_plus/calendar.py), `match_mode` in [`calendar_modes.py`](../../custom_components/roomba_plus/calendar_modes.py).
+**Code:** `_cleaning_in` in [`calendar.py`](../../custom_components/roomba_plus/calendar.py), `async_named_in` in [`schedule_rooms.py`](../../custom_components/roomba_plus/schedule_rooms.py), `match_mode` in [`calendar_modes.py`](../../custom_components/roomba_plus/calendar_modes.py).
 
 ### An event needs an id and a rule
 
@@ -317,23 +335,22 @@ Without a rule the frequency stays too. For a new event, no rule means once.
 
 **Seen on:** a schedule for three days, moved by an hour, which became one for a single day.
 
-**Code:** `_days_for_update` in [`prime_schedule_services.py`](../../custom_components/roomba_plus/prime_schedule_services.py), `async_update_event` in [`calendar.py`](../../custom_components/roomba_plus/calendar.py).
+**Code:** `async_change_event` in [`schedule_actions.py`](../../custom_components/roomba_plus/schedule_actions.py), `async_update_event` in [`calendar.py`](../../custom_components/roomba_plus/calendar.py).
 
 ### A single cleaning moves with its date
 
 **Applies to:** Prime.
 
-A single cleaning runs on the first of its days from `options.after` on. So an event moved to another day takes that date along, unless the
-day is within a week of the stored date: then the date leads there already and stays. A time stored in it is set to midnight, or it could
-lie after the start. A single cleaning made from another one gets its own date the same way.
+A single cleaning runs on the first of its days from `options.after` on. So an event moved to another day takes that date along; roombapy-prime
+writes it, with midnight as its time, or it could lie after the start. The event has no rule, so that an edit does not make it weekly.
 
-Without a date in the schedule none is added. The event has no rule, so that an edit does not make it weekly.
+Whether a day is over is asked in Home Assistant's time zone, as its computer may run in another.
 
 **Not confirmed:** nobody has moved a single cleaning on a real account. That the cloud counts from the date as Roomba+ does is an assumption.
 
 **Tried before:** keeping the date. A cleaning moved by two weeks came back to its old day, one moved a day ahead came a week late.
 
-**Code:** `_on_date` in [`prime_schedule_services.py`](../../custom_components/roomba_plus/prime_schedule_services.py).
+**Code:** `async_change_event`, `_there` in [`schedule_actions.py`](../../custom_components/roomba_plus/schedule_actions.py).
 
 ### An event ends when the robot does
 

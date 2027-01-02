@@ -34,7 +34,7 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from check_text_code_match import placeholders
+from check_text_code_match import ERROR_HELPER, placeholders
 
 ROOT = Path(__file__).resolve().parent.parent
 PACKAGE = ROOT / "custom_components" / "roomba_plus"
@@ -151,6 +151,12 @@ def error_texts_are_used(modules: Modules, exceptions: dict[str, Any]) -> list[s
     found, used, prefixes = [], set(), set()
     for where, call, name in _calls(modules):
         given = _keywords(call)
+        if name == ERROR_HELPER and call.args and isinstance(call.args[0], ast.Constant):
+            key_used = str(call.args[0].value)
+            used.add(key_used)
+            if key_used in exceptions and (spare := set(filter(None, given)) - _needed(exceptions[key_used])):
+                found.append(f"{where}: {key_used} does not use {sorted(spare)}")
+            continue
         if name not in HA_EXCEPTIONS or "translation_key" not in given:
             continue
         key, passed = given["translation_key"], given.get("translation_placeholders")

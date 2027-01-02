@@ -15,8 +15,8 @@ from tests.replay import Replay
     ({"sku": "R980040"}, MapCapability.EPHEMERAL, ClassicEphemeralRobot),
     ({"sku": "i755840"}, MapCapability.SMART, ClassicSmartRobot),
     # It has not told its part number yet.
-    ({}, MapCapability.EPHEMERAL, ClassicEphemeralRobot),
-    ({}, MapCapability.SMART, ClassicSmartRobot),
+    ({"sku": None}, MapCapability.EPHEMERAL, ClassicEphemeralRobot),
+    ({"sku": None}, MapCapability.SMART, ClassicSmartRobot),
 ])
 async def test_the_kind_of_robot(state: dict[str, Any], maps: MapCapability, kind: type) -> None:
     data = await data_of(SchedulingRobot(schedule=state), map_capability=maps)

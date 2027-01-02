@@ -144,7 +144,7 @@ class TestServicesRegistration:
             # v3.5.0 FULL-BACKUP
             (DOMAIN, "create_backup"),
             (DOMAIN, "restore_backup"),
-            # Registered in prime_schedule_services.py, with the lock they share with
+            # Registered in schedule_actions.py, with the lock they share with
             # prime_schedule_switch.py.
             (DOMAIN, "create_schedule"),
             (DOMAIN, "update_schedule"),

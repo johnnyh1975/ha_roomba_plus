@@ -53,7 +53,6 @@ KNOWN: dict[str, int] = {
     "image.py": 1,
     "presence_manager.py": 2,
     "prime_coordinator.py": 1,
-    "prime_schedule_services.py": 1,
     "repairs.py": 2,
     "room_cleaning.py": 3,
     "select_prime.py": 1,

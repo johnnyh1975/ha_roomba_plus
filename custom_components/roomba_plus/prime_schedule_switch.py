@@ -40,7 +40,7 @@ Containers = list[tuple[str, list[HouseholdSchedule]]]
 def schedule_to_change(
     data: RoombaData, container_id: str, schedule_id: str
 ) -> Schedule:
-    """A schedule by its ids, for `edit_schedule()` and `remove_schedule()`, which read the rest."""
+    """A schedule by its ids, for `edit_schedule()`, which reads the rest."""
     return Schedule(
         schedule_id=schedule_id, household_schedule_id=container_id,
         household_id=data.prime_household_id,

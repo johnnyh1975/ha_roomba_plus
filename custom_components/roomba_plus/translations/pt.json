@@ -2760,7 +2760,7 @@
     },
     "create_schedule": {
       "name": "Criar agendamento",
-      "description": "Cria um agendamento de limpeza no robô, que funciona sem o Home Assistant. No Prime, é preciso já existir pelo menos um agendamento na casa. Um robô Classic guarda uma limpeza semanal por dia, sem nome, e com divisões só se guardar um Smart Map.",
+      "description": "Cria um agendamento de limpeza no robô, que funciona sem o Home Assistant. Um robô sem Smart Map guarda por dia uma limpeza semanal da casa toda. Só o agendamento de um robô Prime tem nome.",
       "fields": {
         "name": {
           "name": "Nome",
@@ -2776,15 +2776,15 @@
         },
         "frequency": {
           "name": "Frequência",
-          "description": "Semanal, quinzenal, mensal ou uma vez: um agendamento único é apagado pela nuvem depois de correr. Robô Classic: apenas semanal."
+          "description": "Semanal, quinzenal, mensal ou uma vez: um agendamento único é apagado pela nuvem depois de correr. Robô Classic com Smart Map: semanal ou uma vez. Sem ele: apenas semanal."
         },
         "rooms": {
           "name": "Divisões",
-          "description": "Nomes de divisões, ou IDs de divisão como map1/12, pela ordem de limpeza. Uma lista vazia: a casa toda. No Prime, um novo precisa como base de um agendamento da casa toda."
+          "description": "Nomes de divisões, ou IDs de divisão como map1/12, pela ordem de limpeza. Uma lista vazia: a casa toda; para isso, um robô Prime precisa de um agendamento da casa toda criado na app iRobot. Apenas robôs que guardam um mapa com divisões."
         },
         "pad_wetness": {
           "name": "Humidade da mopa",
-          "description": "De 1 a 3, por divisão. Substitui a definição do robô neste agendamento. Apenas Prime."
+          "description": "De 1 a 3, para cada divisão do agendamento. Substitui a definição do robô. Apenas robôs que indicam a humidade da mopa."
         },
         "enabled": {
           "name": "Ativado",
@@ -2792,7 +2792,7 @@
         },
         "replace_day": {
           "name": "Substituir dia",
-          "description": "Num robô Classic, assumir um dia em que outro agendamento já limpa. Sem isto, esse dia é recusado."
+          "description": "Assumir um dia em que outro agendamento já limpa. Sem isto, um robô Classic recusa esse dia e um robô Prime limpa duas vezes."
         },
         "allow_same_day": {
           "name": "Permitir o mesmo dia",
@@ -2800,7 +2800,7 @@
         },
         "room_passes": {
           "name": "Divisões com definições próprias",
-          "description": "Definições para divisões específicas, por nome: two_pass (duas passagens) e gentle (modo suave). As divisões também têm de estar em rooms. Apenas robôs com ligação local (Classic)."
+          "description": "Definições para divisões específicas, por nome: two_pass (duas passagens) e gentle (modo suave, apenas robôs Classic). As divisões também têm de estar em rooms."
         }
       }
     },
@@ -2826,15 +2826,15 @@
         },
         "frequency": {
           "name": "Frequência",
-          "description": "Semanal, quinzenal, mensal ou uma vez. Robô Classic: apenas semanal."
+          "description": "Semanal, quinzenal, mensal ou uma vez. Robô Classic com Smart Map: semanal ou uma vez. Sem ele: apenas semanal."
         },
         "rooms": {
           "name": "Divisões",
-          "description": "Nomes de divisões, ou IDs de divisão como map1/12, pela ordem de limpeza. Uma lista vazia: a casa toda. No Prime, só num agendamento que já a limpa toda."
+          "description": "Nomes de divisões, ou IDs de divisão como map1/12, pela ordem de limpeza. Uma lista vazia: a casa toda; para isso, um robô Prime precisa de um agendamento da casa toda criado na app iRobot. Apenas robôs que guardam um mapa com divisões."
         },
         "pad_wetness": {
           "name": "Humidade da mopa",
-          "description": "De 1 a 3, para cada divisão do agendamento. Apenas Prime."
+          "description": "De 1 a 3, para cada divisão do agendamento. Substitui a definição do robô. Apenas robôs que indicam a humidade da mopa."
         },
         "enabled": {
           "name": "Ativado",
@@ -2842,7 +2842,7 @@
         },
         "replace_day": {
           "name": "Substituir dia",
-          "description": "Num robô Classic, assumir um dia em que outro agendamento já limpa. Sem isto, esse dia é recusado."
+          "description": "Assumir um dia em que outro agendamento já limpa. Sem isto, um robô Classic recusa esse dia e um robô Prime limpa duas vezes."
         },
         "allow_same_day": {
           "name": "Permitir o mesmo dia",
@@ -2850,7 +2850,7 @@
         },
         "room_passes": {
           "name": "Divisões com definições próprias",
-          "description": "Definições para divisões específicas, por nome: two_pass (duas passagens) e gentle (modo suave). As divisões também têm de estar em rooms. Apenas robôs com ligação local (Classic)."
+          "description": "Definições para divisões específicas, por nome: two_pass (duas passagens) e gentle (modo suave, apenas robôs Classic). As divisões também têm de estar em rooms."
         }
       }
     },
@@ -3017,12 +3017,6 @@
     "parts_unreadable": {
       "message": "Não foi possível ler os consumíveis da nuvem iRobot: {error}"
     },
-    "not_a_roomba_plus_entity": {
-      "message": "{entity_id} não é uma entidade Roomba+."
-    },
-    "not_a_prime_robot": {
-      "message": "{entity_id} não é um robô na nuvem (V4/Prime). Estas ações gerem agendamentos da nuvem iRobot e precisam de um."
-    },
     "not_a_schedule_switch": {
       "message": "{entity_id} não é um interruptor de agendamento. Escolha o interruptor do próprio agendamento."
     },
@@ -3030,10 +3024,7 @@
       "message": "Divisões desconhecidas: {rooms}. Divisões conhecidas: {known}."
     },
     "no_schedule_template": {
-      "message": "Esta casa não tem nenhum agendamento de que partir. Crie primeiro um na app iRobot — a nuvem recusa agendamentos criados de raiz."
-    },
-    "schedule_gone": {
-      "message": "Esse agendamento já não existe no robô — pode ter sido apagado na app iRobot. Recarregue a integração para atualizar."
+      "message": "Um robô Prime só aceita um agendamento da casa toda como cópia de outro. Crie primeiro um na app iRobot ou indique as divisões."
     },
     "schedule_id_gone": {
       "message": "O agendamento {schedule_id} já não existe no robô."
@@ -3052,9 +3043,6 @@
     },
     "schedule_other_robot": {
       "message": "O agendamento {schedule_id} pertence a outro robô. Altere-o através desse robô ou na app iRobot."
-    },
-    "schedule_time_required": {
-      "message": "É necessária uma hora, porque o agendamento usado como modelo não tem nenhuma."
     },
     "schedule_changed_meanwhile": {
       "message": "O agendamento {schedule_id} desapareceu durante a alteração — provavelmente outra app apagou-o. Nada foi gravado."
@@ -3282,7 +3270,7 @@
       "message": "Outro agendamento já limpa nestes dias: {days}. Use replace_day para os assumir, ou allow_same_day para adicionar uma limpeza ao lado."
     },
     "schedule_too_close": {
-      "message": "Outra limpeza está a menos de {hours} h nestes dias: {days}. As limpezas do mesmo dia têm de estar pelo menos assim afastadas."
+      "message": "Outra limpeza começa a menos de {hours} h desta. As limpezas do mesmo dia têm de estar pelo menos assim afastadas."
     },
     "schedule_too_many": {
       "message": "Este robô guarda no máximo {max} agendamentos."
@@ -3296,20 +3284,14 @@
     "schedule_only_weekly": {
       "message": "O agendamento deste robô só se repete semanalmente."
     },
+    "schedule_date_too_far": {
+      "message": "Este robô guarda um dia da semana e nenhuma data, por isso só pode limpar uma única vez nos próximos sete dias. Escolha um dia mais próximo ou deixe a limpeza repetir-se todas as semanas."
+    },
     "schedule_cannot_be_off": {
       "message": "Neste robô um dia está ativo ou não existe: deixe esse dia de fora ou elimine o agendamento."
     },
     "schedule_rooms_two_maps": {
       "message": "Um agendamento limpa as divisões de um só mapa; estas divisões estão em vários."
-    },
-    "schedule_rooms_whole_home": {
-      "message": "Este agendamento limpa a casa toda e aqui não aceita divisões. Crie primeiro um agendamento com divisões na app iRobot."
-    },
-    "schedule_whole_home_unsupported": {
-      "message": "Um agendamento que limpa a casa toda cria-se na app iRobot; aqui, um agendamento com divisões mantém divisões."
-    },
-    "schedule_rooms_other_map": {
-      "message": "Estas divisões estão num mapa diferente do do agendamento. Crie primeiro um agendamento com divisões desse mapa na app iRobot."
     },
     "min_battery_unknown": {
       "message": "{entity_id} não tem missões concluídas que indiquem o que estas divisões precisam, nem uma estimativa de tempo para elas; indique min_battery como percentagem."
@@ -3321,13 +3303,13 @@
       "message": "O Roomba+ não conhece divisões deste robô, por isso não pode incluir divisões num agendamento. Se o robô conseguir limpar divisões específicas, adicione a sua conta iRobot ou dê nomes às divisões em Configurar."
     },
     "schedule_room_passes_without_rooms": {
-      "message": "As divisões com definições próprias (room_passes) só funcionam em conjunto com rooms: indique as divisões também aí."
+      "message": "As definições das divisões (room_passes, pad_wetness) só funcionam em conjunto com rooms: indique as divisões também aí."
     },
     "schedule_room_passes_unknown_room": {
       "message": "Esta divisão tem definições próprias (room_passes), mas não está no agendamento: {room}."
     },
-    "schedule_room_passes_cloud_only": {
-      "message": "As divisões com definições próprias (room_passes: two_pass / gentle) só funcionam num robô com ligação local (Classic). O agendamento deste robô está na nuvem, que não tem campo para elas."
+    "schedule_gentle_classic_only": {
+      "message": "Só um robô com ligação local (Classic) tem um modo suave para uma divisão. Retire gentle de room_passes."
     },
     "regions_need_numbers": {
       "message": "Um início aceita regiões pelo número, mas recebeu: {regions}. Para nomes, use a ação roomba_plus.clean_room."

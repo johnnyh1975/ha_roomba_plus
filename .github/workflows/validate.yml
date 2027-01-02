@@ -141,7 +141,7 @@ jobs:
 
       # Until the next release of it: schedules of Classic (#220) and Prime robots (#221).
       - name: Install the commit of roombapy-prime that Roomba+ needs
-        run: uv pip install --system --no-deps "roombapy-prime @ git+https://github.com/johnnyh1975/roombapy-prime@f96143b3152f82f9d1ce87d974187dfeb203de0f"
+        run: uv pip install --system --no-deps "roombapy-prime @ git+https://github.com/johnnyh1975/roombapy-prime@f1d99e576ca75fdc2f7e6b603804cb10c0478c6d"
 
       # COVERAGE LIVES HERE since 4.3.0b2, not in the minimum-version
       # job: see the note at the top of `jobs`. Every module is at 95 %
@@ -253,7 +253,7 @@ jobs:
 
       # Until the next release of it: schedules of Classic (#220) and Prime robots (#221).
       - name: Install the commit of roombapy-prime that Roomba+ needs
-        run: uv pip install --system --no-deps "roombapy-prime @ git+https://github.com/johnnyh1975/roombapy-prime@f96143b3152f82f9d1ce87d974187dfeb203de0f"
+        run: uv pip install --system --no-deps "roombapy-prime @ git+https://github.com/johnnyh1975/roombapy-prime@f1d99e576ca75fdc2f7e6b603804cb10c0478c6d"
 
       # THESE THREE NEED THE LIBRARIES. They ran in the markdown job, which
       # installs nothing: one failed on `import yaml`, and the other two
@@ -328,7 +328,7 @@ jobs:
 
       # Until the next release of it: schedules of Classic (#220) and Prime robots (#221).
       - name: Install the commit of roombapy-prime that Roomba+ needs
-        run: uv pip install --system --no-deps "roombapy-prime @ git+https://github.com/johnnyh1975/roombapy-prime@f96143b3152f82f9d1ce87d974187dfeb203de0f"
+        run: uv pip install --system --no-deps "roombapy-prime @ git+https://github.com/johnnyh1975/roombapy-prime@f1d99e576ca75fdc2f7e6b603804cb10c0478c6d"
 
       # Without the package the tests are skipped, and a skip is green.
       - name: The simulated robots are installed

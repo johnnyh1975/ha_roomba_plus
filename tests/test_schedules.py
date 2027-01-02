@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 from tests.config_entries import make_entry
-from tests.runtime_data import runtime_data
+from tests.clients import stand_in
+from tests.runtime_data import let_robot_report, runtime_data
 import datetime as dt
 from types import SimpleNamespace
 from typing import Any
@@ -11,6 +12,7 @@ from unittest.mock import MagicMock
 
 import pytest
 from homeassistant.helpers import entity_registry as er
+from roombapy_prime import ClassicEphemeralRobot, ClassicSmartRobot
 from roombapy_prime.models import Schedule
 
 from custom_components.roomba_plus import schedules as sch
@@ -40,11 +42,12 @@ def _prime(schedule_id: str, **options: Any) -> Any:
 
 
 def _classic_entry(reported: dict[str, Any], **data: Any) -> Any:
-    roomba = SimpleNamespace(master_state={"state": {"reported": reported}})
-    runtime = SimpleNamespace(
-        connection_type=ConnectionType.LOCAL_PUSH, roomba=roomba, blid="0123456789ABCDEF",
-        presence_manager=None, cloud_coordinator=None, **data,
-    )
+    runtime = runtime_data(
+        connection_type=ConnectionType.LOCAL_PUSH, blid="0123456789ABCDEF",
+        classic_robot=stand_in(
+            ClassicSmartRobot if "cleanSchedule2" in reported else ClassicEphemeralRobot),
+        **data)
+    let_robot_report(runtime, reported)
     return make_entry(entry_id="e1", options={}, runtime_data=runtime)
 
 
@@ -176,8 +179,8 @@ class TestPrime:
         shown = sch.prime_schedule(_prime("S1"), {"12": "Kitchen"}, "switch.robo_schedule_s1")
         assert shown is not None
         assert shown["rooms"] == [
-            {"id": "map1/12", "name": "Kitchen", "kind": "room"},
-            {"id": "map1/zid_3", "name": None, "kind": "zone"},
+            {"id": "map1/12", "name": "Kitchen", "kind": "room", "two_pass": None, "gentle": None},
+            {"id": "map1/zid_3", "name": None, "kind": "zone", "two_pass": None, "gentle": None},
         ]
         assert (shown["mode"], shown["pad_wetness"]) == ("vacuum_and_mop", 2)
         assert shown["days"] == ["mon", "tue", "wed", "thu", "fri"]
@@ -209,7 +212,8 @@ class TestPrime:
         """Review S3: the room names hold rooms only, by their number."""
         shown = sch.prime_schedule(_prime("S1"), {"3": "Kitchen"}, None)
         assert shown is not None
-        assert shown["rooms"][1] == {"id": "map1/zid_3", "name": None, "kind": "zone"}
+        assert shown["rooms"][1] == {
+            "id": "map1/zid_3", "name": None, "kind": "zone", "two_pass": None, "gentle": None}
         named = sch.prime_schedule(_prime("S1"), {"3": "Kitchen"}, None, {"3": "Litter"})
         assert named is not None and named["rooms"][1]["name"] == "Litter"
 
@@ -384,28 +388,6 @@ class TestThePayload:
         assert shown["rooms"][0]["id"] == "BLID-1752720067/11"
         assert (shown["mode"], shown["pad_wetness"]) == ("vacuum", 1)
 
-    def test_quiet_hours_are_no_template(self) -> None:
-        """Review K11: a schedule derived from quiet hours carries their
-        end and is no cleaning schedule."""
-        quiet = _prime("Q", end={"day": [1], "hour": 7, "min": 0})
-        assert sch.schedule_templates([("C1", [quiet])], "B") == []
-        gone = _prime("D", deleted=True)
-        assert sch.schedule_templates([("C1", [gone])], "B") == [], "review V10"
-
-    def test_another_robot_s_schedule_is_no_template_beside_its_own(self) -> None:
-        """Review V3: a create with rooms fell through to a Braava's
-        schedule and made the new one the Braava's."""
-        mine, other, shared = _prime("S1", robot_id="b"), _prime("S2", robot_id="X"), _prime("S3")
-        found = sch.schedule_templates([("C1", [other, shared, mine])], "B")
-        assert [one.options.asset_id for _cid, one in found] == ["b", None]
-        # One robot's id, not this one's: a household of one whose ids may
-        # not compare; all stay.
-        assert [one.options.asset_id for _cid, one in sch.schedule_templates([("C1", [other])], "B")] == ["X"]
-        # Review R3: two robots, none of them this one: only the household's.
-        third = _prime("S4", robot_id="Y")
-        found = sch.schedule_templates([("C1", [other, third, shared])], "B")
-        assert [one.options.asset_id for _cid, one in found] == [None]
-
     def test_every_schedule_says_whose_it_is(self, hass: Any, monkeypatch: pytest.MonkeyPatch) -> None:
         """Card I30: the card of robot A could change or delete robot B's
         schedules, and locked editing whenever two Prime robots were set up."""
@@ -453,28 +435,19 @@ class TestThePayload:
             (s["robot"], s["robot_entity"]) == ("own", None) for s in schedules
         )
 
-    def test_prime_without_a_template_cannot_create(self, hass: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    def test_prime_can_create_without_any(self, hass: Any, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(sch, "prime_reported_state", lambda _d: {})
         body = sch.schedules_payload(hass, self._prime_entry(hass, []))
-        assert (body["can_create"], body["cannot_create_reason"]) == (False, "no_template")
+        assert (body["can_create"], body["cannot_create_reason"]) == (True, None)
+
+    def test_a_robot_that_keeps_no_rooms_says_so(self, hass: Any) -> None:
+        """The card offers rooms, zones and a single cleaning by these."""
+        smart = sch.schedules_payload(hass, _classic_entry({"cleanSchedule2": []}))["limits"]
+        ephemeral = sch.schedules_payload(hass, _classic_entry({"cleanSchedule": TestTheLegacyFormat.SCHEDULE}))["limits"]
+        assert (smart["rooms"], smart["frequency"]) == (True, ["weekly", "once"])
+        assert (ephemeral["rooms"], ephemeral["pad_wetness"], ephemeral["frequency"]) == (False, False, ["weekly"])
 
     def test_prime_not_read_yet(self, hass: Any, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(sch, "prime_reported_state", lambda _d: {})
         with pytest.raises(sch.SchedulesNotLoaded):
             sch.schedules_payload(hass, self._prime_entry(hass, None))
-
-
-class TestTheTemplatesAskTheRule:
-    """Card I30: the templates decide whose a schedule is by the one rule."""
-
-    def test_the_templates_ask_the_same_rule(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        calls: list[Any] = []
-        real = sch.schedule_owner
-
-        def spy(schedules: Any, blid: Any) -> Any:
-            calls.append(blid)
-            return real(schedules, blid)
-
-        monkeypatch.setattr(sch, "schedule_owner", spy)
-        sch.schedule_templates([("C1", [_prime("S1")])], "0123456789ABCDEF")
-        assert calls == ["0123456789ABCDEF"]

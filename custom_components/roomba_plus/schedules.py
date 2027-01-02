@@ -15,6 +15,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 
+from roombapy_prime import SmartRobot
 from roombapy_prime.models import Schedule
 from roombapy_prime.models.schedules_dnd import (
     HouseholdSchedule,
@@ -84,7 +85,7 @@ LIMITS: Final[dict[str, dict[str, Any]]] = {
         "same_day_gap_h": None,
     },
     FORMAT_ROOMS: {
-        "one_per_day": True, "rooms": True, "frequency": ["weekly"],
+        "one_per_day": True, "rooms": True, "frequency": ["weekly", "once"],
         "name": False, "pad_wetness": False, "enabled": True,
         "same_day_gap_h": SAME_DAY_GAP_H,
     },
@@ -150,6 +151,16 @@ def schedule_format(data: RoombaData) -> str:
     if key == LEGACY_KEY:
         return FORMAT_LEGACY
     return FORMAT_NONE
+
+
+def schedule_limits(data: RoombaData) -> dict[str, Any]:
+    """What this robot can store: rooms only one with lasting maps, a wetness one that mops."""
+    kept = schedule_format(data)
+    limits = dict(LIMITS[kept])
+    if kept == FORMAT_ROOMS:
+        limits["rooms"] = data.classic_robot is None or isinstance(data.classic_robot, SmartRobot)
+        limits["pad_wetness"] = "padWetness" in roomba_reported_state(data.roomba)
+    return limits
 
 
 def _classic_next_run(days: list[int], hour: Any, minute: Any, *, once: bool) -> str | None:
@@ -322,6 +333,13 @@ def _classic_rooms(entry: dict[str, Any], room_name: Any) -> list[dict[str, Any]
     return rooms
 
 
+def command_map(command: Any) -> str | None:
+    """The map a schedule's command cleans."""
+    inner = _dict(_dict(command).get("command")) or _dict(command)
+    value = inner.get("p2map_id") or inner.get("pmap_id")
+    return str(value) if value else None
+
+
 def _prime_regions(options: ScheduleOptions) -> list[dict[str, Any]]:
     """(command, region) pairs of a Prime schedule, as stored."""
     pairs: list[dict[str, Any]] = []
@@ -329,10 +347,9 @@ def _prime_regions(options: ScheduleOptions) -> list[dict[str, Any]]:
         if not isinstance(command, dict):
             continue
         inner = _dict(command.get("command")) or command
-        on_map = inner.get("p2map_id") or inner.get("pmap_id")
         for region in inner.get("regions") or []:
             if isinstance(region, dict):
-                pairs.append({"pmap_id": on_map, "region": region})
+                pairs.append({"pmap_id": command_map(command), "region": region})
     return pairs
 
 
@@ -348,12 +365,9 @@ def is_listed(schedule: HouseholdSchedule) -> bool:
     Why: docs/development/schedules.md#quiet-hours-arrive-among-the-schedules
     """
     options = schedule.options
-    return bool(schedule.schedule_id) and is_template(options)
-
-
-def is_template(options: ScheduleOptions) -> bool:
-    """Whether these are the options of a cleaning schedule that still exists."""
-    return not options.deleted and options.enabled is not None and not is_quiet_hours(options)
+    return bool(
+        schedule.schedule_id and not options.deleted and options.enabled is not None
+        and not is_quiet_hours(options))
 
 
 def prime_zone_names(data: RoombaData) -> dict[str, str]:
@@ -390,8 +404,11 @@ def prime_schedule(
         if not rid or kind is None:
             continue
         local = f"zid_{rid}" if kind == "zone" else rid
+        two_pass, gentle = _region_options(region)
         rooms.append({
             "id": f"{pmap}/{local}" if pmap else local,
+            "two_pass": two_pass,
+            "gentle": gentle,
             "name": (
                 (region.get("region_name") or (zone_names or {}).get(rid))
                 if kind == "zone"
@@ -430,31 +447,6 @@ def prime_schedule(
 
 def _all_schedules(containers: Iterable[tuple[str, list[HouseholdSchedule]]]) -> list[HouseholdSchedule]:
     return [item for _cid, items in containers for item in items or []]
-
-
-def schedule_templates(
-    containers: list[tuple[str, list[HouseholdSchedule]]], blid: str | None
-) -> list[tuple[str, HouseholdSchedule]]:
-    """The schedules a new one can be made from with their container ids, the robot's own
-    first, never another robot's.
-
-    Why: docs/development/schedules.md#a-new-prime-schedule-starts-from-an-existing-one
-    """
-    found = [
-        (cid, schedule) for cid, schedules in containers for schedule in schedules
-        if is_template(schedule.options)
-    ]
-
-    # With schedules of two robots and none of this one's, the ids compare and this robot has
-    # none. With one robot's id alone they may not compare, and all stay.
-    owner = schedule_owner(_all_schedules(containers), blid)
-    found = [one for one in found if owner(one[1].options) != SCHEDULE_OWNER_OTHER]
-    return sorted(found, key=lambda one: owner(one[1].options) != SCHEDULE_OWNER_OWN)
-
-
-def has_prime_template(containers: list[tuple[str, list[HouseholdSchedule]]], blid: str | None = None) -> bool:
-    """Whether a schedule exists to derive a new one from."""
-    return bool(schedule_templates(containers, blid))
 
 
 def _entity_id(hass: HomeAssistant, domain: str, unique_id: str) -> str | None:
@@ -555,8 +547,6 @@ def schedules_payload(hass: HomeAssistant, entry: RoombaConfigEntry) -> dict[str
             }
             for w in prime_quiet_hours_windows(entry)
         ]
-        if not has_prime_template(containers, data.blid):
-            can_create, reason = False, "no_template"
     else:
         reported = roomba_reported_state(data.roomba)
         if not reported:
@@ -575,7 +565,7 @@ def schedules_payload(hass: HomeAssistant, entry: RoombaConfigEntry) -> dict[str
         "format": fmt,
         "can_create": can_create,
         "cannot_create_reason": reason,
-        "limits": dict(LIMITS[fmt]),
+        "limits": schedule_limits(data),
         "hold": _hold(hass, data, reported, prime=fmt == FORMAT_PRIME),
         "quiet_hours": quiet,
         "schedules": schedules,

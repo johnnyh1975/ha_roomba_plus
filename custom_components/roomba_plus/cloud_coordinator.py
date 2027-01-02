@@ -22,6 +22,7 @@ from homeassistant.util import dt as dt_util
 from roombapy_prime import (
     AuthCredentialsError,
     ClassicRestClient,
+    CloudAccount,
     CloudError,
     CloudErrorReason,
 )
@@ -362,6 +363,8 @@ class IrobotCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._password = password
         self._entry_id = config_entry.entry_id
         self._api: ClassicRestClient | None = None
+        #: The account, once there has been a login.
+        self.account: CloudAccount | None = None
         self._unloaded = False
         config_entry.async_on_unload(self._async_release_account)
         self._last_success_time: "datetime | None" = None
@@ -499,6 +502,7 @@ class IrobotCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 "entry unloaded during the iRobot cloud login",
                 reason=CloudErrorReason.CONNECTION_FAILED,
             )
+        self.account = account
         self._api = account.classic_rest()
         self.update_interval = _CLOUD_POLL_IDLE
 
@@ -544,7 +548,7 @@ class IrobotCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     def _async_release_account(self) -> None:
         """On unload: this entry's share of the account goes back."""
         self._unloaded = True
-        self._api = None
+        self._api = self.account = None
         async_release(self.hass, self._entry_id)
 
     def _raise_for(self, exc: BaseException, what: str) -> NoReturn:

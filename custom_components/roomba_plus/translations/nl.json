@@ -2760,7 +2760,7 @@
     },
     "create_schedule": {
       "name": "Schema aanmaken",
-      "description": "Maakt een schoonmaakschema op de robot, dat ook zonder Home Assistant draait. Op Prime moet er al minstens één schema in het huishouden zijn. Een Classic-robot bewaart één wekelijkse schoonmaak per dag, zonder naam, en met kamers alleen als hij een Smart Map bewaart.",
+      "description": "Maakt een schoonmaakschema op de robot, dat ook zonder Home Assistant draait. Een robot zonder Smart Map bewaart per dag één wekelijkse schoonmaak van het hele huis. Alleen het schema van een Prime-robot heeft een naam.",
       "fields": {
         "name": {
           "name": "Naam",
@@ -2776,15 +2776,15 @@
         },
         "frequency": {
           "name": "Frequentie",
-          "description": "Wekelijks, om de twee weken, maandelijks of eenmalig: een eenmalig schema wordt na afloop door de cloud verwijderd. Classic-robot: alleen wekelijks."
+          "description": "Wekelijks, om de twee weken, maandelijks of eenmalig: een eenmalig schema wordt na afloop door de cloud verwijderd. Classic-robot met Smart Map: wekelijks of eenmalig. Zonder: alleen wekelijks."
         },
         "rooms": {
           "name": "Kamers",
-          "description": "Kamernamen of kamer-ID's zoals map1/12, in schoonmaakvolgorde. Een lege lijst: het hele huis. Op Prime heeft een nieuw schema daarvoor een schema voor het hele huis als basis nodig."
+          "description": "Kamernamen of kamer-ID's zoals map1/12, in schoonmaakvolgorde. Een lege lijst: het hele huis; een Prime-robot heeft daarvoor een schema voor het hele huis uit de iRobot-app nodig. Alleen robots die een kaart met kamers bewaren."
         },
         "pad_wetness": {
           "name": "Vochtigheid van de pad",
-          "description": "1 tot 3, per ruimte. Vervangt voor dit schema de instelling van de robot. Alleen Prime."
+          "description": "1 tot 3, voor elke ruimte van het schema. Vervangt de instelling van de robot. Alleen robots die een padvochtigheid melden."
         },
         "enabled": {
           "name": "Ingeschakeld",
@@ -2792,7 +2792,7 @@
         },
         "replace_day": {
           "name": "Dag vervangen",
-          "description": "Op een Classic-robot een dag overnemen waarop al een ander schema schoonmaakt. Zonder dit wordt zo'n dag geweigerd."
+          "description": "Een dag overnemen waarop al een ander schema schoonmaakt. Zonder dit weigert een Classic-robot zo'n dag en maakt een Prime-robot twee keer schoon."
         },
         "allow_same_day": {
           "name": "Zelfde dag toestaan",
@@ -2800,7 +2800,7 @@
         },
         "room_passes": {
           "name": "Kamers met eigen instellingen",
-          "description": "Instellingen voor afzonderlijke kamers, op naam: two_pass (twee veegbeurten) en gentle (zachte modus). De kamers moeten ook in rooms staan. Alleen lokaal verbonden (Classic-)robots."
+          "description": "Instellingen voor afzonderlijke kamers, op naam: two_pass (twee veegbeurten) en gentle (zachte modus, alleen Classic-robots). De kamers moeten ook in rooms staan."
         }
       }
     },
@@ -2826,15 +2826,15 @@
         },
         "frequency": {
           "name": "Frequentie",
-          "description": "Wekelijks, om de twee weken, maandelijks of eenmalig. Classic-robot: alleen wekelijks."
+          "description": "Wekelijks, om de twee weken, maandelijks of eenmalig. Classic-robot met Smart Map: wekelijks of eenmalig. Zonder: alleen wekelijks."
         },
         "rooms": {
           "name": "Kamers",
-          "description": "Kamernamen of kamer-ID's zoals map1/12, in schoonmaakvolgorde. Een lege lijst: het hele huis. Op Prime alleen voor een schema dat het al helemaal schoonmaakt."
+          "description": "Kamernamen of kamer-ID's zoals map1/12, in schoonmaakvolgorde. Een lege lijst: het hele huis; een Prime-robot heeft daarvoor een schema voor het hele huis uit de iRobot-app nodig. Alleen robots die een kaart met kamers bewaren."
         },
         "pad_wetness": {
           "name": "Vochtigheid van de pad",
-          "description": "1 tot 3, voor elke ruimte van het schema. Alleen Prime."
+          "description": "1 tot 3, voor elke ruimte van het schema. Vervangt de instelling van de robot. Alleen robots die een padvochtigheid melden."
         },
         "enabled": {
           "name": "Ingeschakeld",
@@ -2842,7 +2842,7 @@
         },
         "replace_day": {
           "name": "Dag vervangen",
-          "description": "Op een Classic-robot een dag overnemen waarop al een ander schema schoonmaakt. Zonder dit wordt zo'n dag geweigerd."
+          "description": "Een dag overnemen waarop al een ander schema schoonmaakt. Zonder dit weigert een Classic-robot zo'n dag en maakt een Prime-robot twee keer schoon."
         },
         "allow_same_day": {
           "name": "Zelfde dag toestaan",
@@ -2850,7 +2850,7 @@
         },
         "room_passes": {
           "name": "Kamers met eigen instellingen",
-          "description": "Instellingen voor afzonderlijke kamers, op naam: two_pass (twee veegbeurten) en gentle (zachte modus). De kamers moeten ook in rooms staan. Alleen lokaal verbonden (Classic-)robots."
+          "description": "Instellingen voor afzonderlijke kamers, op naam: two_pass (twee veegbeurten) en gentle (zachte modus, alleen Classic-robots). De kamers moeten ook in rooms staan."
         }
       }
     },
@@ -3017,12 +3017,6 @@
     "parts_unreadable": {
       "message": "Kon de verbruiksonderdelen niet uit de iRobot-cloud lezen: {error}"
     },
-    "not_a_roomba_plus_entity": {
-      "message": "{entity_id} is geen Roomba+-entiteit."
-    },
-    "not_a_prime_robot": {
-      "message": "{entity_id} is geen cloudrobot (V4/Prime). Deze acties beheren schema's in de iRobot-cloud en hebben er een nodig."
-    },
     "not_a_schedule_switch": {
       "message": "{entity_id} is geen schemaschakelaar. Kies de schakelaar van het schema zelf."
     },
@@ -3030,10 +3024,7 @@
       "message": "Onbekende kamer(s): {rooms}. Bekende kamers: {known}."
     },
     "no_schedule_template": {
-      "message": "Dit huishouden heeft geen bestaand schema om van uit te gaan. Maak er eerst een in de iRobot-app — de cloud weigert schema's die van nul af zijn opgebouwd."
-    },
-    "schedule_gone": {
-      "message": "Dat schema bestaat niet meer op de robot — mogelijk is het in de iRobot-app verwijderd. Herlaad de integratie om bij te werken."
+      "message": "Een Prime-robot neemt een schema voor het hele huis alleen aan als kopie van een ander. Maak er eerst een in de iRobot-app, of noem de kamers."
     },
     "schedule_id_gone": {
       "message": "Schema {schedule_id} bestaat niet meer op de robot."
@@ -3052,9 +3043,6 @@
     },
     "schedule_other_robot": {
       "message": "Schema {schedule_id} hoort bij een andere robot. Wijzig het via die robot of in de iRobot-app."
-    },
-    "schedule_time_required": {
-      "message": "Een tijd is vereist, omdat het schema dat als sjabloon dient er geen heeft."
     },
     "schedule_changed_meanwhile": {
       "message": "Schema {schedule_id} verdween tijdens het wijzigen — waarschijnlijk heeft een andere app het verwijderd. Er is niets geschreven."
@@ -3282,7 +3270,7 @@
       "message": "Op deze dagen maakt al een ander schema schoon: {days}. Gebruik replace_day om ze over te nemen, of allow_same_day om er een schoonmaak naast toe te voegen."
     },
     "schedule_too_close": {
-      "message": "Op deze dagen is er al een schoonmaak binnen {hours} u: {days}. Schoonmaken op dezelfde dag moeten minstens zo ver uit elkaar liggen."
+      "message": "Een andere schoonmaak begint binnen {hours} u van deze. Schoonmaken op dezelfde dag moeten minstens zo ver uit elkaar liggen."
     },
     "schedule_too_many": {
       "message": "Deze robot bewaart hoogstens {max} schema's."
@@ -3296,20 +3284,14 @@
     "schedule_only_weekly": {
       "message": "Het schema van deze robot herhaalt zich alleen wekelijks."
     },
+    "schedule_date_too_far": {
+      "message": "Deze robot onthoudt een weekdag en geen datum. Eenmalig schoonmaken kan daarom alleen binnen de komende zeven dagen. Kies een eerdere dag of laat de schoonmaak wekelijks herhalen."
+    },
     "schedule_cannot_be_off": {
       "message": "Op deze robot staat een dag aan of ontbreekt hij: laat de dag weg of verwijder het schema."
     },
     "schedule_rooms_two_maps": {
       "message": "Een schema maakt de kamers van één kaart schoon; deze kamers liggen op meerdere."
-    },
-    "schedule_rooms_whole_home": {
-      "message": "Dit schema maakt het hele huis schoon en accepteert hier geen kamers. Maak eerst in de iRobot-app een schema met kamers."
-    },
-    "schedule_whole_home_unsupported": {
-      "message": "Een schema dat het hele huis schoonmaakt, maak je in de iRobot-app; hier houdt een schema met kamers zijn kamers."
-    },
-    "schedule_rooms_other_map": {
-      "message": "Deze kamers liggen op een andere kaart dan het schema. Maak eerst in de iRobot-app een schema met kamers van die kaart."
     },
     "min_battery_unknown": {
       "message": "{entity_id} heeft geen afgeronde missies waaruit blijkt wat deze ruimtes nodig hebben, en geen tijdschatting ervoor; geef min_battery als percentage op."
@@ -3321,13 +3303,13 @@
       "message": "Roomba+ kent geen kamers van deze robot en kan dus geen kamers in een schema zetten. Kan de robot afzonderlijke kamers schoonmaken, voeg dan onder Configureren je iRobot-account toe of geef de kamers daar een naam."
     },
     "schedule_room_passes_without_rooms": {
-      "message": "Kamers met eigen instellingen (room_passes) werken alleen samen met rooms: geef de kamers ook daar op."
+      "message": "Instellingen voor kamers (room_passes, pad_wetness) werken alleen samen met rooms: geef de kamers ook daar op."
     },
     "schedule_room_passes_unknown_room": {
       "message": "Deze kamer heeft eigen instellingen (room_passes) maar staat niet in het schema: {room}."
     },
-    "schedule_room_passes_cloud_only": {
-      "message": "Kamers met eigen instellingen (room_passes: two_pass / gentle) werken alleen bij een lokaal verbonden (Classic-)robot. Het schema van deze robot staat in de cloud, die daar geen veld voor heeft."
+    "schedule_gentle_classic_only": {
+      "message": "Alleen een lokaal verbonden (Classic-)robot heeft een zachte modus voor een kamer. Laat gentle weg uit room_passes."
     },
     "regions_need_numbers": {
       "message": "Een start neemt regio’s aan met hun nummer, maar kreeg: {regions}. Gebruik voor namen de actie roomba_plus.clean_room."
