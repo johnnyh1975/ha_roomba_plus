@@ -506,9 +506,12 @@ class TestConcurrentTogglesDoNotOverwriteEachOther:
         return switch
 
     @pytest.mark.asyncio
-    async def test_both_changes_survive(self):
+    async def test_both_changes_survive(self, monkeypatch):
         import asyncio
 
+        # A lock that was waited for belongs to its event loop, and each test has its own.
+        monkeypatch.setattr(
+            "custom_components.roomba_plus.prime_schedule_switch._CONTAINER_LOCKS", {})
         entry, state, writes = self._setup()
 
         await asyncio.gather(

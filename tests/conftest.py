@@ -89,10 +89,11 @@ _hyp_settings.register_profile(
     print_blob=True,
     suppress_health_check=[_HealthCheck.too_slow],
 )
-# Each mutant runs the tests again, and the first example is slow under mutmut.
+# Each mutant runs the tests again, and the first example is slow under mutmut. It runs them
+# twice in one process, so a property in a class meets a second instance of that class.
 _hyp_settings.register_profile(
     "mutation", max_examples=50, deadline=None,
-    suppress_health_check=[_HealthCheck.too_slow],
+    suppress_health_check=[_HealthCheck.too_slow, _HealthCheck.differing_executors],
 )
 _hyp_settings.load_profile(_os.environ.get("HYPOTHESIS_PROFILE", "ci"))
 

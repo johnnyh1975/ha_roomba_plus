@@ -30,6 +30,8 @@ from pathlib import Path
 ROOT = Path(__file__).parent.parent
 PACKAGE = "custom_components/roomba_plus"
 SURVIVED, NO_TEST = 0, 33
+#: What mutmut says when no test reaches a changed line, or no line can be changed.
+NOTHING_REACHED = "we could not find any test case for any mutant"
 #: A job summary holds 1 MB; a list this long is not read either.
 MOST_ROWS = 400
 #: One large module must not take the night of all others.
@@ -155,8 +157,9 @@ def survivors(mutants: Path) -> tuple[list[Row], Counter[str]]:
 
 
 def mutate(name: str, seconds: float, config: str) -> tuple[list[Row], Counter[str], str]:
-    """One module: its survivors, the outcomes, and what went wrong."""
-    path, tests = ROOT / name, tests_of(name)
+    """One module: its survivors, the outcomes, and what went wrong. New lines that mutmut
+    cannot change, such as comments, are nothing wrong."""
+    path, tests, said = ROOT / name, tests_of(name), ""
     source = path.read_text(encoding="utf-8")
     if not tests:
         return [], Counter(), "no tests of its own"
@@ -168,14 +171,22 @@ def mutate(name: str, seconds: float, config: str) -> tuple[list[Row], Counter[s
             ["mutmut", "run", "--max-children", str(os.cpu_count() or 2)], cwd=ROOT,
             timeout=seconds, capture_output=True, text=True, errors="replace",
             env={**os.environ, "HYPOTHESIS_PROFILE": "mutation"})
-        wrong = "" if done.returncode == 0 else _last_words(done.stdout + done.stderr)
+        said = done.stdout + done.stderr
+        wrong = "" if done.returncode == 0 else _last_words(said)
     except subprocess.TimeoutExpired:
         wrong = "not finished in its time"
     finally:
         path.write_text(source, encoding="utf-8")
         (ROOT / "pyproject.toml").write_text(config, encoding="utf-8")
     rows, counted = survivors(ROOT / "mutants")
+    if NOTHING_REACHED in said:
+        wrong = "no test reaches the new lines" if counted else ""
     return rows, counted, wrong
+
+
+def looked_at(counted: Counter[str]) -> bool:
+    """Whether a test ran against any change. Without that, "0 not noticed" says nothing."""
+    return any(number for what, number in counted.items() if what != "not run")
 
 
 def _last_words(said: str) -> str:
@@ -196,6 +207,13 @@ def report(rows: list[Row], counted: Counter[str], wrong: dict[str, str]) -> str
         f"{counted.total()} changes to lines that are new since the last release: "
         + (", ".join(f"{number} {what}" for what, number in counted.most_common()) or "none")
         + ".", "",
+    ]
+    if wrong:
+        said += ["## Not measured", "",
+                 "Nothing below speaks for these modules, or not for all of their new lines.", ""]
+        said += [f"- {Path(name).name}: {why}" for name, why in sorted(wrong.items())]
+        said += [""]
+    said += [
         "A line here is a hint, not a fault. Each module ran with its own tests only, so "
         "another test may notice it. Which ones get a test: "
         "[MUTATION_TESTING.md](https://github.com/johnnyh1975/ha_roomba_plus/blob/main/docs/"
@@ -211,9 +229,6 @@ def report(rows: list[Row], counted: Counter[str], wrong: dict[str, str]) -> str
         said.append(f"| {line} | `{function}` | " + " | ".join(f"`{one}`" for one in cells) + " |")
     if len(rows) > MOST_ROWS:
         said += ["", f"{len(rows) - MOST_ROWS} more are not listed."]
-    if wrong:
-        said += ["", "## Not or not fully looked at", ""]
-        said += [f"- {Path(name).name}: {why}" for name, why in sorted(wrong.items())]
     return "\n".join(said) + "\n"
 
 
@@ -247,11 +262,12 @@ def main() -> int:
         counted += outcomes
         if why:
             wrong[name] = why
+        result = f"{len(found)} not noticed" if looked_at(outcomes) or not why else "NOT MEASURED"
         print(f"{Path(name).name}: {time.monotonic() - began:.0f} s, {outcomes.total()} changes, "
-              f"{len(found)} not noticed {why}", file=sys.stderr, flush=True)
+              f"{result} {why}", file=sys.stderr, flush=True)
     print(report(rows, counted, wrong))
     # Red only when nothing at all could be looked at: then the list is missing.
-    return int(bool(modules) and not counted)
+    return int(bool(wrong) and not looked_at(counted))
 
 
 if __name__ == "__main__":
