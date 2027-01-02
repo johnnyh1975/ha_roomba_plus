@@ -270,9 +270,10 @@ def _prime_token_expiry(data: RoombaData) -> dict[str, Any]:
     """How long the login is still valid, about an hour in all. Without a stated end the
     library renews it blindly. Never the token itself.
     """
-    if data.prime_robot is None:
+    robot = data.prime_robot
+    if robot is None:
         return {"known": False, "note": "no MQTT token available to inspect"}
-    remaining = data.prime_robot.token_seconds_remaining()
+    remaining = robot.token_seconds_remaining()
     if remaining is None:
         return {
             "known": False,

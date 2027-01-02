@@ -1,0 +1,138 @@
+"""Roomba+ in Home Assistant with the simulated robots and the simulated iRobot cloud
+of roombapy-prime-tools: both real libraries, real connections, no network.
+
+What this proves: docs/development/tests.md#the-simulated-home"""
+import asyncio
+import os
+import ssl
+from datetime import timedelta
+from unittest.mock import MagicMock, patch
+
+import aiohttp.resolver
+import pytest
+from homeassistant.config_entries import ConfigEntryState
+from homeassistant.const import CONF_HOST, CONF_PASSWORD
+from homeassistant.helpers import entity_registry as er
+from homeassistant.util import dt as dt_util
+from pytest_homeassistant_custom_component.common import (
+    MockConfigEntry,
+    async_fire_time_changed,
+)
+
+from custom_components.roomba_plus import availability
+from custom_components.roomba_plus.const import (
+    CONF_BLID,
+    CONF_CONNECTION_TYPE,
+    CONF_IROBOT_PASSWORD,
+    CONF_IROBOT_USERNAME,
+    DOMAIN,
+)
+from custom_components.roomba_plus.models import ConnectionType
+
+simulator = pytest.importorskip("roombapy_prime_tools.simulator")
+
+MODELS = ["600", "980", "essential", "i7", "i8", "j7", "j9", "m6",
+          "mini", "combo", "combo-plus", "max", "775"]
+#: 40 seconds each. One of each kind with a pull request, every model at night.
+WHOLE_MISSIONS = MODELS if os.environ.get("SIMULATED_MISSIONS") == "all" else ["980", "i7", "max"]
+
+
+class _Resolver(aiohttp.resolver.ThreadedResolver):
+    async def real_close(self) -> None:
+        """Home Assistant's own resolver has it."""
+
+
+@pytest.fixture
+async def simulated(hass, enable_custom_integrations, socket_enabled, request):
+    """The simulated home with one robot. Home Assistant asks a name server itself and
+    keeps its own certificates; here both lead to the simulated home."""
+    hass.http = MagicMock()
+    async with simulator.SimulatedHome([request.param], speed=60) as home:
+        trusted = ssl.create_default_context(cafile=os.environ["SSL_CERT_FILE"])
+        client = "homeassistant.helpers.aiohttp_client"
+        with (
+            patch("homeassistant.util.ssl.client_context", lambda *_a, **_k: trusted),
+            patch(f"{client}._async_make_resolver", lambda _hass: _Resolver()),
+        ):
+            yield home
+
+
+@pytest.fixture
+async def vacuum(hass, simulated):
+    """The vacuum of the simulated robot, set up as its dialog does."""
+    robot = simulated.robots[0]
+    data = {CONF_BLID: robot.blid, CONF_IROBOT_USERNAME: simulated.username,
+            CONF_IROBOT_PASSWORD: simulated.password}
+    if robot.blid in simulated.addresses:
+        data |= {CONF_HOST: simulated.address(robot), CONF_PASSWORD: robot.password}
+    else:
+        data[CONF_CONNECTION_TYPE] = ConnectionType.CLOUD_ONLY.value
+    entry = MockConfigEntry(
+        domain=DOMAIN, version=25, unique_id=robot.blid, title=robot.name, data=data)
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    yield next(one.entity_id for one in er.async_entries_for_config_entry(
+        er.async_get(hass), entry.entry_id) if one.domain == "vacuum")
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    assert entry.state is ConfigEntryState.NOT_LOADED
+
+
+async def _becomes(hass, entity_id, *states):
+    try:
+        async with asyncio.timeout(20):
+            while hass.states.get(entity_id).state not in states:
+                await asyncio.sleep(0.05)
+    except TimeoutError:
+        pytest.fail(f"{hass.states.get(entity_id).state}, not {states}")
+
+
+@pytest.mark.parametrize("simulated", MODELS, indirect=True)
+async def test_it_cleans_gets_stuck_and_goes_home(hass, simulated, vacuum):
+    robot = simulated.robots[0]
+    await _becomes(hass, vacuum, "docked")
+
+    await hass.services.async_call("vacuum", "start", {"entity_id": vacuum}, blocking=True)
+    await _becomes(hass, vacuum, "cleaning")
+
+    robot.get_stuck(error=9)
+    await _becomes(hass, vacuum, "error")
+
+    await hass.services.async_call(
+        "vacuum", "return_to_base", {"entity_id": vacuum}, blocking=True)
+    await _becomes(hass, vacuum, "returning", "docked")
+    await _becomes(hass, vacuum, "docked")
+
+
+@pytest.mark.parametrize("simulated", MODELS, indirect=True)
+async def test_a_robot_that_goes_off_comes_back(hass, simulated, vacuum, monkeypatch):
+    monkeypatch.setattr(availability, "LOCAL_UNAVAILABLE_GRACE_SEC", 1)
+    await _becomes(hass, vacuum, "docked")
+    simulated.robots[0].offline = True
+    await _becomes(hass, vacuum, "unavailable")
+    simulated.robots[0].offline = False
+    await _becomes(hass, vacuum, "docked")
+
+
+@pytest.mark.parametrize("simulated", WHOLE_MISSIONS, indirect=True)
+async def test_a_whole_mission_gets_its_result(hass, simulated, vacuum):
+    robot = simulated.robots[0]
+    await _becomes(hass, vacuum, "docked")
+    over = next(at for at, said in robot.profile.course
+                if said.get("cleanMissionStatus", {}).get("cycle") == "none")
+    # Why: docs/development/missions.md#a-short-run-that-did-nothing-is-not-a-mission
+    simulated.clock.speed = over / 35
+
+    await hass.services.async_call("vacuum", "start", {"entity_id": vacuum}, blocking=True)
+    await _becomes(hass, vacuum, "cleaning")
+    async with asyncio.timeout(60):
+        while robot.mission is not None:
+            await asyncio.sleep(0.1)
+    # Why: docs/development/missions.md#a-pause-between-rooms-is-not-the-end
+    await asyncio.sleep(2.1)
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=31))
+
+    await _becomes(hass, vacuum, "docked")
+    sensor = vacuum.replace("vacuum.", "sensor.")
+    # Recorded: the Essential went home with an empty battery and gave up.
+    result = "cancelled" if robot.profile.model == "essential" else "completed"
+    await _becomes(hass, f"{sensor}_last_mission_result", result)

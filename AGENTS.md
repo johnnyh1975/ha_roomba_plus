@@ -112,6 +112,11 @@ versions, the supported minimum (2025.5, Python 3.13) and a current one
    and refuse a call the real method would refuse. The fakes answer only what a recording or capture
    shows, and say where it comes from; what none shows is not answered,
    and a test that needs it sends it itself.
+   Whether the parts work together over real connections is tested with
+   the simulated robots of roombapy-prime-tools
+   (`tests/test_simulated_home.py`). They show what Roomba+ does, never
+   what a robot does: where a recording differs, the recording is right,
+   and "tested on" in a pull request names real robots only.
    What an entity shows for a mission is tested from the recording to
    the state machine (`tests/test_entity_values.py`). Its snapshots show
    every value a change moves: a restructuring moves none, and a fix

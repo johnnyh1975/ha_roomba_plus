@@ -16,6 +16,7 @@ How the tests stand in for a robot and for iRobot's cloud, and what each stand-i
 | what comes from the account or the cloud | the fake cloud |
 | what a whole mission does, from the robot's messages on | the replay, with a recording |
 | what the entities show for it | the recording played with the platforms set up |
+| whether setup, connection, commands and states work together, also when the robot goes off | the simulated home |
 | nothing but a client to hand over | `classic_client()`, `prime_client()`, `rest_client()`, `cloud_client()` |
 
 A `MagicMock` answers any name and any argument. A renamed attribute, a wrong argument or a field the robot does not have
@@ -28,6 +29,7 @@ passes with it, so it is for what the test does not look at.
 | what the fake Classic robot answers | `FakeClassicRobot` in [`fake_classic_robot.py`](../../tests/fake_classic_robot.py) | a recording that shows the answer |
 | what the fake cloud answers | `FakeIRobotCloud`, `i3plus_cloud` in [`fake_irobot_cloud.py`](../../tests/fake_irobot_cloud.py) | a capture that shows the answer |
 | how a recording is played | `Replay`, `PrimeReplay`, `ReplayClock` in [`replay.py`](../../tests/replay.py) | `_play` and the tests in [`test_recorded_missions.py`](../../tests/test_recorded_missions.py) |
+| what a simulated robot or the simulated cloud does | the [simulator of roombapy-prime](https://github.com/johnnyh1975/roombapy-prime/tree/main/tools/roombapy_prime_tools/simulator) | its [tests there](https://github.com/johnnyh1975/roombapy-prime/blob/main/tools/tests/test_simulator.py) |
 | what an entity shows | the entity | `TestWhatTheTestersSaw`, `TestWhatTheCloudHolds`, `TestNothingChangedUnnoticed` in [`test_entity_values.py`](../../tests/test_entity_values.py) |
 
 ## The fake Classic robot
@@ -76,6 +78,37 @@ registered, in order. `PrimeReplay` does the same for a Prime robot, whose strea
 **Time.** Every module that reads `time.time()` or `time.monotonic()` reads `ReplayClock`, so a mission of an hour takes
 milliseconds and a gate that waits seconds sees them pass. All robots of a test share it. The event loop keeps its own clock:
 with `time.monotonic` itself replaced, every `asyncio.sleep` would stand still.
+
+## The simulated home
+
+`roombapy-prime-tools` has 13 simulated robots, iRobot's cloud and AWS IoT with its limits. In
+[`test_simulated_home.py`](../../tests/test_simulated_home.py) Roomba+ logs in, connects and sends commands over real connections
+on this computer. Nothing outside can be reached.
+
+```bash
+pip install roombapy-prime-tools
+pytest tests/test_simulated_home.py -n 4
+SIMULATED_MISSIONS=all pytest tests/test_simulated_home.py -n 4
+```
+
+Without the package the tests are skipped.
+
+| When | What |
+|---|---|
+| with every pull request | every model gets stuck and is sent home, goes off and comes back; a whole mission of a 980, an i7 and a Max 705, one of each kind |
+| at night | a whole mission of every model |
+
+**What it proves:** that the parts work together. It does not prove what a real robot does. The course of a mission is recorded,
+other things are documented or assumed, and
+[SIMULATORS.md](https://github.com/johnnyh1975/roombapy-prime/blob/main/tools/SIMULATORS.md#what-it-rests-on) says which. When a
+recording and a simulated robot differ, the recording is right, and the simulated robot is changed in roombapy-prime.
+
+**Time.** The robots live faster, Home Assistant does not. A mission of five seconds is none for Roomba+
+([why](missions.md#a-short-run-that-did-nothing-is-not-a-mission)), so a whole mission takes 35 seconds here. Waiting times of
+Roomba+ are shortened with `monkeypatch` or passed with `async_fire_time_changed`.
+
+**Home Assistant** asks a name server itself and keeps its own certificates. The fixture `simulated` leads both to the simulated
+home.
 
 ## Recorded missions
 
