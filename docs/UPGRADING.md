@@ -118,6 +118,9 @@ What you may notice:
   was made from.
 - **On Prime, `vacuum.start` resumes a paused mission** instead of ending it
   and starting over, as on Classic. For a new clean, call `vacuum.stop` first.
+- **On Prime, the dock buttons are unavailable during a mission** (*Empty bin*,
+  *Wash pad*, *Start pad drying*, *Stop pad drying*). An automation that
+  presses one has to wait until the robot is done.
 - **The last error in "Event counts (30 days)"** is the newest one with an
   error code. A failure without a code no longer hides the one before it.
 - **"Missions – Last 30 days" can rise**: missions that got stuck and went on
