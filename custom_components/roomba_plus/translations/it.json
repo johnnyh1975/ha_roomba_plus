@@ -3215,6 +3215,15 @@
     "cloud_favorite_unknown": {
       "message": "Il tuo account iRobot non ha questo preferito per questo robot. Controlla il nome nell'app iRobot."
     },
+    "cloud_robot_offline": {
+      "message": "Il cloud di iRobot non riesce a raggiungere il robot. Controlla se è acceso e nella portata del Wi-Fi, poi riprova."
+    },
+    "cloud_schedule_unknown": {
+      "message": "Questa programmazione non esiste più. Forse è stata modificata o eliminata nell'app iRobot; sceglila di nuovo."
+    },
+    "cloud_invalid_argument": {
+      "message": "Uno dei valori non è utilizzabile. Al robot non è stato inviato nulla."
+    },
     "skip_not_supported": {
       "message": "Questo robot non consente di saltare una stanza."
     },

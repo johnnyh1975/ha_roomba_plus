@@ -147,9 +147,11 @@ def test_mqtt_reasons_are_the_ones_only_mqtt_raises():
     def raised(*modules: str) -> set[CloudErrorReason]:
         text = "".join(
             path.read_text(encoding="utf-8") for module in modules for path in lib.glob(module))
-        return {CloudErrorReason[m] for m in re.findall(r"CloudErrorReason\.([A-Z_]+)", text)}
+        return {CloudErrorReason[m] for m in re.findall(r"\bErrorReason\.([A-Z_]+)", text)}
 
-    login = raised("auth.py", "rest_client.py", "rest/*.py")
+    # No form meets these two: Home Assistant's session stays open, and a form asks for no schedule.
+    login = raised("auth.py", "rest_client.py", "rest/*.py") - {
+        CloudErrorReason.NOT_CONNECTED, CloudErrorReason.SCHEDULE_UNKNOWN}
     only_mqtt = raised("mqtt_client.py", "_mqtt_*.py") - login
     assert only_mqtt, "nothing found -- the check would pass vacuously"
     assert only_mqtt <= MQTT_REASONS, only_mqtt - MQTT_REASONS

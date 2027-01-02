@@ -3215,6 +3215,15 @@
     "cloud_favorite_unknown": {
       "message": "Votre compte iRobot n'a pas ce favori pour ce robot. Vérifiez son nom dans l'application iRobot."
     },
+    "cloud_robot_offline": {
+      "message": "Le cloud d'iRobot ne parvient pas à joindre le robot. Vérifiez s'il est allumé et à portée du Wi-Fi, puis réessayez."
+    },
+    "cloud_schedule_unknown": {
+      "message": "Cette programmation n'existe plus. Elle a peut-être été modifiée ou supprimée dans l'application iRobot ; choisissez-la à nouveau."
+    },
+    "cloud_invalid_argument": {
+      "message": "L'une des valeurs n'est pas utilisable. Rien n'a été envoyé au robot."
+    },
     "skip_not_supported": {
       "message": "Ce robot ne permet pas de passer une pièce."
     },

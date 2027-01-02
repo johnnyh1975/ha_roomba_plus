@@ -137,7 +137,7 @@ jobs:
       # Kept anyway, so both test jobs install it identically and the
       # roombapy-prime pin guard sees the same string in both.
       - name: Install roombapy-prime (--no-deps, for parity with the pinned job)
-        run: uv pip install --system --no-deps "roombapy-prime==1.2.0"
+        run: uv pip install --system --no-deps "roombapy-prime==1.3.0b3"
 
       # COVERAGE LIVES HERE since 4.3.0b2, not in the minimum-version
       # job: see the note at the top of `jobs`. Every module is at 95 %
@@ -245,7 +245,7 @@ jobs:
 
       - name: Install roombapy and roombapy-prime
         run: |
-          uv pip install --system "roombapy==2.0.2" "roombapy-prime[map]==1.2.0"
+          uv pip install --system "roombapy==2.0.2" "roombapy-prime[map]==1.3.0b3"
 
       # THESE THREE NEED THE LIBRARIES. They ran in the markdown job, which
       # installs nothing: one failed on `import yaml`, and the other two
@@ -311,15 +311,12 @@ jobs:
           uv pip install --system "pytest-homeassistant-custom-component==0.13.245" \
                       "pycares==4.11.0" aiohttp pillow "hypothesis==6.173.2"
 
-      # From the source until roombapy-prime 1.3.0 is released; then the
-      # version of the manifest, like everywhere else. It brings roombapy
-      # 2.0.3, the oldest one that its local connection takes.
-      - name: Install roombapy and roombapy-prime with its simulated robots
-        env:
-          SOURCE: git+https://github.com/johnnyh1975/roombapy-prime@3bd2c481ebe44ca0c356cbb792702dc0cc0809d9
+      # The tools bring the library with [local], and that roombapy 2.0.3,
+      # the oldest one that its local connection takes.
+      - name: Install roombapy-prime with its simulated robots
         run: |
-          uv pip install --system "roombapy-prime[map,local,images] @ $SOURCE" \
-                      "roombapy-prime-tools @ $SOURCE#subdirectory=tools"
+          uv pip install --system "roombapy-prime[map]==1.3.0b3" \
+                      "roombapy-prime-tools==1.3.0b3"
 
       # Without the package the tests are skipped, and a skip is green.
       - name: The simulated robots are installed

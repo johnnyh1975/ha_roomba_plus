@@ -3215,6 +3215,15 @@
     "cloud_favorite_unknown": {
       "message": "Na Twoim koncie iRobot nie ma takiego ulubionego dla tego robota. Sprawdź nazwę w aplikacji iRobot."
     },
+    "cloud_robot_offline": {
+      "message": "Chmura iRobot nie może połączyć się z robotem. Sprawdź, czy jest włączony i w zasięgu Wi-Fi, a następnie spróbuj ponownie."
+    },
+    "cloud_schedule_unknown": {
+      "message": "Ten harmonogram już nie istnieje. Być może zmieniono go lub usunięto w aplikacji iRobot; wybierz go ponownie."
+    },
+    "cloud_invalid_argument": {
+      "message": "Jednej z wartości nie można użyć. Do robota nic nie wysłano."
+    },
     "skip_not_supported": {
       "message": "Ten robot nie oferuje pomijania pomieszczenia."
     },

@@ -3215,6 +3215,15 @@
     "cloud_favorite_unknown": {
       "message": "Ihr iRobot-Konto hat keinen solchen Favoriten für diesen Roboter. Prüfen Sie den Namen in der iRobot-App."
     },
+    "cloud_robot_offline": {
+      "message": "Die iRobot-Cloud erreicht den Roboter nicht. Prüfen Sie, ob er eingeschaltet und in Reichweite des WLANs ist, und versuchen Sie es dann erneut."
+    },
+    "cloud_schedule_unknown": {
+      "message": "Diesen Zeitplan gibt es nicht mehr. Vielleicht wurde er in der iRobot-App geändert oder gelöscht; wählen Sie ihn neu aus."
+    },
+    "cloud_invalid_argument": {
+      "message": "Einer der Werte ist nicht verwendbar. An den Roboter wurde nichts gesendet."
+    },
     "skip_not_supported": {
       "message": "Dieser Roboter bietet das Überspringen eines Raums nicht an."
     },

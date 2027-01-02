@@ -3215,6 +3215,15 @@
     "cloud_favorite_unknown": {
       "message": "Je iRobot-account heeft deze favoriet niet voor deze robot. Controleer de naam in de iRobot-app."
     },
+    "cloud_robot_offline": {
+      "message": "De cloud van iRobot kan de robot niet bereiken. Controleer of hij aanstaat en binnen het bereik van de wifi is en probeer het daarna opnieuw."
+    },
+    "cloud_schedule_unknown": {
+      "message": "Dit schema bestaat niet meer. Misschien is het in de iRobot-app gewijzigd of verwijderd; kies het opnieuw."
+    },
+    "cloud_invalid_argument": {
+      "message": "Een van de waarden is niet bruikbaar. Er is niets naar de robot verstuurd."
+    },
     "skip_not_supported": {
       "message": "Deze robot biedt het overslaan van een kamer niet aan."
     },

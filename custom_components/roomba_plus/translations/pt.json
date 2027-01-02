@@ -3215,6 +3215,15 @@
     "cloud_favorite_unknown": {
       "message": "A sua conta iRobot não tem este favorito para este robô. Verifique o nome na aplicação iRobot."
     },
+    "cloud_robot_offline": {
+      "message": "A nuvem da iRobot não consegue contactar o robô. Verifique se está ligado e ao alcance do Wi-Fi e tente novamente."
+    },
+    "cloud_schedule_unknown": {
+      "message": "Este agendamento já não existe. Pode ter sido alterado ou eliminado na aplicação iRobot; escolha-o novamente."
+    },
+    "cloud_invalid_argument": {
+      "message": "Um dos valores não pode ser usado. Nada foi enviado ao robô."
+    },
     "skip_not_supported": {
       "message": "Este robô não permite saltar uma divisão."
     },

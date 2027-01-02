@@ -24,13 +24,17 @@ MQTT_REASONS: frozenset[CloudErrorReason] = frozenset({
     CloudErrorReason.SHADOW_REJECTED,
 })
 
-#: Reasons about one robot, which a login cannot have. By their values, because the library of
-#: the manifest does not have them yet.
-ROBOT_REASONS: frozenset[CloudErrorReason] = frozenset(
-    reason for reason in CloudErrorReason if reason.value in (
-        "not_supported", "robot_did_not_react", "local_password_rejected", "room_unknown",
-        "favorite_unknown",
-    ))
+#: Reasons about one robot, which a login cannot have.
+ROBOT_REASONS: frozenset[CloudErrorReason] = frozenset({
+    CloudErrorReason.NOT_SUPPORTED,
+    CloudErrorReason.ROBOT_DID_NOT_REACT,
+    CloudErrorReason.LOCAL_PASSWORD_REJECTED,
+    CloudErrorReason.ROOM_UNKNOWN,
+    CloudErrorReason.FAVORITE_UNKNOWN,
+    CloudErrorReason.SCHEDULE_UNKNOWN,
+    CloudErrorReason.ROBOT_OFFLINE,
+    CloudErrorReason.INVALID_ARGUMENT,
+})
 
 #: Reasons a login form can show.
 FLOW_REASONS: frozenset[CloudErrorReason] = (

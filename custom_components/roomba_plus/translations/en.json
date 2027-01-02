@@ -3215,6 +3215,15 @@
     "cloud_favorite_unknown": {
       "message": "Your iRobot account has no such favorite for this robot. Check its name in the iRobot app."
     },
+    "cloud_robot_offline": {
+      "message": "iRobot's cloud cannot reach the robot. Check whether it is switched on and within Wi-Fi range, then try again."
+    },
+    "cloud_schedule_unknown": {
+      "message": "This schedule no longer exists. It may have been changed or deleted in the iRobot app; choose it again."
+    },
+    "cloud_invalid_argument": {
+      "message": "One of the values cannot be used. Nothing was sent to the robot."
+    },
     "skip_not_supported": {
       "message": "This robot does not offer skipping a room."
     },
