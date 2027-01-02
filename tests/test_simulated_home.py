@@ -12,6 +12,7 @@ import aiohttp.resolver
 import pytest
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import CONF_HOST, CONF_PASSWORD
+from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import (
@@ -28,6 +29,7 @@ from custom_components.roomba_plus.const import (
     DOMAIN,
 )
 from custom_components.roomba_plus.models import ConnectionType
+from custom_components.roomba_plus.schedules import schedules_payload
 
 simulator = pytest.importorskip("roombapy_prime_tools.simulator")
 
@@ -170,40 +172,73 @@ async def test_a_prime_schedule_is_changed_switched_and_removed(hass, simulated,
     assert in_the_cloud() == {"at-11": (False, 11)}
 
 
-@pytest.mark.parametrize("simulated", ["max", "775"], indirect=True)
-async def test_a_prime_schedule_is_made_from_another(hass, simulated, vacuum):
-    """By the action, which cleans as the first does, and by the calendar, for a room."""
-    command = {"command": "start", "p2map_id": simulated.robots[0].map_id, "ordered": 1, "regions": [
-        {"type": "rid", "region_id": "3", "params": {"operatingMode": 2}}]}
-    first = {"schedule_id": "at-9", "options": {
-        "robot_id": simulated.robots[0].blid, "name": "First", "enabled": True,
-        "frequency": "WEEKLY", "start": {"day": [1], "hour": 9, "min": 0},
-        "commands": [{"command": command}], "created_time": "then"}}
-    simulated.cloud.schedules.append({"household_schedule_id": "app", "schedules": [first]})
+def _schedule_calendar(hass, simulated):
+    registry = er.async_get(hass)
+    (entity_id,) = [one for kind in ("schedule", "prime_schedule") if (one := registry.async_get_entity_id(
+        "calendar", DOMAIN, f"roomba_plus_{simulated.robots[0].blid}_{kind}"))]
+    return hass.data["calendar"].get_entity(entity_id)
+
+
+@pytest.mark.parametrize("simulated", ["max", "775", "i7"], indirect=True)
+async def test_rooms_are_planned_the_same_on_every_robot_with_maps(hass, simulated, vacuum):
+    """By the action and by the calendar; the answer lists what the robot or the account holds."""
+    rooms = (await hass.services.async_call(
+        DOMAIN, "get_rooms", {"entity_id": vacuum}, blocking=True, return_response=True))["rooms"]
+    first, second = [room["name"] for room in rooms][:2]
 
     made = await hass.services.async_call(
         DOMAIN, "create_schedule",
-        {"entity_id": vacuum, "days": ["fri"], "time": "11:00:00", "frequency": "monthly"},
+        {"entity_id": vacuum, "days": ["fri"], "time": "11:00:00", "rooms": [first]},
         blocking=True, return_response=True)
+    assert made["confirmed"]
 
-    calendar = hass.data["calendar"].get_entity(er.async_get(hass).async_get_entity_id(
-        "calendar", DOMAIN, f"roomba_plus_{simulated.robots[0].blid}_prime_schedule"))
     start = (dt_util.now() + timedelta(days=2)).replace(hour=15, minute=0, second=0, microsecond=0)
-    await calendar.async_create_event(
-        summary="Kitchen", dtstart=start, dtend=start + timedelta(hours=1), rrule="FREQ=WEEKLY")
+    await _schedule_calendar(hass, simulated).async_create_event(
+        summary=second, dtstart=start, dtend=start + timedelta(hours=1), rrule="FREQ=WEEKLY")
 
-    kept, by_action, by_calendar = [
-        one for group in simulated.cloud.schedules for one in group["schedules"]]
+    entry = hass.config_entries.async_entries(DOMAIN)[0]
+    listed = schedules_payload(hass, entry)
+    assert [(one["time"][:5], [room["name"] for room in one["rooms"]]) for one in listed["schedules"]] == [
+        ("11:00", [first]), ("15:00", [second])]
+
+
+@pytest.mark.parametrize("simulated", ["980"], indirect=True)
+async def test_a_robot_without_maps_refuses_a_plan_with_rooms(hass, simulated, vacuum):
+    before = dict(simulated.robots[0].state["cleanSchedule"])
+    with pytest.raises(ServiceValidationError):
+        await hass.services.async_call(
+            DOMAIN, "create_schedule",
+            {"entity_id": vacuum, "days": ["fri"], "time": "11:00:00", "rooms": ["Kitchen"]},
+            blocking=True, return_response=True)
+    assert simulated.robots[0].state["cleanSchedule"] == before
+
+
+@pytest.mark.parametrize("simulated", ["max", "775"], indirect=True)
+async def test_a_prime_plan_for_the_whole_home_follows_the_one_from_the_app(hass, simulated, vacuum):
+    async def create():
+        return await hass.services.async_call(
+            DOMAIN, "create_schedule",
+            {"entity_id": vacuum, "days": ["fri"], "time": "11:00:00", "frequency": "monthly"},
+            blocking=True, return_response=True)
+
+    with pytest.raises(ServiceValidationError):
+        await create()
+
+    whole = [{"command": {"command": "start", "select_all": True}}]
+    first = {"schedule_id": "at-9", "options": {
+        "robot_id": simulated.robots[0].blid, "name": "First", "enabled": True,
+        "frequency": "WEEKLY", "start": {"day": [1], "hour": 9, "min": 0},
+        "commands": whole, "created_time": "then"}}
+    simulated.cloud.schedules.append({"household_schedule_id": "app", "schedules": [first]})
+    made = await create()
+
+    kept, new = [one for group in simulated.cloud.schedules for one in group["schedules"]]
     assert kept == first
-    assert made["confirmed"] and made["id"] == by_action["schedule_id"]
-    options = by_action["options"]
-    assert (options["frequency"], options["start"]) == (
-        "MONTHLY", {"day": [5], "hour": 11, "min": 0})
-    assert by_calendar["options"]["start"]["hour"] == 15
-    assert options["commands"] == [{"command": command}]
-    (kitchen,) = by_calendar["options"]["commands"]
-    assert kitchen["command"]["regions"] == [{"region_id": "2", "type": "rid"}]
-    assert all("created_time" not in one["options"] for one in (by_action, by_calendar))
+    assert made["confirmed"] and made["id"] == new["schedule_id"]
+    options = new["options"]
+    assert (options["frequency"], options["start"], options["commands"]) == (
+        "MONTHLY", {"day": [5], "hour": 11, "min": 0}, whole)
+    assert "created_time" not in options
 
 
 @pytest.mark.parametrize("simulated", ["980", "i7"], indirect=True)
