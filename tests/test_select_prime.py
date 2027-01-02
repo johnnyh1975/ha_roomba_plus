@@ -15,9 +15,11 @@ from custom_components.roomba_plus.entity import IRobotEntity
 from homeassistant.exceptions import ServiceValidationError
 import inspect
 from homeassistant.components.select import SelectEntity
-from tests.clients import prime_client
+from tests.clients import classic_client, prime_client
 from tests.conftest import hass_mock
 from tests.entities import built
+from tests.entity_values import PLATFORMS, load_recording
+from tests.replay import Replay
 from tests.runtime_data import prime_data, runtime_data
 
 class TestTheSixControlsFromIssue46:
@@ -1869,3 +1871,36 @@ async def test_a_new_zone_room_is_written_after_the_rooms_map_signals():
     assert select.async_write_ha_state.call_count == 1
     await select._async_reload_segments()   # nothing new
     assert select.async_write_ha_state.call_count == 1
+
+
+class TestAClassicRobotOffersItsOwnModes:
+    """From the recording to the state machine: `cap.oMode` says what the robot can do."""
+
+    @staticmethod
+    async def _offered(hass, monkeypatch, name):
+        robot = Replay(hass, monkeypatch)
+        await robot.setup_from(load_recording(name), platforms=PLATFORMS)
+        mode = next(state for state in hass.states.async_all("select")
+                    if state.entity_id.endswith("cleaning_mode"))
+        await robot.unload()
+        return mode.attributes["options"]
+
+    async def test_a_braava_offers_mopping_only(
+        self, hass, monkeypatch, enable_custom_integrations,
+    ):
+        assert await self._offered(
+            hass, monkeypatch, "classic_braava_m6_rooms_one_by_one.json") == ["mop"]
+
+    async def test_a_combo_that_names_none_of_the_modes_is_offered_all(
+        self, hass, monkeypatch, enable_custom_integrations,
+    ):
+        """It reports 32 alone. An empty list could not be used at all."""
+        assert len(await self._offered(
+            hass, monkeypatch, "classic_combo_essential_ha_start_ends_low_battery.json")) == 4
+
+    @pytest.mark.parametrize(("o_mode", "shown"), [(4, None), (6, "vacuum")])
+    def test_a_stored_pick_the_robot_cannot_do_is_not_shown(self, o_mode, shown):
+        roomba = classic_client(master_state={"state": {"reported": {"cap": {"oMode": o_mode}}}})
+        select = built(sp.PrimeCleaningModeSelect, roomba=roomba)
+        select._restored = "vacuum"
+        assert select.current_option == shown
